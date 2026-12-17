@@ -29,3 +29,18 @@ validation (author warning, catalog license/icon warnings). The catalog, live
 model turns, Pi's third-party `pi-subagents` runtime and non-Linux platforms were
 not tested. Generated Pi specialist profile content and the package manifest
 were validated without installing that extension.
+
+## P2 scope — LANG-06, CHECK-06
+
+The boundary regression and the installed consumer fixture previously repeated
+manual projections for the same integer upper-bound fragment. They now reuse
+`evaluateIntegerMembership` while keeping the expected boundary answer
+independent. Conformance cases distinguish `<` from `<=` one step below, at,
+and one step above zero and signed bounds beyond `Number.MAX_SAFE_INTEGER`.
+Unsupported constructs return a typed result instead of a membership answer.
+
+The explicit `challenge` example distinguishes the valid `self <= 5` alternate
+from `self < 5` at input `5`; `self < 4` survives that input. It also checks a
+wrong oracle, invalid baselines and alternates, incomparable declaration kind,
+and exceptions at each observation phase. The baseline file stays unchanged.
+Neither the evaluator nor a single challenge establishes coverage or proof.

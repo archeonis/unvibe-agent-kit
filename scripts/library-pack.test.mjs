@@ -33,6 +33,7 @@ test("install the public packages and validate and check canonical entries in a 
   mkdirSync(join(consumer, "spec"));
   writeFileSync(join(consumer, "spec/bounds.unvibe"), "module Bounds type Size int where self < 5 end type provides Size end provides end module");
   writeFileSync(join(consumer, "spec/example.unvibe"), 'import "./bounds.unvibe" module Baseline requires Bounds.Size end requires operation Admit input: Bounds.Size end operation end module');
+  writeFileSync(join(consumer, "alternate.unvibe"), "module Bounds type Size int where self <= 5 end type provides Size end provides end module");
   writeFileSync(join(consumer, "broken.unvibe"), "module Broken type Missing");
   writeFileSync(join(consumer, "unresolved.unvibe"), "module Unresolved type Value Missing end type end module");
   const cli = (...args) => spawnSync(process.execPath, [process.env.npm_execpath, "exec", "--offline", "--", "unvibe-validate", ...args], { cwd: consumer, encoding: "utf8" });
@@ -52,8 +53,8 @@ test("install the public packages and validate and check canonical entries in a 
     import assert from "node:assert/strict";
     import { readFileSync } from "node:fs";
     import { test } from "node:test";
-    import { check, CheckError, findDeclaration } from "@archeonis/unvibe";
-    import { validateProject, parseSpecification } from "@archeonis/unvibe-language";
+    import { challenge, check, CheckError, findDeclaration } from "@archeonis/unvibe";
+    import { evaluateIntegerMembership, validateProject, parseSpecification } from "@archeonis/unvibe-language";
     import { check as legacyCheck } from "@archeonis/unvibe/legacy";
     const specification = "spec/example.unvibe";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
@@ -67,8 +68,9 @@ test("install the public packages and validate and check canonical entries in a 
       expected: () => false,
       specification: ({ spec, target }) => {
         assert.deepEqual(leaves(target.syntax), ["operation", "Admit", "input", ":", "Bounds", ".", "Size", "end", "operation"]);
-        assert.deepEqual(leaves(findDeclaration(spec, ["Bounds", "Size"]).syntax), ["type", "Size", "int", "where", "self", "<", "5", "end", "type"]);
-        return 5 < 5;
+        const result = evaluateIntegerMembership(findDeclaration(spec, ["Bounds", "Size"]), 5n);
+        assert.equal(result.kind, "evaluated");
+        return result.member;
       },
       actual: () => accept(5),
     });
@@ -93,6 +95,13 @@ test("install the public packages and validate and check canonical entries in a 
         { onReport: (report) => reports.push(report) });
       assert.deepEqual(reports, [{ entry: specification, targetId: '["Baseline"]', method: "regression",
         regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 }, outcome: { kind: "passed" } }]);
+    });
+    test("installed challenge distinguishes the boundary alternate explicitly", async () => {
+      const opts = observations(() => assert.fail("challenge must not run a realization"));
+      const result = await challenge(definition, { project: opts.specification, expected: opts.expected,
+        alternate: { replaces: "spec/bounds.unvibe", file: "alternate.unvibe" } });
+      assert.deepEqual(result, { kind: "compared", entry: specification, targetId: '["Baseline","Admit"]',
+        changed: true, baselineMatches: true, alternateMatches: false, distinguishes: true });
     });
     test("broken canonical input fails before execution; off-by-one fails at actual comparison", async () => {
       let called = false;

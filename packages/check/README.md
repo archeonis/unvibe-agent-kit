@@ -89,6 +89,26 @@ contradictory input, and a refinement-only check can compare scoped abstract
 and concrete behavior when those observations are meaningful. Do not treat
 either as verification of unobserved behavior or of every refinement claim.
 
+## Explicit alternate challenge
+
+Use `challenge(definition, { alternate: { replaces, file }, project, expected })`
+when testing whether an independent expectation at a specific input detects a
+plausible alternate specification. For example, project membership at `5n` from
+`int where self < 5`; the alternate `self <= 5` changes that observation, while
+`self < 4` survives this input. The [challenge tests](tests/challenge.test.ts)
+show both outcomes. The ordinary regression and installed smoke test use the
+same supported language projection without deriving their expectation from it.
+
+The helper loads both configurations without changing baseline bytes and
+requires the same selected entry, declaration identity, kind and source path.
+The caller is responsible for a meaningful common scope and one deterministic
+projection across both graphs. Results separate setup failures (including an
+invalid or incomparable alternate) from observation errors and valid
+comparisons. `distinguishes` means the baseline matched the independent
+expectation and the alternate did not. A surviving alternate is not evidence
+of equivalence. There is no realization run, automatic challenge, or workflow
+configuration in this API.
+
 ## Legacy managed workflow
 
 Managed v4 bindings must explicitly import `check` from
