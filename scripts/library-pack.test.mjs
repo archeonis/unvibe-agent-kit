@@ -30,6 +30,10 @@ test("install the public packages and validate and check canonical entries in a 
     assert.ok(installed.integrity);
   }
 
+  const agentGuide = readFileSync(join(consumer, "node_modules/@archeonis/unvibe-agents/README.md"), "utf8");
+  assert.match(agentGuide, /^claude plugin marketplace add archeonis\/unvibe-agent-kit$/m);
+  assert.match(agentGuide, /^claude plugin install unvibe@archeonis$/m);
+
   mkdirSync(join(consumer, "spec"));
   writeFileSync(join(consumer, "spec/bounds.unvibe"), "module Bounds type Size int where self < 5 end type provides Size end provides end module");
   writeFileSync(join(consumer, "spec/example.unvibe"), 'import "./bounds.unvibe" module Baseline requires Bounds.Size end requires operation Admit input: Bounds.Size end operation end module');
@@ -43,7 +47,7 @@ test("install the public packages and validate and check canonical entries in a 
   const selected = cli("--entry", "spec/example.unvibe");
   assert.equal(selected.status, 0, selected.stderr);
   assert.match(selected.stdout, /Validated 1 specification entry/);
-  for (const [path, diagnostic] of [["broken.unvibe", /broken\.unvibe:\d+:\d+: Syntax error: .*<EOF>/], ["unresolved.unvibe", /unresolved\.unvibe:\d+:\d+:.*Missing/i]]) {
+  for (const [path, diagnostic] of [["broken.unvibe", /broken\.unvibe:\d+:\d+: Syntax error: .*<EOF>/], ["unresolved.unvibe", /^unresolved\.unvibe:\d+:\d+: Unknown declaration \["Unresolved","Missing"\]$/m]]) {
     const invalid = cli("--entry", path);
     assert.equal(invalid.status, 1, invalid.stdout + invalid.stderr);
     assert.match(invalid.stderr, diagnostic);

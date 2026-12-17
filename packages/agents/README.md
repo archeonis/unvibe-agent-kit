@@ -14,7 +14,7 @@ pi install npm:@archeonis/unvibe-agents@0.2.0
 Claude Code: add the published Archeonis marketplace and install Unvibe, once the matching package and marketplace are available.
 
 ```sh
-claude plugin marketplace add archeonis/unvibe
+claude plugin marketplace add archeonis/unvibe-agent-kit
 claude plugin install unvibe@archeonis
 ```
 
@@ -24,4 +24,4 @@ The language and check dependencies are deliberately not installed into the agen
 
 The methodology is advisory, not a hard workflow; no runtime hooks, custom executable extensions or verification state are included. No proof is implied by review or passing tests. Read the repository README and publishing instructions for compatibility, development and rollout details.
 
-Source: https://github.com/archeonis/unvibe (intended repository).
+Source: https://github.com/archeonis/unvibe-agent-kit.
