@@ -23,12 +23,23 @@ Project-side check retains its language re-export and `./Unvibe.g4`; managed
 users can opt in to `./legacy`. The former repository's `@archeonis/unvibe-core`
 is not part of this destination and its compatibility export remains there.
 
-Pi 1.10.0 offline native RPC discovered all six shared skills. Claude Code
-2.1.334 resolved six skills and three native agents and passed local plugin
-validation (author warning, catalog license/icon warnings). The catalog, live
-model turns, Pi's third-party `pi-subagents` runtime and non-Linux platforms were
-not tested. Generated Pi specialist profile content and the package manifest
-were validated without installing that extension.
+Pi 1.10.0 offline native RPC discovered all six shared skills. For native agent
+discovery, `pi-subagents@0.90.0` was installed from the npm cache with scripts
+disabled, then both the extension and `packages/agents` were registered via
+`pi install` in an isolated `PI_CODING_AGENT_DIR`. In a clean project, the
+offline RPC slash command `/subagents unvibe-discovery-smoke-no-such-agent`
+returned these entries from its available-agent catalog:
+
+```text
+- unvibe-assessor (package)
+- unvibe-implementer (package)
+- unvibe-verifier (package)
+```
+
+Claude Code 2.1.334 resolved six skills and three native agents and passed
+local plugin validation (author warning, catalog license/icon warnings).
+Marketplace installation, live model turns, and non-Linux platforms were not
+tested.
 
 ## P2 scope — LANG-06, CHECK-06
 
@@ -53,4 +64,9 @@ TypeScript projects passed `tsc --noEmit`; parser regeneration and the 43-file
 agent publication allowlist passed. The clean three-tarball consumer passed
 again with the final evaluator and challenge exercised through installed public
 exports. The consumer also passed with an initially empty npm cache using the
-pinned local `antlr4ng@3.0.16` tarball. Nothing was published to npm.
+pinned local `antlr4ng@3.0.16` tarball. The installed `/legacy` migration smoke
+executes valid managed baseline and alternate runs: it checks the v4 invocation,
+oracle and claim diagnostics, including the alternate's exact scoped mismatch
+and absence of realization execution. The CLI and standalone check fixture
+assert a parser EOF error, and the latter additionally checks the typed
+`SpecificationSyntaxError` cause. Nothing was published to npm.
