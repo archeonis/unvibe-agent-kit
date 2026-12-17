@@ -10,7 +10,7 @@
     "./legacy": { "types": "./dist/legacy.d.ts", "import": "./dist/legacy.js" },
     "./Unvibe.g4": "./dist/Unvibe.g4"
   },
-  "files": ["dist/"],
+  "files": ["dist/", "examples/", "tests/examples.test.ts", "tests/challenge.test.ts"],
   "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
   "dependencies": { "@archeonis/unvibe-language": "0.1.0" },
   "devDependencies": { "@types/node": "26.6.12", "fast-check": "4.11.0", "typescript": "7.0.2" },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -156,6 +156,19 @@ test("install the public packages and validate and check canonical entries in a 
       }
     }
   `);
+  const demo = join(consumer, "unvibe-demo");
+  mkdirSync(demo);
+  for (const directory of ["examples", "tests"]) {
+    cpSync(join(consumer, "node_modules/@archeonis/unvibe", directory), join(demo, directory), { recursive: true });
+  }
+  // The documented demo has an extra development dependency; keep it separate from the tarball install.
+  npm(demo, "install", "--prefix", demo, "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "fast-check@4.11.0");
+  const examples = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "tests/examples.test.ts", "tests/challenge.test.ts"], {
+    cwd: demo, encoding: "utf8", env: childEnv,
+  });
+  assert.equal(examples.status, 0, examples.stdout + examples.stderr);
+  assert.match(examples.stdout, /^# pass 7$/m, examples.stdout + examples.stderr);
+
   for (const alternate of [false, true]) {
     const run = { obligationId: "LIMIT-5", specification: "spec/example.unvibe", entry: "spec/example.unvibe",
       target: '["Baseline","Admit"]', projectRoot: consumer, method: "regression", scope: { input: 5 },

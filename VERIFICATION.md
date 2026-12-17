@@ -44,7 +44,11 @@ manifest pointed to the unpacked agent npm tarball via a relative folder
 instead of the registry; `claude plugin install unvibe@archeonis` installed
 version 0.2.0 and `claude plugin list` reported it enabled. The installed npm
 README points to `archeonis/unvibe-agent-kit` for the eventual published route.
-Remote GitHub/npm installation, live model turns, and non-Linux platforms
+A subsequent Claude Code 2.1.334 session (no `--plugin-dir`) reported the
+installed `unvibe@archeonis` 0.2.0 in its `system/init` stream event, with all
+six `unvibe:` skills and the assessor, implementer and verifier agents. The
+session used a dummy key and a closed loopback endpoint to prevent a model
+turn. Remote GitHub/npm installation, live model turns, and non-Linux platforms
 were not tested.
 
 ## P2 scope — LANG-06, CHECK-06
@@ -77,4 +81,7 @@ and absence of realization execution. The CLI and standalone check fixture
 assert a parser EOF error, and the latter additionally checks the typed
 `SpecificationSyntaxError` cause. A separate syntactically valid fixture must
 fail with `Unknown declaration ["Unresolved","Missing"]`, not a parser error.
-Nothing was published to npm.
+The installed language README lists the supported static checks directly.
+The consumer copied the shipped example and challenge sources out of
+`node_modules` and ran all seven tests with `fast-check@4.11.0` as a demo-only
+installation. Nothing was published to npm.
