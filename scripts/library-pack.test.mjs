@@ -43,7 +43,7 @@ test("install the public packages and validate and check canonical entries in a 
   const selected = cli("--entry", "spec/example.unvibe");
   assert.equal(selected.status, 0, selected.stderr);
   assert.match(selected.stdout, /Validated 1 specification entry/);
-  for (const [path, diagnostic] of [["broken.unvibe", /broken\.unvibe:\d+:\d+/], ["unresolved.unvibe", /unresolved\.unvibe:\d+:\d+:.*Missing/i]]) {
+  for (const [path, diagnostic] of [["broken.unvibe", /broken\.unvibe:\d+:\d+: Syntax error: .*<EOF>/], ["unresolved.unvibe", /unresolved\.unvibe:\d+:\d+:.*Missing/i]]) {
     const invalid = cli("--entry", path);
     assert.equal(invalid.status, 1, invalid.stdout + invalid.stderr);
     assert.match(invalid.stderr, diagnostic);
@@ -54,7 +54,7 @@ test("install the public packages and validate and check canonical entries in a 
     import { readFileSync } from "node:fs";
     import { test } from "node:test";
     import { challenge, check, CheckError, findDeclaration } from "@archeonis/unvibe";
-    import { evaluateIntegerMembership, validateProject, parseSpecification } from "@archeonis/unvibe-language";
+    import { evaluateIntegerMembership, validateProject, parseSpecification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     import { check as legacyCheck } from "@archeonis/unvibe/legacy";
     const specification = "spec/example.unvibe";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
@@ -108,16 +108,69 @@ test("install the public packages and validate and check canonical entries in a 
       await assert.rejects(check({ ...definition, specification: "broken.unvibe" }, () => { called = true; }), (error) => {
         assert.ok(error instanceof CheckError);
         assert.deepEqual(error.failure, { kind: "setup", stage: "load" });
-        assert.match(error.cause.message, /broken\\.unvibe:\\d+:\\d+/);
+        assert.ok(error.cause instanceof SpecificationSyntaxError);
+        assert.match(error.cause.message, /broken\\.unvibe:\\d+:\\d+: Syntax error: .*<EOF>/);
         return true;
       });
       assert.equal(called, false);
       await assert.rejects(check(definition, observations((value) => value <= 5)), mismatch("actual"));
     });
   `);
-  const result = spawnSync(process.execPath, ["--test", "consumer.test.mjs"], {
-    cwd: consumer, encoding: "utf8", env: { ...process.env, UNVIBE_VERIFY_TOKEN: "inert", UNVIBE_VERIFY_CLAIM: "not-json" },
+  const childEnv = { ...process.env };
+  // Node's test runner otherwise detects its inherited worker context and skips nested CLI tests.
+  delete childEnv.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "consumer.test.mjs"], {
+    cwd: consumer, encoding: "utf8", env: { ...childEnv, UNVIBE_VERIFY_TOKEN: "inert", UNVIBE_VERIFY_CLAIM: "not-json" },
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /^# pass 4$/m, result.stdout + result.stderr);
   assert.doesNotMatch(result.stdout + result.stderr, /unvibe(?:-binding|-comparison)?:v4:/);
+
+  writeFileSync(join(consumer, "legacy.test.mjs"), `
+    import assert from "node:assert/strict";
+    import { test } from "node:test";
+    import { check, evaluateIntegerMembership, findDeclaration } from "@archeonis/unvibe/legacy";
+    test("managed compatibility", async () => {
+      const run = JSON.parse(process.env.UNVIBE_VERIFY_CLAIM);
+      const result = check({ ...run, target: "Admit", oracle: "independent-model", regressionId: "LIMIT-5" }, {
+        expected: () => { assert.ok(!run.challenge); return false; },
+        specification: ({ spec }) => {
+          const membership = evaluateIntegerMembership(findDeclaration(spec, ["Bounds", "Size"]), 5n);
+          assert.equal(membership.kind, "evaluated");
+          return membership.member;
+        },
+        actual: () => { assert.ok(!run.challenge); return false; },
+      });
+      if (run.challenge) await assert.rejects(result, /unvibe-comparison:v4:pack-token:oracle/);
+      else await result;
+    });
+  `);
+  writeFileSync(join(consumer, "diagnostic-reporter.mjs"), `
+    export default async function* (events) {
+      for await (const event of events) {
+        if (event.type === "test:diagnostic") yield JSON.stringify(event.data.message) + "\\n";
+      }
+    }
+  `);
+  for (const alternate of [false, true]) {
+    const run = { obligationId: "LIMIT-5", specification: "spec/example.unvibe", entry: "spec/example.unvibe",
+      target: '["Baseline","Admit"]', projectRoot: consumer, method: "regression", scope: { input: 5 },
+      observation: "linked-test", ...(alternate && { challenge: { alternate: { replaces: "spec/bounds.unvibe", file: "alternate.unvibe" }, expected: false } }) };
+    const legacy = spawnSync(process.execPath, ["--test", "--test-reporter=./diagnostic-reporter.mjs", "legacy.test.mjs"], {
+      cwd: consumer, encoding: "utf8", env: { ...childEnv, UNVIBE_VERIFY_TOKEN: "pack-token", UNVIBE_VERIFY_CLAIM: JSON.stringify(run) },
+    });
+    assert.equal(legacy.status, 0, legacy.stdout + legacy.stderr);
+    const prefix = "unvibe:v4:pack-token:";
+    const events = legacy.stdout.trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))
+      .filter((message) => message.startsWith(prefix)).map((message) => JSON.parse(message.slice(prefix.length)));
+    assert.deepEqual(events.map(({ phase, outcome, expected, actual }) => [phase, outcome, expected, actual]), alternate
+      ? [["invocation", undefined, undefined, undefined], ["oracle", "assertion", false, true]]
+      : [["invocation", undefined, undefined, undefined], ["oracle", "passed", false, false], ["claim", "passed", false, false]], legacy.stdout + legacy.stderr);
+    for (const event of events) {
+      assert.equal(event.obligationId, run.obligationId);
+      assert.equal(event.target, run.target);
+      assert.equal(event.entry, run.entry);
+      assert.equal(event.invocation.id, events[0].invocation.id);
+    }
+  }
 });
