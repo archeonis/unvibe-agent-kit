@@ -5,7 +5,7 @@
   "type": "module",
   "engines": { "node": ">=26.15.0" },
   "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/language" },
-  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
+  "publishConfig": { "registry": "https://npm.pkg.github.com" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./Unvibe.g4": "./grammar/Unvibe.g4"

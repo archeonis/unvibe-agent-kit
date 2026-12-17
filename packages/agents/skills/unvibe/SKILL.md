@@ -7,6 +7,8 @@ description: "Coordinate specification-first, test-driven Unvibe development whe
 
 Use this skill as the coordinating role. The user's intent and the canonical `spec/**/*.unvibe` files define the contract, not current implementation behavior or test output.
 
+Check tooling in the target project, not the agent installation. Use its existing commands and lockfile: `@archeonis/unvibe-language` validates syntax and static linkage; `@archeonis/unvibe-check` links and executes Node tests. The agent kit installs neither dependency. Apply the project's dependency policy before adding tools, and record any checks that could not run.
+
 ## Development order
 
 For new or changed behavior:

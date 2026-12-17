@@ -10,7 +10,7 @@ locks.
 
 This repository contains the agent distribution and two independently installable
 npm libraries: [`@archeonis/unvibe-language`](packages/language/README.md) for parsing,
-linking and validation, and [`@archeonis/unvibe`](packages/check/README.md) for
+linking and validation, and [`@archeonis/unvibe-check`](packages/check/README.md) for
 specification-linked tests.
 
 ```text
@@ -35,7 +35,7 @@ Unvibe_Agent_Kit/
 └── PUBLISHING.md
 ```
 
-The published package is **@archeonis/unvibe-agents**. It has one copy of the
+The `@archeonis/unvibe-agents` package has one copy of the
 six skills and their references, eight assessment rubrics, and two native
 representations of three specialist agents. The language and check packages are
 project dependencies; neither is bundled into the agent package. The skills
@@ -57,6 +57,7 @@ npm ci
 npm run build
 npm test
 npm run pack:check
+npm run prepare:pack-cache
 npm run test:pack
 ```
 
@@ -64,9 +65,45 @@ Edit skills and agent-definitions under packages/agents. Build regenerates
 native agent profiles, plugin.json and the root marketplace.json from the agent
 manifest and package version and copies the parser's canonical grammar into the
 specification skill. `pack:check` checks the agent package's publication file
-list; `test:pack` installs all three local tarballs in a clean consumer and
-exercises the installed validation CLI and Node check. These commands do not
-publish packages.
+list. `prepare:pack-cache` fetches metadata for the smoke test's public npm
+dependencies so `test:pack` can install all three local tarballs offline in a
+clean consumer and exercise the installed CLI and Node check. These commands
+do not publish packages.
+
+## GitHub Packages authentication
+
+Before installing any published package, configure npm for the
+`@archeonis` scope and authenticate to GitHub Packages:
+
+```sh
+npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=legacy
+```
+
+Use your GitHub username and a personal access token (classic) with
+`read:packages` as the password. Your account must have access to the package.
+Do not commit npm credentials. See [Publishing](PUBLISHING.md) for the release
+workflow.
+
+## Install project tooling
+
+The agent kit installs skills and roles, not the parser, CLI, or test library.
+With Node.js **26.15.0 or later**, run the relevant commands in the target
+project, after the corresponding versions have been published:
+
+```sh
+# For static validation or direct use of the language API
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.1.0
+./node_modules/.bin/unvibe-validate --root .
+
+# For specification-linked Node tests
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.1.0
+```
+
+With npm on Windows, use `node_modules/.bin/unvibe-validate.cmd` for the CLI.
+Install both if the project uses both interfaces directly. Check already pulls
+in its exact language dependency; tests that only import check do not need a
+separate language dependency. See the [language guide](packages/language/README.md)
+and [check guide](packages/check/README.md) for CLI options, bindings, and examples.
 
 ## Pi (nicobailon/pi-subagents)
 
@@ -106,11 +143,12 @@ Local trial before publication, from the target project:
 claude --plugin-dir /absolute/path/to/unvibe-agent-kit/packages/agents
 ```
 
-After publishing the npm package and deploying the matching marketplace manifest
-to the repository:
+After the matching package version is available in GitHub Packages, add the
+marketplace at a ref whose manifest pins that version. Use the matching release
+tag if it exists (here `v0.2.0`), or replace `v0.2.0` with the published commit SHA:
 
 ```sh
-claude plugin marketplace add archeonis/unvibe-agent-kit
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.2.0'
 claude plugin install unvibe@archeonis
 ```
 
@@ -161,11 +199,10 @@ scenarios are preserved. The new structural guides are methodological
 conventions and do not alter the DSL grammar or verification API. There is no
 automatic test generation or formal semantic evaluator.
 
-The unified npm archive layout is checked locally. Actual Pi and Claude Code
-sessions have not been run here. Verify installed runtime versions,
-marketplace/runtime support and discovery before publishing broadly. The package
-name and marketplace repository URL are proposed and must be owned/available
-before publication.
+The npm archives are checked locally. [Verification notes](VERIFICATION.md)
+record local Pi and Claude Code discovery checks and their limits. Verify
+installation from GitHub Packages and run the runtime smoke tests before
+recommending a release.
 
 Runtime references:
 

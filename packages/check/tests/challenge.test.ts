@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { challenge, evaluateIntegerMembership, type ChallengeOptions } from "@archeonis/unvibe";
+import { challenge, evaluateIntegerMembership, type ChallengeOptions } from "@archeonis/unvibe-check";
 
 const source = (body: string) => `module Limits type Size ${body} end type end module`;
 const original = source("int where self < 5");

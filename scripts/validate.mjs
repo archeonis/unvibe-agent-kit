@@ -51,7 +51,10 @@ for (const [name,def] of Object.entries(agents)) {
   }
 }
 assert.equal(metadata.name,"@archeonis/unvibe-agents");
-assert.equal(metadata.publishConfig.access,"public");
+assert.equal(metadata.publishConfig.registry,"https://npm.pkg.github.com");
+assert.deepEqual(metadata.repository,{
+  type:"git",url:"git+https://github.com/archeonis/unvibe-agent-kit.git",directory:"packages/agents",
+});
 assert.deepEqual(metadata.pi.skills,["./skills"]);
 assert.deepEqual(metadata.pi.subagents.agents,["./runtime/pi/agents"]);
 assert.ok(metadata.files.includes(".claude-plugin/plugin.json"));
@@ -63,7 +66,9 @@ assert.equal(claude.version,metadata.version);
 assert.deepEqual(claude.agents,Object.keys(agents).map(n=>"./runtime/claude/agents/"+n+".md"));
 for (const file of claude.agents) assert.ok((await stat(join(pkg,file))).isFile());
 const marketplace = await readJson(join(root,".claude-plugin/marketplace.json"));
-assert.deepEqual(marketplace.plugins,[{name:claude.name,source:{source:"npm",package:metadata.name,version:metadata.version}}]);
+assert.deepEqual(marketplace.plugins,[{name:claude.name,source:{
+  source:"npm",package:metadata.name,version:metadata.version,registry:metadata.publishConfig.registry,
+}}]);
 const compatibility = await readJson(join(pkg,"compatibility.json"));
 assert.equal(compatibility.languageReferenceVersion,"6.25");
 assert.equal(compatibility.checkApiReferenceVersion,(await readJson(join(root,"packages/check/package.json"))).version);

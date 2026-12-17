@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { check, CheckError, findDeclaration, rules, tokens, type CheckDefinition, type CheckObservation, type CheckReport, type SyntaxNode } from "@archeonis/unvibe";
+import { check, CheckError, findDeclaration, rules, tokens, type CheckDefinition, type CheckObservation, type CheckReport, type SyntaxNode } from "@archeonis/unvibe-check";
 
 async function fixture(t: TestContext, entry: string): Promise<CheckDefinition> {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-check-"));
@@ -203,7 +203,7 @@ test("ordinary calls ignore invalid legacy protocol inputs", async (t) => {
   const definition = await fixture(t, "module Baseline operation Withdraw end operation end module");
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", `
     import { test } from "node:test";
-    import { check } from "@archeonis/unvibe";
+    import { check } from "@archeonis/unvibe-check";
     test("ordinary", () => check(${JSON.stringify(definition)}, { expected: () => 1, actual: () => 1 }));
   `], { encoding: "utf8", env: { ...process.env, UNVIBE_VERIFY_TOKEN: "inert", UNVIBE_VERIFY_CLAIM: "not-json" } });
   assert.equal(result.status, 0, result.stderr + result.stdout);

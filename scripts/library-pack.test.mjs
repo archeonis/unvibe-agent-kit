@@ -13,7 +13,7 @@ test("install the public packages and validate and check canonical entries in a 
   const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd });
   mkdirSync(packs);
   npm(new URL("..", import.meta.url), "pack", "--offline", "--ignore-scripts", "--pack-destination", packs,
-    "-w", "@archeonis/unvibe-language", "-w", "@archeonis/unvibe", "-w", "@archeonis/unvibe-agents");
+    "-w", "@archeonis/unvibe-language", "-w", "@archeonis/unvibe-check", "-w", "@archeonis/unvibe-agents");
 
   const archives = readdirSync(packs);
   assert.equal(archives.length, 3);
@@ -24,14 +24,14 @@ test("install the public packages and validate and check canonical entries in a 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
     ...archives.map((name) => join(packs, name)), ...localParser);
   const lock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
-  for (const name of ["@archeonis/unvibe", "@archeonis/unvibe-language", "@archeonis/unvibe-agents"]) {
+  for (const name of ["@archeonis/unvibe-check", "@archeonis/unvibe-language", "@archeonis/unvibe-agents"]) {
     const installed = lock.packages[`node_modules/${name}`];
     assert.match(installed.resolved, /^file:.*\.tgz$/);
     assert.ok(installed.integrity);
   }
 
   const agentGuide = readFileSync(join(consumer, "node_modules/@archeonis/unvibe-agents/README.md"), "utf8");
-  assert.match(agentGuide, /^claude plugin marketplace add archeonis\/unvibe-agent-kit$/m);
+  assert.match(agentGuide, /^claude plugin marketplace add 'archeonis\/unvibe-agent-kit#v\d+\.\d+\.\d+'$/m);
   assert.match(agentGuide, /^claude plugin install unvibe@archeonis$/m);
 
   mkdirSync(join(consumer, "spec"));
@@ -40,7 +40,12 @@ test("install the public packages and validate and check canonical entries in a 
   writeFileSync(join(consumer, "alternate.unvibe"), "module Bounds type Size int where self <= 5 end type provides Size end provides end module");
   writeFileSync(join(consumer, "broken.unvibe"), "module Broken type Missing");
   writeFileSync(join(consumer, "unresolved.unvibe"), "module Unresolved type Value Missing end type end module");
-  const cli = (...args) => spawnSync(process.execPath, [process.env.npm_execpath, "exec", "--offline", "--", "unvibe-validate", ...args], { cwd: consumer, encoding: "utf8" });
+  const cli = (...args) => {
+    const bin = process.platform === "win32"
+      ? [process.execPath, "./node_modules/@archeonis/unvibe-language/dist/cli.js"]
+      : ["./node_modules/.bin/unvibe-validate"];
+    return spawnSync(bin[0], [...bin.slice(1), "--root", ".", ...args], { cwd: consumer, encoding: "utf8" });
+  };
   const valid = cli();
   assert.equal(valid.status, 0, valid.stderr);
   assert.match(valid.stdout, /Validated 2 specification entries/);
@@ -57,9 +62,9 @@ test("install the public packages and validate and check canonical entries in a 
     import assert from "node:assert/strict";
     import { readFileSync } from "node:fs";
     import { test } from "node:test";
-    import { challenge, check, CheckError, findDeclaration } from "@archeonis/unvibe";
+    import { challenge, check, CheckError, findDeclaration } from "@archeonis/unvibe-check";
     import { evaluateIntegerMembership, validateProject, parseSpecification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
-    import { check as legacyCheck } from "@archeonis/unvibe/legacy";
+    import { check as legacyCheck } from "@archeonis/unvibe-check/legacy";
     const specification = "spec/example.unvibe";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
     const mismatch = (stage) => (error) => {
@@ -83,7 +88,7 @@ test("install the public packages and validate and check canonical entries in a 
       assert.equal(typeof legacyCheck, "function");
       assert.notEqual(legacyCheck, check);
       const grammar = (packageName) => readFileSync(new URL(import.meta.resolve(packageName + "/Unvibe.g4")));
-      assert.deepEqual(grammar("@archeonis/unvibe"), grammar("@archeonis/unvibe-language"));
+      assert.deepEqual(grammar("@archeonis/unvibe-check"), grammar("@archeonis/unvibe-language"));
       assert.deepEqual(readFileSync("node_modules/@archeonis/unvibe-agents/skills/unvibe-specification/references/Unvibe.g4"), grammar("@archeonis/unvibe-language"));
       const spec = await validateProject({ entries: [specification] });
       const declaration = findDeclaration(spec, "Admit");
@@ -123,6 +128,28 @@ test("install the public packages and validate and check canonical entries in a 
   const childEnv = { ...process.env };
   // Node's test runner otherwise detects its inherited worker context and skips nested CLI tests.
   delete childEnv.NODE_TEST_CONTEXT;
+
+  const skills = join(consumer, "node_modules/@archeonis/unvibe-agents/skills");
+  const extractExample = (path, language) => {
+    const contents = readFileSync(join(skills, path), "utf8");
+    const [, example] = contents.match(new RegExp("^```" + language + "\\n([\\s\\S]+?)^```$", "m")) ?? [];
+    assert.ok(example, `Missing ${language} example in ${path}`);
+    return example;
+  };
+  mkdirSync(join(consumer, "src"));
+  mkdirSync(join(consumer, "tests"));
+  writeFileSync(join(consumer, "spec/domain.unvibe"), "module Domain type Percentage int where self >= 0 and self <= 100 end type end module");
+  writeFileSync(join(consumer, "src/percentage.ts"), "export const isPercentage = (x: number) => Number.isInteger(x) && x >= 0 && x <= 100;");
+  writeFileSync(join(consumer, "tests/documentation.test.ts"), extractExample("unvibe-verification/references/check-api.md", "ts"));
+  writeFileSync(join(consumer, "documentation.mjs"), extractExample("unvibe-specification/references/tooling.md", "js"));
+  for (const [args, expected] of [
+    [["documentation.mjs"], null],
+    [["--test", "--test-reporter=tap", "tests/documentation.test.ts"], /^# pass 1$/m],
+  ]) {
+    const run = spawnSync(process.execPath, args, { cwd: consumer, encoding: "utf8", env: childEnv });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    if (expected) assert.match(run.stdout, expected);
+  }
   const result = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "consumer.test.mjs"], {
     cwd: consumer, encoding: "utf8", env: { ...childEnv, UNVIBE_VERIFY_TOKEN: "inert", UNVIBE_VERIFY_CLAIM: "not-json" },
   });
@@ -133,7 +160,7 @@ test("install the public packages and validate and check canonical entries in a 
   writeFileSync(join(consumer, "legacy.test.mjs"), `
     import assert from "node:assert/strict";
     import { test } from "node:test";
-    import { check, evaluateIntegerMembership, findDeclaration } from "@archeonis/unvibe/legacy";
+    import { check, evaluateIntegerMembership, findDeclaration } from "@archeonis/unvibe-check/legacy";
     test("managed compatibility", async () => {
       const run = JSON.parse(process.env.UNVIBE_VERIFY_CLAIM);
       const result = check({ ...run, target: "Admit", oracle: "independent-model", regressionId: "LIMIT-5" }, {
@@ -159,7 +186,7 @@ test("install the public packages and validate and check canonical entries in a 
   const demo = join(consumer, "unvibe-demo");
   mkdirSync(demo);
   for (const directory of ["examples", "tests"]) {
-    cpSync(join(consumer, "node_modules/@archeonis/unvibe", directory), join(demo, directory), { recursive: true });
+    cpSync(join(consumer, "node_modules/@archeonis/unvibe-check", directory), join(demo, directory), { recursive: true });
   }
   // The documented demo has an extra development dependency; keep it separate from the tarball install.
   npm(demo, "install", "--prefix", demo, "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "fast-check@4.11.0");

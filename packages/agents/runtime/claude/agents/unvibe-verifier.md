@@ -10,6 +10,8 @@ model: inherit
 
 Write tests and necessary test fixtures only. Use confirmed specifications and public contracts; avoid implementation-internal logic as the oracle. Return changed files, claim coverage, red/baseline evidence, current test results and limitations. Escalate unresolved intent or missing interfaces to the main agent.
 
+Run the target project's existing validators and tests. Where supported, bind and await tests with `check` from the project's `@archeonis/unvibe-check` root export. Use the project-local `@archeonis/unvibe-language` validator for static validation, not as evidence of behavior. If tooling is missing, report the gap to the coordinator rather than changing dependencies without authorization.
+
 ## Required context
 
 Project root, assigned scope, exact artifact paths, relevant confirmed contract and applicable skill. Resolve and load unvibe-verification from the installed skill catalog; follow linked references using its directory. If unavailable, report the missing resource. Focus on the assigned responsibility, do not recursively delegate or claim authority over the overall task.
