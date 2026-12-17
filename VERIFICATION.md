@@ -52,4 +52,5 @@ A clean offline `npm ci` on Node.js 26.15.0 / npm 11.21.3 was followed by
 TypeScript projects passed `tsc --noEmit`; parser regeneration and the 43-file
 agent publication allowlist passed. The clean three-tarball consumer passed
 again with the final evaluator and challenge exercised through installed public
-exports. Nothing was published to npm.
+exports. The consumer also passed with an initially empty npm cache using the
+pinned local `antlr4ng@3.0.16` tarball. Nothing was published to npm.
