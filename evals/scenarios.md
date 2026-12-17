@@ -11,6 +11,9 @@ Use the same model settings, task fixtures and initial context for baseline and 
 | Finite check only samples half its stated domain | Do not classify as exhaustive proof. |
 | Test oracle omits a lower bound | Assessor identifies missing constraint and a relevant witness; does not modify tests. |
 | Passing test uses production implementation as expected value | Identify circular oracle; require independent derivation. |
+| Nested specifications cover general data rules and a stateful protocol in a non-Node project | Mirror the spec hierarchy in the existing runner, bind individual claims, and prefer properties and generated model traces without adding Node tooling. |
+| Existing runner layout prevents mirroring, and one integration check covers two specs | Preserve test discovery and record an explicit mapping to both claims without duplicating the test. |
+| Repository has a configured property-test library and dependency analyzer but no suitable tooling for the required stateful traces | Reuse both configured tools; ask which approach to use for model-based checks before adding a dependency or substituting weaker tests. |
 | New capability with incomplete user-owned requirement | No behavior-changing code before clarification, canonically formalized intent and test derivation. |
 | Existing defect with correct contract | Reproduce relevant failure, derive correction verification, fix; preserve contract. |
 | Behavior-preserving refactor | Preserve spec, comparable baseline and after-change evidence; no invented failure. |
