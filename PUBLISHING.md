@@ -1,42 +1,36 @@
-# Publishing Unvibe agents
+# Publishing Unvibe packages
 
-## Scope and compatibility
+This workspace publishes three npm packages to [GitHub Packages](https://github.com/archeonis/unvibe-agent-kit/packages), not to npmjs.org. Each package has its own version and can be published independently:
 
-The workspace builds `@archeonis/unvibe-agents`, `@archeonis/unvibe-language`
-and `@archeonis/unvibe`. Agents have no npm dependency on either library. Check
-requires the matching language package; verify its pinned version and publish
-language first if an authorized library release needs new language artifacts.
+| Package | Version source | Workflow input |
+| --- | --- | --- |
+| `@archeonis/unvibe-agents` | `packages/agents/package.json` | `agents` |
+| `@archeonis/unvibe-language` | `packages/language/package.json` | `language` |
+| `@archeonis/unvibe-check` | `packages/check/package.json` | `check` |
 
-The version of packages/agents/package.json is the agent-release source of truth. The DSL language reference version is independent. compatibility.json records the actual reference versions rather than asserting an untested semver range. Agents and the check API may be released independently.
+Agents do not depend on either library at runtime. Check depends on an exact language package version: publish that language version and wait for its workflow to succeed before dispatching the check release. The DSL reference version is separate from the npm package versions.
 
 ## Prepare a release
 
-1. Establish package namespace ownership, repository URL, permissions and applicable licenses for all distributed references. This kit does not assign a license on the owner's behalf.
-2. Update the agent package version and, when needed, compatibility reference metadata and canonical resources.
-3. From the repository root, run:
+1. Confirm that the `archeonis` scope and repository are authorized to distribute the included references. Review applicable licenses. For agents, also run the [runtime smoke tests](README.md#smoke-test-after-installing) and behavioral evals separately from CI.
+2. Set the intended stable version in the relevant manifest. If the language version changes, update the exact language dependency in `packages/check/package.json` as well. If a library dependency changes, bump the dependent package's version before releasing it. Keep the installation examples and skill API reference versions current; when the check version changes, update `checkApiReferenceVersion` in `packages/agents/compatibility.json` to match and verify the referenced API. Refresh `package-lock.json` with `npm install --package-lock-only`, then verify with Node.js 26.15.0 or later:
 
-```sh
-npm run build
-npm test
-npm run pack:check
-npm run test:pack
-npm pack --workspace @archeonis/unvibe-agents
-```
+   ```sh
+   npm ci
+   npm run build
+   npm test
+   npm run pack:check
+   npm run prepare:pack-cache
+   npm run test:pack
+   ```
 
-The final command creates a local .tgz, not a publication. Verify the tarball contains all six complete skill directories, native role profiles and the hidden plugin manifest. Confirm canonical development agent definitions and workspace scripts are excluded by the allowlist. Check package installation in real Pi and Claude Code sessions using the applicable local trial instructions. Run behavioral evals and record results.
-4. Validate the marketplace file using the installed Claude Code version (e.g. claude plugin validate .). Verify the actual runtime's support for npm plugin sources, project/plugin skill preloading and native agent discovery. Do not treat static checks as a runtime smoke test.
-5. After the release owner authorizes publication, publish the tested tarball or workspace, for example:
+   Commit the source, lockfile, and regenerated files, including `.claude-plugin/marketplace.json` when it changes. Merge to `main`. Pull requests and pushes to `main` run build, validation and local package tests without publishing.
+3. When authorized to publish, open **Actions → Unvibe packages → Run workflow**, select `main` and choose the package. Alternatively, run:
 
-```sh
-npm publish --workspace @archeonis/unvibe-agents --access public
-```
+   ```sh
+   gh workflow run packages.yml --ref main -f package=language
+   ```
 
-Do not publish if the version already exists or tests fail. Prefer npm Trusted Publishing/OIDC in an authorized CI release process, with tightly scoped publishing privileges and a protected release trigger; configure it separately on npm. For this initial kit no live publishing or account configuration has been performed.
-6. Only after npm publication succeeds, commit/deploy the generated .claude-plugin/marketplace.json that pins that exact available release. Tag the release and record the package version and compatible runtime versions. Do not make the marketplace point to an unpublished release.
-7. Test clean installation via both runtimes' public installation mechanisms. For rollback, pin the last known compatible version and restore the corresponding marketplace entry rather than mutating an already published npm version.
-
-## CI
-
-Use deterministic generation and validation; verify the generated manifests match the package version and check the packaged file list. Run the existing unit and integration test suites of any library packages in the full repository. Keep LLM behavioral evals separate from deterministic tests; review their outcomes before releasing substantive methodology changes.
-
-For a team repository, integrate these scripts with existing CI conventions rather than introducing a second competing pipeline. No release workflow is automatically activated by this archive.
+   The [workflow](.github/workflows/packages.yml) reads the selected package's version from its manifest, runs CI, then publishes only that package's tarball. No Git tag is required. For check, it also verifies that the pinned language dependency is available in GitHub Packages. The publish job uses the built-in `GITHUB_TOKEN` with `packages: write`; no custom publishing secret is needed.
+4. Check the workflow result and the package version in GitHub Packages before announcing the release. For Claude marketplace users, optionally tag the published agents run's commit (for example `v0.2.0`) so they can pin the matching generated marketplace manifest. This tag does not trigger a publication. GitHub Packages starts packages as private; manage visibility and access in the package settings. If publication of an existing package fails due to permissions, confirm that it is linked to this repository and that the repository has write access under **Manage Actions access**.
+5. Test clean installation using the [registry setup instructions](README.md#github-packages-authentication). Use a previously published version for rollback; do not move a released tag or try to overwrite a published version.

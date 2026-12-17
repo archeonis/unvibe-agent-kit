@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { check, CheckError, evaluateIntegerMembership, findDeclaration, type CheckCallback, type CheckDefinition, type CheckObservations, type SyntaxNode } from "@archeonis/unvibe";
+import { check, CheckError, evaluateIntegerMembership, findDeclaration, type CheckCallback, type CheckDefinition, type CheckObservations, type SyntaxNode } from "@archeonis/unvibe-check";
 import fc from "fast-check";
 import { admit, baselineAdmit, makeQueue } from "../examples/queue.ts";
 

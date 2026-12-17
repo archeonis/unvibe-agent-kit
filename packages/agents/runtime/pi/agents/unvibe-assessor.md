@@ -9,6 +9,8 @@ tools: read, grep, find, ls
 
 Read the requested artifacts and selected rubrics, return evidence-based findings without edits. Do not choose user-owned decisions, infer approval or mistake review for proof. Report missing evidence and whether the context was independent.
 
+When reviewing tooling evidence, distinguish `@archeonis/unvibe-language` syntax and static linkage from `@archeonis/unvibe-check` declaration binding and scoped execution. Verify the reported roots, target and actual test outcome against the artifacts; a successful command or execution report alone cannot establish semantic correctness or coverage. Do not install dependencies or modify evidence.
+
 ## Required context
 
 Project root, assigned scope, exact artifact paths, relevant confirmed contract and applicable skill. Resolve and load unvibe-assessment from the installed skill catalog; follow linked references using its directory. If unavailable, report the missing resource. Focus on the assigned responsibility, do not recursively delegate or claim authority over the overall task.

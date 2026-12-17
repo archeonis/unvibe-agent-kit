@@ -1,31 +1,51 @@
 # Unvibe check
 
-`@archeonis/unvibe` links ordinary Node tests to canonical Unvibe declarations.
+`@archeonis/unvibe-check` links ordinary Node tests to canonical Unvibe declarations.
 It depends on the public `@archeonis/unvibe-language` API. It does not depend
 on a workflow engine or require any agent, state, or environment flags.
 
-With Node.js **26.15.0 or later**, run from the repository root:
+## Install in a project
+
+Use Node.js **26.15.0 or later**. Configure npm for the `@archeonis` scope at
+`https://npm.pkg.github.com`. Authenticate with
+`npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=legacy`
+using your GitHub username and a classic PAT with `read:packages` as the password.
+Your GitHub account needs access to both check and its pinned language dependency.
+Once the version is published, run from the target project:
+
+```sh
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.1.0
+```
+
+This also installs the pinned language dependency. Add `@archeonis/unvibe-language`
+directly if you use the validator or import from that package by name. To try the
+packages locally before publication, install both built archives in one command:
+
+```sh
+npm install --save-dev /absolute/path/archeonis-unvibe-language-0.1.0.tgz /absolute/path/archeonis-unvibe-check-0.1.0.tgz
+```
+
+## Develop in this repository
+
+Run from the repository root:
 
 ```sh
 npm ci
 npm run build -w @archeonis/unvibe-language
-npm run build -w @archeonis/unvibe
-npm test -w @archeonis/unvibe
+npm run build -w @archeonis/unvibe-check
+npm test -w @archeonis/unvibe-check
 ```
 
-From an isolated copy of the check project, supply the matching built language
-tarball with `npm install --no-save /absolute/path/archeonis-unvibe-language-0.1.0.tgz`,
-then use `npm run build` and `npm test`. For a test-only consumer, install
-both the language and check tarballs as dev dependencies. The root
-`@archeonis/unvibe` export still re-exports the language API and
-`@archeonis/unvibe/Unvibe.g4` still exports the grammar.
+The root `@archeonis/unvibe-check` export also re-exports the language API, and
+`@archeonis/unvibe-check/Unvibe.g4` exports the grammar.
 
 ## Link and execute a check
 
-Import `check` from `@archeonis/unvibe`. Supply a project-relative
+Import `check` from `@archeonis/unvibe-check`. Supply a project-relative
 `specification` entry, a declaration `target`, and the declared `method`,
 `oracle`, and `scope`; `projectRoot` defaults to the current directory.
-Use a callback when the test can assert behavior directly. Use structured
+Await the check inside the test and run it with the project's test command
+(or `node --test` for Node tests). Use a callback when the test can assert behavior directly. Use structured
 observations to compare an independent expectation to the implementation and,
 optionally, a projection from the loaded specification. Each callback receives
 `{ spec, target }`. A regression requires a nonempty `regressionId`.
@@ -46,7 +66,7 @@ A successful call resolves with no value. `CheckError.failure` discriminates:
 | Kind | Stage |
 | --- | --- |
 | `setup` | `definition`, `load`, or `selection`; no test callback ran |
-| `execution` | `callback`, `expected`, `specification`, or `actual`; the original error is in `cause` |
+| `execution` | `callback`, `expected`, `specification`, `actual`, or `report`; the original error is in `cause` |
 | `mismatch` | `specification` or `actual`; includes expected and observed values |
 
 A callback assertion is a test failure, not automatically a counterexample to
@@ -67,7 +87,9 @@ error; if the check itself also failed, an `AggregateError` keeps both errors.
 
 There is no JSON sink or persistent registry. `scope` is caller-provided data,
 not necessarily JSON or safe to export; redact it and validate it before
-implementing a serializer. Reports attest only to invocations that occurred.
+implementing a serializer. Errors may include the scope, cause message and
+expected or observed values; avoid sensitive test data or redact diagnostics
+before sharing them. Reports attest only to invocations that occurred.
 They cannot show absent calls, coverage, oracle independence, or proof.
 
 ## Executable patterns
@@ -85,7 +107,7 @@ installed, add `fast-check@4.11.0` as a development dependency, then run:
 
 ```sh
 mkdir -p unvibe-demo
-cp -R node_modules/@archeonis/unvibe/{tests,examples} unvibe-demo/
+cp -R node_modules/@archeonis/unvibe-check/{tests,examples} unvibe-demo/
 node --test unvibe-demo/tests/examples.test.ts unvibe-demo/tests/challenge.test.ts
 ```
 
@@ -109,7 +131,10 @@ plausible alternate specification. For example, project membership at `5n` from
 show both outcomes. The ordinary regression and installed smoke test use the
 same supported language projection without deriving their expectation from it.
 
-The helper loads both configurations without changing baseline bytes and
+Keep alternate fixtures inside `projectRoot` but outside `spec/`, so the default
+validator does not discover them as canonical entries. Relative imports in an
+alternate resolve from the replaced file's directory. The helper loads both
+configurations without changing baseline bytes and
 requires the same selected entry, declaration identity, kind and source path.
 The caller is responsible for a meaningful common scope and one deterministic
 projection across both graphs. Results separate setup failures (including an
@@ -122,7 +147,7 @@ configuration in this API.
 ## Legacy managed workflow
 
 Managed v4 bindings must explicitly import `check` from
-`@archeonis/unvibe/legacy`. This entry preserves the old string-entry API,
+`@archeonis/unvibe-check/legacy`. This entry preserves the old string-entry API,
 runner diagnostics and challenge protocol. Ordinary inputs never activate
 that protocol. Keep unmanaged tests on the root export and migrate only tests
 that still run through a managed workflow. Load and selection errors on the

@@ -3,7 +3,24 @@
 `@archeonis/unvibe-language` parses, loads, and statically links Unvibe v6.25.
 It has no dependency on the check package, an agent, or a workflow.
 
-With Node.js **26.15.0 or later**, run from the repository root:
+## Install in a project
+
+Use Node.js **26.15.0 or later**. Configure npm for the `@archeonis` scope at
+`https://npm.pkg.github.com`. Authenticate with
+`npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=legacy`
+using your GitHub username and a classic PAT with `read:packages` as the password.
+Once the version is published, run from the target project:
+
+```sh
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.1.0
+```
+
+Use a regular dependency instead if production code imports the API. For a
+local trial before publication, install the built language tarball instead.
+
+## Develop in this repository
+
+Run from the repository root:
 
 ```sh
 npm ci
@@ -19,13 +36,15 @@ The artifact exports this grammar as `@archeonis/unvibe-language/Unvibe.g4`.
 The v6.25 grammar SHA-256 is `b27950503e5546df64d9c4bd2b10d89db8dd8cf74b810bf377d9f606633275fa`.
 The skill copies come from these same bytes and retain their `references/Unvibe.g4` path.
 
-Install the language tarball in a consumer and run the same command in the
-terminal, Pi, Claude Code or CI:
+## Validate a project
+
+With the language package installed, run from the target project root (npm on a
+POSIX shell; use `node_modules/.bin/unvibe-validate.cmd` with npm on Windows):
 
 ```sh
-npm exec -- unvibe-validate --root .
-npm exec -- unvibe-validate --root . --entry spec/main.unvibe --entry spec/helper.unvibe
-npm exec -- unvibe-validate --root . --entry spec/main.unvibe --module-source Tools=vendor/tools.unvibe
+./node_modules/.bin/unvibe-validate --root .
+./node_modules/.bin/unvibe-validate --root . --entry spec/main.unvibe --entry spec/helper.unvibe
+./node_modules/.bin/unvibe-validate --root . --entry spec/main.unvibe --module-source Tools=vendor/tools.unvibe
 ```
 
 Without explicit entries, the command selects all regular `spec/**/*.unvibe`
@@ -59,8 +78,9 @@ containment, duplicate identities, module contracts and visibility, lexical
 bindings, reference kinds and arity, dependency cycles, and the structural
 well-formedness of supported type selections, protocols, compositions and
 refinement links. It does not establish satisfiability, behavioral semantics,
-or that a refinement is correct. The recommended library import is `@archeonis/unvibe-language`;
-`@archeonis/unvibe` re-exports it for consumers of the check package.
+or that a refinement is correct. Version 0.1.0 does not, for example, validate
+regex contents or enforce loop context for `continue` and `done`. The recommended library import is `@archeonis/unvibe-language`;
+`@archeonis/unvibe-check` re-exports it for consumers of the check package.
 
 ## Exact membership for one integer-bound fragment
 

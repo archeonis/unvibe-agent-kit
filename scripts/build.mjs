@@ -43,7 +43,11 @@ await mkdir(join(root, ".claude-plugin"), { recursive: true });
 await writeFile(join(root, ".claude-plugin/marketplace.json"), json({
   name: "archeonis", owner: { name: "Archeonis" },
   plugins: [{
-    name: plugin, source: { source: "npm", package: metadata.name, version: metadata.version },
+    name: plugin,
+    source: {
+      source: "npm", package: metadata.name, version: metadata.version,
+      registry: metadata.publishConfig.registry,
+    },
   }],
 }));
 await copyFile(join(root, "packages/language/grammar/Unvibe.g4"), join(pkg, "skills/unvibe-specification/references/Unvibe.g4"));

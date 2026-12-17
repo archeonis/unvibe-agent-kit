@@ -8,10 +8,11 @@
   "scripts": {
     "build": "npm run build:agents && npm run build:libraries",
     "build:agents": "node scripts/build.mjs",
-    "build:libraries": "npm run build -w @archeonis/unvibe-language && npm run build -w @archeonis/unvibe",
+    "build:libraries": "npm run build -w @archeonis/unvibe-language && npm run build -w @archeonis/unvibe-check",
     "validate": "node scripts/validate.mjs",
-    "test": "npm run validate && npm test -w @archeonis/unvibe-language && npm test -w @archeonis/unvibe",
+    "test": "npm run validate && npm test -w @archeonis/unvibe-language && npm test -w @archeonis/unvibe-check",
     "pack:check": "node scripts/check-package.mjs",
+    "prepare:pack-cache": "node scripts/prepare-pack-cache.mjs",
     "test:pack": "npm run build && node --test scripts/library-pack.test.mjs"
   }
 }
