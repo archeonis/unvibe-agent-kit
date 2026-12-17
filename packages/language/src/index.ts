@@ -1,3 +1,4 @@
+export { evaluateIntegerMembership, type IntegerMembership } from "./integer-membership.ts";
 export { validateProject, type ValidationOptions } from "./validate.ts";
 export { loadSpecification } from "./load.ts";
 export type { LoadOptions } from "./load.ts";

@@ -57,3 +57,15 @@ identifies a resolved obligation, not a result or proof. Validation applies the
 it does not establish satisfiability, behavioral semantics, or that a
 refinement is correct. The recommended library import is `@archeonis/unvibe-language`;
 `@archeonis/unvibe` re-exports it for consumers of the check package.
+
+## Exact membership for one integer-bound fragment
+
+`evaluateIntegerMembership(declaration, value)` accepts an exact `bigint` and a
+parsed declaration of the form `type Name int where self < N end type` or the
+inclusive `<=` variant. `N` is an unsigned decimal integer literal with an
+optional unary minus. All comparisons use mathematical integers. The result
+is `{ kind: "evaluated", member }` for that single value or
+`{ kind: "unsupported", reason, span }` outside the fragment. In particular,
+aliases, parentheses, compound predicates, arithmetic and attachments are not
+evaluated. This is a concrete judgment for one supplied value, not a proof,
+solver, or fallback for the rest of the language.

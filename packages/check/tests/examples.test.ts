@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { check, CheckError, findDeclaration, type CheckCallback, type CheckDefinition, type CheckObservations, type SyntaxNode } from "@archeonis/unvibe";
+import { check, CheckError, evaluateIntegerMembership, findDeclaration, type CheckCallback, type CheckDefinition, type CheckObservations, type SyntaxNode } from "@archeonis/unvibe";
 import fc from "fast-check";
 import { admit, baselineAdmit, makeQueue } from "../examples/queue.ts";
 
@@ -24,11 +24,9 @@ function observesBoundary(realization: typeof admit): CheckObservations {
     expected: () => false, // Directly derived from the exclusive bound at 5.
     specification: ({ spec, target }) => {
       assert.deepEqual(leaves(target.syntax), ["operation", "Admit", "input", ":", "Bounds", ".", "Size", "end", "operation"]);
-      const source = leaves(findDeclaration(spec, ["Bounds", "Size"]).syntax);
-      const bound = source[6];
-      assert.match(bound, /^\d+$/);
-      assert.deepEqual(source, ["type", "Size", "int", "where", "self", "<", bound, "end", "type"]);
-      return 5n < BigInt(bound);
+      const result = evaluateIntegerMembership(findDeclaration(spec, ["Bounds", "Size"]), 5n);
+      if (result.kind === "unsupported") assert.fail(result.reason);
+      return result.member;
     },
     actual: () => realization(5),
   };
