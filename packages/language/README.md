@@ -14,10 +14,17 @@ runtime adapter bindings in host configuration, outside the specification.
 
 ## Install in a project
 
-Use Node.js **26.15.0 or later**. Configure npm for the `@archeonis` scope at
-`https://npm.pkg.github.com`. Authenticate with
-`npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=legacy`
-using your GitHub username and a classic PAT with `read:packages` as the password.
+Use Node.js **26.15.0 or later**. This package is published to GitHub Packages,
+not npmjs.org. Configure the `@archeonis` scope and authenticate:
+
+```sh
+npm config set @archeonis:registry https://npm.pkg.github.com --location=user
+npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=legacy
+```
+
+Use your GitHub username and a personal access token (classic) with
+`read:packages` as the password. Your account must have access to this package.
+Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
