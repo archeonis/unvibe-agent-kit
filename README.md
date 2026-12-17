@@ -180,6 +180,10 @@ with the user. Report self-review if no isolated delegation is available.
 
 Agent role restrictions are instructions, not a sandbox.
 
+## License
+
+[Apache License 2.0](LICENSE)
+
 ## Runtime references
 
 - https://docs.pi.dev/latest/packages
