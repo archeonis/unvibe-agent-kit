@@ -13,7 +13,7 @@ Your GitHub account needs access to both check and its pinned language dependenc
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.1.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.2.0
 ```
 
 This also installs the pinned language dependency. Add `@archeonis/unvibe-language`
@@ -21,7 +21,7 @@ directly if you use the validator or import from that package by name. To try th
 packages locally before publication, install both built archives in one command:
 
 ```sh
-npm install --save-dev /absolute/path/archeonis-unvibe-language-0.1.0.tgz /absolute/path/archeonis-unvibe-check-0.1.0.tgz
+npm install --save-dev /absolute/path/archeonis-unvibe-language-0.2.0.tgz /absolute/path/archeonis-unvibe-check-0.2.0.tgz
 ```
 
 ## Develop in this repository
@@ -51,8 +51,7 @@ optionally, a projection from the loaded specification. Each callback receives
 
 For multiple roots, pass an array as `specification` and name the canonical
 project-relative `entry` to select from. Pass `moduleSources` as a
-`ReadonlyMap<string, string>` for explicit wildcard import mappings. A module
-or external module is selected with `target: { module: ["Orders"] }`; this
+`ReadonlyMap<string, string>` for explicit wildcard import mappings. A module is selected with `target: { module: ["Orders"] }`; this
 uses the entry's import closure and does not change member visibility.
 
 The structured form awaits `expected`, then optional `specification`, then
@@ -123,8 +122,8 @@ either as verification of unobserved behavior or of every refinement claim.
 Use `challenge(definition, { alternate: { replaces, file }, project, expected })`
 when testing whether an independent expectation at a specific input detects a
 plausible alternate specification. For example, project membership at `5n` from
-`int where self < 5`; the alternate `self <= 5` changes that observation, while
-`self < 4` survives this input. The [challenge tests](tests/challenge.test.ts)
+`Restricted(Int, x => x < 5)`; changing the bound to `x <= 5` changes that
+observation, while `x < 4` survives this input. The [challenge tests](tests/challenge.test.ts)
 show both outcomes.
 
 Keep alternate fixtures inside `projectRoot` but outside `spec/`, so the default

@@ -5,16 +5,16 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { challenge, evaluateIntegerMembership, type ChallengeOptions } from "@archeonis/unvibe-check";
 
-const source = (body: string) => `module Limits type Size ${body} end type end module`;
-const original = source("int where self < 5");
+const source = (body: string) => `module Limits type Size = ${body} end type end module`;
+const original = source("Restricted(Int, x => x < 5)");
 async function fixture(t: TestContext) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-challenge-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   const write = (file: string, text: string) => writeFile(join(projectRoot, file), text);
-  await write("base.unvibe", original);
-  const definition = { projectRoot, specification: "base.unvibe", target: ["Limits", "Size"] };
+  await write("base.uv", original);
+  const definition = { projectRoot, specification: "base.uv", target: ["Limits", "Size"] };
   const options = {
-    alternate: { replaces: "base.unvibe", file: "alternate.unvibe" },
+    alternate: { replaces: "base.uv", file: "alternate.uv" },
     expected: () => false, // independently reviewed expectation at the supplied boundary
     project: ({ target }) => {
       const result = evaluateIntegerMembership(target, 5n);
@@ -27,33 +27,33 @@ async function fixture(t: TestContext) {
 
 test("explicit challenge distinguishes the off-by-one alternate but not one surviving the scope", async (t) => {
   const { write, definition, options } = await fixture(t);
-  const compared = { kind: "compared", entry: "base.unvibe", targetId: '["Limits","Size"]' };
-  await write("alternate.unvibe", source("int where self <= 5"));
+  const compared = { kind: "compared", entry: "base.uv", targetId: '["Limits","Size"]' };
+  await write("alternate.uv", source("Restricted(Int, x => x <= 5)"));
   assert.deepEqual(await challenge(definition, options), {
     ...compared, changed: true, baselineMatches: true, alternateMatches: false, distinguishes: true,
   });
   assert.deepEqual(await challenge(definition, { ...options, expected: () => true }), {
     ...compared, changed: true, baselineMatches: false, alternateMatches: true, distinguishes: false,
   });
-  await write("alternate.unvibe", source("int where self < 4"));
+  await write("alternate.uv", source("Restricted(Int, x => x < 4)"));
   assert.deepEqual(await challenge(definition, options), {
     ...compared, changed: false, baselineMatches: true, alternateMatches: true, distinguishes: false,
   });
-  assert.equal(await readFile(join(definition.projectRoot, "base.unvibe"), "utf8"), original);
+  assert.equal(await readFile(join(definition.projectRoot, "base.uv"), "utf8"), original);
 });
 
 test("invalid candidates and observation failures cannot become discrimination evidence", async (t) => {
   const { write, definition, options } = await fixture(t);
   const diagnostic = (result: Awaited<ReturnType<typeof challenge>>) => "stage" in result ? [result.kind, result.stage] : [result.kind];
   const neverProject = { ...options, project: () => assert.fail("projection ran before setup completed") };
-  await write("alternate.unvibe", "module Broken");
+  await write("alternate.uv", "module Broken");
   assert.deepEqual(diagnostic(await challenge({ ...definition, specification: [] }, neverProject)), ["setup-error", "baseline"]);
   assert.deepEqual(diagnostic(await challenge(definition, neverProject)), ["setup-error", "alternate"]);
   const noAlternate = Reflect.apply(challenge, undefined, [definition, { ...neverProject, alternate: undefined }]);
   assert.deepEqual(diagnostic(await noAlternate), ["setup-error", "alternate"]);
-  await write("alternate.unvibe", "module Limits operation Size end operation end module");
+  await write("alternate.uv", "module Limits term Size:Int = 4 end term end module");
   assert.deepEqual(diagnostic(await challenge(definition, neverProject)), ["setup-error", "comparability"]);
-  await write("alternate.unvibe", source("int where self < 5 and self >= 0"));
+  await write("alternate.uv", source("Restricted(Int, x => x < 5 and x >= 0)"));
   assert.deepEqual(diagnostic(await challenge(definition, options)), ["observation-error", "alternate"]);
   const cause = new Error("cannot derive expected");
   assert.deepEqual(await challenge(definition, { ...options, expected: () => { throw cause; } }), { kind: "observation-error", stage: "expected", cause });

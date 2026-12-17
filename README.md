@@ -1,7 +1,7 @@
-# Unvibe Agent Kit 0.2.0
+# Unvibe Agent Kit 0.3.0
 
 Unvibe is a specification-first, test-driven development methodology. Define
-required behavior in canonical `.unvibe` specifications, derive executable tests
+required behavior in canonical `.uv` specifications, derive executable tests
 independently, then implement the behavior.
 
 ## Repository layout
@@ -9,7 +9,9 @@ independently, then implement the behavior.
 This repository contains the agent distribution and two independently installable
 npm libraries: [`@archeonis/unvibe-language`](packages/language/README.md) for parsing,
 linking and validation, and [`@archeonis/unvibe-check`](packages/check/README.md) for
-specification-linked tests.
+specification-linked tests. The language package includes the twelve v7 standard library
+modules as ordinary `.uv` sources. See the [language guide](packages/language/README.md#standard-library)
+for imports and validation.
 
 ```text
 unvibe-agent-kit/
@@ -35,7 +37,7 @@ unvibe-agent-kit/
 
 `@archeonis/unvibe-agents` includes six shared skills, eight assessment rubrics,
 and three specialist roles for Pi and Claude Code. The skills reference check
-0.1.0 and language v6.25, as recorded in
+0.2.0 and language v7, as recorded in
 [`compatibility.json`](packages/agents/compatibility.json). See the
 [specification layout](packages/agents/skills/unvibe-specification/references/project-layout.md)
 and [test layout](packages/agents/skills/unvibe-verification/references/test-layout.md)
@@ -85,11 +87,11 @@ project, after the corresponding versions have been published:
 
 ```sh
 # For static validation or direct use of the language API
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.1.0
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.2.0
 ./node_modules/.bin/unvibe-validate --root .
 
 # For specification-linked Node tests
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.1.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.2.0
 ```
 
 With npm on Windows, use `node_modules/.bin/unvibe-validate.cmd` for the CLI.
@@ -115,7 +117,7 @@ pi install "$PWD/packages/agents"
 After the package has been published:
 
 ```sh
-pi install npm:@archeonis/unvibe-agents@0.2.0
+pi install npm:@archeonis/unvibe-agents@0.3.0
 ```
 
 The package manifest exposes shared skills and the Pi-native agent directory.
@@ -136,10 +138,10 @@ claude --plugin-dir /absolute/path/to/unvibe-agent-kit/packages/agents
 
 After the matching package version is available in GitHub Packages, add the
 marketplace at a ref whose manifest pins that version. Use the matching release
-tag if it exists (here `v0.2.0`), or replace `v0.2.0` with the published commit SHA:
+tag if it exists (here `v0.3.0`), or replace `v0.3.0` with the published commit SHA:
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.2.0'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.3.0'
 claude plugin install unvibe@archeonis
 ```
 

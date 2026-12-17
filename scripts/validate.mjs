@@ -24,7 +24,7 @@ for (const name of skills) {
   assert.match(body,new RegExp("^---\\nname: "+name+"\\ndescription: "));
 }
 const skillFiles = await files(skillRoot);
-for (const file of skillFiles.filter(x=>x.endsWith(".md")&&!x.endsWith("language-reference-v6.25.md"))) {
+for (const file of skillFiles.filter(x=>x.endsWith(".md"))) {
   const body = await readFile(file,"utf8");
   for (const m of body.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
     if (/^(https?:|mailto:)/.test(m[1])) continue;
@@ -70,7 +70,7 @@ assert.deepEqual(marketplace.plugins,[{name:claude.name,source:{
   source:"npm",package:metadata.name,version:metadata.version,registry:metadata.publishConfig.registry,
 }}]);
 const compatibility = await readJson(join(pkg,"compatibility.json"));
-assert.equal(compatibility.languageReferenceVersion,"6.25");
+assert.equal(compatibility.languageReferenceVersion,"7");
 assert.equal(compatibility.checkApiReferenceVersion,(await readJson(join(root,"packages/check/package.json"))).version);
 assert.deepEqual(await readFile(join(skillRoot,"unvibe-specification/references/Unvibe.g4")),
   await readFile(join(root,"packages/language/grammar/Unvibe.g4")),"Packaged grammar diverges from the parser source; run npm run build:agents");

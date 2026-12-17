@@ -1,0 +1,57 @@
+import "./relation.uv"
+
+module Graph
+
+    requires
+        Relation.*
+    end requires
+
+    provides
+        Value Valid Integrity PositiveClosure Closure Reach
+        PositiveReachable Reachable Acyclic Induced
+    end provides
+
+    type Value(S:U₀) =
+        exact product nodes:Set(S), edges:Relation.Value(S,S) end product
+    end type
+
+    predicate Integrity(S:U₀,g:Value(S)) =
+        forall e in g.edges where e.first in g.nodes and e.second in g.nodes end forall
+    end predicate
+
+    type Valid(S:U₀) = Restricted(Value(S),g => Integrity(S,g))
+    end type
+
+
+    // At most |V|² additions; actual collection operations, not Members.
+    term PositiveClosure(S:U₀,g:Valid(S)):Relation.Value(S,S) =
+        repeat(cardinality(g.nodes)*cardinality(g.nodes), g.edges,
+               (index,acc) => acc union Relation.Compose(S,S,S,acc,g.edges))
+    end term
+
+    term Closure(S:U₀,g:Valid(S)):Relation.Value(S,S) =
+        PositiveClosure(S,g) union collect set s in g.nodes yield product first:s,second:s end product end collect
+    end term
+
+    term Reach(S:U₀,g:Valid(S),seeds:Set(S)):Set(S) =
+        Relation.Image(S,S,Closure(S,g),seeds)
+    end term
+
+    predicate PositiveReachable(S:U₀,g:Valid(S),a:S,b:S) =
+        product first:a,second:b end product in PositiveClosure(S,g)
+    end predicate
+
+    predicate Reachable(S:U₀,g:Valid(S),a:S,b:S) =
+        product first:a,second:b end product in Closure(S,g)
+    end predicate
+
+    predicate Acyclic(S:U₀,g:Valid(S)) =
+        forall e in PositiveClosure(S,g) where e.first!=e.second end forall
+    end predicate
+
+    term Induced(S:U₀,g:Valid(S),nodes:Set(S)):Valid(S) =
+        product nodes:g.nodes intersection nodes,
+          edges:collect set e in g.edges where e.first in nodes and e.second in nodes yield e end collect
+        end product
+    end term
+end module

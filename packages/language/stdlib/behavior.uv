@@ -1,0 +1,301 @@
+import "./relation.uv"
+import "./operation.uv"
+import "./graph.uv"
+
+module Behavior
+
+    requires
+        Relation.* Operation.* Graph.*
+    end requires
+
+    provides
+        Visible Observation Edge LTS ValidLTS Integrity
+        Underlying SilentGraph ReachableStates PreterminalGraph PreterminalReachable DeadlockFree
+        NoSilentDivergence Progress NoPreterminalCycles Terminates Context Next
+        Action Machine ValidMachine MachineIntegrity EffectiveNext Project
+        Offer ActionTarget RefinementRecord MappedRefinement ValidMaps WeakVisible
+        Match GreatestSimulation OfferedInputs InputsPreserved InitialCorrespondence ExternalInitialPreserved
+        TerminalCorrespondence Refines ValidRefinement
+    end provides
+
+    type Visible(L:U₀,I:U₀,O:U₀) =
+        exact product label:L, input:I, output:O end product
+    end type
+
+    type Observation(L:U₀,I:U₀,O:U₀) =
+        sum Tau:Unit, Visible:Visible(L,I,O) end sum
+    end type
+
+    type Edge(S:U₀,L:U₀,I:U₀,O:U₀) =
+        exact product source:S, observation:Observation(L,I,O), target:S end product
+    end type
+
+    type LTS(S:U₀,L:U₀,I:U₀,O:U₀) =
+        exact product
+            nodes:Set(S)
+            initial:Set(S)
+            terminal:Set(S)
+            labels:Set(L)
+            inputLabels:Set(L)
+            edges:Set(Edge(S,L,I,O))
+        end product
+    end type
+
+    predicate Integrity(S:U₀,L:U₀,I:U₀,O:U₀,m:LTS(S,L,I,O)) =
+        cardinality(m.initial)>0
+        and (forall s in m.initial union m.terminal where s in m.nodes end forall)
+        and (forall l in m.inputLabels where l in m.labels end forall)
+        and (forall e in m.edges where e.source in m.nodes and e.target in m.nodes
+            and match e.observation
+            case Tau(u) then true end case
+            case Visible(v) then v.label in m.labels end case
+        end match end forall)
+    end predicate
+
+    type ValidLTS(S:U₀,L:U₀,I:U₀,O:U₀) =
+        Restricted(LTS(S,L,I,O),m => Behavior.Integrity(S,L,I,O,m))
+    end type
+
+    term Underlying(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Graph.Valid(S) =
+        product nodes:m.nodes,edges:collect set e in m.edges yield product first:e.source,second:e.target end product end collect end product
+    end term
+
+    term SilentGraph(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Graph.Valid(S) =
+        product nodes:m.nodes,edges:collect set e in m.edges where tag(e.observation)=Tau yield product first:e.source,second:e.target end product end collect end product
+    end term
+
+    term ReachableStates(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Set(S) =
+        Graph.Reach(S,Underlying(S,L,I,O,m),m.initial)
+    end term
+
+    term PreterminalGraph(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Graph.Valid(S) =
+        product nodes:m.nodes,edges:collect set e in m.edges where e.source not in m.terminal yield product first:e.source,second:e.target end product end collect end product
+    end term
+
+    term PreterminalReachable(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Set(S) =
+        Graph.Reach(S,PreterminalGraph(S,L,I,O,m),m.initial)
+    end term
+
+    predicate DeadlockFree(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)) =
+        forall s in ReachableStates(S,L,I,O,m) where s not in m.terminal implies exists e in m.edges where e.source=s end exists end forall
+    end predicate
+
+    predicate NoSilentDivergence(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)) =
+        let pre=PreterminalReachable(S,L,I,O,m) in
+        let g=product nodes:m.nodes,edges:collect set e in m.edges where tag(e.observation)=Tau and e.source not in m.terminal yield product first:e.source,second:e.target end product end collect end product in
+        forall p in Graph.PositiveClosure(S,g) where p.first=p.second implies p.first not in pre end forall
+    end predicate
+
+    predicate NoPreterminalCycles(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)) =
+        forall p in Graph.PositiveClosure(S,PreterminalGraph(S,L,I,O,m)) where p.first=p.second implies p.first not in PreterminalReachable(S,L,I,O,m) end forall
+    end predicate
+
+    predicate Progress(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)) =
+        DeadlockFree(S,L,I,O,m) and NoSilentDivergence(S,L,I,O,m)
+    end predicate
+
+    // Nontermination and stuck paths are independently observable.
+    predicate Terminates(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)) =
+        NoPreterminalCycles(S,L,I,O,m)
+    end predicate
+
+
+    // Machine contracts retain all admitted operation tuples, including
+    // environment values and unreachable states, before projection.
+    type Context(S:U₀,E:U₀) = exact product state:S, environment:E end product
+    end type
+
+    type Next(S:U₀) = sum Keep:Unit, Replace:S end sum
+    end type
+
+    type Action(S:U₀,E:U₀,I:U₀,O:U₀) =
+        exact product
+            silent:Bool
+            contract:Operation.Admissible(
+                Operation.Arguments(Context(S,E),I),Operation.Results(Next(S),O))
+        end product
+    end type
+
+    type Machine(S:U₀,E:U₀,L:U₀,I:U₀,O:U₀) =
+        exact product
+            states:Set(S)
+            initial:Set(S)
+            terminal:Set(S)
+            inputLabels:Set(L)
+            actions:Map(L,Action(S,E,I,O))
+        end product
+    end type
+
+    term EffectiveNext(S:U₀,s:S,n:Next(S)):S =
+        match n case Keep(u) then s end case case Replace(t) then t end case end match
+    end term
+
+    predicate MachineIntegrity(S:U₀,E:U₀,L:U₀,I:U₀,O:U₀,m:Machine(S,E,L,I,O)) =
+        cardinality(m.initial)>0
+        and (forall s in m.initial union m.terminal where s in m.states end forall)
+        and (forall l in m.inputLabels where exists entry in entries(m.actions) where entry.key=l and entry.value.silent=false end exists end forall)
+        and (forall entry in entries(m.actions), d in entry.value.contract.domain where d.context.state in m.states end forall)
+        and (forall entry in entries(m.actions), p in entry.value.contract.outcomes where EffectiveNext(S,p.first.context.state,p.second.next) in m.states end forall)
+    end predicate
+
+    type ValidMachine(S:U₀,E:U₀,L:U₀,I:U₀,O:U₀) =
+        Restricted(Machine(S,E,L,I,O),m => MachineIntegrity(S,E,L,I,O,m))
+    end type
+
+    term Project(S:U₀,E:U₀,L:U₀,I:U₀,O:U₀,m:ValidMachine(S,E,L,I,O)):ValidLTS(S,L,I,O) =
+        product nodes:m.states, initial:m.initial, terminal:m.terminal,
+          labels:collect set entry in entries(m.actions) where entry.value.silent=false yield entry.key end collect,
+          inputLabels:m.inputLabels,
+          edges:collect set entry in entries(m.actions), p in entry.value.contract.outcomes yield product
+            source:p.first.context.state,
+            target:EffectiveNext(S,p.first.context.state,p.second.next),
+            observation:if entry.value.silent=true then Tau(unit)
+                else Visible(product label:entry.key,input:p.first.input,output:p.second.output end product)
+        end product end collect
+        end product
+    end term
+
+
+    // Refine typed LTS values. CS/AS are original state values, not IDs.
+    // Input translation is labels+payload, separately from output choices.
+    type ActionTarget(AL:U₀) = sum Silent:Unit, Label:AL end sum
+    end type
+
+    type Offer(L:U₀,I:U₀) = exact product label:L, input:I end product
+    end type
+
+    type RefinementRecord(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀) =
+        exact product
+            concrete:ValidLTS(CS,CL,CI,CO)
+            abstract:ValidLTS(AS,AL,AI,AO)
+            gluing:Relation.Value(CS,AS)
+            actions:Map(CL,ActionTarget(AL))
+            observations:Relation.Value(Visible(CL,CI,CO),Visible(AL,AI,AO))
+            inputs:Relation.Value(Offer(CL,CI),Offer(AL,AI))
+            // Explicit operation refinement witnesses for changed representations.
+            translations:Set(Operation.ValidRefinement(Offer(AL,AI),AO,Offer(CL,CI),CO))
+            // Independently supplied externally required abstract initial states.
+            requiredInitial:Set(AS)
+        end product
+    end type
+
+
+    // Quantify entries; no possibly missing map lookup here.
+    predicate ValidMaps(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
+                        r:RefinementRecord(CS,CL,CI,CO,AS,AL,AI,AO)) =
+        keys(r.actions)=r.concrete.labels
+        and (forall e in entries(r.actions) where match e.value
+            case Silent(u) then e.key not in r.concrete.inputLabels end case
+            case Label(l) then l in r.abstract.labels end case
+        end match end forall)
+        and (forall g in r.gluing where g.first in r.concrete.nodes and g.second in r.abstract.nodes end forall)
+        and (forall a in r.requiredInitial where a in r.abstract.initial end forall)
+        and (forall p in r.observations where product key:p.first.label,value:Label(p.second.label) end product in entries(r.actions)
+            and ((p.first.input=p.second.input and p.first.output=p.second.output)
+                or exists t in r.translations where product first:product first:product label:p.first.label,input:p.first.input end product,second:p.first.output end product,
+                     second:product first:product label:p.second.label,input:p.second.input end product,second:p.second.output end product
+        end product in t.G end exists) end forall)
+        and (forall p in r.inputs where p.first.label in r.concrete.inputLabels
+            and p.second.label in r.abstract.inputLabels
+            and product key:p.first.label,value:Label(p.second.label) end product in entries(r.actions)
+            and (p.first.input=p.second.input or exists t in r.translations where product first:p.second,second:p.first end product in t.H end exists) end forall)
+        and (forall p in r.observations where p.second.label in r.abstract.inputLabels implies
+                product first:product label:p.first.label,input:p.first.input end product,
+                 second:product label:p.second.label,input:p.second.input end product
+        end product in r.inputs end forall)
+    end predicate
+
+    type MappedRefinement(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀) =
+        Restricted(RefinementRecord(CS,CL,CI,CO,AS,AL,AI,AO),
+                   r => ValidMaps(CS,CL,CI,CO,AS,AL,AI,AO,r))
+    end type
+
+
+    // Weak visible edge = tau* ; one visible edge ; tau*.
+    term WeakVisible(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Set(Edge(S,L,I,O)) =
+        let tau=Graph.Closure(S,SilentGraph(S,L,I,O,m)) in
+        collect set p in tau,e in m.edges,q in tau where p.second=e.source and e.target=q.first and tag(e.observation)=Visible yield product source:p.first,observation:e.observation,target:q.second end product end collect
+    end term
+
+    predicate Match(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
+                    r:MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO),
+                    e:Edge(CS,CL,CI,CO),a:AS,b:AS) =
+        match e.observation
+            case Tau(u) then Graph.Reachable(AS,SilentGraph(AS,AL,AI,AO,r.abstract),a,b) end case
+            case Visible(v) then exists k in entries(r.actions) where k.key=v.label and
+                match k.value
+            case Silent(u) then Graph.Reachable(AS,SilentGraph(AS,AL,AI,AO,r.abstract),a,b) end case
+            case Label(l) then exists w in WeakVisible(AS,AL,AI,AO,r.abstract) where w.source=a and w.target=b and
+                        match w.observation
+            case Tau(u) then false end case
+            case Visible(z) then z.label=l and product first:v,second:z end product in r.observations end case
+        end match end exists end case
+        end match end exists end case
+        end match
+    end predicate
+
+    term GreatestSimulation(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
+                             r:MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO)):
+                             Relation.Value(CS,AS) =
+        let cReach=ReachableStates(CS,CL,CI,CO,r.concrete) in
+        let aReach=ReachableStates(AS,AL,AI,AO,r.abstract) in
+        let start=collect set p in r.gluing where p.first in cReach and p.second in aReach yield p end collect in
+        repeat(cardinality(start),start,(index,acc)=>
+            collect set p in acc where
+                forall e in r.concrete.edges where e.source=p.first implies
+                    exists q in acc where q.first=e.target
+                        and Match(CS,CL,CI,CO,AS,AL,AI,AO,r,e,p.second,q.second) end exists end forall yield p end collect)
+    end term
+
+    term OfferedInputs(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O),s:S):Set(Offer(L,I)) =
+        collect set e in WeakVisible(S,L,I,O,m),
+            Visible(v) matches e.observation where e.source=s and v.label in m.inputLabels yield product label:v.label,input:v.input end product end collect
+    end term
+
+    predicate InputsPreserved(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
+                    r:MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO),
+                    sim:Relation.Value(CS,AS)) =
+        forall p in sim, a in OfferedInputs(AS,AL,AI,AO,r.abstract,p.second) where exists c in OfferedInputs(CS,CL,CI,CO,r.concrete,p.first) where product first:c,second:a end product in r.inputs end exists end forall
+    end predicate
+
+    predicate InitialCorrespondence(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
+                    r:MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO),
+                    sim:Relation.Value(CS,AS)) =
+        forall c in r.concrete.initial where exists a in r.abstract.initial where product first:c,second:a end product in sim end exists end forall
+    end predicate
+
+    predicate ExternalInitialPreserved(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
+                    r:MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO),
+                    sim:Relation.Value(CS,AS)) =
+        forall a in r.requiredInitial where exists c in r.concrete.initial where product first:c,second:a end product in sim end exists end forall
+    end predicate
+
+    predicate TerminalCorrespondence(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
+                    r:MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO),
+                    sim:Relation.Value(CS,AS)) =
+        forall p in sim where p.first in r.concrete.terminal implies
+            exists a in r.abstract.terminal where Graph.Reachable(AS,SilentGraph(AS,AL,AI,AO,r.abstract),p.second,a)
+                and (forall i in OfferedInputs(AS,AL,AI,AO,r.abstract,a) where exists c in OfferedInputs(CS,CL,CI,CO,r.concrete,p.first) where product first:c,second:i end product in r.inputs end exists end forall) end exists end forall
+    end predicate
+
+
+    // Base LTS contract. Complete external argument domains and composition
+    // synchronization/receptiveness require additional obligations (see README).
+    predicate Refines(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
+                    r:MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO),
+                    requireProgress:Bool) =
+        let sim=GreatestSimulation(CS,CL,CI,CO,AS,AL,AI,AO,r) in
+        InitialCorrespondence(CS,CL,CI,CO,AS,AL,AI,AO,r,sim)
+        and ExternalInitialPreserved(CS,CL,CI,CO,AS,AL,AI,AO,r,sim)
+        and InputsPreserved(CS,CL,CI,CO,AS,AL,AI,AO,r,sim)
+        and TerminalCorrespondence(CS,CL,CI,CO,AS,AL,AI,AO,r,sim)
+        and NoSilentDivergence(CS,CL,CI,CO,r.concrete)
+        and (requireProgress=true implies DeadlockFree(CS,CL,CI,CO,r.concrete))
+    end predicate
+
+    type ValidRefinement(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
+                         requireProgress:Bool) =
+        Restricted(MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO),
+            r => Refines(CS,CL,CI,CO,AS,AL,AI,AO,r,requireProgress))
+    end type
+end module

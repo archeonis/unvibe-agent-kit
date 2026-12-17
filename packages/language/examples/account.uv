@@ -1,0 +1,70 @@
+import "../stdlib/operation.uv"
+import "../stdlib/behavior.uv"
+
+module AccountExample
+
+    requires
+        Operation.* Behavior.*
+    end requires
+
+    provides
+        Balance Amount WithdrawalArguments WithdrawalStep Withdrawal Inc
+        AccountGraph
+    end provides
+
+    type Balance = Restricted(Int,b => b>=0)
+    end type
+
+    type Amount = Restricted(Int,n => n>0)
+    end type
+
+
+    // Genuine dependent product: input is bound by the context value.
+    type WithdrawalArguments = exact product
+        context:Balance
+        input:Restricted(Amount,n => n<=context)
+        end product
+    end type
+
+    type WithdrawalStep = exact product
+        context:Balance
+        input:Restricted(Amount,n => n<=context)
+        next:Literal(context-input)
+        output:Unit
+        end product
+    end type
+
+
+    // independent scoped enumeration of arguments and allowed outcomes.
+    // The host must enumerate an adequate common carrier for both shapes.
+    term Withdrawal:Operation.Admissible(
+            Operation.Arguments(Balance,Amount),Operation.Results(Balance,Unit)) =
+        Operation.FromSteps(Balance,Amount,Balance,Unit,
+            Members(WithdrawalArguments),Members(WithdrawalStep))
+    end term
+
+
+    // Constructive operation, with dependent result contract. Actual
+    // membership can be established exactly even outside the review scope.
+    term Inc(n:Int):Literal(n+1) = n+1
+    end term
+
+
+    // Explicit finite typed graph model and ordinary membership claim.
+    term AccountGraph:Behavior.ValidLTS(Int,String,Unit,Unit) = product
+        nodes:set[0,1,2],
+        initial:set[0],
+        terminal:set[2],
+        labels:set["advance"],
+        inputLabels:set["advance"],
+        edges:set[
+            product source:0,observation:Visible(product label:"advance",input:unit,output:unit end product),target:1 end product,
+            product source:1,observation:Tau(unit),target:2 end product
+        ]
+        end product
+    end term
+
+    term ProgressClaim:Restricted(Unit,u =>
+        Behavior.Progress(Int,String,Unit,Unit,AccountGraph)) = unit
+    end term
+end module

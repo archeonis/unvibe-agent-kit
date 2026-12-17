@@ -1,9 +1,10 @@
+import { elaborateMembers } from "./elaborate.ts";
 import { rejectCycles, type Edge } from "./link-graph.ts";
-import { linkMembers, segmentsOf } from "./link-members.ts";
+import { linkMember } from "./link-members.ts";
 import {
-  atStart, declarationId, nameOf, rules, SpecificationError,
+  atStart, declarationId, nameOf, rules, tokens, SpecificationError,
   type ContractLink, type Declaration, type LoadedDocument, type MemberDeclaration, type ModuleContract,
-  type ModuleDeclaration, type ResolvedReference, type RuleNode, type SatisfactionObligation, type Span, type Specification, type Symbol,
+  type ModuleDeclaration, type ResolvedReference, type RuleNode, type Span, type Specification, type Symbol,
 } from "./model.ts";
 
 // A multi-entry load shares the identity index, not permissions. A shared file
@@ -40,7 +41,7 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
   }
   for (const file of files) {
     for (const declaration of file.declarations) {
-      const span = rules(declaration.syntax, "name")[0].span;
+      const span = tokens(declaration.syntax)[1].span;
       if (declarations.has(declaration.id)) {
         const label = declaration.ownerId === null ? "module" : "declaration";
         throw new SpecificationError(`Duplicate ${label} ${declaration.id}`, span);
@@ -67,18 +68,18 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
     const clauses = new Map<string, RuleNode>();
     for (const wrapper of rules(module.syntax, "moduleMember")) {
       const clause = wrapper.children[0];
-      if (clause.kind !== "rule" || (clause.rule !== "moduleRequires" && clause.rule !== "moduleProvides")) continue;
+      if (clause.kind !== "rule" || (clause.rule !== "requiresBlock" && clause.rule !== "providesBlock")) continue;
       if (clauses.has(clause.rule)) {
-        throw new SpecificationError(`Duplicate ${clause.rule === "moduleProvides" ? "provides" : "requires"} clause`, clause.span);
+        throw new SpecificationError(`Duplicate ${clause.rule === "providesBlock" ? "provides" : "requires"} clause`, clause.span);
       }
       clauses.set(clause.rule, clause);
     }
-    const requirements = clauses.get("moduleRequires");
+    const requirements = clauses.get("requiresBlock");
     if (requirements) requiresClauses.set(module.id, requirements);
     const provides = new Map<string, ContractLink>();
-    const section = clauses.get("moduleProvides");
-    for (const node of section ? rules(section, "name") : []) {
-      const target = member([module.name, nameOf(node)], node.span);
+    const section = clauses.get("providesBlock");
+    for (const node of section ? tokens(section).filter(({ type }) => type === "IDENT") : []) {
+      const target = member([module.name, node.text], node.span);
       if (provides.has(target.id)) throw new SpecificationError(`Duplicate provide ${target.id}`, node.span);
       provides.set(target.id, { targetId: target.id, segments: target.segments, span: node.span });
       exported.add(target.id);
@@ -90,23 +91,23 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
   const moduleEdges = new Map<string, Edge[]>();
   for (const module of modules.values()) {
     const section = requiresClauses.get(module.id);
-    const names = section ? rules(section, "name") : [];
     const required = contracts.get(module.id)!.requires;
-    for (let i = 0; i < names.length; i += 2) {
-      const provider = names[i];
-      const name = names[i + 1];
-      const span = { ...provider.span, end: name.span.end };
-      const segments = [nameOf(provider), nameOf(name)] as const;
+    const edges: Edge[] = [];
+    for (const selector of section ? rules(section, "qualifiedSymbol") : []) {
+      const [provider, , name] = tokens(selector);
+      const { span } = selector;
+      const segments = [provider.text, name.text] as const;
       if (segments[0] === module.name) throw new SpecificationError("Module cannot require its own declaration", span);
       const target = member(segments, span);
       if (!exported.has(target.id)) throw new SpecificationError(`Required declaration ${target.id} is private`, span);
       if (required.has(target.id)) throw new SpecificationError(`Duplicate require ${target.id}`, span);
       required.set(target.id, { targetId: target.id, segments, span });
+      edges.push({ targetId: target.ownerId, span });
       record(span, segments, target.id);
     }
     const seenWildcards = new Set<string>();
-    for (const selector of section ? rules(section, "wildcardReference") : []) {
-      const name = nameOf(rules(selector, "name")[0]);
+    for (const selector of section ? rules(section, "wildcard") : []) {
+      const name = nameOf(selector);
       const id = declarationId([name]);
       const { span } = selector;
       if (id === module.id) throw new SpecificationError("Module cannot require its own declaration", span);
@@ -116,62 +117,41 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
       }
       if (seenWildcards.has(id)) throw new SpecificationError(`Duplicate wildcard require ${id}`, span);
       seenWildcards.add(id);
+      edges.push({ targetId: id, span });
       record(span, [name], id);
       for (const [targetId, link] of contracts.get(id)!.provides) {
         if (!required.has(targetId)) required.set(targetId, { ...link, span });
       }
     }
-    moduleEdges.set(module.id, [...required.values()].map(({ segments, span }) => ({
-      targetId: declarationId([segments[0]]), span,
-    })));
+    moduleEdges.set(module.id, edges);
   }
   rejectCycles(moduleEdges, "Module dependency cycle");
 
-  const dependencies = new Map<string, Edge[]>();
-  function resolveReference(source: Declaration, node: RuleNode): MemberDeclaration {
-    const segments = segmentsOf(node);
-    if (segments.length !== 1 && segments.length !== 2) {
-      throw new SpecificationError("Expected a local name or an exact qualified external name", node.span);
-    }
-    const [head, tail] = segments;
-    const owner = source.segments[0];
-    if (segments.length === 2 && head === owner) {
-      throw new SpecificationError("Local declaration references must be unqualified", node.span);
-    }
-    const target = member(segments.length === 1 ? [owner, head] : [head, tail], node.span);
-    if (target.ownerId !== (source.ownerId ?? source.id)) {
-      if (!exported.has(target.id)) throw new SpecificationError(`Declaration ${target.id} is private`, node.span);
-      if (!contracts.get(source.ownerId ?? source.id)!.requires.has(target.id)) {
-        throw new SpecificationError(`Missing explicit requires for ${target.id}`, node.span);
+  for (const source of members) {
+    const required = contracts.get(source.ownerId)!.requires;
+    linkMember(source, ({ segments, span, headSpan, mayBeConstructor }) => {
+      const [head, tail] = segments;
+      if (tail !== undefined && modules.has(declarationId([head]))) {
+        const target = member([head, tail], span);
+        if (target.ownerId !== source.ownerId) {
+          if (!exported.has(target.id)) throw new SpecificationError(`Declaration ${target.id} is private`, span);
+          if (!required.has(target.id)) throw new SpecificationError(`Missing explicit requires for ${target.id}`, span);
+        }
+        record(span, segments, target.id);
+        return;
       }
-    } else if (exported.has(source.id) && !exported.has(target.id)) {
-      throw new SpecificationError(`Public declaration ${source.id} depends on private declaration ${target.id}`, node.span);
-    }
-    const edge = { targetId: target.id, span: node.span };
-    const edges = dependencies.get(source.id);
-    if (edges) edges.push(edge);
-    else dependencies.set(source.id, [edge]);
-    record(node.span, segments, target.id);
-    return target;
+      const matches = [...required.values()].filter(({ segments }) => segments[1] === head);
+      const local = declarations.get(declarationId([source.segments[0], head]));
+      if (matches.length > 1) {
+        throw new SpecificationError(`Ambiguous name ${JSON.stringify(head)}`, headSpan);
+      }
+      const id = local?.id ?? matches[0]?.targetId;
+      if (id) record(headSpan, [head], id);
+      else if (!mayBeConstructor) throw new SpecificationError(`Unknown name ${JSON.stringify(head)}`, headSpan);
+    });
   }
-  linkMembers(members, symbols, record, resolveReference);
 
-  const satisfactionObligations: SatisfactionObligation[] = [];
-  for (const subject of declarations.values()) {
-    const clauses = subject.ownerId === null
-      ? rules(subject.syntax, "moduleMember").flatMap((node) => rules(node, "satisfiesClause"))
-      : rules(subject.syntax, "satisfiesClause");
-    const attached = new Set<string>();
-    for (const clause of clauses) {
-      const [reference] = rules(clause, "reference");
-      const target = resolveReference(subject, reference);
-      if (target.kind !== "constraint") throw new SpecificationError(`Expected constraint reference, got ${target.kind} ${target.id}`, reference.span);
-      if (attached.has(target.id)) throw new SpecificationError(`Duplicate satisfaction attachment ${target.id}`, reference.span);
-      attached.add(target.id);
-      satisfactionObligations.push({ subjectId: subject.id, constraintId: target.id, span: clause.span });
-    }
-  }
-  rejectCycles(dependencies, "Predicate dependency cycle", (id) => declarations.get(id)?.kind === "predicate");
+  const elaboratedReferences = elaborateMembers(members, references, inClosure);
 
   const linkedContracts: ModuleContract[] = [...contracts].map(([moduleId, { requires, provides }]) => ({
     moduleId, requires: [...requires.values()], provides: [...provides.values()],
@@ -179,7 +159,7 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
   const exports = linkedContracts.flatMap(({ moduleId, provides }) => provides.map(({ targetId, segments }) => ({
     moduleId, targetId, name: segments[1],
   })));
-  return { entry: entries[0], entries, files, symbols, references, contracts: linkedContracts, exports, satisfactionObligations };
+  return { entry: entries[0], entries, files, symbols, references: elaboratedReferences, contracts: linkedContracts, exports };
 }
 
 export class DeclarationNotFoundError extends SpecificationError {

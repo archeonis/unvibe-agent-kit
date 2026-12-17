@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-language",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Unvibe syntax, loading, linking and static validation.",
   "type": "module",
   "engines": { "node": ">=26.15.0" },
@@ -8,10 +8,12 @@
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./Unvibe.g4": "./grammar/Unvibe.g4"
+    "./Unvibe.g4": "./grammar/Unvibe.g4",
+    "./stdlib/*.uv": "./stdlib/*.uv",
+    "./examples/*.uv": "./examples/*.uv"
   },
   "bin": { "unvibe-validate": "./dist/cli.js" },
-  "files": ["dist/", "grammar/"],
+  "files": ["dist/", "grammar/", "stdlib/", "examples/"],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "pretest": "npm run build",

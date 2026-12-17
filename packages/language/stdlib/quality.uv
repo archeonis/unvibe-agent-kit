@@ -1,0 +1,83 @@
+module Quality
+    provides
+        Profile Requirement Observation Applicable ApplicableObservation
+        Accepts Violates Sample MeetsAll HasViolation NonEmptySample
+        TimingObservation AcceptedTiming
+    end provides
+
+    // Values describe the requirement and supplied observation data.
+    // They never grant trust or execute acquisition.
+    type Profile(P:U₀) = exact product
+        id:String
+        configuration:P
+        acquisition:String
+    end product
+    end type
+
+    type Requirement(O:U₀,P:U₀) = exact product
+        id:String
+        subject:String
+        revision:String
+        profile:Profile(P)
+        accepted:U₀
+    end product
+    end type
+
+    type Observation(O:U₀,P:U₀) = exact product
+        requirement:String
+        subject:String
+        revision:String
+        profile:Profile(P)
+        acquisitionId:String
+        value:O
+    end product
+    end type
+
+    // Applicability is an explicit prerequisite, not a measured failure.
+    predicate Applicable(O:U₀,P:U₀,r:Requirement(O,P),o:Observation(O,P)) =
+        r.id!="" and r.subject!="" and r.revision!=""
+        and r.profile.id!="" and r.profile.acquisition!=""
+        and o.acquisitionId!=""
+        and o.requirement=r.id and o.subject=r.subject
+        and o.revision=r.revision and o.profile=r.profile
+    end predicate
+
+    type ApplicableObservation(O:U₀,P:U₀,r:Requirement(O,P)) =
+        Restricted(Observation(O,P),o=>Applicable(O,P,r,o))
+    end type
+
+    predicate Accepts(O:U₀,P:U₀,r:Requirement(O,P),o:ApplicableObservation(O,P,r)) =
+        o.value belongs to r.accepted
+    end predicate
+
+    predicate Violates(O:U₀,P:U₀,r:Requirement(O,P),o:ApplicableObservation(O,P,r)) =
+        not Accepts(O,P,r,o)
+    end predicate
+
+    type Sample(O:U₀,P:U₀,r:Requirement(O,P)) =
+        List(ApplicableObservation(O,P,r))
+    end type
+
+    predicate MeetsAll(O:U₀,P:U₀,r:Requirement(O,P),xs:Sample(O,P,r)) =
+        forall o in xs where Accepts(O,P,r,o) end forall
+    end predicate
+
+    predicate HasViolation(O:U₀,P:U₀,r:Requirement(O,P),xs:Sample(O,P,r)) =
+        exists o in xs where Violates(O,P,r,o) end exists
+    end predicate
+
+    type NonEmptySample(O:U₀,P:U₀,r:Requirement(O,P)) =
+        Restricted(Sample(O,P,r),xs=>cardinality(xs)>0)
+    end type
+
+    // Time unit is explicit in the type; no real-world clock primitive.
+    type TimingObservation = exact product
+        durationMs:Restricted(Int,n=>n>=0)
+        completed:Bool
+    end product
+    end type
+
+    type AcceptedTiming(maxMs:Restricted(Int,n=>n>=0)) =
+        Restricted(TimingObservation,o=>o.completed=true and o.durationMs<=maxMs)
+    end type
+end module

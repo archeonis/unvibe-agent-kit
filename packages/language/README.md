@@ -1,6 +1,16 @@
 # Unvibe language
 
-`@archeonis/unvibe-language` parses, loads, and statically links Unvibe v6.25.
+`@archeonis/unvibe-language` parses and links Unvibe v7 `.uv` sources. V7 has
+four declaration forms: `type`, `term`, `predicate`, and `refinement`. The
+[language reference](../agents/skills/unvibe-specification/references/v7/language.md)
+and [core semantics](../agents/skills/unvibe-specification/references/v7/core-semantics.md)
+describe the language independently of what the validator implements.
+
+When upgrading an older project, rename specification files to `.uv` and update
+imports, check entries, and module-source mappings. Convert removed forms to v7
+contracts as well: for example, use `Restricted` for bounded types, `Operation`
+for operation contracts, and `Behavior` or `Session` for stateful models. Keep
+runtime adapter bindings in host configuration, outside the specification.
 
 ## Install in a project
 
@@ -11,7 +21,7 @@ using your GitHub username and a classic PAT with `read:packages` as the passwor
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.1.0
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.2.0
 ```
 
 Use a regular dependency instead if production code imports the API. For a
@@ -39,23 +49,23 @@ POSIX shell; use `node_modules/.bin/unvibe-validate.cmd` with npm on Windows):
 
 ```sh
 ./node_modules/.bin/unvibe-validate --root .
-./node_modules/.bin/unvibe-validate --root . --entry spec/main.unvibe --entry spec/helper.unvibe
-./node_modules/.bin/unvibe-validate --root . --entry spec/main.unvibe --module-source Tools=vendor/tools.unvibe
+./node_modules/.bin/unvibe-validate --root . --entry spec/main.uv --entry spec/helper.uv
+./node_modules/.bin/unvibe-validate --root . --entry spec/main.uv --module-source Tools=vendor/tools.uv
 ```
 
-Without explicit entries, the command selects all regular `spec/**/*.unvibe`
+Without explicit entries, the command selects all regular `spec/**/*.uv`
 files, in path order, without recursing through nested directory symlinks.
 Explicit entries are also deduplicated and sorted. Paths are relative to the
 project root and imports follow the normal loader rules. Selecting another
 entry never grants implicit permission to use its declarations. A missing or
-empty entry set fails, as do syntax and linking errors; diagnostics include the
+empty entry set fails, as do syntax, linking, and supported static check errors; diagnostics include the
 source path and location. In TypeScript the same operation is available as
 `validateProject({ projectRoot, entries, moduleSources })`, with mappings
 supplied as a `ReadonlyMap<string, string>`.
 
-Use `selectDeclaration(spec, ["Orders", "Submit"], "spec/main.unvibe")`
-for an exact member selection, or `selectDeclaration(spec, { module: ["Orders"] }, "spec/main.unvibe")`
-for a module or external-module wrapper. An explicit entry must match a canonical
+Use `selectDeclaration(spec, ["Orders", "Submit"], "spec/main.uv")`
+for an exact member selection, or `selectDeclaration(spec, { module: ["Orders"] }, "spec/main.uv")`
+for a module wrapper. An explicit entry must match a canonical
 path in `spec.entries`; omit it only for single-entry graphs. Member selection
 still follows `findDeclaration`: locally declared members and explicitly
 required public imports. Module selection sees wrappers in the entry and its
@@ -63,26 +73,35 @@ transitive imports, not disjoint entries, and does not grant access to members
 or change what a source reference may name. Persistent bindings should use
 segment arrays or canonical declaration IDs, not bare names.
 
-The public API exposes the concrete syntax tree, source spans, comments,
-linked declarations and references. To inspect explicit `satisfies` attachments,
-join `spec.satisfactionObligations` to the declarations in `spec.files` by
-`subjectId` and `constraintId`. Each attachment carries its source span and
-identifies a resolved obligation, not a result or proof.
+The API exposes the concrete syntax tree, source spans, comments, declarations,
+module contracts, and linked declaration references. Validation checks syntax,
+import containment, unique declaration identities, module visibility and cycles,
+and applies the same surface elaboration rules to all modules, including the
+standard library. It checks declaration and intrinsic arity, binder positions,
+expression sorts, and primitive operands where they can be inferred from syntax
+and simple annotations. An unresolved call must match a known sum tag, but this
+pass does not establish that a tag belongs to the expected sum or that its
+payload is valid. It does not normalize dependent types, discharge membership
+obligations, admit recursive bodies, or establish that a refinement is valid.
 
-Validation checks complete input syntax, import resolution and project-root
-containment, duplicate identities, module contracts and visibility, lexical
-bindings, reference kinds and arity, dependency cycles, and the structural
-well-formedness of supported type selections, protocols, compositions and
-refinement links. It does not establish satisfiability, behavioral semantics,
-or that a refinement is correct. Version 0.1.0 does not, for example, validate
-regex contents or enforce loop context for `continue` and `done`. The recommended library import is `@archeonis/unvibe-language`;
-`@archeonis/unvibe-check` re-exports it for consumers of the check package.
+## Standard library
+
+The package includes ordinary `.uv` sources for Architecture, Behavior,
+Collection, Composition, Graph, Operation, Quality, Relation, Role, Session,
+Source, and Strings, plus six examples. Resolve a source path with
+`import.meta.resolve("@archeonis/unvibe-language/stdlib/relation.uv")` in Node.
+Keep the relative layout of `stdlib/` when copying modules into a project (for
+example to `vendor/unvibe/stdlib/`), since they import one another by relative
+path. No library is implicitly in scope. Use a relative file import and declare
+`requires Relation.Pair` (or `requires Relation.*`) to use its public symbols.
+For `import Relation.*`, pass an explicit mapping with `--module-source
+Relation=vendor/unvibe/stdlib/relation.uv` or `moduleSources` in the API.
 
 ## Exact membership for one integer-bound fragment
 
 `evaluateIntegerMembership(declaration, value)` accepts an exact `bigint` and a
-parsed declaration of the form `type Name int where self < N end type` or the
-inclusive `<=` variant. `N` is an unsigned decimal integer literal with an
+parsed declaration of the form `type Name = Restricted(Int, x => x < N) end type`
+or the inclusive `<=` variant. `N` is an unsigned decimal integer literal with an
 optional unary minus. All comparisons use mathematical integers. The result
 is `{ kind: "evaluated", member }` for that single value or
 `{ kind: "unsupported", reason, span }` outside the fragment. In particular,
