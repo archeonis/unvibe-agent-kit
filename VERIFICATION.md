@@ -44,3 +44,12 @@ from `self < 5` at input `5`; `self < 4` survives that input. It also checks a
 wrong oracle, invalid baselines and alternates, incomparable declaration kind,
 and exceptions at each observation phase. The baseline file stays unchanged.
 Neither the evaluator nor a single challenge establishes coverage or proof.
+
+## Final workspace verification
+
+A clean offline `npm ci` on Node.js 26.15.0 / npm 11.21.3 was followed by
+183 passing language tests and 16 passing check tests. Both test-inclusive
+TypeScript projects passed `tsc --noEmit`; parser regeneration and the 43-file
+agent publication allowlist passed. The clean three-tarball consumer passed
+again with the final evaluator and challenge exercised through installed public
+exports. Nothing was published to npm.
