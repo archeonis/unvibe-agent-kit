@@ -52,10 +52,14 @@ The public API exposes the concrete syntax tree, source spans, comments,
 linked declarations and references. To inspect explicit `satisfies` attachments,
 join `spec.satisfactionObligations` to the declarations in `spec.files` by
 `subjectId` and `constraintId`. Each attachment carries its source span and
-identifies a resolved obligation, not a result or proof. Validation applies the
-[supported static checks](../agents/skills/unvibe-specification/references/tooling.md);
-it does not establish satisfiability, behavioral semantics, or that a
-refinement is correct. The recommended library import is `@archeonis/unvibe-language`;
+identifies a resolved obligation, not a result or proof.
+
+Validation checks complete input syntax, import resolution and project-root
+containment, duplicate identities, module contracts and visibility, lexical
+bindings, reference kinds and arity, dependency cycles, and the structural
+well-formedness of supported type selections, protocols, compositions and
+refinement links. It does not establish satisfiability, behavioral semantics,
+or that a refinement is correct. The recommended library import is `@archeonis/unvibe-language`;
 `@archeonis/unvibe` re-exports it for consumers of the check package.
 
 ## Exact membership for one integer-bound fragment

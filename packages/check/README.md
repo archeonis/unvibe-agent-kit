@@ -80,7 +80,17 @@ traces to a reference queue; the regression checks the boundary witness; and
 the byte metric measures the actual artifact, including its newline. The
 regression demonstrates an actual mismatch on the off-by-one baseline before
 passing against the conforming realization. The metric also has a failing
-artifact example.
+artifact example. From a consumer with the matching language and check packages
+installed, add `fast-check@4.11.0` as a development dependency, then run:
+
+```sh
+mkdir -p unvibe-demo
+cp -R node_modules/@archeonis/unvibe/{tests,examples} unvibe-demo/
+node --test unvibe-demo/tests/examples.test.ts unvibe-demo/tests/challenge.test.ts
+```
+
+Copying the sources out of `node_modules` lets Node strip TypeScript. The
+challenge test alone needs no `fast-check`.
 
 These are finite and sampled tests, not proofs. An independently derived
 oracle can interpret just the relevant canonical rule; do not build a generic
