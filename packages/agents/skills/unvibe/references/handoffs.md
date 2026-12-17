@@ -1,6 +1,8 @@
 # Delegation contracts
 
-The specialist role names are unvibe-verifier, unvibe-implementer and unvibe-assessor. In a namespaced runtime resolve the installed role by its qualified name. Use native delegation or an explicitly available equivalent, never fabricate a tool call.
+The specialist role names are `unvibe-verifier`, `unvibe-implementer`, and `unvibe-assessor`. In a namespaced runtime use the installed qualified names. Reading a specialist skill or writing a handoff does not launch a specialist.
+
+A launch receipt is not a result. Review the completed output before starting dependent stages. If discovery or launch fails, report the blocker rather than silently substituting self-review.
 
 ## Request
 - Project root and exact affected files/declarations; task and requested deliverable.
