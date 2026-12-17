@@ -38,8 +38,14 @@ returned these entries from its available-agent catalog:
 
 Claude Code 2.1.334 resolved six skills and three native agents and passed
 local plugin validation (author warning, catalog license/icon warnings).
-Marketplace installation, live model turns, and non-Linux platforms were not
-tested.
+Claude also validated and registered the real marketplace manifest from the
+local checkout. In an isolated `CLAUDE_CONFIG_DIR`, a temporary copy of that
+manifest pointed to the unpacked agent npm tarball via a relative folder
+instead of the registry; `claude plugin install unvibe@archeonis` installed
+version 0.2.0 and `claude plugin list` reported it enabled. The installed npm
+README points to `archeonis/unvibe-agent-kit` for the eventual published route.
+Remote GitHub/npm installation, live model turns, and non-Linux platforms
+were not tested.
 
 ## P2 scope — LANG-06, CHECK-06
 
@@ -69,4 +75,6 @@ executes valid managed baseline and alternate runs: it checks the v4 invocation,
 oracle and claim diagnostics, including the alternate's exact scoped mismatch
 and absence of realization execution. The CLI and standalone check fixture
 assert a parser EOF error, and the latter additionally checks the typed
-`SpecificationSyntaxError` cause. Nothing was published to npm.
+`SpecificationSyntaxError` cause. A separate syntactically valid fixture must
+fail with `Unknown declaration ["Unresolved","Missing"]`, not a parser error.
+Nothing was published to npm.
