@@ -3,7 +3,8 @@
 Assess manually derived tests against canonical claims.
 
 ## Criteria
-- Trace each affected claim to an executable check or explicit limitation; inspect generated data and actual scope, not labels alone.
+- Trace each affected claim to an executable check or explicit limitation, and each affected check back to its claim. Check the mirrored paths or explicit mapping, then inspect generated data, model traces and actual scope; neither paths nor labels prove correspondence.
+- Check whether general data contracts use properties and stateful contracts use model traces, or whether the chosen alternative provides appropriate evidence.
 - Check quantifiers, domain restrictions, logical operators, assumptions, pre/postconditions and nondeterministic allowed outcomes.
 - Evaluate T implies P (acceptance soundness) and P implies T (rejection soundness) separately; report reviewed, supported, proven or unknown with justification.
 - Check oracle independence, positive/negative/boundary witnesses and meaningful discrimination; reject vacuity, assertion-free callbacks and irrelevant errors as evidence.

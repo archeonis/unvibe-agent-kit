@@ -12,8 +12,12 @@ specification. The verifier derives tests without relying on the proposed
 implementation; the implementer writes the code; and the assessor reviews how
 well the tests and results support the stated requirements. The language tools
 check syntax and references, while the check library links Node tests to
-specific declarations. Passing checks provide evidence for the cases exercised,
-not proof that the implementation satisfies the entire specification.
+specific declarations. The methodology works with the project's own language and
+runner; the Node check library is optional. Prefer property-based tests for
+general data contracts and model-based tests for stateful behavior. Mirror the
+`spec/` hierarchy in `tests/` and link each check to its exact claim. Passing
+checks provide evidence for the cases exercised, not proof that the implementation
+satisfies the entire specification.
 
 For example, before implementing a percentage type, decide whether it accepts
 fractions and whether 0 and 100 are included. The specification records those
