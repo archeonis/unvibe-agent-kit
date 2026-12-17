@@ -1,4 +1,4 @@
-# Unvibe Agent Kit 0.3.1
+# Unvibe Agent Kit 0.3.2
 
 Unvibe Agent Kit helps developers use coding agents in Pi and Claude Code
 without leaving the intended behavior implicit in a chat thread or in generated
@@ -106,7 +106,7 @@ Verify the registry and package access before installing:
 
 ```sh
 npm config get @archeonis:registry
-npm view @archeonis/unvibe-agents@0.3.1 version
+npm view @archeonis/unvibe-agents@0.3.2 version
 ```
 
 See [Publishing](PUBLISHING.md) for the release workflow.
@@ -149,7 +149,7 @@ pi install "$PWD/packages/agents"
 To install a published version, first complete [GitHub Packages authentication](#github-packages-authentication):
 
 ```sh
-pi install npm:@archeonis/unvibe-agents@0.3.1
+pi install npm:@archeonis/unvibe-agents@0.3.2
 ```
 
 For automatic specialist delegation on Unvibe tasks, add this instruction to
@@ -175,10 +175,10 @@ claude --plugin-dir /absolute/path/to/unvibe-agent-kit/packages/agents
 
 After the matching package version is available in GitHub Packages, add the
 marketplace at a ref whose manifest pins that version. Use the matching release
-tag if it exists (here `v0.3.1`), or replace `v0.3.1` with the published commit SHA:
+tag if it exists (here `v0.3.2`), or replace `v0.3.2` with the published commit SHA:
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.3.1'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.3.2'
 claude plugin install unvibe@archeonis
 ```
 
