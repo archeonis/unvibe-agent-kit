@@ -14,7 +14,7 @@ async function discover(root: string, dir = "spec"): Promise<string[]> {
   for (const entry of entries) {
     const path = `${dir}/${entry.name}`;
     if (entry.isDirectory()) result.push(...await discover(root, path));
-    else if (entry.isFile() && entry.name.endsWith(".unvibe")) result.push(path);
+    else if (entry.isFile() && entry.name.endsWith(".uv")) result.push(path);
   }
   return result;
 }

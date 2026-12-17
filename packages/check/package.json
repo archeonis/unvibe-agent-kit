@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-check",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Project-side Unvibe DSL model and linked verification check API.",
   "type": "module",
   "engines": { "node": ">=26.15.0" },
@@ -12,7 +12,7 @@
   },
   "files": ["dist/", "examples/", "tests/examples.test.ts", "tests/challenge.test.ts"],
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
-  "dependencies": { "@archeonis/unvibe-language": "0.1.0" },
+  "dependencies": { "@archeonis/unvibe-language": "0.2.0" },
   "devDependencies": { "@types/node": "26.6.12", "fast-check": "4.11.0", "typescript": "7.0.2" },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/copy-grammar.mjs",

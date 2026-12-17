@@ -10,8 +10,8 @@ export type TokenNode = Readonly<{
 }>;
 export type RuleNode = Readonly<{ kind: "rule"; rule: string; children: readonly SyntaxNode[]; span: Span }>;
 export type SyntaxNode = RuleNode | TokenNode;
-export type MemberKind = "type" | "operation" | "typestate" | "session" | "role" | "composition" | "refinement" | "constraint" | "predicate";
-export type DeclarationKind = MemberKind | "module" | "externalModule";
+export type MemberKind = "type" | "term" | "predicate" | "refinement";
+export type DeclarationKind = MemberKind | "module";
 type NamedDeclaration = Readonly<{ id: string; name: string; description?: string; syntax: RuleNode }>;
 export type MemberDeclaration = NamedDeclaration & Readonly<{
   kind: MemberKind;
@@ -21,10 +21,11 @@ export type MemberDeclaration = NamedDeclaration & Readonly<{
 export type ModuleDeclaration = NamedDeclaration & Readonly<{
   segments: readonly [module: string];
   ownerId: null;
-}> & (Readonly<{ kind: "module" }> | Readonly<{ kind: "externalModule"; adapter: string }>);
+  kind: "module";
+}>;
 export type Declaration = ModuleDeclaration | MemberDeclaration;
 export type Import = Readonly<{ path: string; span: Span } | { module: string; span: Span }>;
-export type Comment = Readonly<{ type: "HASH_COMMENT" | "BLOCK_COMMENT"; text: string; span: Span }>;
+export type Comment = Readonly<{ type: "LINE_COMMENT" | "BLOCK_COMMENT"; text: string; span: Span }>;
 export type Document = Readonly<{
   path: string;
   syntax: RuleNode;
@@ -42,8 +43,6 @@ export function declarationId(segments: Declaration["segments"]): string {
 export type LoadedDocument = Omit<Document, "imports"> & Readonly<{ imports: readonly (Import & { file: string })[] }>;
 export type Symbol = Readonly<{ id: string; name: string; kind: DeclarationKind | "binding"; span: Span }>;
 export type ResolvedReference = Readonly<{ segments: readonly string[]; targetId: string; span: Span }>;
-/** An explicit, resolved attachment in the source; it records no evidence or satisfaction status. */
-export type SatisfactionObligation = Readonly<{ subjectId: string; constraintId: string; span: Span }>;
 export type ModuleExport = Readonly<{ moduleId: string; name: string; targetId: string }>;
 export type ContractLink = Readonly<{ targetId: string; segments: MemberDeclaration["segments"]; span: Span }>;
 export type ModuleContract = Readonly<{
@@ -59,7 +58,6 @@ export type Specification = Readonly<{
   references: readonly ResolvedReference[];
   contracts: readonly ModuleContract[];
   exports: readonly ModuleExport[];
-  satisfactionObligations: readonly SatisfactionObligation[];
 }>;
 
 export class SpecificationError extends Error {

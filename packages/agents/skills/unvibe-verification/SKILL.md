@@ -1,11 +1,11 @@
 ---
 name: unvibe-verification
-description: "Derive and maintain executable checks from canonical .unvibe contracts before implementing behavior; use independent oracles, explicit claim bindings, scope and appropriate test methods."
+description: "Derive and maintain executable checks from canonical .uv contracts before implementing behavior; use independent oracles, explicit claim bindings, scope and appropriate test methods."
 ---
 
 # Specification-derived verification
 
-Work from valid, confirmed canonical .unvibe contracts and the necessary public test interfaces. Do not infer the expected result from production logic. If the contract is ambiguous or incomplete, return a question to the main agent. Do not change production behavior or canonical requirements.
+Work from valid, confirmed canonical .uv contracts and the necessary public test interfaces. Do not infer the expected result from production logic. If the contract is ambiguous or incomplete, return a question to the main agent. Do not change production behavior or canonical requirements.
 
 - When creating, naming or organizing tests, follow [test layout and traceability](references/test-layout.md). Respect the project's runner and semantic ownership; create only needed directories.
 - Identify relevant claims across the change and its dependencies, including invariants, operation contracts, behavior, architecture and empirical constraints. Map each to a test or explicitly report the gap. A binding alone is not semantic coverage.

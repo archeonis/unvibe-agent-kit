@@ -1,0 +1,349 @@
+import "./relation.uv"
+import "./graph.uv"
+import "./behavior.uv"
+import "./session.uv"
+
+module Role
+
+    requires
+        Relation.* Graph.* Behavior.* Session.*
+    end requires
+
+    provides
+        Local Label Belief ViewEvent ViewEdge View
+        RoleId Model ProjectionResult ExplicitResult Erase Conjugate
+        Classify BuildView ValidView Close Advance Initial
+        States Events CanHalt WireValues Projectable SessionProjectable
+        Project Projected Explicit ToLTS Realization Realized
+        Simulation
+    end provides
+
+    type Label = sum
+        Send:exact product peer:String, operation:String end product
+        Receive:exact product peer:String, operation:String end product
+        end sum
+    end type
+
+    type Local = recursive P . sum
+        Send:exact product peer:String,operation:String end product
+        Receive:exact product peer:String,operation:String end product
+        Seq:List(P)
+        Select:Map(String,P)
+        Offer:Map(String,P)
+        Loop:exact product controlled:Bool,body:P end product
+        Continue:Unit
+        Done:Unit
+        end sum
+    end type
+
+    term NormalizeSequence(xs:List(Local)):Local =
+        let nonempty=collect list x in xs where x!=Seq([]) yield x end collect in
+        if cardinality(nonempty)=1 then nonempty[0] else Seq(nonempty)
+    end term
+
+
+    // A structural local shape, independent of global location identity.
+    // Equal nondecider branches are compared here, never by phase strings.
+    term Erase(p:Session.Protocol,self:String):Local =
+        match p
+            case Send(m) then if m.sender=self then Send(product peer:m.receiver,operation:m.operation end product)
+                       else if m.receiver=self then Receive(product peer:m.sender,operation:m.operation end product)
+                       else Seq([]) end case
+            case Seq(xs) then NormalizeSequence(collect list x in xs yield Erase(x,self) end collect) end case
+            case Branch(b) then let cs=collect map e in entries(b.cases) yield e.key -> Erase(e.value,self) end collect in
+                if b.decider=self then Select(cs)
+                else if cardinality(collect set e in entries(cs) yield e.value end collect)=1
+                     then fold(entries(cs),Seq([]),(e,acc)=>e.value)
+                     else Offer(cs) end case
+            case Loop(l) then Loop(product controlled:if l.controller=self then true else false,
+                             body:Erase(l.body,self)
+        end product) end case
+            case Continue(u) then Continue(u) end case
+            case Done(u) then Done(u) end case
+        end match
+    end term
+
+    term Conjugate(p:Local):Local =
+        match p
+            case Send(m) then Receive(m) end case
+            case Receive(m) then Send(m) end case
+            case Seq(xs) then Seq(collect list x in xs yield Conjugate(x) end collect) end case
+            case Select(cs) then Offer(collect map e in entries(cs) yield e.key -> Conjugate(e.value) end collect) end case
+            case Offer(cs) then Select(collect map e in entries(cs) yield e.key -> Conjugate(e.value) end collect) end case
+            case Loop(l) then Loop(product controlled:l.controlled,body:Conjugate(l.body) end product) end case
+            case Continue(u) then Continue(u) end case
+            case Done(u) then Done(u) end case
+        end match
+    end term
+
+    type Belief = Set(Session.Path)
+    end type
+
+    type ViewEvent = sum Hidden:Unit, Private:Session.Decision, Action:Label end sum
+    end type
+
+    type ViewEdge = exact product source:Session.Path,event:ViewEvent,target:Session.Path end product
+    end type
+
+    type View = exact product
+        control:Session.ControlGraph
+        self:String
+        edges:Set(ViewEdge)
+        end product
+    end type
+
+    term Classify(e:Session.Event,self:String):ViewEvent =
+        match e
+            case Plain(u) then Hidden(unit) end case
+            case Choose(d) then if d.owner=self then Private(d) else Hidden(unit) end case
+            case Send(m) then if m.sender=self then Action(Send(product peer:m.receiver,operation:m.operation end product))
+                     else if m.receiver=self then Action(Receive(product peer:m.sender,operation:m.operation end product))
+                     else Hidden(unit) end case
+        end match
+    end term
+
+    term BuildView(g:Session.ControlGraph,self:String):View =
+        product control:g,self:self,edges:collect set e in g.edges yield product source:e.source,event:Classify(e.event,self),target:e.target end product end collect end product
+    end term
+
+    term HiddenGraph(v:View):Graph.Value(Session.Path) =
+        product nodes:v.control.nodes,
+         edges:collect set e in v.edges where tag(e.event)=Hidden yield product first:e.source,second:e.target end product end collect
+        end product
+    end term
+
+    type ValidView = Restricted(View,v =>
+        Graph.Integrity(Session.Path,HiddenGraph(v))
+        and v.control.entry in v.control.nodes and v.control.halt in v.control.nodes
+        and v=BuildView(v.control,v.self)
+        and (forall e in v.edges where e.source in v.control.nodes and e.target in v.control.nodes end forall)
+        and (forall site in v.control.branches where site.site in v.control.nodes and cardinality(site.cases)>0
+            and (forall e in entries(site.cases) where product source:site.site,target:site.site++[Case(e.key)],
+                  event:Choose(product owner:site.decider,site:site.site,choice:Case(e.key) end product)
+        end product
+                       in v.control.edges end forall) end forall))
+    end type
+
+    term Close(v:ValidView,seeds:Belief):Belief =
+        Graph.Reach(Session.Path,HiddenGraph(v),seeds)
+    end term
+
+    term Initial(v:ValidView):Belief = Close(v,set[v.control.entry])
+    end term
+
+    term Advance(v:ValidView,b:Belief,e:ViewEvent):Belief =
+        Close(v,collect set x in v.edges where x.source in b and x.event=e and tag(e)!=Hidden yield x.target end collect)
+    end term
+
+    term Events(v:ValidView,b:Belief):Set(ViewEvent) =
+        collect set e in v.edges where e.source in b and tag(e.event)!=Hidden yield e.event end collect
+    end term
+
+    term ObserverBound(v:ValidView):Int =
+        fold(v.control.nodes,1,(node,n)=>n*2)
+    end term
+
+    term Discover(v:ValidView,seeds:Set(Belief)):Set(Belief) =
+        repeat(ObserverBound(v),seeds,(i,acc) =>
+            acc union collect set b in acc,e in Events(v,b) yield Advance(v,b,e) end collect)
+    end term
+
+
+    // Complete observer state space via finite strict-addition bound.
+    term States(v:ValidView):Set(Belief) = Discover(v,set[Initial(v)])
+    end term
+
+    predicate CanHalt(v:ValidView,b:Belief) = v.control.halt in b
+    end predicate
+
+    predicate HiddenCycle(v:ValidView,b:Belief) =
+        exists p in Graph.PositiveClosure(Session.Path,HiddenGraph(v)) where p.first=p.second and p.first in b end exists
+    end predicate
+
+
+    // First frontier: hidden closure already taken. A reachable stop,
+    // a local decision, a send or hidden divergence is NOT a receive.
+    predicate Distinguishes(v:ValidView,a:Belief,b:Belief) =
+        cardinality(Events(v,a))>0 and cardinality(Events(v,b))>0
+        and not CanHalt(v,a) and not CanHalt(v,b)
+        and not HiddenCycle(v,a) and not HiddenCycle(v,b)
+        and (forall x in Events(v,a) union Events(v,b) where match x
+            case Hidden(u) then false end case
+            case Private(d) then false end case
+            case Action(l) then tag(l)=Receive end case
+        end match end forall)
+        and (forall x in Events(v,a) where x not in Events(v,b) end forall)
+    end predicate
+
+
+    // Exact equality of finite deterministic observation residuals for loop
+    // repeat/exit only, not a replacement for behavioral refinement.
+    // Include stop and hidden divergence markers and private decisions.
+    term ResidualPairs(v:ValidView):Relation.Value(Belief,Belief) =
+        let all=Discover(v,collect set q in v.control.nodes yield Close(v,set[q]) end collect) in
+        let start=collect set a in all,b in all yield product first:a,second:b end product end collect in
+        repeat(cardinality(start),start,(i,acc)=>
+            collect set p in acc where
+                (CanHalt(v,p.first) iff CanHalt(v,p.second))
+                and (HiddenCycle(v,p.first) iff HiddenCycle(v,p.second))
+                and Events(v,p.first)=Events(v,p.second)
+                and (forall e in Events(v,p.first) where product first:Advance(v,p.first,e),second:Advance(v,p.second,e) end product in acc end forall) yield p end collect)
+    end term
+
+
+    // Check choices at every reachable knowledge state. A loop repeat/exit
+    // already distinguished by a prior receive is not a new ambiguity.
+    predicate Projectable(v:ValidView) =
+        (forall b in States(v), site in v.control.branches where (site.decider!=v.self and site.site in b) implies
+            (forall x in entries(site.cases), y in entries(site.cases) where x.key!=y.key implies
+                    (Erase(x.value,v.self)=Erase(y.value,v.self)
+                     or Distinguishes(v,
+                         Close(v,set[site.site ++ [Case(x.key)]]),
+                         Close(v,set[site.site ++ [Case(y.key)]]))) end forall) end forall)
+        and (forall b in States(v), e in v.control.edges, f in v.control.edges where (e.source in b and f.source in b) implies
+            match e.event
+            case Plain(u) then true end case
+            case Send(m) then true end case
+            case Choose(d) then match f.event
+            case Plain(u) then true end case
+            case Send(m) then true end case
+            case Choose(k) then (d.owner!=v.self and d.site=k.site
+                         and tag(d.choice)=Repeat and tag(k.choice)=Exit)
+                        implies
+                        (product first:Close(v,set[e.target]),second:Close(v,set[f.target]) end product
+                              in ResidualPairs(v)
+                         or Distinguishes(v,Close(v,set[e.target]),Close(v,set[f.target]))) end case
+        end match end case
+        end match end forall)
+    end predicate
+
+    type RoleId = sum Projected:exact product session:String,participant:String end product
+                         Explicit:String
+        end sum
+    end type
+
+    type Model(V:U₀) = exact product
+        id:RoleId
+        view:ValidView
+        wires:Session.WireTable(V)
+        shape:Local
+        end product
+    end type
+
+    type Projected(V:U₀) = Restricted(Model(V),m =>
+        tag(m.id)=Projected and Projectable(m.view)
+        and (forall e in entries(m.wires) where e.value.values=Members(e.value.inputType) end forall))
+    end type
+
+    predicate SessionProjectable(V:U₀,s:Session.ValidSpec(V)) =
+        forall p in s.participants where Projectable(BuildView(Session.Control(V,s),p)) end forall
+    end predicate
+
+    type ProjectionResult(V:U₀) = sum Ok:Projected(V), Ambiguous:Unit end sum
+    end type
+
+    term Project(V:U₀,s:Session.ValidSpec(V),self:Restricted(String,p=>p in s.participants)):
+                ProjectionResult(V) =
+        let v=BuildView(Session.Control(V,s),self) in
+        if Projectable(v) then
+            Ok(product id:Projected(product session:s.id,participant:self end product),view:v,wires:s.wires,
+                shape:Erase(s.protocol,self)
+        end product)
+        else Ambiguous(unit)
+    end term
+
+
+    // Explicit roles compile through the same structural Session.Compile
+    // equations. Lift uses an ordinary fresh nonparticipant ID as the
+    // invisible owner of offers; it is NOT a remote system or a wire peer.
+    term Peers(p:Local):Set(String) =
+        match p
+            case Send(m) then set[m.peer] end case
+            case Receive(m) then set[m.peer] end case
+            case Seq(xs) then fold(xs,set[],(x,acc)=>acc union Peers(x)) end case
+            case Select(cs) then fold(entries(cs),set[],(e,acc)=>acc union Peers(e.value)) end case
+            case Offer(cs) then fold(entries(cs),set[],(e,acc)=>acc union Peers(e.value)) end case
+            case Loop(l) then Peers(l.body) end case
+            case Continue(u) then set[] end case
+            case Done(u) then set[] end case
+        end match
+    end term
+
+    term Fresh(used:Set(String)):String =
+        repeat(cardinality(used)+1,"",(i,acc)=>if acc in used then acc++"#" else acc)
+    end term
+
+    term Lift(p:Local,self:String,other:String):Session.Protocol =
+        match p
+            case Send(m) then Send(product sender:self,receiver:m.peer,operation:m.operation end product) end case
+            case Receive(m) then Send(product sender:m.peer,receiver:self,operation:m.operation end product) end case
+            case Seq(xs) then Seq(collect list x in xs yield Lift(x,self,other) end collect) end case
+            case Select(cs) then Branch(product decider:self,cases:collect map e in entries(cs) yield e.key -> Lift(e.value,self,other) end collect end product) end case
+            case Offer(cs) then Branch(product decider:other,cases:collect map e in entries(cs) yield e.key -> Lift(e.value,self,other) end collect end product) end case
+            case Loop(l) then Loop(product controller:if l.controlled=true then self else other,body:Lift(l.body,self,other) end product) end case
+            case Continue(u) then Continue(u) end case
+            case Done(u) then Done(u) end case
+        end match
+    end term
+
+    type ExplicitResult(V:U₀) = sum Ok:Model(V), Invalid:Unit, Ambiguous:Unit end sum
+    end type
+
+    term Explicit(V:U₀,id:String,self:String,p:Local,wires:Session.WireTable(V)):ExplicitResult(V) =
+        let peers=Peers(p) in
+        let other=Fresh(peers union set[self]) in
+        let s=product id:id,participants:peers union set[self,other],wires:wires,protocol:Lift(p,self,other) end product in
+        if self in peers or not Session.WellFormed(V,s) then Invalid(unit)
+        else let v=BuildView(Session.Control(V,s),self) in
+             if Projectable(v)
+             then Ok(product id:Explicit(id),view:v,wires:wires,shape:p end product)
+             else Ambiguous(unit)
+    end term
+
+    term OperationOf(l:Label):String =
+        match l case Send(m) then m.operation end case case Receive(m) then m.operation end case end match
+    end term
+
+    term WireValues(V:U₀,m:Model(V),l:Label):Set(V) =
+        collect set e in entries(m.wires),x in e.value.values where e.key=OperationOf(l) yield x end collect
+    end term
+
+    term ToLTS(V:U₀,m:Model(V)):Behavior.ValidLTS(Belief,Label,V,Unit) =
+        let v=m.view in let nodes=States(v) in
+        let labels=collect set e in v.edges,Action(l) matches e.event yield l end collect in
+        product nodes:nodes,initial:set[Initial(v)],terminal:collect set b in nodes where CanHalt(v,b) yield b end collect,
+         labels:labels,inputLabels:collect set l in labels where tag(l)=Receive yield l end collect,
+         edges:
+            collect set b in nodes,e in Events(v,b) where tag(e)=Private yield product source:b,target:Advance(v,b,e),observation:Tau(unit) end product end collect
+            union collect set b in nodes where HiddenCycle(v,b) yield product source:b,target:b,observation:Tau(unit) end product end collect
+            union collect set b in nodes,e in Events(v,b),Action(l) matches e,x in WireValues(V,m,l) yield product source:b,target:Advance(v,b,Action(l)),
+                    observation:Visible(product label:l,input:x,output:unit end product)
+        end product end collect
+        end product
+    end term
+
+    type Realization(S:U₀,L:U₀,V:U₀,O:U₀) = exact product
+        role:Model(V)
+        machine:Behavior.ValidLTS(S,L,V,O)
+        refinement:Behavior.ValidRefinement(S,L,V,O,Belief,Label,V,Unit,true)
+        end product
+    end type
+
+    type Realized(S:U₀,L:U₀,V:U₀,O:U₀) =
+        Restricted(Realization(S,L,V,O),r =>
+            Projectable(r.role.view)
+            and (forall w in entries(r.role.wires) where w.value.values=Members(w.value.inputType) end forall)
+            and (forall e in r.role.view.edges where match e.event
+            case Hidden(u) then true end case
+            case Private(d) then true end case
+            case Action(l) then OperationOf(l) in keys(r.role.wires) end case
+        end match end forall)
+            and r.refinement.abstract=ToLTS(V,r.role)
+            and r.refinement.concrete=r.machine)
+    end type
+
+    term Simulation(S:U₀,L:U₀,V:U₀,O:U₀,r:Realized(S,L,V,O)):
+        Relation.Value(S,Belief) =
+        Behavior.GreatestSimulation(S,L,V,O,Belief,Label,V,Unit,r.refinement)
+    end term
+end module

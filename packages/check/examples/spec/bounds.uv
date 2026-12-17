@@ -1,4 +1,4 @@
 module Bounds
-    type Size int where self < 5 end type
     provides Size end provides
+    type Size = Restricted(Int, x => x < 5) end type
 end module

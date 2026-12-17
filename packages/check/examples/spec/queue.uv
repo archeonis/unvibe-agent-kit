@@ -1,0 +1,16 @@
+import "./bounds.uv"
+
+module Demo
+    requires Bounds.Size end requires
+
+    type QueueSize = Restricted(Bounds.Size, n => n >= 0) end type
+
+    predicate Admit(input:Int) = input belongs to Bounds.Size end predicate
+
+    predicate Push(input:QueueSize,next:QueueSize,output:Bool) =
+        (input < 4 and next = input + 1 and output = true)
+        or (input = 4 and next = input and output = false)
+    end predicate
+
+    predicate ByteBudget(bytes:Int) = bytes <= 3 end predicate
+end module

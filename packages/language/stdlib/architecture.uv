@@ -1,0 +1,530 @@
+import "./source.uv"
+import "./graph.uv"
+import "./operation.uv"
+import "./behavior.uv"
+import "./session.uv"
+import "./role.uv"
+import "./composition.uv"
+
+module Architecture
+
+    requires
+        Source.* Graph.* Operation.* Behavior.* Session.* Role.*
+        Composition.*
+    end requires
+
+    provides
+        Package ElementKind Parent Element Layer ImplementationUnit
+        Capability RoleDecl Instance Binding Delegation EdgeGrant
+        ExportGrant Design ValidDesign References Hierarchy RoleCoverage
+        RequiredCoverage DelegationsOK Model Mapped Ownership EntryPoints
+        LayerIsolation DependencyPolicy PublicExports NoForbiddenDeclarations ExternalSDKIsolation AcyclicImports
+        DistributionDirection ComponentArchitecture CompleteArchitecture CapabilityMapping BehaviorContracts BehaviorCompatible
+        ValidBehaviorContracts
+    end provides
+
+
+    // Plugin is a declared classification of ordinary component siblings.
+    // Library/Tooling are distribution support owners, not runtime components.
+    type Package = Restricted(String,k=>k in set["core","stdlib","extension","application","tooling","vendor","platform"])
+    end type
+
+    type ElementKind = Restricted(String,k=>k in set["component","composite","connector","external","library","tooling"])
+    end type
+
+    type Parent = sum Root:Unit, Inside:String end sum
+    end type
+
+    type Element = exact product
+        kind:ElementKind
+        parent:Parent
+        packageName:String
+        contractId:String
+        end product
+    end type
+
+    type Layer = Restricted(String,l=>l in set["boundary","internal","driving","driven",
+        "adapter-shared","assembly","binding","external-role-adapter","public-entry",
+        "test","library","tooling","vendor"])
+    end type
+
+    type ImplementationUnit = exact product owner:String,layer:Layer end product
+    end type
+
+
+    // Public dependencies are capabilities, not independently invented ports.
+    // A capability contract is a type VALUE of admissible operation contracts.
+    type Capability = exact product
+        owner:String
+        direction:Restricted(String,d=>d in set["provides","requires"])
+        mandatory:Bool
+        contract:U₀
+        symbol:Source.Symbol
+        end product
+    end type
+
+    type RoleDecl = exact product connector:String,name:String end product
+    end type
+
+    type Instance = exact product connector:String,owner:String end product
+    end type
+
+    type Binding = exact product
+        instance:String
+        role:String
+        participant:String
+        unit:String
+        capabilities:Set(String)
+        machineId:String
+        refinementId:String
+        mappingId:String
+        end product
+    end type
+
+    type Delegation = exact product
+        outer:String
+        inner:String
+        mappingId:String
+        end product
+    end type
+
+
+    // Exact dependency grants, not mere allowed layer names.
+    type EdgeGrant = exact product
+        source:String,target:String,kind:String,access:String,typeOnly:Bool,
+        uses:Set(Source.Use),purpose:Restricted(String,p=>p in set["wiring","shared-contract","sdk","platform","library"])
+        end product
+    end type
+
+    type ExportGrant = exact product
+        surface:Source.ExportShape
+        purpose:Restricted(String,p=>p in set["local","boundary","assembly","adapter","delegation","library"])
+        delegation:sum None:Unit, Some:String end sum
+        end product
+    end type
+
+    type Design = exact product
+        id:String
+        packages:Map(String,Package)
+        elements:Map(String,Element)
+        plugins:Set(String)
+        units:Map(String,ImplementationUnit)
+        capabilities:Map(String,Capability)
+        roles:Set(RoleDecl)
+        instances:Map(String,Instance)
+        bindings:Set(Binding)
+        delegations:Map(String,Delegation)
+        // Declared exact artifact assignments and public surfaces. The observed
+        // graph must independently match them; paths are not inferred by spelling.
+        ownership:Map(String,String)
+        publicEntries:Map(String,String)
+        edgeGrants:Set(EdgeGrant)
+        exportGrants:Set(ExportGrant)
+        end product
+    end type
+
+    predicate References(d:Design) =
+        d.id!=""
+        and (forall e in entries(d.elements) where e.value.packageName in keys(d.packages)
+            and match e.value.parent case Root(u) then true end case case Inside(p) then p in keys(d.elements) end case end match end forall)
+        and (forall p in d.plugins where p in keys(d.elements) end forall)
+        and (forall u in entries(d.units) where u.value.owner in keys(d.elements) end forall)
+        and (forall a in entries(d.ownership) where a.value in keys(d.units) end forall)
+        and (forall e in entries(d.publicEntries) where e.key in keys(d.elements) and e.value in keys(d.ownership) end forall)
+        and (forall e in entries(d.capabilities) where e.value.owner in keys(d.elements) end forall)
+        and (forall r in d.roles where r.connector in keys(d.elements) and r.name!="" end forall)
+        and (forall i in entries(d.instances) where i.value.connector in keys(d.elements) and i.value.owner in keys(d.elements) end forall)
+        and (forall b in d.bindings where b.instance in keys(d.instances) and b.participant in keys(d.elements)
+            and b.unit in keys(d.units)
+            and (forall x in b.capabilities where x in keys(d.capabilities) end forall) end forall)
+        and (forall g in entries(d.delegations) where g.value.outer in keys(d.capabilities) and g.value.inner in keys(d.capabilities)
+            and g.value.mappingId!="" end forall)
+        and (forall g in d.exportGrants where match g.delegation case None(u) then true end case case Some(x) then x in keys(d.delegations) end case end match end forall)
+    end predicate
+
+    type LinkedDesign = Restricted(Design,d=>References(d))
+    end type
+
+    predicate Behavioral(k:ElementKind) = k in set["component","composite","connector"]
+    end predicate
+
+    predicate Child(d:LinkedDesign,p:String,c:Restricted(String,x=>x in keys(d.elements))) =
+        d.elements[c].parent=Inside(p)
+    end predicate
+
+    term Hierarchy(d:LinkedDesign):Graph.Valid(String) =
+        product nodes:keys(d.elements),
+         edges:collect set e in entries(d.elements),Inside(p) matches e.value.parent yield product first:p,second:e.key end product end collect
+        end product
+    end term
+
+    predicate HierarchyOK(d:LinkedDesign) =
+        Graph.Acyclic(String,Hierarchy(d))
+        and (forall e in entries(d.elements) where (Behavioral(e.value.kind) implies e.value.contractId!="")
+            and (e.value.kind="external" implies e.value.parent=Root(unit))
+            and match e.value.parent
+            case Root(u) then true end case
+            case Inside(p) then d.elements[p].kind="composite"
+                    and d.elements[p].packageName=e.value.packageName
+                    and e.value.kind in set["component","composite","connector"] end case
+        end match end forall)
+        and (forall p in d.plugins where d.elements[p].kind="component"
+            and tag(d.elements[p].parent)=Inside end forall)
+        and (forall e in entries(d.elements) where (e.value.kind="external" iff d.packages[e.value.packageName] in set["vendor","platform"]) end forall)
+    end predicate
+
+    predicate UnitsOK(d:LinkedDesign) =
+        (forall e in entries(d.units) where let k=d.elements[e.value.owner].kind in
+            (if k="external" then e.value.layer="vendor"
+             else if k="library" then e.value.layer in set["library","public-entry","test"]
+             else if k="tooling" then e.value.layer in set["tooling","public-entry","test"]
+             else e.value.layer not in set["vendor","library","tooling"]
+                  and (e.value.layer in set["binding","external-role-adapter"] implies k="composite"))=true end forall)
+        and (forall e in entries(d.elements) where Behavioral(e.value.kind) implies e.key in keys(d.publicEntries) end forall)
+        and (forall e in entries(d.publicEntries) where d.units[d.ownership[e.value]].owner=e.key
+            and d.units[d.ownership[e.value]].layer="public-entry" end forall)
+        and (forall a in entries(d.ownership) where d.units[a.value].layer="public-entry" implies
+                product key:d.units[a.value].owner,value:a.key end product in entries(d.publicEntries) end forall)
+    end predicate
+
+    predicate RoleCoverage(d:LinkedDesign) =
+        (forall r in d.roles where d.elements[r.connector].kind="connector" end forall)
+        and (forall e in entries(d.elements) where e.value.kind="connector" implies
+                cardinality(collect set r in d.roles where r.connector=e.key yield r.name end collect)>=2 end forall)
+        and (forall i in entries(d.instances) where d.elements[i.value.connector].kind="connector"
+            and d.elements[i.value.owner].kind="composite"
+            and Child(d,i.value.owner,i.value.connector)
+            and collect set r in d.roles where r.connector=i.value.connector yield r.name end collect
+                =collect set b in d.bindings where b.instance=i.key yield b.role end collect end forall)
+        and (forall a in d.bindings,b in d.bindings where ((a.instance=b.instance and a.role=b.role) implies a=b)
+            and ((a.unit=b.unit and d.units[a.unit].layer="external-role-adapter")
+                 implies a.participant=b.participant) end forall)
+        and (forall b in d.bindings where let i=d.instances[b.instance] in
+            let p=d.elements[b.participant] in
+            product connector:i.connector,name:b.role end product in d.roles
+            and d.units[b.unit].owner=i.owner
+            and ((p.kind in set["component","composite"] and Child(d,i.owner,b.participant)
+                    and d.units[b.unit].layer="binding")
+                 or (p.kind="external" and d.units[b.unit].layer="external-role-adapter"))
+            and b.machineId!="" and b.refinementId!="" and b.mappingId!=""
+            and (forall c in b.capabilities where d.capabilities[c].owner=b.participant end forall) end forall)
+    end predicate
+
+    predicate DelegationsOK(d:LinkedDesign) =
+        (forall e in entries(d.delegations) where let outer=d.capabilities[e.value.outer] in
+            let inner=d.capabilities[e.value.inner] in
+            d.elements[outer.owner].kind="composite"
+            and Child(d,outer.owner,inner.owner)
+            and outer.direction=inner.direction
+            and (inner.direction="requires" and inner.mandatory=true implies outer.mandatory=true) end forall)
+        and (forall a in entries(d.delegations),b in entries(d.delegations) where a.value.outer=b.value.outer and a.value.inner=b.value.inner implies a=b end forall)
+        // Multiple destinations for one provided capability need an explicitly
+        // authored operation/dispatcher contract instead of implicit delegation.
+        and (forall a in entries(d.delegations),b in entries(d.delegations) where (a.value.outer=b.value.outer and d.capabilities[a.value.outer].direction="provides")
+                implies a=b end forall)
+    end predicate
+
+    predicate RequiredCoverage(d:LinkedDesign) =
+        forall e in entries(d.capabilities) where (e.value.direction="requires" and e.value.mandatory=true
+                and tag(d.elements[e.value.owner].parent)=Inside) implies
+            ((exists b in d.bindings where e.key in b.capabilities end exists)
+             or (exists g in entries(d.delegations) where g.value.inner=e.key end exists)) end forall
+    end predicate
+
+    type ValidDesign = Restricted(LinkedDesign,d =>
+        HierarchyOK(d) and UnitsOK(d) and RoleCoverage(d) and DelegationsOK(d)
+        and RequiredCoverage(d)
+        and (forall c in entries(d.capabilities) where d.elements[c.value.owner].kind in set["component","composite","external"] end forall))
+    end type
+
+    type Model = exact product
+        inventory:Source.ValidInventory
+        observed:Source.ValidSnapshot
+        design:ValidDesign
+        end product
+    end type
+
+    term OriginArtifact(o:Source.Origin):String =
+        match o case Local(s) then s.artifact end case case External(s) then s.artifact end case case Namespace(a) then a end case end match
+    end term
+
+    predicate Ownership(m:Model) =
+        keys(m.design.ownership)=collect set a in m.observed.artifacts yield a.id end collect
+        and (forall a in m.observed.artifacts,e in entries(m.design.ownership) where a.id=e.key implies
+                let u=m.design.units[e.value] in
+                m.design.elements[u.owner].packageName=a.packageName
+                and ((tag(a.location)=External) iff (u.layer="vendor")) end forall)
+        and (forall e in entries(m.design.publicEntries) where Source.ContainsArtifact(m.observed,e.value) end forall)
+        and (forall c in entries(m.design.capabilities) where if m.design.elements[c.value.owner].kind="external"
+            then exists a in m.observed.artifacts,o in entries(m.design.ownership) where a.id=c.value.symbol.artifact and tag(a.location)=External
+                    and o.key=a.id and m.design.units[o.value].owner=c.value.owner end exists else exists a in entries(m.design.ownership) where a.key=c.value.symbol.artifact
+                    and m.design.units[a.value].owner=c.value.owner
+                    and m.design.units[a.value].layer="boundary"
+                    and Source.Declares(m.observed,c.value.symbol) end exists end forall)
+        and (forall g in m.design.edgeGrants where g.source in keys(m.design.ownership) and g.target in keys(m.design.ownership) end forall)
+        and (forall g in m.design.exportGrants where g.surface.key.artifact in keys(m.design.ownership)
+            and OriginArtifact(g.surface.origin) in keys(m.design.ownership)
+            and (forall o in g.surface.signatureRefs where OriginArtifact(o) in keys(m.design.ownership) end forall) end forall)
+    end predicate
+
+    type Mapped = Restricted(Model,m=>Ownership(m))
+    end type
+
+    predicate EntryPoints(m:Mapped) =
+        forall e in entries(m.design.publicEntries) where exists a in m.observed.artifacts where a.id=e.value and tag(a.location)=Local end exists end forall
+    end predicate
+
+    term Owner(m:Mapped,artifact:Restricted(String,a=>a in keys(m.design.ownership))):String =
+        m.design.units[m.design.ownership[artifact]].owner
+    end term
+
+    term LayerOf(m:Mapped,artifact:Restricted(String,a=>a in keys(m.design.ownership))):Layer =
+        m.design.units[m.design.ownership[artifact]].layer
+    end term
+
+    predicate PublicTarget(m:Mapped,artifact:Restricted(String,a=>a in keys(m.design.ownership))) =
+        product key:Owner(m,artifact),value:artifact end product in entries(m.design.publicEntries)
+    end predicate
+
+    predicate Granted(m:Mapped,e:Source.Dependency,purpose:String) =
+        product source:e.source,target:e.target,kind:e.kind,access:e.access,typeOnly:e.typeOnly,
+         uses:e.uses,purpose:purpose
+        end product in m.design.edgeGrants
+    end predicate
+
+
+    // All imports, including type-only and reexports, are checked.
+    predicate SameOwnerAllowed(m:Mapped,e:Source.Dependency,x:Layer,y:Layer) =
+        (x="boundary" and y="boundary")
+        or (x="internal" and y="internal")
+        or (x="driving" and y in set["boundary","internal","driving","adapter-shared"])
+        or (x="driven" and y in set["boundary","internal","driven","adapter-shared"])
+        or (x="adapter-shared" and y in set["boundary","internal","adapter-shared"])
+        or (x="assembly" and y in set["boundary","internal","driving","driven","adapter-shared",
+                "assembly","binding","external-role-adapter"] and Granted(m,e,"wiring"))
+        or (x in set["binding","external-role-adapter"] and y in set["boundary","assembly",x]
+                and Granted(m,e,"wiring"))
+        or (x="public-entry" and y in set["boundary","assembly","driving","driven","library","tooling"]
+                and Granted(m,e,"wiring"))
+        or (x="test" and y in set["public-entry","test"])
+        or (x="library" and y="library")
+        or (x="tooling" and y="tooling")
+    end predicate
+
+    predicate EdgeInsideAllowed(m:Mapped,e:Source.Dependency) =
+        let x=LayerOf(m,e.source) in let y=LayerOf(m,e.target) in
+        if Owner(m,e.source)=Owner(m,e.target) then
+            if SameOwnerAllowed(m,e,x,y) then true else false
+        else true
+    end predicate
+
+    predicate LayerIsolation(m:Mapped) =
+        forall e in m.observed.dependencies where EdgeInsideAllowed(m,e) end forall
+    end predicate
+
+    predicate BindingTarget(m:Mapped,e:Source.Dependency) =
+        exists b in m.design.bindings where b.unit=m.design.ownership[e.source]
+            and (Owner(m,e.target)=m.design.instances[b.instance].connector
+                 or (LayerOf(m,e.source)="binding" and Owner(m,e.target)=b.participant)) end exists
+    end predicate
+
+    predicate SDKAllowed(m:Mapped,e:Source.Dependency) =
+        LayerOf(m,e.source)="external-role-adapter" and Granted(m,e,"sdk")
+        and (exists b in m.design.bindings where b.unit=m.design.ownership[e.source]
+                and b.participant=Owner(m,e.target)
+                and m.design.elements[b.participant].kind="external" end exists)
+    end predicate
+
+    predicate SharedAllowed(m:Mapped,e:Source.Dependency) =
+        LayerOf(m,e.source)="boundary" and PublicTarget(m,e.target)
+        and e.access="named" and e.typeOnly=true and Granted(m,e,"shared-contract")
+        and (forall u in e.uses where match u.origin
+            case Local(s) then LayerOf(m,s.artifact)="boundary" end case
+            case External(s) then false end case
+            case Namespace(a) then false end case
+        end match end forall)
+    end predicate
+
+    predicate CrossOwnerAllowed(m:Mapped,e:Source.Dependency) =
+        let x=LayerOf(m,e.source) in let y=LayerOf(m,e.target) in
+        let a=Owner(m,e.source) in let b=Owner(m,e.target) in
+        if y="vendor" then
+            if m.design.packages[m.design.elements[b].packageName]="platform"
+            then x in set["internal","assembly","tooling","test","external-role-adapter"]
+                 and Granted(m,e,"platform")
+            else SDKAllowed(m,e)
+        else SharedAllowed(m,e)
+            or (x in set["assembly","binding","external-role-adapter"]
+                and m.design.elements[a].kind="composite" and Child(m.design,a,b)
+                and PublicTarget(m,e.target) and Granted(m,e,"wiring")
+                and (x="assembly" or BindingTarget(m,e)))
+            or (x in set["library","tooling","test"] and PublicTarget(m,e.target)
+                and m.design.elements[b].kind in set["library","tooling"]
+                and Granted(m,e,"library"))
+    end predicate
+
+    predicate DependencyPolicy(m:Mapped) =
+        LayerIsolation(m)
+        and (forall e in m.observed.dependencies where Owner(m,e.source)!=Owner(m,e.target) implies CrossOwnerAllowed(m,e) end forall)
+    end predicate
+
+    predicate ExternalSDKIsolation(m:Mapped) =
+        forall e in m.observed.dependencies where (LayerOf(m,e.target)="vendor"
+             and m.design.packages[m.design.elements[Owner(m,e.target)].packageName]="vendor")
+                implies SDKAllowed(m,e) end forall
+    end predicate
+
+    predicate DistributionDirection(m:Mapped) =
+        forall e in m.observed.dependencies where (m.design.packages[m.design.elements[Owner(m,e.source)].packageName]="core")
+                implies m.design.packages[m.design.elements[Owner(m,e.target)].packageName]
+                            not in set["stdlib","extension"] end forall
+    end predicate
+
+    predicate AdapterImplementation(m:Mapped,s:Source.Symbol) =
+        exists d in m.observed.declarations where d.symbol=s and d.kind in set["function","const"] end exists
+    end predicate
+
+    predicate DelegatedOrigin(m:Mapped,g:ExportGrant,s:Source.Symbol) =
+        match g.delegation
+            case None(u) then false end case
+            case Some(id) then let d=m.design.delegations[id] in
+                let a=m.design.capabilities[d.outer] in let b=m.design.capabilities[d.inner] in
+                a.owner=Owner(m,g.surface.key.artifact) and b.symbol=s end case
+        end match
+    end predicate
+
+    predicate ExportPurpose(m:Mapped,g:ExportGrant) =
+        if not PublicTarget(m,g.surface.key.artifact) then g.purpose="local"
+        else match g.surface.origin
+            case External(s) then false end case
+            case Namespace(a) then false end case
+            case Local(s) then let a=Owner(m,g.surface.key.artifact) in let b=Owner(m,s.artifact) in
+                ((a=b and
+                    ((g.purpose="boundary" and LayerOf(m,s.artifact)="boundary")
+                     or (g.purpose="assembly" and LayerOf(m,s.artifact)="assembly"
+                            and AdapterImplementation(m,s))
+                     or (g.purpose="adapter" and LayerOf(m,s.artifact) in set["driving","driven"]
+                            and AdapterImplementation(m,s) and g.surface.typeOnly=false)
+                     or (g.purpose="library" and LayerOf(m,s.artifact) in set["library","tooling"])))
+                 or (g.purpose="delegation" and DelegatedOrigin(m,g,s))) end case
+        end match
+    end predicate
+
+    predicate SignatureSafe(m:Mapped,g:ExportGrant) =
+        not PublicTarget(m,g.surface.key.artifact) or
+        (forall o in g.surface.signatureRefs where match o
+            case External(s) then false end case
+            case Namespace(a) then false end case
+            case Local(s) then let a=Owner(m,g.surface.key.artifact) in
+                    let b=Owner(m,s.artifact) in
+                    (a=b and LayerOf(m,s.artifact) in set["boundary","library","tooling"])
+                    or (g.purpose="delegation" and LayerOf(m,s.artifact)="boundary"
+                        and match g.delegation
+            case None(u) then false end case
+            case Some(id) then m.design.capabilities[m.design.delegations[id].inner].owner=b end case
+        end match)
+                    or (LayerOf(m,s.artifact)="boundary" and exists edge in m.design.edgeGrants where edge.purpose="shared-contract" and Owner(m,edge.source)=a
+                        and (exists u in edge.uses where u.origin=Local(s) end exists) end exists)
+                    or (g.purpose="library" and exists edge in m.design.edgeGrants where edge.purpose="library" and Owner(m,edge.source)=a
+                        and Owner(m,edge.target)=b and LayerOf(m,s.artifact) in set["library","tooling"] end exists) end case
+        end match end forall)
+    end predicate
+
+    predicate PublicExports(m:Mapped) =
+        Source.ExportShapes(m.observed)=collect set g in m.design.exportGrants yield g.surface end collect
+        and (forall a in m.design.exportGrants,b in m.design.exportGrants where a.surface.key=b.surface.key implies a=b end forall)
+        and (forall g in m.design.exportGrants where ExportPurpose(m,g) and SignatureSafe(m,g) end forall)
+    end predicate
+
+    predicate NoForbiddenDeclarations(m:Mapped) =
+        forall d in m.observed.declarations where m.design.elements[Owner(m,d.symbol.artifact)].kind!="external" implies
+                d.kind not in set["interface","class","class-expression"] end forall
+    end predicate
+
+    predicate AcyclicImports(m:Mapped) = Source.Acyclic(m.observed)
+    end predicate
+
+    type ComponentArchitecture = Restricted(Mapped,m =>
+        Source.Covers(m.inventory,m.observed) and Source.NoUnresolved(m.observed)
+        and EntryPoints(m) and DependencyPolicy(m) and RoleCoverage(m.design)
+        and PublicExports(m) and NoForbiddenDeclarations(m)
+        and ExternalSDKIsolation(m) and DistributionDirection(m) and AcyclicImports(m))
+    end type
+
+    type CompleteArchitecture = Restricted(ComponentArchitecture,m=>cardinality(m.inventory.exclusions)=0)
+    end type
+
+
+    // Behavior is a separate actual model obligation, not a flag on a static
+    // source graph. BA/BR describe the common (possibly tagged) boundary domains.
+    type CapDirection(S:U₀,E:U₀,V:U₀,O:U₀,BA:U₀,BR:U₀) = sum
+        BoundaryAbstract:Operation.ValidRefinement(BA,BR,
+            Operation.Arguments(Behavior.Context(S,E),V),Operation.Results(Behavior.Next(S),O))
+        BoundaryConcrete:Operation.ValidRefinement(
+            Operation.Arguments(Behavior.Context(S,E),V),Operation.Results(Behavior.Next(S),O),BA,BR)
+        end sum
+    end type
+
+    type CapabilityMapping(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,BA:U₀,BR:U₀) =
+        exact product
+            instance:String
+            role:String
+            mappingId:String
+            capability:String
+            action:L
+            mapping:CapDirection(S,E,V,O,BA,BR)
+        end product
+    end type
+
+    type BehaviorContracts(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,BA:U₀,BR:U₀) =
+        exact product
+            design:ValidDesign
+            sessions:Map(String,Session.ValidSpec(V))
+            boundary:Map(String,Operation.Admissible(BA,BR))
+            interactions:Map(String,Composition.ValidComposition(S,E,L,V,O))
+            mappings:Set(CapabilityMapping(S,E,L,V,O,BA,BR))
+            delegationMappings:Map(String,Operation.ValidRefinement(BA,BR,BA,BR))
+        end product
+    end type
+
+    predicate BehaviorCompatible(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,BA:U₀,BR:U₀,
+        w:BehaviorContracts(S,E,L,V,O,BA,BR)) =
+        let d=w.design in
+        keys(w.sessions)=collect set e in entries(d.elements) where e.value.kind="connector" yield e.key end collect
+        and keys(w.boundary)=keys(d.capabilities)
+        and keys(w.interactions)=keys(d.instances)
+        and keys(w.delegationMappings)=keys(d.delegations)
+        and (forall s in entries(w.sessions),e in entries(d.elements) where s.key=e.key implies s.value.id=e.value.contractId
+                  and s.value.participants=collect set r in d.roles where r.connector=e.key yield r.name end collect end forall)
+        and (forall c in entries(w.boundary),e in entries(d.capabilities) where c.key=e.key implies c.value belongs to e.value.contract end forall)
+        and (forall i in entries(w.interactions),e in entries(d.instances),s in entries(w.sessions) where (i.key=e.key and s.key=e.value.connector) implies i.value.session=s.value end forall)
+        and (forall b in d.bindings where exists i in entries(w.interactions),r in entries(i.value.bindings) where i.key=b.instance and r.key=b.role
+                and r.value.machineId=b.machineId
+                and r.value.refinementId=b.refinementId
+                and (forall c in b.capabilities where exists x in w.mappings where x.instance=b.instance and x.role=b.role
+                        and x.capability=c end exists end forall)
+                and (forall a in entries(r.value.machine.actions) where a.value.silent=false implies
+                        exists x in w.mappings where x.instance=b.instance and x.role=b.role and x.action=a.key end exists end forall) end exists end forall)
+        and (forall x in w.mappings where exists b in d.bindings,i in entries(w.interactions),r in entries(i.value.bindings),
+                   a in entries(r.value.machine.actions),c in entries(w.boundary) where x.instance=b.instance and x.role=b.role and x.mappingId=b.mappingId
+                and x.capability in b.capabilities and i.key=x.instance and r.key=x.role
+                and a.key=x.action and c.key=x.capability
+                and match x.mapping
+            case BoundaryAbstract(f) then d.capabilities[x.capability].direction="provides"
+                        and f.abstract=c.value and f.concrete=a.value.contract end case
+            case BoundaryConcrete(f) then d.capabilities[x.capability].direction="requires"
+                        and f.concrete=c.value and f.abstract=a.value.contract end case
+        end match end exists end forall)
+        and (forall g in entries(d.delegations),f in entries(w.delegationMappings),
+                       a in entries(w.boundary),b in entries(w.boundary) where (g.key=f.key and a.key=g.value.outer and b.key=g.value.inner)
+            implies
+                (if d.capabilities[g.value.outer].direction="provides"
+                 then f.value.abstract=a.value and f.value.concrete=b.value
+                 else f.value.abstract=b.value and f.value.concrete=a.value)=true end forall)
+    end predicate
+
+    type ValidBehaviorContracts(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,BA:U₀,BR:U₀) =
+        Restricted(BehaviorContracts(S,E,L,V,O,BA,BR),w =>
+            BehaviorCompatible(S,E,L,V,O,BA,BR,w))
+    end type
+end module

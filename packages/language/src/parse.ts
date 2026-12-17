@@ -4,8 +4,7 @@ import { UnvibeParser } from "./generated/UnvibeParser.ts";
 import { atStart, declarationId, nameOf, rules, SpecificationSyntaxError, tokens, tokenValue, type Comment, type Declaration, type Document, type MemberKind, type Position, type RuleNode, type Span, type SyntaxNode, type TokenNode } from "./model.ts";
 
 const memberKinds: Readonly<Record<string, MemberKind>> = {
-  typeDecl: "type", operation: "operation", typestate: "typestate", session: "session", role: "role",
-  composition: "composition", refinement: "refinement", constraint: "constraint", predicateDecl: "predicate",
+  typeDecl: "type", termDecl: "term", predicateDecl: "predicate", refinementDecl: "refinement",
 };
 
 export function parseSpecification(source: string, file: string): Document {
@@ -60,12 +59,12 @@ export function parseSpecification(source: string, file: string): Document {
       const token = child.symbol;
       if (token.type === Token.EOF) continue;
       const location = span(token, token);
-      const type = parser.vocabulary.getSymbolicName(token.type)!;
       const text = source.slice(location.start.offset, location.end.offset);
+      const type = parser.vocabulary.getSymbolicName(token.type) ?? (/^[a-z]+$/.test(text) ? text.toUpperCase() : text);
       const syntax: TokenNode = { kind: "token", type, text, span: location };
       switch (type) {
         case "STRING": children.push({ ...syntax, value: tokenValue(syntax) }); break;
-        case "UINT": children.push({ ...syntax, value: text }); break;
+        case "INTEGER": children.push({ ...syntax, value: text }); break;
         case "TRUE": children.push({ ...syntax, value: true }); break;
         case "FALSE": children.push({ ...syntax, value: false }); break;
         case "NULL": children.push({ ...syntax, value: null }); break;
@@ -77,7 +76,7 @@ export function parseSpecification(source: string, file: string): Document {
   const program = convert(parser.program());
   const comments: Comment[] = [];
   for (const token of stream.getTokens()) {
-    const type = token.type === UnvibeLexer.HASH_COMMENT ? "HASH_COMMENT"
+    const type = token.type === UnvibeLexer.LINE_COMMENT ? "LINE_COMMENT"
       : token.type === UnvibeLexer.BLOCK_COMMENT ? "BLOCK_COMMENT" : undefined;
     if (!type) continue;
     const location = span(token, token);
@@ -85,45 +84,34 @@ export function parseSpecification(source: string, file: string): Document {
   }
 
   const declarations: Declaration[] = [];
-  let metadata: RuleNode | undefined;
   function description(node: RuleNode | undefined): { description?: string } {
     return node ? { description: tokenValue(tokens(node)[1]) } : {};
   }
-  for (const syntax of program.children) {
-    if (syntax.kind !== "rule") continue;
-    if (syntax.rule === "metadata") {
-      metadata = syntax;
-      continue;
-    }
-    if (syntax.rule !== "moduleDecl" && syntax.rule !== "externalModule") continue;
-    const name = nameOf(rules(syntax, "name")[0]);
+  const topLevels = rules(program, "topLevel");
+  for (const topLevel of topLevels) {
+    const [syntax] = rules(topLevel, "moduleDecl");
+    if (!syntax) continue;
+    const name = tokens(syntax)[1].text;
     const segments = [name] as const;
     const id = declarationId(segments);
-    const module = { name, segments, id, ownerId: null, syntax, ...description(metadata) };
-    if (syntax.rule === "externalModule") {
-      const adapter = tokens(syntax).find(({ type }) => type === "STRING")!;
-      declarations.push({ ...module, kind: "externalModule", adapter: tokenValue(adapter) });
-    } else {
-      declarations.push({ ...module, kind: "module" });
-    }
-    metadata = undefined;
+    declarations.push({ name, segments, id, ownerId: null, syntax, kind: "module", ...description(rules(topLevel, "metadata")[0]) });
     for (const member of rules(syntax, "moduleMember")) {
       const [declaration] = rules(member, "declaration");
       if (!declaration) continue;
-      const body = declaration.children.find((child): child is RuleNode => child.kind === "rule" && child.rule !== "metadata")!;
-      const memberName = nameOf(rules(body, "name")[0]);
+      const body = declaration.children[0] as RuleNode;
+      const memberName = tokens(body)[1].text;
       const memberSegments = [name, memberName] as const;
       declarations.push({
         name: memberName, id: declarationId(memberSegments), segments: memberSegments, ownerId: id,
-        kind: memberKinds[body.rule], syntax: body, ...description(rules(declaration, "metadata")[0]),
+        kind: memberKinds[body.rule], syntax: body, ...description(rules(member, "metadata")[0]),
       });
     }
   }
   return {
     path: file, syntax: program, comments, declarations,
-    imports: rules(program, "importDecl").map((node) => {
-      const [wildcard] = rules(node, "wildcardReference");
-      if (wildcard) return { module: nameOf(rules(wildcard, "name")[0]), span: wildcard.span };
+    imports: topLevels.flatMap((node) => rules(node, "importDecl")).map((node) => {
+      const [wildcard] = rules(node, "wildcard");
+      if (wildcard) return { module: nameOf(wildcard), span: wildcard.span };
       const token = tokens(node)[1];
       return { path: tokenValue(token), span: token.span };
     }),

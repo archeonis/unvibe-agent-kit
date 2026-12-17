@@ -35,7 +35,6 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
   }
   const files = new Map<string, LoadedDocument>();
   const rejected = new Map<string, unknown>();
-  const deferredImports: { module: string; span: Span; link: (file: string) => void }[] = [];
 
   function withinRoot(absolute: string, span: Span): string {
     const path = relative(root, absolute);
@@ -47,6 +46,7 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
 
   async function canonical(requested: string, span: Span): Promise<{ absolute: string; path: string }> {
     const requestedPath = withinRoot(requested, span);
+    if (!requestedPath.endsWith(".uv")) throw new SpecificationError("Specification paths must use the .uv extension", span);
     let absolute: string;
     try {
       absolute = await realpath(requested);
@@ -80,13 +80,12 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
       // Register before descending so cyclic file discovery is harmless.
       files.set(path, { ...document, imports });
       let failure: LoadFailure | undefined;
-      for (const [index, imported] of document.imports.entries()) {
+      for (const imported of document.imports) {
         try {
           const mapped = "module" in imported;
           const sourcePath = mapped ? moduleSources?.get(imported.module) : imported.path;
           if (mapped && sourcePath === undefined) {
-            deferredImports.push({ ...imported, link: (file) => { imports[index] = { ...imported, file }; } });
-            continue;
+            throw new SpecificationError(`Unknown wildcard import module ${JSON.stringify(imported.module)}; add an explicit module-source mapping`, imported.span);
           }
           if (!sourcePath || isAbsolute(sourcePath) || win32.isAbsolute(sourcePath) || /^[a-z][a-z\d+.-]*:/i.test(sourcePath)) {
             throw new SpecificationError("Import must be a relative file path", imported.span);
@@ -95,7 +94,7 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
           if (mapped && !files.get(file)!.declarations.some(({ ownerId, name }) => ownerId === null && name === imported.module)) {
             throw new SpecificationError(`Mapped source ${JSON.stringify(file)} does not declare module ${JSON.stringify(imported.module)}`, imported.span);
           }
-          imports[index] = { ...imported, file };
+          imports.push({ ...imported, file });
         } catch (error) {
           if (!onFile) throw error;
           failure = preferSyntaxFailure(failure, error);
@@ -122,22 +121,6 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
   if (failure) throw failure.error;
   if (replacement && !files.has(replacement.replaces)) {
     throw new SpecificationError("Alternate must replace a file in the specification graph", entrySpan);
-  }
-  if (deferredImports.length) {
-    // Resolve only against sources discovered by explicit roots and imports,
-    // independent of source order. Never scan the filesystem for module names.
-    const sources = new Map<string, string | null>();
-    for (const { path, declarations } of files.values()) {
-      for (const { ownerId, name } of declarations) {
-        if (ownerId === null) sources.set(name, sources.has(name) ? null : path);
-      }
-    }
-    for (const { module, span, link } of deferredImports) {
-      const file = sources.get(module);
-      if (file === undefined) throw new SpecificationError(`Unknown wildcard import module ${JSON.stringify(module)}`, span);
-      if (file === null) throw new SpecificationError(`Ambiguous wildcard import module ${JSON.stringify(module)}`, span);
-      link(file);
-    }
   }
   return resolveDocuments([...entries], [...files.values()]);
 }

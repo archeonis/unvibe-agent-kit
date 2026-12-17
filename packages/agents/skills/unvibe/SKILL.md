@@ -1,18 +1,18 @@
 ---
 name: unvibe
-description: "Coordinate specification-first, test-driven Unvibe development when creating or changing behavior, .unvibe specifications, refinement, tests or implementations."
+description: "Coordinate specification-first, test-driven Unvibe development when creating or changing behavior, .uv specifications, refinement, tests or implementations."
 ---
 
 # Unvibe methodology
 
-Use this skill as the coordinating role. The user's intent and the canonical `spec/**/*.unvibe` files define the contract, not current implementation behavior or test output.
+Use this skill as the coordinating role. The user's intent and the canonical `spec/**/*.uv` files define the contract, not current implementation behavior or test output.
 
 Check tooling in the target project, not the agent installation. Use its existing commands and lockfile: `@archeonis/unvibe-language` validates syntax and static linkage; `@archeonis/unvibe-check` links and executes Node tests. The agent kit installs neither dependency. Apply the project's dependency policy before adding tools, and record any checks that could not run.
 
 ## Development order
 
 For new or changed behavior:
-1. Use unvibe-elicitation to discover intent and obtain user-owned decisions. Use unvibe-specification to express confirmed requirements in .unvibe files. Validate the specification syntax and supported linking rules; assess semantic adequacy, consistency and necessary refinements.
+1. Use unvibe-elicitation to discover intent and obtain user-owned decisions. Use unvibe-specification to express confirmed requirements in .uv files. Validate the specification syntax and supported linking rules; assess semantic adequacy, consistency and necessary refinements.
 2. Use unvibe-verifier with unvibe-verification to derive executable checks from the specification before implementing new behavior. Obtain an independent assessment of test correspondence. Establish relevant red evidence against the defective baseline or a minimal inert stub when applicable.
 3. Use unvibe-implementer with unvibe-implementation to implement against the specification and tests. Run verification and use unvibe-assessor to evaluate final evidence.
 

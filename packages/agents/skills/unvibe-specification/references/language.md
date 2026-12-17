@@ -1,5 +1,5 @@
-# Language navigation
+# Unvibe 7
 
-The bundled [Unvibe.g4](Unvibe.g4) and [v6.25 language reference](language-reference-v6.25.md) were copied verbatim from the supplied v8 verification skill. They are a language reference, not a guarantee of implemented semantics. Prefer the actual project's canonical revision if different.
+Use the [language reference](v7/language.md), [core semantics](v7/core-semantics.md), and [ANTLR grammar](Unvibe.g4) for `.uv` sources. V7 has four declaration forms: `type`, `term`, `predicate`, and `refinement`. Model operations, state machines, protocols, composition, architecture, and quality with ordinary library declarations, not separate syntax. Import only the library modules the specification uses, and declare their required symbols explicitly.
 
-Use the reference's module/import/visibility section, declarations, operations, typestates, sessions, refinements and conformance examples on demand. Do not load the entire reference by default. Use explicit modules and qualified identities; expose only required public contracts. Keep test bounds out of the DSL unless those bounds are actual requirements.
+If the project targets a different revision, use its authoritative reference. The v7 validator checks syntax and supported name and module linking rules; it does not implement full type elaboration or evaluation.

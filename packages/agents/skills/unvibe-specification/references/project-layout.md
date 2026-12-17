@@ -6,56 +6,54 @@ Use this convention when creating, naming, moving or linking canonical specifica
 
 The project root is the root of the application, library or workspace package being specified, not necessarily the Git repository root. Discover it from the existing package configuration, specifications and tests; ask the user if semantic ownership is materially unclear. A nested package ordinarily owns its own spec/ and tests/ directories. A deliberately shared system-level specification may have its own explicit owner.
 
-Place canonical source files under the owning project's spec/ directory, with the .unvibe extension. Keep tests, fixtures, alternative test-only specifications and implementation outside that canonical specification tree. Treat the canonical specification as the source of requirements. The physical directory layout does not determine module visibility or dependency semantics.
+Place canonical source files under the owning project's spec/ directory, with the .uv extension. Keep tests, fixtures, alternative test-only specifications and implementation outside that canonical specification tree. Treat the canonical specification as the source of requirements. The physical directory layout does not determine module visibility or dependency semantics.
 
 ## Suggested layout
 
-A small library may have a single spec/library.unvibe. Introduce folders only when they help semantic navigation or distinct ownership. Example for a larger application:
+A small library may have a single spec/library.uv. Introduce folders only when they help semantic navigation or distinct ownership. Example for a larger application:
 
 ```text
 project/
 ├── spec/
-│   ├── system.unvibe
+│   ├── system.uv
 │   ├── architecture/
-│   │   ├── components.unvibe
-│   │   └── dependencies.unvibe
+│   │   ├── components.uv
+│   │   └── dependencies.uv
 │   ├── constraints/
-│   │   ├── performance.unvibe
-│   │   └── availability.unvibe
+│   │   ├── performance.uv
+│   │   └── availability.uv
 │   └── modules/
 │       ├── ordering/
-│       │   ├── ordering.unvibe
-│       │   └── fulfillment.unvibe
+│       │   ├── ordering.uv
+│       │   └── fulfillment.uv
 │       └── payments/
-│           ├── payments.unvibe
-│           ├── payment-storage.unvibe
-│           └── payment-provider.unvibe
+│           ├── payments.uv
+│           ├── payment-storage.uv
+│           └── payment-provider.uv
 ├── tests/
 └── src/
 ```
 
-- system.unvibe, when useful, describes system-level intent, contracts and composition, not a duplicate inventory of all member declarations.
+- system.uv, when useful, describes system-level intent, contracts and composition, not a duplicate inventory of all member declarations.
 - architecture/ contains shared architecture contracts, structural constraints and component/connector relationships.
 - constraints/ contains cross-cutting quality or environment constraints that genuinely have shared semantic ownership. Keep local constraints with the declarations they govern when clearer.
 - modules/ groups application specifications by semantic responsibility, not source directory mirroring or a fixed technical layering.
 - Place refinements near their semantic owner. Use a separate shared refinements/ grouping only when cross-module ownership justifies it or an existing project convention calls for it. Avoid duplicating hierarchies.
 
-Each file should hold a coherent group of declarations. Multiple explicit, uniquely named modules may coexist in one file if they are cohesive. In v6.25 do not split one module declaration into fragments across files or duplicate module identities. If splitting becomes necessary, introduce distinct meaningful modules with explicit contracts. Preserve stable identities when moving files and update all import paths and test bindings.
+Each file should hold a coherent group of declarations. Multiple explicit, uniquely named modules may coexist in one file if they are cohesive. Do not split one module declaration into fragments across files or duplicate module identities. If splitting becomes necessary, introduce distinct meaningful modules with explicit contracts. Preserve stable identities when moving files and update all import paths and test bindings.
 
 ## Naming conventions
 
-For new files, use descriptive lower-kebab-case names and directories. Prefer ordering.unvibe, payment-storage.unvibe and response-time.unvibe over generic module1.unvibe, level-2.unvibe, misc.unvibe or version-numbered filenames.
+For new files, use descriptive lower-kebab-case names and directories. Prefer ordering.uv, payment-storage.uv and response-time.uv over generic module1.uv, level-2.uv, misc.uv or version-numbered filenames.
 
 | Artifact | Default convention | Example |
 |---|---|---|
 | Directory | lower-kebab-case | payment-processing/ |
-| Specification file | lower-kebab-case.unvibe | payment-processing.unvibe |
+| Specification file | lower-kebab-case.uv | payment-processing.uv |
 | Module | PascalCase | PaymentProcessing |
 | Type | PascalCase | Payment |
-| Operation | PascalCase | ProcessPayment |
-| Typestate/session/role/composition | PascalCase, meaningful role or lifecycle | PaymentLifecycle |
+| Term | Descriptive name for a value or model | PaymentLifecycle |
 | Predicate | camelCase, descriptive proposition | isAuthorized |
-| Constraint | PascalCase, descriptive property | PaymentDeadline |
 | Field, parameter, alias | camelCase | paymentId |
 | Refinement | PascalCase, relation-specific | PaymentStorageRefinement |
 
@@ -67,4 +65,4 @@ Use explicit imports and the actual language version's requires/provides visibil
 
 A refinement declares a meaningful relationship between abstract and concrete contracts via the language's explicit refinement mechanism. Do not introduce fixed level numbers or mirror every implementation detail in the DSL. Modeling depth may differ by component. Keep the abstract and concrete declarations distinguishable, using separate modules/files when their ownership or lifecycle warrants it, not to satisfy a fixed folder pattern.
 
-When relocating a specification, preserve its qualified identities, update imports, check targets and documented traceability, and rerun affected validation/tests. All .unvibe files constituting the canonical specification should be discoverable under spec/; test-only alternate models belong in test support/fixtures, not in this tree.
+When relocating a specification, preserve its qualified identities, update imports, check targets and documented traceability, and rerun affected validation/tests. All .uv files constituting the canonical specification should be discoverable under spec/; test-only alternate models belong in test support/fixtures, not in this tree.

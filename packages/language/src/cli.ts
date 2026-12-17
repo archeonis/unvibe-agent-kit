@@ -4,7 +4,7 @@ import { validateProject } from "./index.ts";
 
 const help = `Usage: unvibe-validate [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
 
-Without --entry, discover spec/**/*.unvibe. Paths are relative to the project root.
+Without --entry, discover spec/**/*.uv. Paths are relative to the project root.
 Validation checks syntax and supported static rules only.`;
 
 try {

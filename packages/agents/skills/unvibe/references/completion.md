@@ -1,7 +1,7 @@
 # Completion report
 
 For the requested change, summarize:
-- Confirmed contract and affected .unvibe declarations.
+- Confirmed contract and affected .uv declarations.
 - Tests bound to claims, scope, method, and actual execution outcome; relevant red/baseline evidence.
 - Specification/refinement review, test correspondence review, and remaining findings.
 - Implementation changes and current verification commands.

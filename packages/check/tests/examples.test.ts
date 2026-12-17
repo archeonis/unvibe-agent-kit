@@ -8,7 +8,7 @@ import { admit, baselineAdmit, makeQueue } from "../examples/queue.ts";
 
 const definition = {
   projectRoot: fileURLToPath(new URL("../examples/", import.meta.url)),
-  specification: "spec/queue.unvibe",
+  specification: "spec/queue.uv",
   target: "Admit",
   method: "regression",
   scope: { input: 5 },
@@ -23,7 +23,7 @@ function observesBoundary(realization: typeof admit): CheckObservations {
   return {
     expected: () => false, // Directly derived from the exclusive bound at 5.
     specification: ({ spec, target }) => {
-      assert.deepEqual(leaves(target.syntax), ["operation", "Admit", "input", ":", "Bounds", ".", "Size", "end", "operation"]);
+      assert.deepEqual(leaves(target.syntax), ["predicate", "Admit", "(", "input", ":", "Int", ")", "=", "input", "belongs", "to", "Bounds", ".", "Size", "end", "predicate"]);
       const result = evaluateIntegerMembership(findDeclaration(spec, ["Bounds", "Size"]), 5n);
       if (result.kind === "unsupported") assert.fail(result.reason);
       return result.member;
@@ -86,10 +86,9 @@ test("model: compare sampled push traces against a four-slot reference queue", a
 test("metric: measure bytes, including the newline, against the declared limit", async () => {
   const underBudget = (relativePath: string): CheckCallback => async ({ target }) => {
     const syntax = leaves(target.syntax);
-    const bound = syntax[11];
+    const bound = syntax[10];
     assert.match(bound, /^\d+$/);
-    assert.deepEqual(syntax, ["constraint", "ByteBudget", "variables", "bytes", ":", "int", "end", "variables",
-      "equation", "bytes", "<=", bound, "end", "equation", "end", "constraint"]);
+    assert.deepEqual(syntax, ["predicate", "ByteBudget", "(", "bytes", ":", "Int", ")", "=", "bytes", "<=", bound, "end", "predicate"]);
     const bytes = await readFile(new URL(relativePath, import.meta.url));
     assert.ok(BigInt(bytes.length) <= BigInt(bound), "artifact exceeds declared byte budget");
   };

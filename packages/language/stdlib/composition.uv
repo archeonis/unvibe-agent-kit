@@ -1,0 +1,254 @@
+import "./relation.uv"
+import "./graph.uv"
+import "./behavior.uv"
+import "./session.uv"
+import "./role.uv"
+
+module Composition
+
+    requires
+        Relation.* Graph.* Behavior.* Session.* Role.*
+    end requires
+
+    provides
+        Binding Plan BindingsOK BoundPlan Endpoint State
+        AdmittedState Initial Outgoing Reachable ToLTS WireSafe
+        Receptive Aligned Compatible ValidComposition
+    end provides
+
+
+    // S/E/L/V/O can be tagged sums for heterogeneous participants.
+    // Canonical source IDs accompany ordinary structural contract values.
+    type Binding(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀) = exact product
+        machineId:String
+        refinementId:String
+        machine:Behavior.ValidMachine(S,E,L,V,O)
+        realization:Role.Realized(S,L,V,O)
+        end product
+    end type
+
+    type Plan(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀) = exact product
+        session:Session.ValidSpec(V)
+        bindings:Map(String,Binding(S,E,L,V,O))
+        end product
+    end type
+
+    predicate BindingsOK(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:Plan(S,E,L,V,O)) =
+        keys(c.bindings)=c.session.participants
+        and (forall p in c.session.participants where exists e in entries(c.bindings) where e.key=p
+                and e.value.machineId!="" and e.value.refinementId!=""
+                and e.value.realization.machine=Behavior.Project(S,E,L,V,O,e.value.machine)
+                and match Role.Project(V,c.session,p)
+            case Ambiguous(u) then false end case
+            case Ok(r) then r=e.value.realization.role end case
+        end match end exists end forall)
+    end predicate
+
+    type BoundPlan(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀) =
+        Restricted(Plan(S,E,L,V,O),c => BindingsOK(S,E,L,V,O,c))
+    end type
+
+    type Endpoint(S:U₀) = exact product machine:S, knowledge:Role.Belief end product
+    end type
+
+    type State(S:U₀) = exact product
+        control:Session.Path
+        endpoints:Map(String,Endpoint(S))
+        end product
+    end type
+
+    type AdmittedState(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)) =
+        Restricted(State(S),x =>
+            x.control in Session.Control(V,c.session).nodes
+            and keys(x.endpoints)=c.session.participants
+            and (forall e in entries(x.endpoints), b in entries(c.bindings) where e.key=b.key implies
+                    e.value.machine in b.value.realization.machine.nodes
+                    and e.value.knowledge in Role.States(b.value.realization.role.view)
+                    and x.control in e.value.knowledge end forall))
+    end type
+
+
+    // Map update is generic entry construction; no implicit collision policy.
+    term Put(S:U₀,m:Map(String,Endpoint(S)),p:String,x:Endpoint(S)):Map(String,Endpoint(S)) =
+        collect map e in (collect set v in entries(m) where v.key!=p yield v end collect union set[product key:p,value:x end product]) yield e.key -> e.value end collect
+    end term
+
+    term Initial(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)):
+                 Set(AdmittedState(S,E,L,V,O,c)) =
+        let g=Session.Control(V,c.session) in
+        let all=fold(entries(c.bindings),set[map end map],(e,acc)=>
+            collect set m in acc,q in e.value.realization.machine.initial yield Put(S,m,e.key,product machine:q,knowledge:Role.Initial(e.value.realization.role.view) end product) end collect) in
+        collect set m in all yield product control:g.entry,endpoints:m end product end collect
+    end term
+
+
+    // Classify a concrete action under the exact admitted action map,
+    // distinguishing intrinsic tau from an explicitly hidden operation.
+    predicate Silent(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.Realized(S,L,V,O),
+                     e:Behavior.Edge(S,L,V,O)) =
+        match e.observation
+            case Tau(u) then true end case
+            case Visible(v) then product key:v.label,value:Silent(unit) end product in entries(r.refinement.actions) end case
+        end match
+    end predicate
+
+    type Offered(S:U₀,L:U₀,V:U₀,O:U₀) = exact product
+        edge:Behavior.Edge(S,L,V,O)
+        label:Role.Label
+        payload:V
+        end product
+    end type
+
+
+    // RAW offers: independent of synchronization, role advancement, payload
+    // membership or output translation. Never build these from product edges.
+    term Raw(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.Realized(S,L,V,O),s:S):Set(Offered(S,L,V,O)) =
+        collect set e in r.machine.edges,Visible(v) matches e.observation,
+            k in entries(r.refinement.actions),Label(l) matches k.value where e.source=s and v.label=k.key yield product edge:e,label:l,payload:v.input end product end collect
+    end term
+
+    predicate Authorized(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.Realized(S,L,V,O),o:Offered(S,L,V,O)) =
+        match o.edge.observation
+            case Tau(u) then false end case
+            case Visible(v) then product first:v,second:product label:o.label,input:o.payload,output:unit end product end product
+                          in r.refinement.observations end case
+        end match
+    end predicate
+
+    term SilentGraph(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.Realized(S,L,V,O)):Graph.Valid(S) =
+        product nodes:r.machine.nodes,edges:collect set e in r.machine.edges where Silent(S,L,V,O,r,e) yield product first:e.source,second:e.target end product end collect end product
+    end term
+
+    term WeakRaw(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.Realized(S,L,V,O),s:S):Set(Offered(S,L,V,O)) =
+        collect set q in Graph.Reach(S,SilentGraph(S,L,V,O,r),set[s]),o in Raw(S,L,V,O,r,q) yield o end collect
+    end term
+
+    term SendLabel(m:Session.Message):Role.Label =
+        Send(product peer:m.receiver,operation:m.operation end product)
+    end term
+
+    term ReceiveLabel(m:Session.Message):Role.Label =
+        Receive(product peer:m.sender,operation:m.operation end product)
+    end term
+
+
+    // Ordinary bounded product step. All branch alternatives and machine
+    // outcomes are retained, even if a separate compatibility claim fails.
+    term Outgoing(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O),
+                  x:AdmittedState(S,E,L,V,O,c)):Set(Behavior.Edge(State(S),Session.Message,V,Unit)) =
+        let g=Session.Control(V,c.session) in
+        let internals=
+            collect set p in c.session.participants,
+                e in c.bindings[p].realization.machine.edges where e.source=x.endpoints[p].machine and Silent(S,L,V,O,c.bindings[p].realization,e) yield product source:x,observation:Tau(unit),target:product
+                control:x.control,
+                endpoints:Put(S,x.endpoints,p,product machine:e.target,knowledge:x.endpoints[p].knowledge end product)
+        end product
+        end product end collect in
+        let plain=
+            collect set e in g.edges where e.source=x.control and tag(e.event)=Plain yield product source:x,observation:Tau(unit),target:product control:e.target,endpoints:x.endpoints end product end product end collect in
+        let choices=
+            collect set e in g.edges, Choose(d) matches e.event where e.source=x.control yield product source:x,observation:Tau(unit),target:product
+                control:e.target,
+                endpoints:Put(S,x.endpoints,d.owner,product
+                    machine:x.endpoints[d.owner].machine,
+                    knowledge:Role.Advance(c.bindings[d.owner].realization.role.view,
+                        x.endpoints[d.owner].knowledge,Private(d))
+        end product)
+        end product
+        end product end collect in
+        let messages=
+            collect set e in g.edges, Send(m) matches e.event,
+                a in Raw(S,L,V,O,c.bindings[m.sender].realization,x.endpoints[m.sender].machine),
+                b in Raw(S,L,V,O,c.bindings[m.receiver].realization,x.endpoints[m.receiver].machine) where e.source=x.control
+                    and a.label=SendLabel(m) and b.label=ReceiveLabel(m)
+                    and a.payload=b.payload and a.payload in Session.Payloads(V,c.session,m)
+                    and Authorized(S,L,V,O,c.bindings[m.sender].realization,a)
+                    and Authorized(S,L,V,O,c.bindings[m.receiver].realization,b) yield product source:x,observation:Visible(product label:m,input:a.payload,output:unit end product),target:product
+                control:e.target,
+                endpoints:Put(S,Put(S,x.endpoints,m.sender,product
+                    machine:a.edge.target,
+                    knowledge:Role.Advance(c.bindings[m.sender].realization.role.view,
+                        x.endpoints[m.sender].knowledge,Action(SendLabel(m)))
+        end product),
+                    m.receiver,product
+                    machine:b.edge.target,
+                    knowledge:Role.Advance(c.bindings[m.receiver].realization.role.view,
+                        x.endpoints[m.receiver].knowledge,Action(ReceiveLabel(m)))
+        end product)
+        end product
+        end product end collect in
+        internals union plain union choices union messages
+    end term
+
+
+    // Number of possible states before reachability restrictions.
+    term Bound(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)):Int =
+        fold(entries(c.bindings),cardinality(Session.Control(V,c.session).nodes),(e,n)=>
+            n*cardinality(e.value.realization.machine.nodes)
+             *cardinality(Role.States(e.value.realization.role.view)))
+    end term
+
+    term Reachable(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)):
+                   Set(AdmittedState(S,E,L,V,O,c)) =
+        repeat(Bound(S,E,L,V,O,c),Initial(S,E,L,V,O,c),(i,acc)=>
+            acc union collect set x in acc,e in Outgoing(S,E,L,V,O,c,x) yield e.target end collect)
+    end term
+
+    term ToLTS(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)):
+               Behavior.ValidLTS(State(S),Session.Message,V,Unit) =
+        let g=Session.Control(V,c.session) in let nodes=Reachable(S,E,L,V,O,c) in
+        product nodes:nodes,initial:Initial(S,E,L,V,O,c),
+         terminal:collect set x in nodes where x.control=g.halt and
+            (forall p in c.session.participants where Role.CanHalt(c.bindings[p].realization.role.view,x.endpoints[p].knowledge) end forall) yield x end collect,
+         labels:collect set e in g.edges,Send(m) matches e.event yield m end collect,
+         inputLabels:set[],
+         edges:collect set x in nodes,e in Outgoing(S,E,L,V,O,c,x) yield e end collect
+        end product
+    end term
+
+
+    // Every raw visible offer has an authored, exact wire representation;
+    // includes extra receive payloads that would otherwise be pruned.
+    predicate WireSafe(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)) =
+        forall x in Reachable(S,E,L,V,O,c), p in c.session.participants,
+            o in WeakRaw(S,L,V,O,c.bindings[p].realization,x.endpoints[p].machine) where o.payload in Role.WireValues(V,c.bindings[p].realization.role,o.label)
+                and Authorized(S,L,V,O,c.bindings[p].realization,o) end forall
+    end predicate
+
+
+    // Check an independently enabled sender BEFORE taking the synchronized
+    // join. Quantify every actual reachable receiver configuration.
+    predicate Receptive(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)) =
+        forall x in Reachable(S,E,L,V,O,c), e in Session.Control(V,c.session).edges where e.source=x.control implies
+                match e.event
+            case Plain(u) then true end case
+            case Choose(d) then true end case
+            case Send(m) then forall a in Raw(S,L,V,O,c.bindings[m.sender].realization,
+                                                  x.endpoints[m.sender].machine) where (a.label=SendLabel(m) and a.payload in Session.Payloads(V,c.session,m))
+                            implies
+                                exists b in WeakRaw(S,L,V,O,c.bindings[m.receiver].realization,
+                                                             x.endpoints[m.receiver].machine) where b.label=ReceiveLabel(m) and b.payload=a.payload
+                                    and Authorized(S,L,V,O,c.bindings[m.receiver].realization,b)
+                                    and cardinality(Role.Advance(c.bindings[m.receiver].realization.role.view,
+                                        x.endpoints[m.receiver].knowledge,Action(ReceiveLabel(m))))>0 end exists end forall end case
+        end match end forall
+    end predicate
+
+
+    // Separate candidate strong correspondence check; never prune the graph
+    // to enforce it. Weak simulation alone need not imply this invariant.
+    predicate Aligned(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)) =
+        forall x in Reachable(S,E,L,V,O,c),p in c.session.participants where product first:x.endpoints[p].machine,second:x.endpoints[p].knowledge end product
+                in Role.Simulation(S,L,V,O,c.bindings[p].realization) end forall
+    end predicate
+
+    predicate Compatible(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)) =
+        WireSafe(S,E,L,V,O,c) and Receptive(S,E,L,V,O,c)
+        and Behavior.Progress(State(S),Session.Message,V,Unit,Composition.ToLTS(S,E,L,V,O,c))
+    end predicate
+
+    type ValidComposition(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀) =
+        Restricted(BoundPlan(S,E,L,V,O),
+                   c => Compatible(S,E,L,V,O,c))
+    end type
+end module

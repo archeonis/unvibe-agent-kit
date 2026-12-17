@@ -17,17 +17,18 @@ export function evaluateIntegerMembership(declaration: Declaration, value: bigin
     if (node.kind === "token") leaves.push(node);
     else for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i]);
   }
-  const [type, name, base, where, self, comparison, ...tail] = leaves;
-  if (type?.type !== "TYPE" || !["IDENT", "STRING"].includes(name?.type) || base?.type !== "INT" ||
-    where?.type !== "WHERE" || self?.type !== "SELF" || !["LT", "LTE"].includes(comparison?.type)) {
-    return unsupported("Expected a direct int type with a single self < or self <= literal bound");
+  const [type, name, equals, restricted, open, base, comma, binder, arrow, subject, comparison, ...tail] = leaves;
+  if (type?.text !== "type" || name?.type !== "IDENT" || equals?.text !== "=" || restricted?.text !== "Restricted" ||
+    open?.text !== "(" || base?.text !== "Int" || comma?.text !== "," || binder?.type !== "IDENT" ||
+    arrow?.text !== "=>" || subject?.text !== binder.text || !["<", "<="].includes(comparison?.text)) {
+    return unsupported("Expected Restricted(Int, x => x < N) or its inclusive variant");
   }
-  const negative = tail[0]?.type === "MINUS";
+  const negative = tail[0]?.text === "-";
   const rest = negative ? tail.slice(1) : tail;
-  const [digits, end, endType] = rest;
-  if (rest.length !== 3 || digits?.type !== "UINT" || end?.type !== "END" || endType?.type !== "TYPE") {
-    return unsupported("Expected only an integer literal and the end of the type");
+  const [digits, close, end, endType] = rest;
+  if (rest.length !== 4 || digits?.type !== "INTEGER" || close?.text !== ")" || end?.text !== "end" || endType?.text !== "type") {
+    return unsupported("Expected a single literal bound");
   }
   const bound = BigInt(digits.text) * (negative ? -1n : 1n);
-  return { kind: "evaluated", member: comparison.type === "LT" ? value < bound : value <= bound };
+  return { kind: "evaluated", member: comparison.text === "<" ? value < bound : value <= bound };
 }

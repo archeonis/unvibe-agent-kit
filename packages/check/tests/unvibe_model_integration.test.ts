@@ -4,19 +4,19 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { check, CheckError, findDeclaration, rules, tokens, type CheckDefinition, type CheckObservation, type CheckReport, type SyntaxNode } from "@archeonis/unvibe-check";
+import { check, CheckError, findDeclaration, type CheckDefinition, type CheckObservation, type CheckReport, type SyntaxNode } from "@archeonis/unvibe-check";
 
 async function fixture(t: TestContext, entry: string): Promise<CheckDefinition> {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-check-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await Promise.all([
-    writeFile(join(projectRoot, "main.unvibe"), entry),
-    writeFile(join(projectRoot, "amounts.unvibe"), `module Amounts
-type Amount int where (self >= 0 and self <= 4) or (self >= 7 and self < 10) end type
+    writeFile(join(projectRoot, "main.uv"), entry),
+    writeFile(join(projectRoot, "amounts.uv"), `module Amounts
+type Amount = Restricted(Int, x => (x >= 0 and x <= 4) or (x >= 7 and x < 10)) end type
 provides Amount end provides
 end module`),
   ]);
-  return { projectRoot, specification: "main.unvibe", target: "Withdraw", method: "consistency", oracle: "specification", scope: { syntax: "two bands" } };
+  return { projectRoot, specification: "main.uv", target: "Withdraw", method: "consistency", oracle: "specification", scope: { syntax: "two bands" } };
 }
 
 function spelling(node: SyntaxNode): string[] {
@@ -24,7 +24,7 @@ function spelling(node: SyntaxNode): string[] {
 }
 
 test("check delivers an imported predicate as two unchanged branches", async (t) => {
-  const definition = await fixture(t, 'import "./amounts.unvibe"\nmodule Baseline\nrequires Amounts.Amount end requires\noperation Withdraw input: Amounts.Amount end operation\nend module');
+  const definition = await fixture(t, 'import "./amounts.uv"\nmodule Baseline\nrequires Amounts.Amount end requires\npredicate Withdraw(input:Amounts.Amount) = true end predicate\nend module');
   let calls = 0;
   await check(definition, ({ spec, target }) => {
     calls++;
@@ -32,20 +32,15 @@ test("check delivers an imported predicate as two unchanged branches", async (t)
     const imported = findDeclaration(spec, ["Amounts", "Amount"]);
     assert.equal(imported.id, JSON.stringify(["Amounts", "Amount"]));
     assert.equal(spec.references.find((ref) => ref.span.start.line === 4 && ref.segments.join(".") === "Amounts.Amount")?.targetId, imported.id);
-    const [where] = rules(imported.syntax, "predicate");
-    const [disjunction] = rules(where, "disjunction");
-    assert.deepEqual(tokens(disjunction).map(({ type }) => type), ["OR"]);
-    assert.deepEqual(rules(disjunction, "conjunction").map(spelling), [
-      ["(", "self", ">=", "0", "and", "self", "<=", "4", ")"],
-      ["(", "self", ">=", "7", "and", "self", "<", "10", ")"],
-    ]);
+    assert.deepEqual(spelling(imported.syntax), ["type", "Amount", "=", "Restricted", "(", "Int", ",", "x", "=>",
+      "(", "x", ">=", "0", "and", "x", "<=", "4", ")", "or", "(", "x", ">=", "7", "and", "x", "<", "10", ")", ")", "end", "type"]);
   });
   assert.equal(calls, 1);
   await check({ ...definition, target: ["Amounts", "Amount"] }, ({ target }) => assert.equal(target.kind, "type"));
 });
 
 test("check accepts zero-argument callbacks and preserves predicate failures as causes", async (t) => {
-  const definition = await fixture(t, "module Baseline operation Withdraw end operation end module");
+  const definition = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
   let called = false;
   await check(definition, () => { called = true; });
   assert.equal(called, true);
@@ -54,7 +49,7 @@ test("check accepts zero-argument callbacks and preserves predicate failures as 
     assert.ok(error instanceof CheckError);
     assert.deepEqual(error.failure, { kind: "execution", stage: "callback" });
     assert.equal(error.cause, reason);
-    assert.match(error.message, /Unvibe check failed: Withdraw; specification=main\.unvibe; method=consistency; oracle=specification/);
+    assert.match(error.message, /Unvibe check failed: Withdraw; specification=main\.uv; method=consistency; oracle=specification/);
     return true;
   });
   await assert.rejects(check({ ...definition, method: "regression" }, () => assert.fail("callback ran")), /requires regressionId/);
@@ -63,30 +58,30 @@ test("check accepts zero-argument callbacks and preserves predicate failures as 
 test("check forwards wildcard sources and selects exactly one target from the named root", async (t) => {
   const base = await fixture(t, `import Amounts.*
 module Baseline requires Amounts.* end requires
-operation Withdraw input: Amounts.Amount end operation end module`);
-  await writeFile(join(base.projectRoot!, "other.unvibe"), `module Other
-operation Withdraw end operation end module
-module Twin operation Withdraw end operation end module`);
-  const moduleSources = new Map([["Amounts", "amounts.unvibe"]]);
-  for (const specification of [["main.unvibe", "other.unvibe"], ["other.unvibe", "main.unvibe"]]) {
-    const definition = { ...base, specification, moduleSources, entry: "main.unvibe" };
+predicate Withdraw(input:Amounts.Amount) = true end predicate end module`);
+  await writeFile(join(base.projectRoot!, "other.uv"), `module Other
+predicate Withdraw = true end predicate end module
+module Twin predicate Withdraw = true end predicate end module`);
+  const moduleSources = new Map([["Amounts", "amounts.uv"]]);
+  for (const specification of [["main.uv", "other.uv"], ["other.uv", "main.uv"]]) {
+    const definition = { ...base, specification, moduleSources, entry: "main.uv" };
     await check(definition, ({ target }) => assert.equal(target.id, '["Baseline","Withdraw"]'));
     await check({ ...definition, target: { module: ["Amounts"] } }, ({ target }) => assert.equal(target.id, '["Amounts"]'));
-    for (const [entry, message] of [[undefined, /explicit entry/], ["amounts.unvibe", /not a canonical/], ["other.unvibe", /Ambiguous declaration/]] as const) {
+    for (const [entry, message] of [[undefined, /explicit entry/], ["amounts.uv", /not a canonical/], ["other.uv", /Ambiguous declaration/]] as const) {
       await assert.rejects(check({ ...definition, entry }, () => assert.fail("callback ran")), { message });
     }
-    await assert.rejects(check({ ...definition, entry: "other.unvibe", target: { module: ["Amounts"] } }, () => assert.fail("callback ran")), /import closure/);
+    await assert.rejects(check({ ...definition, entry: "other.uv", target: { module: ["Amounts"] } }, () => assert.fail("callback ran")), /import closure/);
   }
   await assert.rejects(check(base, () => assert.fail("callback ran")), /Unknown wildcard import module/);
   await assert.rejects(check({ ...base, specification: [] }, () => assert.fail("callback ran")), /setup\/load.*at least one/);
 });
 
 test("optional reports attribute only completed linked checks without observation values", async (t) => {
-  const base = await fixture(t, "module Baseline operation Withdraw end operation end module");
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
   const definition: CheckDefinition = { ...base, method: "regression", regressionId: "boundary", obligationId: "REG-1" };
   const reports: CheckReport[] = [];
   const options = { onReport: async (report: CheckReport) => { reports.push(report); } };
-  const metadata = { entry: "main.unvibe", targetId: '["Baseline","Withdraw"]', method: "regression", oracle: "specification",
+  const metadata = { entry: "main.uv", targetId: '["Baseline","Withdraw"]', method: "regression", oracle: "specification",
     scope: base.scope, regressionId: "boundary", obligationId: "REG-1" };
   await check(definition, () => { assert.equal(reports.length, 0); }, options);
   await assert.rejects(check({ ...definition, target: "Absent" }, () => assert.fail("callback ran"), options), /setup\/selection/);
@@ -109,7 +104,7 @@ test("optional reports attribute only completed linked checks without observatio
 });
 
 test("check awaits an asynchronous callback through completion", async (t) => {
-  const definition = await fixture(t, "module Baseline operation Withdraw end operation end module");
+  const definition = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
   function deferred() {
     let release!: () => void;
     const promise = new Promise<void>((resolve) => { release = resolve; });
@@ -134,7 +129,7 @@ test("check awaits an asynchronous callback through completion", async (t) => {
 });
 
 test("structured checks compare the specification and realization separately", async (t) => {
-  const definition = await fixture(t, "module Baseline operation Withdraw end operation end module");
+  const definition = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
   const expected = () => ({ accepted: [0, 4], denied: [5] });
   let actualCalls = 0;
   const actual = async () => { actualCalls++; return expected(); };
@@ -155,7 +150,7 @@ test("structured checks compare the specification and realization separately", a
 });
 
 test("structured checks preserve observation exceptions and reject lossy JSON", async (t) => {
-  const definition = await fixture(t, "module Baseline operation Withdraw end operation end module");
+  const definition = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
   const broken = new Error("observation rejected");
   for (const phase of ["expected", "specification", "actual"] as const) {
     await assert.rejects(check(definition, {
@@ -179,11 +174,10 @@ test("structured checks preserve observation exceptions and reject lossy JSON", 
 
 test("load, resolution, and target errors short-circuit the callback", async (t) => {
   for (const [source, expected] of [
-    ['import "./missing.unvibe"\nmodule Baseline operation Withdraw end operation end module', /main\.unvibe:1:8: Cannot locate specification/],
-    ['import "./amounts.unvibe"\nmodule Baseline\nrequires Amounts.Missing end requires\noperation Withdraw end operation\nend module', /main\.unvibe:3:(?:10|18): (?=.*(?:unknown|does not provide|not public))(?=.*Amounts)(?=.*Missing)/i],
-    ['module Baseline\noperation Verify input: unit end operation\noperation Withdraw context requires verify: Verify end requires end context\nequation context.requires.missing(input: unit) end equation end operation\nend module', /main\.unvibe:4:27: Unknown operation requires alias "missing"/],
-    ['module Baseline\noperation Withdraw end type\nend module', /main\.unvibe:2:24: Syntax error/],
-    ['module Baseline type Another int end type end module', /main\.unvibe:1:1: Declaration "Withdraw" is not visible/],
+    ['import "./missing.uv"\nmodule Baseline predicate Withdraw = true end predicate end module', /main\.uv:1:8: Cannot locate specification/],
+    ['import "./amounts.uv"\nmodule Baseline\nrequires Amounts.Missing end requires\npredicate Withdraw = true end predicate\nend module', /main\.uv:3:(?:10|18): (?=.*(?:unknown|does not provide|not public))(?=.*Amounts)(?=.*Missing)/i],
+    ['module Baseline\npredicate Withdraw = true end type\nend module', /main\.uv:2:\d+: Syntax error/],
+    ['module Baseline type Another = Int end type end module', /main\.uv:1:1: Declaration "Withdraw" is not visible/],
   ] as const) {
     const definition = await fixture(t, source);
     let called = false;
@@ -200,7 +194,7 @@ test("load, resolution, and target errors short-circuit the callback", async (t)
 });
 
 test("ordinary calls ignore invalid legacy protocol inputs", async (t) => {
-  const definition = await fixture(t, "module Baseline operation Withdraw end operation end module");
+  const definition = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", `
     import { test } from "node:test";
     import { check } from "@archeonis/unvibe-check";
