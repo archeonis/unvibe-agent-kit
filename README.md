@@ -1,10 +1,8 @@
 # Unvibe Agent Kit 0.2.0
 
-A runtime-independent, English-language methodology for specification-first,
-test-driven software development. Canonical .unvibe specifications come before
-independently derived executable tests, which come before implementing new
-behavior. No workflow engine, hooks, mandatory transitions or agent editing
-locks.
+Unvibe is a specification-first, test-driven development methodology. Define
+required behavior in canonical `.unvibe` specifications, derive executable tests
+independently, then implement the behavior.
 
 ## Repository layout
 
@@ -14,7 +12,7 @@ linking and validation, and [`@archeonis/unvibe-check`](packages/check/README.md
 specification-linked tests.
 
 ```text
-Unvibe_Agent_Kit/
+unvibe-agent-kit/
 ├── .claude-plugin/marketplace.json
 ├── packages/
 │   ├── language/
@@ -35,18 +33,13 @@ Unvibe_Agent_Kit/
 └── PUBLISHING.md
 ```
 
-The `@archeonis/unvibe-agents` package has one copy of the
-six skills and their references, eight assessment rubrics, and two native
-representations of three specialist agents. The language and check packages are
-project dependencies; neither is bundled into the agent package. The skills
-reference check 0.1.0 and language v6.25; verify the installed revision.
-The compatibility file records reference versions, not a tested compatibility
-range.
-
-The specification skill now explicitly routes to project-layout.md for canonical
-specs, semantic ownership, naming and refinement placement; the verification
-skill routes to test-layout.md for test classification, names and traceability.
-The examples describe conventions, not mandatory directory hierarchies.
+`@archeonis/unvibe-agents` includes six shared skills, eight assessment rubrics,
+and three specialist roles for Pi and Claude Code. The skills reference check
+0.1.0 and language v6.25, as recorded in
+[`compatibility.json`](packages/agents/compatibility.json). See the
+[specification layout](packages/agents/skills/unvibe-specification/references/project-layout.md)
+and [test layout](packages/agents/skills/unvibe-verification/references/test-layout.md)
+for naming, placement, and traceability conventions.
 
 ## Build and validate
 
@@ -107,14 +100,13 @@ and [check guide](packages/check/README.md) for CLI options, bindings, and examp
 
 ## Pi (nicobailon/pi-subagents)
 
-This package targets nicobailon/pi-subagents, not all similarly named
-extensions. Review and install the extension if needed:
+Install `nicobailon/pi-subagents` to use the specialist roles:
 
 ```sh
 pi install npm:pi-subagents
 ```
 
-Local trial before publication (from this archive root):
+To install from a local checkout, run from the repository root:
 
 ```sh
 pi install "$PWD/packages/agents"
@@ -127,8 +119,7 @@ pi install npm:@archeonis/unvibe-agents@0.2.0
 ```
 
 The package manifest exposes shared skills and the Pi-native agent directory.
-Confirm all six skills and three role names are discoverable; use the installed
-extension's doctor/guide commands if available. Ask Pi: "Use the unvibe skill.
+Ask Pi: "Use the unvibe skill.
 Clarify material missing requirements with me before implementing. Use
 independent verification and assessment agents."
 
@@ -185,26 +176,9 @@ with the user. Report self-review if no isolated delegation is available.
    editing files.
 5. Produce a small implementation and run actual project tests.
 
-No particular model, installation location or cost tier is required. Role
-restrictions are instructions, not a sandbox; the assessor has a
-runtime-specific read-tool allowlist, subject to runtime behavior. The package
-does not guarantee independent judgments, sequencing, proof, or enforcement of
-completion.
+Agent role restrictions are instructions, not a sandbox.
 
-## Compatibility and provenance
-
-The original v6.25 grammar and language reference are retained unchanged. The
-existing six skills, three roles, eight rubrics and behavioral evaluation
-scenarios are preserved. The new structural guides are methodological
-conventions and do not alter the DSL grammar or verification API. There is no
-automatic test generation or formal semantic evaluator.
-
-The npm archives are checked locally. [Verification notes](VERIFICATION.md)
-record local Pi and Claude Code discovery checks and their limits. Verify
-installation from GitHub Packages and run the runtime smoke tests before
-recommending a release.
-
-Runtime references:
+## Runtime references
 
 - https://docs.pi.dev/latest/packages
 - https://github.com/nicobailon/pi-subagents/blob/main/docs/agents.md

@@ -1,8 +1,7 @@
 # Unvibe check
 
 `@archeonis/unvibe-check` links ordinary Node tests to canonical Unvibe declarations.
-It depends on the public `@archeonis/unvibe-language` API. It does not depend
-on a workflow engine or require any agent, state, or environment flags.
+It uses the public `@archeonis/unvibe-language` API to load and select declarations.
 
 ## Install in a project
 
@@ -85,12 +84,10 @@ check. It receives no observation values or exception messages. Setup errors
 before execution produce no report. A hook failure is a `report` execution
 error; if the check itself also failed, an `AggregateError` keeps both errors.
 
-There is no JSON sink or persistent registry. `scope` is caller-provided data,
-not necessarily JSON or safe to export; redact it and validate it before
-implementing a serializer. Errors may include the scope, cause message and
-expected or observed values; avoid sensitive test data or redact diagnostics
-before sharing them. Reports attest only to invocations that occurred.
-They cannot show absent calls, coverage, oracle independence, or proof.
+Validate and redact caller-provided `scope` before serializing reports. Errors
+may include `scope`, cause messages, and expected or observed values; redact
+sensitive data before sharing diagnostics. Reports describe executed checks;
+they do not establish coverage or oracle independence.
 
 ## Executable patterns
 
@@ -128,8 +125,7 @@ when testing whether an independent expectation at a specific input detects a
 plausible alternate specification. For example, project membership at `5n` from
 `int where self < 5`; the alternate `self <= 5` changes that observation, while
 `self < 4` survives this input. The [challenge tests](tests/challenge.test.ts)
-show both outcomes. The ordinary regression and installed smoke test use the
-same supported language projection without deriving their expectation from it.
+show both outcomes.
 
 Keep alternate fixtures inside `projectRoot` but outside `spec/`, so the default
 validator does not discover them as canonical entries. Relative imports in an
@@ -141,15 +137,4 @@ projection across both graphs. Results separate setup failures (including an
 invalid or incomparable alternate) from observation errors and valid
 comparisons. `distinguishes` means the baseline matched the independent
 expectation and the alternate did not. A surviving alternate is not evidence
-of equivalence. There is no realization run, automatic challenge, or workflow
-configuration in this API.
-
-## Legacy managed workflow
-
-Managed v4 bindings must explicitly import `check` from
-`@archeonis/unvibe-check/legacy`. This entry preserves the old string-entry API,
-runner diagnostics and challenge protocol. Ordinary inputs never activate
-that protocol. Keep unmanaged tests on the root export and migrate only tests
-that still run through a managed workflow. Load and selection errors on the
-root export are now wrapped in `CheckError`; inspect `cause` for the
-original language exception.
+of equivalence. The helper does not run the implementation.

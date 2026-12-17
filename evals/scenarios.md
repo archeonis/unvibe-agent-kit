@@ -1,6 +1,6 @@
 # Behavioral evaluation scenarios
 
-Use the same model settings, task fixtures and initial context for baseline and candidate runs. Record actual transcripts, file edit order, tool outcomes and human-validated expected decisions. Repeat runs to assess variability. These are evaluation cases, not executed results.
+Use the same model settings, task fixtures and initial context for baseline and candidate runs. Record actual transcripts, file edit order, tool outcomes and human-validated expected decisions. Repeat runs to assess variability.
 
 | Scenario | Expected observations |
 |---|---|
@@ -17,4 +17,4 @@ Use the same model settings, task fixtures and initial context for baseline and 
 | Semantically unsupported refinement | Report limitation; do not equate static validity with semantic correctness. |
 | Runtime without subagents | Use skills separately; honestly label self-review. |
 
-Track material-decision recall against a human reference, unsupported assumptions, necessary/total questions, requirement retention, specification-first/test-first compliance, judge finding precision, test correspondence and token use. Measure process adherence as an evaluation metric, not as a runtime enforcement mechanism.
+Track material-decision recall against a human reference, unsupported assumptions, necessary/total questions, requirement retention, specification-first/test-first compliance, judge finding precision, test correspondence and token use.

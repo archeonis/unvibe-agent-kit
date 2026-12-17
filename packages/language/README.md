@@ -1,7 +1,6 @@
 # Unvibe language
 
 `@archeonis/unvibe-language` parses, loads, and statically links Unvibe v6.25.
-It has no dependency on the check package, an agent, or a workflow.
 
 ## Install in a project
 
@@ -29,12 +28,9 @@ npm test -w @archeonis/unvibe-language
 npm run check:unvibe-parser -w @archeonis/unvibe-language
 ```
 
-Outside the npm workspace, use `npm ci`, `npm run build` and `npm test` from
-the language checkout. The parser source is generated from
+From `packages/language`, regenerate the parser from
 [`grammar/Unvibe.g4`](grammar/Unvibe.g4) with `npm run generate:unvibe`.
-The artifact exports this grammar as `@archeonis/unvibe-language/Unvibe.g4`.
-The v6.25 grammar SHA-256 is `b27950503e5546df64d9c4bd2b10d89db8dd8cf74b810bf377d9f606633275fa`.
-The skill copies come from these same bytes and retain their `references/Unvibe.g4` path.
+The package exports the grammar as `@archeonis/unvibe-language/Unvibe.g4`.
 
 ## Validate a project
 
