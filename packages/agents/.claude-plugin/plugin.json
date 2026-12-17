@@ -1,6 +1,6 @@
 {
   "name": "unvibe",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Specification-first test-driven development and independent assessment",
   "agents": [
     "./runtime/claude/agents/unvibe-verifier.md",

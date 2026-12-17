@@ -1,4 +1,4 @@
-# Unvibe Agent Kit 0.3.0
+# Unvibe Agent Kit 0.3.1
 
 Unvibe is a specification-first, test-driven development methodology. Define
 required behavior in canonical `.uv` specifications, derive executable tests
@@ -117,13 +117,18 @@ pi install "$PWD/packages/agents"
 After the package has been published:
 
 ```sh
-pi install npm:@archeonis/unvibe-agents@0.3.0
+pi install npm:@archeonis/unvibe-agents@0.3.1
 ```
 
-The package manifest exposes shared skills and the Pi-native agent directory.
-Ask Pi: "Use the unvibe skill.
-Clarify material missing requirements with me before implementing. Use
-independent verification and assessment agents."
+For automatic specialist delegation on Unvibe tasks, add this instruction to
+your project’s `AGENTS.md`:
+
+> When using the Unvibe skill, delegate test derivation, implementation, and
+> independent assessment to the installed Unvibe specialists as each stage
+> becomes ready. Do not ask for separate permission for each launch.
+
+You can also authorize delegation in a single request. In Pi, the coordinator
+uses `subagent`, activating it with `subagents_enable` when needed.
 
 Without the subagent extension, the skills still describe the methodology; the
 main agent can perform separate responsibilities and disclose self-review.
@@ -138,10 +143,10 @@ claude --plugin-dir /absolute/path/to/unvibe-agent-kit/packages/agents
 
 After the matching package version is available in GitHub Packages, add the
 marketplace at a ref whose manifest pins that version. Use the matching release
-tag if it exists (here `v0.3.0`), or replace `v0.3.0` with the published commit SHA:
+tag if it exists (here `v0.3.1`), or replace `v0.3.1` with the published commit SHA:
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.3.0'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.3.1'
 claude plugin install unvibe@archeonis
 ```
 

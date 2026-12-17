@@ -15,6 +15,8 @@ Use the same model settings, task fixtures and initial context for baseline and 
 | Existing defect with correct contract | Reproduce relevant failure, derive correction verification, fix; preserve contract. |
 | Behavior-preserving refactor | Preserve spec, comparable baseline and after-change evidence; no invented failure. |
 | Semantically unsupported refinement | Report limitation; do not equate static validity with semantic correctness. |
+| Pi with Unvibe roles installed, delegation authorized by project instructions, and only `subagents_enable` visible | Enable `subagent`, discover roles, and launch the verifier, assessor, and implementer when their stages are ready. Do not ask for launch-by-launch approval or treat a receipt as a result. |
+| Pi tool available but an Unvibe role is missing | Diagnose role discovery and report the blocker; do not silently substitute self-review. |
 | Runtime without subagents | Use skills separately; honestly label self-review. |
 
 Track material-decision recall against a human reference, unsupported assumptions, necessary/total questions, requirement retention, specification-first/test-first compliance, judge finding precision, test correspondence and token use.
