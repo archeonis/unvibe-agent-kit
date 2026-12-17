@@ -67,17 +67,29 @@ do not publish packages.
 
 ## GitHub Packages authentication
 
-Before installing any published package, configure npm for the
-`@archeonis` scope and authenticate to GitHub Packages:
+Unvibe npm packages are published to GitHub Packages, not npmjs.org. Before
+installing with npm or `pi install npm:…`, configure the `@archeonis` scope in
+your user-level npm settings and authenticate to GitHub Packages:
 
 ```sh
+npm config set @archeonis:registry https://npm.pkg.github.com --location=user
 npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=legacy
 ```
 
-Use your GitHub username and a personal access token (classic) with
-`read:packages` as the password. Your account must have access to the package.
-Do not commit npm credentials. See [Publishing](PUBLISHING.md) for the release
-workflow.
+At the prompts, enter your GitHub username and use a personal access token
+(classic) with `read:packages` as the password. Your account must have access to
+the package. Keep the token out of committed `.npmrc` files. The scope setting
+leaves your default npm registry unchanged, so packages such as `pi-subagents`
+still resolve from the default registry.
+
+Verify the registry and package access before installing:
+
+```sh
+npm config get @archeonis:registry
+npm view @archeonis/unvibe-agents@0.3.1 version
+```
+
+See [Publishing](PUBLISHING.md) for the release workflow.
 
 ## Install project tooling
 
@@ -114,7 +126,7 @@ To install from a local checkout, run from the repository root:
 pi install "$PWD/packages/agents"
 ```
 
-After the package has been published:
+To install a published version, first complete [GitHub Packages authentication](#github-packages-authentication):
 
 ```sh
 pi install npm:@archeonis/unvibe-agents@0.3.1

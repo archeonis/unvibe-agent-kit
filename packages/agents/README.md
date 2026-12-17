@@ -4,13 +4,19 @@ Six skills, eight assessment rubrics, and three specialist roles for specificati
 
 ## Usage
 
-Before installing from GitHub Packages, authenticate npm. Use your GitHub
-username and a personal access token (classic) with `read:packages` as the
-password. Your account must have access to this package.
+This package is published to GitHub Packages, not npmjs.org. Pi's `npm:`
+installer uses your npm configuration. Set the registry for `@archeonis` in
+your user settings (this leaves the default registry unchanged), then log in:
 
 ```sh
+npm config set @archeonis:registry https://npm.pkg.github.com --location=user
 npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=legacy
 ```
+
+Use your GitHub username and a personal access token (classic) with
+`read:packages` as the password. Your account must have access to this package.
+Do not commit the token. To verify access, run
+`npm view @archeonis/unvibe-agents@0.3.1 version`.
 
 Pi, with nicobailon/pi-subagents (replace `0.3.1` with the desired published version):
 
