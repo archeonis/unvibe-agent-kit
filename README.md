@@ -1,8 +1,24 @@
 # Unvibe Agent Kit 0.3.1
 
-Unvibe is a specification-first, test-driven development methodology. Define
-required behavior in canonical `.uv` specifications, derive executable tests
-independently, then implement the behavior.
+Unvibe Agent Kit helps developers use coding agents in Pi and Claude Code
+without leaving the intended behavior implicit in a chat thread or in generated
+code. Unvibe records that behavior in version-controlled `.uv` specifications,
+then derives executable tests from the specification before implementing a change.
+Those artifacts let reviewers compare what was agreed, what was tested, and what
+was built.
+
+The coordinating agent clarifies requirements with the developer and writes the
+specification. The verifier derives tests without relying on the proposed
+implementation; the implementer writes the code; and the assessor reviews how
+well the tests and results support the stated requirements. The language tools
+check syntax and references, while the check library links Node tests to
+specific declarations. Passing checks provide evidence for the cases exercised,
+not proof that the implementation satisfies the entire specification.
+
+For example, before implementing a percentage type, decide whether it accepts
+fractions and whether 0 and 100 are included. The specification records those
+choices, and the verifier turns them into boundary tests. See the
+[percentage walkthrough](examples/percentage.md) for the full sequence.
 
 ## Repository layout
 
