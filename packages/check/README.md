@@ -1,0 +1,100 @@
+# Unvibe check
+
+`@archeonis/unvibe` links ordinary Node tests to canonical Unvibe declarations.
+It depends on the public `@archeonis/unvibe-language` API. It does not depend
+on a workflow engine or require any agent, state, or environment flags.
+
+With Node.js **26.15.0 or later**, run from the repository root:
+
+```sh
+npm ci
+npm run build -w @archeonis/unvibe-language
+npm run build -w @archeonis/unvibe
+npm test -w @archeonis/unvibe
+```
+
+From an isolated copy of the check project, supply the matching built language
+tarball with `npm install --no-save /absolute/path/archeonis-unvibe-language-0.1.0.tgz`,
+then use `npm run build` and `npm test`. For a test-only consumer, install
+both the language and check tarballs as dev dependencies. The root
+`@archeonis/unvibe` export still re-exports the language API and
+`@archeonis/unvibe/Unvibe.g4` still exports the grammar.
+
+## Link and execute a check
+
+Import `check` from `@archeonis/unvibe`. Supply a project-relative
+`specification` entry, a declaration `target`, and the declared `method`,
+`oracle`, and `scope`; `projectRoot` defaults to the current directory.
+Use a callback when the test can assert behavior directly. Use structured
+observations to compare an independent expectation to the implementation and,
+optionally, a projection from the loaded specification. Each callback receives
+`{ spec, target }`. A regression requires a nonempty `regressionId`.
+
+For multiple roots, pass an array as `specification` and name the canonical
+project-relative `entry` to select from. Pass `moduleSources` as a
+`ReadonlyMap<string, string>` for explicit wildcard import mappings. A module
+or external module is selected with `target: { module: ["Orders"] }`; this
+uses the entry's import closure and does not change member visibility.
+
+The structured form awaits `expected`, then optional `specification`, then
+`actual`, stopping at the first failure. Values must survive a strict JSON
+round trip: use null, booleans, strings, finite numbers other than negative
+zero, dense arrays and plain objects with JSON values. Cycles, BigInt, dates,
+sparse arrays, and undefined properties cannot be used as observation values.
+A successful call resolves with no value. `CheckError.failure` discriminates:
+
+| Kind | Stage |
+| --- | --- |
+| `setup` | `definition`, `load`, or `selection`; no test callback ran |
+| `execution` | `callback`, `expected`, `specification`, or `actual`; the original error is in `cause` |
+| `mismatch` | `specification` or `actual`; includes expected and observed values |
+
+A callback assertion is a test failure, not automatically a counterexample to
+the canonical rule. The declaration link, the reviewed correspondence between
+the rule and test, and the scoped execution outcome are separate evidence.
+Neither a no-op callback, a missing specification observation, nor metadata
+such as `method: "exhaustive"`, `scope`, `oracle`, or `obligationId` proves
+any semantic claim.
+
+## Optional execution reports
+
+Pass `{ onReport }` as the third argument to receive the canonical entry and
+declaration ID, the declared method, oracle, scope and optional IDs, and the
+execution outcome. The hook is awaited and runs once per resolved, executed
+check. It receives no observation values or exception messages. Setup errors
+before execution produce no report. A hook failure is a `report` execution
+error; if the check itself also failed, an `AggregateError` keeps both errors.
+
+There is no JSON sink or persistent registry. `scope` is caller-provided data,
+not necessarily JSON or safe to export; redact it and validate it before
+implementing a serializer. Reports attest only to invocations that occurred.
+They cannot show absent calls, coverage, oracle independence, or proof.
+
+## Executable patterns
+
+[`tests/examples.test.ts`](tests/examples.test.ts) uses the public imports and
+the canonical [example entries](examples/spec/). The bounded invariant
+exercises queue size through saturation; the seeded fast-check property samples
+both sides of an exclusive integer bound; the model-based test compares push
+traces to a reference queue; the regression checks the boundary witness; and
+the byte metric measures the actual artifact, including its newline. The
+regression demonstrates an actual mismatch on the off-by-one baseline before
+passing against the conforming realization. The metric also has a failing
+artifact example.
+
+These are finite and sampled tests, not proofs. An independently derived
+oracle can interpret just the relevant canonical rule; do not build a generic
+DSL evaluator into each test. A specification-only check can probe a concrete
+contradictory input, and a refinement-only check can compare scoped abstract
+and concrete behavior when those observations are meaningful. Do not treat
+either as verification of unobserved behavior or of every refinement claim.
+
+## Legacy managed workflow
+
+Managed v4 bindings must explicitly import `check` from
+`@archeonis/unvibe/legacy`. This entry preserves the old string-entry API,
+runner diagnostics and challenge protocol. Ordinary inputs never activate
+that protocol. Keep unmanaged tests on the root export and migrate only tests
+that still run through a managed workflow. Load and selection errors on the
+root export are now wrapped in `CheckError`; inspect `cause` for the
+original language exception.

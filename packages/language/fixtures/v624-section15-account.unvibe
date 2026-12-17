@@ -1,0 +1,10 @@
+module AccountExample
+    type Amount int where self >= 0 and self <= 3 end type
+    operation Increment
+        input: Amount
+        output: int
+        equation output = input + 1 end equation
+    end operation
+    type Status sum Open: product balance: Amount end product Closed: unit end sum end type
+    provides Amount Increment Status end provides
+end module

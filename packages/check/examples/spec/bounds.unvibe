@@ -1,0 +1,4 @@
+module Bounds
+    type Size int where self < 5 end type
+    provides Size end provides
+end module

@@ -8,15 +8,17 @@ locks.
 
 ## Repository layout
 
-This archive is the agent package and a minimal npm workspace scaffold. Merge
-the agent package, root scripts and marketplace manifest into the existing
-Unvibe monorepo rather than replacing its language/check packages or root
-configuration. Only the agent package is implemented here.
+This repository contains the agent distribution and two independently installable
+npm libraries: [`@archeonis/unvibe-language`](packages/language/README.md) for parsing,
+linking and validation, and [`@archeonis/unvibe`](packages/check/README.md) for
+specification-linked tests.
 
 ```text
 Unvibe_Agent_Kit/
 ├── .claude-plugin/marketplace.json
 ├── packages/
+│   ├── language/
+│   ├── check/
 │   └── agents/
 │       ├── package.json
 │       ├── .claude-plugin/plugin.json
@@ -35,9 +37,9 @@ Unvibe_Agent_Kit/
 
 The published package is **@archeonis/unvibe-agents**. It has one copy of the
 six skills and their references, eight assessment rubrics, and two native
-representations of three specialist agents. The language and check libraries are
-external project dependencies, not bundled or changed here. The skill references
-the inspected check 0.1.0 API and language v6.25; verify the installed revision.
+representations of three specialist agents. The language and check packages are
+project dependencies; neither is bundled into the agent package. The skills
+reference check 0.1.0 and language v6.25; verify the installed revision.
 The compatibility file records reference versions, not a tested compatibility
 range.
 
@@ -48,19 +50,23 @@ The examples describe conventions, not mandatory directory hierarchies.
 
 ## Build and validate
 
-From the extracted archive root:
+From the repository root with Node.js 26.15.0 or later:
 
 ```sh
+npm ci
 npm run build
 npm test
 npm run pack:check
+npm run test:pack
 ```
 
 Edit skills and agent-definitions under packages/agents. Build regenerates
 native agent profiles, plugin.json and the root marketplace.json from the agent
-manifest and package version. It never duplicates the skill tree or installs
-packages. The release-check script uses local npm pack (dry run) to inspect the
-publication file list. No package is published by these commands.
+manifest and package version and copies the parser's canonical grammar into the
+specification skill. `pack:check` checks the agent package's publication file
+list; `test:pack` installs all three local tarballs in a clean consumer and
+exercises the installed validation CLI and Node check. These commands do not
+publish packages.
 
 ## Pi (nicobailon/pi-subagents)
 

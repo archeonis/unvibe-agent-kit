@@ -1,0 +1,2 @@
+# Keep ANTLR's generated sources byte-for-byte; verify with check:unvibe-parser.
+packages/language/src/generated/*.ts -whitespace

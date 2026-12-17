@@ -1,0 +1,25 @@
+{
+  "name": "@archeonis/unvibe-language",
+  "version": "0.1.0",
+  "description": "Unvibe syntax, loading, linking and static validation.",
+  "type": "module",
+  "engines": { "node": ">=26.15.0" },
+  "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/language" },
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./Unvibe.g4": "./grammar/Unvibe.g4"
+  },
+  "bin": { "unvibe-validate": "./dist/cli.js" },
+  "files": ["dist/", "grammar/"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "pretest": "npm run build",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "prepack": "npm run build",
+    "generate:unvibe": "node src/generate.mjs",
+    "check:unvibe-parser": "node src/generate.mjs --check"
+  },
+  "dependencies": { "antlr4ng": "3.0.16" },
+  "devDependencies": { "@types/node": "26.6.12", "antlr-ng": "1.0.10", "typescript": "7.0.2" }
+}

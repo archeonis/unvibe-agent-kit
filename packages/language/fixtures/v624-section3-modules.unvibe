@@ -1,0 +1,11 @@
+module Primitives
+    type Money int where self >= 0 end type
+    provides Money end provides
+end module
+module Accounting
+    requires Primitives.Money end requires
+    type Account
+        product balance: Primitives.Money end product
+    end type
+    provides Account end provides
+end module

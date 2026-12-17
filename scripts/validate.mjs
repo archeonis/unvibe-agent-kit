@@ -66,5 +66,7 @@ const marketplace = await readJson(join(root,".claude-plugin/marketplace.json"))
 assert.deepEqual(marketplace.plugins,[{name:claude.name,source:{source:"npm",package:metadata.name,version:metadata.version}}]);
 const compatibility = await readJson(join(pkg,"compatibility.json"));
 assert.equal(compatibility.languageReferenceVersion,"6.25");
-assert.equal(compatibility.checkApiReferenceVersion,"0.1.0");
+assert.equal(compatibility.checkApiReferenceVersion,(await readJson(join(root,"packages/check/package.json"))).version);
+assert.deepEqual(await readFile(join(skillRoot,"unvibe-specification/references/Unvibe.g4")),
+  await readFile(join(root,"packages/language/grammar/Unvibe.g4")),"Packaged grammar diverges from the parser source; run npm run build:agents");
 console.log("Validated shared skills, layout references, canonical agent bodies, native profiles, npm manifest, plugin and marketplace version alignment.");

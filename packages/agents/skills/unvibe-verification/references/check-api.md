@@ -1,6 +1,6 @@
-# Current check API (inspected snapshot 0.1.0)
+# Standalone check API (workspace reference 0.1.0)
 
-The project-side package is @archeonis/unvibe. Check the installed version, exports, Node engine and existing scripts before use. The inspected package declared Node >=26.15.0. No particular CLI or proposed API extension is assumed.
+The project-side package is `@archeonis/unvibe`, with Node.js >=26.15.0. Verify the installed revision before relying on features documented here. Use the existing test command or run `node --test` for ordinary Node tests.
 
 ```ts
 import assert from "node:assert/strict";
@@ -27,4 +27,6 @@ Illustrative contract: Domain.Percentage contains integers from 0 to 100. Adapt 
 
 The callback receives { spec, target } for inspection. A structured call may instead accept { expected, specification?, actual } callbacks returning losslessly JSON-serializable observations. The independent expected value is compared to the optional specification projection and actual projection. Manual projections are not proof of equivalence.
 
-The snapshot accepts a single specification entry and member target, optional projectRoot and obligationId; method regression requires regressionId. For module claims or multi-entry/wildcard loading not supported by the installed check version, use explicit traceability plus loadSpecification separately and report the binding gap. Never use workflow tokens or challenge environment variables as ordinary test configuration. Run the existing test command and preserve actual diagnostic causes.
+A check accepts one specification path or an array of paths. For multiple roots, supply the canonical project-relative `entry` for the selection. Use member segment arrays for exact bindings and `target: { module: ["Domain"] }` for a module wrapper. Pass `moduleSources` as a map from wildcard module names to project-relative paths. `projectRoot` and `obligationId` are optional; the regression method requires `regressionId`.
+
+An optional third argument `{ onReport }` observes the selected identity, the declared metadata and the outcome of an executed check. It does not report observation values or establish coverage. Never use workflow tokens or challenge environment variables as ordinary test configuration. Preserve actual diagnostic causes.
