@@ -6,9 +6,12 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "npm run build:agents && npm run build:libraries",
+    "build:agents": "node scripts/build.mjs",
+    "build:libraries": "npm run build -w @archeonis/unvibe-language && npm run build -w @archeonis/unvibe",
     "validate": "node scripts/validate.mjs",
-    "test": "npm run validate",
-    "pack:check": "node scripts/check-package.mjs"
+    "test": "npm run validate && npm test -w @archeonis/unvibe-language && npm test -w @archeonis/unvibe",
+    "pack:check": "node scripts/check-package.mjs",
+    "test:pack": "npm run build && node --test scripts/library-pack.test.mjs"
   }
 }

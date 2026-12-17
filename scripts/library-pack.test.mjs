@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+
+test("install the public packages and validate and check canonical entries in a clean consumer", (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), "unvibe-pack-check-"));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const packs = join(scratch, "packs");
+  const consumer = join(scratch, "consumer");
+  const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd });
+  mkdirSync(packs);
+  npm(new URL("..", import.meta.url), "pack", "--offline", "--ignore-scripts", "--pack-destination", packs,
+    "-w", "@archeonis/unvibe-language", "-w", "@archeonis/unvibe", "-w", "@archeonis/unvibe-agents");
+
+  const archives = readdirSync(packs);
+  assert.equal(archives.length, 3);
+  mkdirSync(consumer);
+  writeFileSync(join(consumer, "package.json"), '{"name":"unvibe-pack-consumer","private":true,"type":"module"}');
+  const parser = process.env.PACK_CHECK_ANTLR_TARBALL;
+  const localParser = parser ? [resolve(process.env.INIT_CWD ?? process.cwd(), parser), "--cache", join(scratch, "empty-cache")] : [];
+  npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
+    ...archives.map((name) => join(packs, name)), ...localParser);
+  const lock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
+  for (const name of ["@archeonis/unvibe", "@archeonis/unvibe-language", "@archeonis/unvibe-agents"]) {
+    const installed = lock.packages[`node_modules/${name}`];
+    assert.match(installed.resolved, /^file:.*\.tgz$/);
+    assert.ok(installed.integrity);
+  }
+
+  mkdirSync(join(consumer, "spec"));
+  writeFileSync(join(consumer, "spec/bounds.unvibe"), "module Bounds type Size int where self < 5 end type provides Size end provides end module");
+  writeFileSync(join(consumer, "spec/example.unvibe"), 'import "./bounds.unvibe" module Baseline requires Bounds.Size end requires operation Admit input: Bounds.Size end operation end module');
+  writeFileSync(join(consumer, "broken.unvibe"), "module Broken type Missing");
+  writeFileSync(join(consumer, "unresolved.unvibe"), "module Unresolved type Value Missing end type end module");
+  const cli = (...args) => spawnSync(process.execPath, [process.env.npm_execpath, "exec", "--offline", "--", "unvibe-validate", ...args], { cwd: consumer, encoding: "utf8" });
+  const valid = cli();
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.match(valid.stdout, /Validated 2 specification entries/);
+  const selected = cli("--entry", "spec/example.unvibe");
+  assert.equal(selected.status, 0, selected.stderr);
+  assert.match(selected.stdout, /Validated 1 specification entry/);
+  for (const [path, diagnostic] of [["broken.unvibe", /broken\.unvibe:\d+:\d+/], ["unresolved.unvibe", /unresolved\.unvibe:\d+:\d+:.*Missing/i]]) {
+    const invalid = cli("--entry", path);
+    assert.equal(invalid.status, 1, invalid.stdout + invalid.stderr);
+    assert.match(invalid.stderr, diagnostic);
+  }
+
+  writeFileSync(join(consumer, "consumer.test.mjs"), `
+    import assert from "node:assert/strict";
+    import { readFileSync } from "node:fs";
+    import { test } from "node:test";
+    import { check, CheckError, findDeclaration } from "@archeonis/unvibe";
+    import { validateProject, parseSpecification } from "@archeonis/unvibe-language";
+    import { check as legacyCheck } from "@archeonis/unvibe/legacy";
+    const specification = "spec/example.unvibe";
+    const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
+    const mismatch = (stage) => (error) => {
+      assert.ok(error instanceof CheckError);
+      assert.deepEqual(error.failure, { kind: "mismatch", stage, expected: false, observed: true });
+      return true;
+    };
+    const leaves = (node) => node.kind === "token" ? [node.text] : node.children.flatMap(leaves);
+    const observations = (accept) => ({
+      expected: () => false,
+      specification: ({ spec, target }) => {
+        assert.deepEqual(leaves(target.syntax), ["operation", "Admit", "input", ":", "Bounds", ".", "Size", "end", "operation"]);
+        assert.deepEqual(leaves(findDeclaration(spec, ["Bounds", "Size"]).syntax), ["type", "Size", "int", "where", "self", "<", "5", "end", "type"]);
+        return 5 < 5;
+      },
+      actual: () => accept(5),
+    });
+    test("compatibility exports, CLI graph, assertion callback and independent oracle", async () => {
+      assert.equal(typeof parseSpecification, "function");
+      assert.equal(typeof legacyCheck, "function");
+      assert.notEqual(legacyCheck, check);
+      const grammar = (packageName) => readFileSync(new URL(import.meta.resolve(packageName + "/Unvibe.g4")));
+      assert.deepEqual(grammar("@archeonis/unvibe"), grammar("@archeonis/unvibe-language"));
+      assert.deepEqual(readFileSync("node_modules/@archeonis/unvibe-agents/skills/unvibe-specification/references/Unvibe.g4"), grammar("@archeonis/unvibe-language"));
+      const spec = await validateProject({ entries: [specification] });
+      const declaration = findDeclaration(spec, "Admit");
+      let checked = false;
+      await check(definition, ({ target }) => { assert.deepEqual(target, declaration); checked = true; });
+      assert.equal(checked, true);
+      await check(definition, observations((value) => value < 5));
+    });
+    test("installed check reports the module selected from an explicit root", async () => {
+      const reports = [];
+      await check({ ...definition, specification: ["spec/bounds.unvibe", specification], entry: specification,
+        target: { module: ["Baseline"] } }, ({ target }) => assert.equal(target.kind, "module"),
+        { onReport: (report) => reports.push(report) });
+      assert.deepEqual(reports, [{ entry: specification, targetId: '["Baseline"]', method: "regression",
+        regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 }, outcome: { kind: "passed" } }]);
+    });
+    test("broken canonical input fails before execution; off-by-one fails at actual comparison", async () => {
+      let called = false;
+      await assert.rejects(check({ ...definition, specification: "broken.unvibe" }, () => { called = true; }), (error) => {
+        assert.ok(error instanceof CheckError);
+        assert.deepEqual(error.failure, { kind: "setup", stage: "load" });
+        assert.match(error.cause.message, /broken\\.unvibe:\\d+:\\d+/);
+        return true;
+      });
+      assert.equal(called, false);
+      await assert.rejects(check(definition, observations((value) => value <= 5)), mismatch("actual"));
+    });
+  `);
+  const result = spawnSync(process.execPath, ["--test", "consumer.test.mjs"], {
+    cwd: consumer, encoding: "utf8", env: { ...process.env, UNVIBE_VERIFY_TOKEN: "inert", UNVIBE_VERIFY_CLAIM: "not-json" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout + result.stderr, /unvibe(?:-binding|-comparison)?:v4:/);
+});

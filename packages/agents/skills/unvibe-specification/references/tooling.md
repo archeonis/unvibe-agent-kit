@@ -1,10 +1,17 @@
 # Existing language tooling
 
-The inspected library exports parseSpecification, loadSpecification, findDeclaration, rules and tokens through @archeonis/unvibe. If installed and compatible, use the existing project validation script first. The current library is not a universal semantic evaluator. Future proposed CLI commands are not assumed to exist.
+Use the project's existing validation script first. With the compatible `@archeonis/unvibe-language` package installed locally, run:
 
-For a Node project with the published compatible dependency installed, a small project-local validation script can call:
+```sh
+npm exec -- unvibe-validate --root .
+npm exec -- unvibe-validate --root . --entry spec/domain.unvibe
+```
+
+The first command discovers canonical files under `spec/`; repeat `--entry` to name multiple roots. This validates syntax and implemented static linking rules, not satisfiability or behavior.
+
+A project-local Node script can also call:
 ```js
-import { loadSpecification } from "@archeonis/unvibe";
+import { loadSpecification } from "@archeonis/unvibe-language";
 await loadSpecification({
   projectRoot: process.cwd(),
   specification: ["spec/domain.unvibe"],

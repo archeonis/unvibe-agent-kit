@@ -1,0 +1,7 @@
+module Validation
+    predicate Between(value: int, lo: int, hi: int)
+        value >= lo and value <= hi
+    end predicate
+    type Percentage int where Between(self, 0, 100) end type
+    provides Between Percentage end provides
+end module

@@ -2,7 +2,10 @@
 
 ## Scope and compatibility
 
-This workspace contains only the agent distribution. In the complete monorepo, keep the existing project-side @archeonis/unvibe API and current language dependency intact until an explicit library migration. The eventual language/kernel packages are not required to publish agents. Do not treat this archive as a replacement for the complete repository.
+The workspace builds `@archeonis/unvibe-agents`, `@archeonis/unvibe-language`
+and `@archeonis/unvibe`. Agents have no npm dependency on either library. Check
+requires the matching language package; verify its pinned version and publish
+language first if an authorized library release needs new language artifacts.
 
 The version of packages/agents/package.json is the agent-release source of truth. The DSL language reference version is independent. compatibility.json records the actual reference versions rather than asserting an untested semver range. Agents and the check API may be released independently.
 
@@ -16,6 +19,7 @@ The version of packages/agents/package.json is the agent-release source of truth
 npm run build
 npm test
 npm run pack:check
+npm run test:pack
 npm pack --workspace @archeonis/unvibe-agents
 ```
 

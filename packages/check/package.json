@@ -1,0 +1,23 @@
+{
+  "name": "@archeonis/unvibe",
+  "version": "0.1.0",
+  "description": "Project-side Unvibe DSL model and linked verification check API.",
+  "type": "module",
+  "engines": { "node": ">=26.15.0" },
+  "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/check" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./legacy": { "types": "./dist/legacy.d.ts", "import": "./dist/legacy.js" },
+    "./Unvibe.g4": "./dist/Unvibe.g4"
+  },
+  "files": ["dist/"],
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
+  "dependencies": { "@archeonis/unvibe-language": "0.1.0" },
+  "devDependencies": { "@types/node": "26.6.12", "fast-check": "4.11.0", "typescript": "7.0.2" },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-grammar.mjs",
+    "pretest": "npm run build",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "prepack": "npm run build"
+  }
+}
