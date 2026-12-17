@@ -1,0 +1,5 @@
+{
+  "languageReferenceVersion": "6.25",
+  "checkApiReferenceVersion": "0.1.0",
+  "notes": "Reference versions are descriptive, not a tested compatibility range or an npm dependency constraint. Validate the installed project library and runtime versions before use."
+}

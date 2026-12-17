@@ -1,0 +1,17 @@
+{
+  "unvibe-verifier": {
+    "skill": "unvibe-verification",
+    "description": "Derive independent, executable specification-linked verification tests before implementation.",
+    "readonly": false
+  },
+  "unvibe-implementer": {
+    "skill": "unvibe-implementation",
+    "description": "Implement specified behavior against the existing specification-derived tests.",
+    "readonly": false
+  },
+  "unvibe-assessor": {
+    "skill": "unvibe-assessment",
+    "description": "Independently review Unvibe artifacts and evidence against selected semantic rubrics.",
+    "readonly": true
+  }
+}

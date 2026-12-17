@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const pkg = join(root, "packages/agents");
+const skillRoot = join(pkg, "skills");
+const skills = ["unvibe","unvibe-elicitation","unvibe-specification","unvibe-verification","unvibe-implementation","unvibe-assessment"];
+const readJson = async path => JSON.parse(await readFile(path,"utf8"));
+const metadata = await readJson(join(pkg,"package.json"));
+const agents = await readJson(join(pkg,"agent-definitions/manifest.json"));
+async function files(dir) {
+  const result = [];
+  for (const entry of await readdir(dir,{withFileTypes:true})) {
+    const path = join(dir,entry.name);
+    if (entry.isDirectory()) result.push(...await files(path));
+    else result.push(path);
+  }
+  return result.sort();
+}
+assert.deepEqual((await readdir(skillRoot)).sort(), skills.toSorted());
+for (const name of skills) {
+  const body = await readFile(join(skillRoot,name,"SKILL.md"),"utf8");
+  assert.match(body,new RegExp("^---\\nname: "+name+"\\ndescription: "));
+}
+const skillFiles = await files(skillRoot);
+for (const file of skillFiles.filter(x=>x.endsWith(".md")&&!x.endsWith("language-reference-v6.25.md"))) {
+  const body = await readFile(file,"utf8");
+  for (const m of body.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
+    if (/^(https?:|mailto:)/.test(m[1])) continue;
+    const dest = resolve(dirname(file),m[1]);
+    assert.ok((await stat(dest)).isFile(),"Missing reference: "+dest);
+  }
+  assert.ok(!body.includes("transition implementation"),"Legacy workflow instruction: "+file);
+}
+for (const [skill,guide] of [["unvibe-specification","project-layout.md"],["unvibe-verification","test-layout.md"]]) {
+  const body = await readFile(join(skillRoot,skill,"SKILL.md"),"utf8");
+  assert.ok(body.includes("(references/"+guide+")"),"Missing skill routing: "+guide);
+  assert.ok((await stat(join(skillRoot,skill,"references",guide))).isFile());
+}
+for (const [name,def] of Object.entries(agents)) {
+  assert.ok(skills.includes(def.skill));
+  const canonical = await readFile(join(pkg,"agent-definitions",name+".md"),"utf8");
+  assert.match(canonical,new RegExp("name: "+name));
+  const body = canonical.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n([\s\S]*)$/)[1];
+  for (const runtime of ["pi","claude"]) {
+    const str = await readFile(join(pkg,"runtime",runtime,"agents",name+".md"),"utf8");
+    assert.ok(str.endsWith(body),"Agent body diverges from canonical source");
+    assert.ok(str.includes(runtime==="pi"?"skills: "+def.skill:"  - unvibe:"+def.skill));
+    if (def.readonly) assert.ok(str.includes(runtime==="pi"?"tools: read, grep, find, ls":"tools: Read, Grep, Glob"));
+  }
+}
+assert.equal(metadata.name,"@archeonis/unvibe-agents");
+assert.equal(metadata.publishConfig.access,"public");
+assert.deepEqual(metadata.pi.skills,["./skills"]);
+assert.deepEqual(metadata.pi.subagents.agents,["./runtime/pi/agents"]);
+assert.ok(metadata.files.includes(".claude-plugin/plugin.json"));
+assert.ok(!metadata.private);
+assert.ok(!metadata.dependencies || Object.keys(metadata.dependencies).length===0);
+const claude = await readJson(join(pkg,".claude-plugin/plugin.json"));
+assert.equal(claude.name,"unvibe");
+assert.equal(claude.version,metadata.version);
+assert.deepEqual(claude.agents,Object.keys(agents).map(n=>"./runtime/claude/agents/"+n+".md"));
+for (const file of claude.agents) assert.ok((await stat(join(pkg,file))).isFile());
+const marketplace = await readJson(join(root,".claude-plugin/marketplace.json"));
+assert.deepEqual(marketplace.plugins,[{name:claude.name,source:{source:"npm",package:metadata.name,version:metadata.version}}]);
+const compatibility = await readJson(join(pkg,"compatibility.json"));
+assert.equal(compatibility.languageReferenceVersion,"6.25");
+assert.equal(compatibility.checkApiReferenceVersion,"0.1.0");
+console.log("Validated shared skills, layout references, canonical agent bodies, native profiles, npm manifest, plugin and marketplace version alignment.");

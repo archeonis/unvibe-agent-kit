@@ -1,0 +1,22 @@
+{
+  "name": "@archeonis/unvibe-agents",
+  "version": "0.2.0",
+  "description": "Specification-first test-driven development and independent assessment",
+  "keywords": ["pi-package", "unvibe", "agent-skills"],
+  "files": [
+    "skills/",
+    "runtime/",
+    ".claude-plugin/plugin.json",
+    "compatibility.json",
+    "README.md"
+  ],
+  "pi": {
+    "skills": ["./skills"],
+    "subagents": {
+      "agents": ["./runtime/pi/agents"]
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

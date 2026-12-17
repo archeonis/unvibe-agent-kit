@@ -1,0 +1,169 @@
+# Unvibe Agent Kit 0.2.0
+
+A runtime-independent, English-language methodology for specification-first,
+test-driven software development. Canonical .unvibe specifications come before
+independently derived executable tests, which come before implementing new
+behavior. No workflow engine, hooks, mandatory transitions or agent editing
+locks.
+
+## Repository layout
+
+This archive is the agent package and a minimal npm workspace scaffold. Merge
+the agent package, root scripts and marketplace manifest into the existing
+Unvibe monorepo rather than replacing its language/check packages or root
+configuration. Only the agent package is implemented here.
+
+```text
+Unvibe_Agent_Kit/
+├── .claude-plugin/marketplace.json
+├── packages/
+│   └── agents/
+│       ├── package.json
+│       ├── .claude-plugin/plugin.json
+│       ├── skills/              # canonical, shared by both runtimes
+│       ├── agent-definitions/   # canonical role source; not published
+│       ├── runtime/
+│       │   ├── pi/agents/      # generated
+│       │   └── claude/agents/  # generated
+│       └── compatibility.json
+├── scripts/
+├── evals/
+├── examples/
+├── package.json
+└── PUBLISHING.md
+```
+
+The published package is **@archeonis/unvibe-agents**. It has one copy of the
+six skills and their references, eight assessment rubrics, and two native
+representations of three specialist agents. The language and check libraries are
+external project dependencies, not bundled or changed here. The skill references
+the inspected check 0.1.0 API and language v6.25; verify the installed revision.
+The compatibility file records reference versions, not a tested compatibility
+range.
+
+The specification skill now explicitly routes to project-layout.md for canonical
+specs, semantic ownership, naming and refinement placement; the verification
+skill routes to test-layout.md for test classification, names and traceability.
+The examples describe conventions, not mandatory directory hierarchies.
+
+## Build and validate
+
+From the extracted archive root:
+
+```sh
+npm run build
+npm test
+npm run pack:check
+```
+
+Edit skills and agent-definitions under packages/agents. Build regenerates
+native agent profiles, plugin.json and the root marketplace.json from the agent
+manifest and package version. It never duplicates the skill tree or installs
+packages. The release-check script uses local npm pack (dry run) to inspect the
+publication file list. No package is published by these commands.
+
+## Pi (nicobailon/pi-subagents)
+
+This package targets nicobailon/pi-subagents, not all similarly named
+extensions. Review and install the extension if needed:
+
+```sh
+pi install npm:pi-subagents
+```
+
+Local trial before publication (from this archive root):
+
+```sh
+pi install "$PWD/packages/agents"
+```
+
+After the package has been published:
+
+```sh
+pi install npm:@archeonis/unvibe-agents@0.2.0
+```
+
+The package manifest exposes shared skills and the Pi-native agent directory.
+Confirm all six skills and three role names are discoverable; use the installed
+extension's doctor/guide commands if available. Ask Pi: "Use the unvibe skill.
+Clarify material missing requirements with me before implementing. Use
+independent verification and assessment agents."
+
+Without the subagent extension, the skills still describe the methodology; the
+main agent can perform separate responsibilities and disclose self-review.
+
+## Claude Code
+
+Local trial before publication, from the target project:
+
+```sh
+claude --plugin-dir /absolute/path/to/unvibe-agent-kit/packages/agents
+```
+
+After publishing the npm package and deploying the matching marketplace manifest
+to the repository:
+
+```sh
+claude plugin marketplace add archeonis/unvibe-agent-kit
+claude plugin install unvibe@archeonis
+```
+
+The marketplace pins the npm package version; both runtimes retrieve the same
+release. Use the plugin's main skill (normally /unvibe:unvibe) and its qualified
+native agent names as exposed by the runtime. Generated agents list the
+namespaced corresponding skill for preloading; their role prompts also
+explicitly request it. If the installed Claude version does not resolve a skill
+from agent frontmatter, use the displayed skill catalog or project-local
+definitions instead; never silently review without a rubric.
+
+For a project-local installation without a plugin, copy the shared skills
+directory contents into .claude/skills and the runtime/claude/agents directory
+contents into .claude/agents. Change each copied agent's skills entries from
+namespaced unvibe:unvibe-* to unvibe-*. Review naming conflicts and use one
+installation method only.
+
+## Other runtimes
+
+Install the shared Agent Skills via the runtime's discovery mechanism. Adapt the
+three canonical Markdown roles and provide their associated skills and rubrics
+using native delegation if supported. The main agent coordinates and interacts
+with the user. Report self-review if no isolated delegation is available.
+
+## Smoke test after installing
+
+1. Confirm all six skills and three roles are discoverable.
+2. Ask the coordinator to clarify an underspecified feature; verify it asks a
+   material question and waits rather than inventing the answer.
+3. Delegate a tiny test-derivation task; confirm tests link to the spec rather
+   than modifying production code.
+4. Ask the assessor to apply the test-correspondence rubric to a deliberately
+   incomplete test. Confirm it returns a specific material finding without
+   editing files.
+5. Produce a small implementation and run actual project tests.
+
+No particular model, installation location or cost tier is required. Role
+restrictions are instructions, not a sandbox; the assessor has a
+runtime-specific read-tool allowlist, subject to runtime behavior. The package
+does not guarantee independent judgments, sequencing, proof, or enforcement of
+completion.
+
+## Compatibility and provenance
+
+The original v6.25 grammar and language reference are retained unchanged. The
+existing six skills, three roles, eight rubrics and behavioral evaluation
+scenarios are preserved. The new structural guides are methodological
+conventions and do not alter the DSL grammar or verification API. There is no
+automatic test generation or formal semantic evaluator.
+
+The unified npm archive layout is checked locally. Actual Pi and Claude Code
+sessions have not been run here. Verify installed runtime versions,
+marketplace/runtime support and discovery before publishing broadly. The package
+name and marketplace repository URL are proposed and must be owned/available
+before publication.
+
+Runtime references:
+
+- https://docs.pi.dev/latest/packages
+- https://github.com/nicobailon/pi-subagents/blob/main/docs/agents.md
+- https://code.claude.com/docs/en/plugins/manifest-reference
+- https://code.claude.com/docs/en/plugins/marketplace-reference
