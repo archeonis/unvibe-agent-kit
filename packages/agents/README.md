@@ -1,6 +1,6 @@
 # @archeonis/unvibe-agents
 
-Six skills, eight assessment rubrics, and three specialist roles for specification-first, test-driven development in Pi and Claude Code.
+Seven skills, eight assessment rubrics, and three specialist roles for specification-first, test-driven development in Pi and Claude Code.
 
 ## Usage
 
@@ -16,23 +16,23 @@ npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=l
 Use your GitHub username and a personal access token (classic) with
 `read:packages` as the password. Your account must have access to this package.
 Do not commit the token. To verify access, run
-`npm view @archeonis/unvibe-agents@0.4.0 version` once published.
+`npm view @archeonis/unvibe-agents@0.5.0 version` once published.
 
-Pi, with nicobailon/pi-subagents (replace `0.4.0` with the desired published version):
+Pi, with nicobailon/pi-subagents (replace `0.5.0` with the desired published version):
 
 ```sh
 pi install npm:pi-subagents
-pi install npm:@archeonis/unvibe-agents@0.4.0
+pi install npm:@archeonis/unvibe-agents@0.5.0
 ```
 
 Claude Code: once the matching package is available, add the Archeonis marketplace at a tag or commit that pins the published package version and install Unvibe.
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.4.0'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.5.0'
 claude plugin install unvibe@archeonis
 ```
 
-For local use, point `pi install` or `claude --plugin-dir` at this package directory. Invoke the Unvibe skill to coordinate requirements elicitation, specification, independent test derivation, implementation, and assessment.
+For local use, point `pi install` or `claude --plugin-dir` at this package directory. Invoke the Unvibe skill to coordinate requirements elicitation, specification, independent test derivation, implementation, and assessment. For `.uv` grammar, examples, and parser diagnostics without the development workflow, use [`unvibe-syntax`](skills/unvibe-syntax/SKILL.md): `/skill:unvibe-syntax` in Pi or `/unvibe:unvibe-syntax` with the Claude Code plugin.
 
 If Pi lists the roles from a project-local install (`pi install … -l`) but
 launch fails with `Unknown agent`, use the user-level `pi install` shown above
