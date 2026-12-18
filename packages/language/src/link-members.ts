@@ -5,47 +5,135 @@ const coreNames = new Set([
   "cardinality", "keys", "entries", "Members", "fold", "repeat", "codeUnits", "fromCodeUnits", "tag", "defined",
 ]);
 
-type Scope = ReadonlySet<string>;
+// Ordinary calls take values. These unqualified Core forms introduce
+// type positions or a binder whose body is not an ordinary value operand.
+const typeArgumentIntrinsics = new Set(["List", "Set", "Map", "Intersect", "Restricted", "El", "Members"]);
+
+type Scope = ReadonlyMap<string, boolean>;
 type Reference = { segments: readonly string[]; span: Span; headSpan: Span; mayBeConstructor?: boolean };
 const childRules = (node: RuleNode) => node.children.filter((child) => child.kind === "rule");
-const extend = (scope: Scope, names: readonly string[]): Scope => new Set([...scope, ...names]);
+const extend = (scope: Scope, names: readonly string[]): Scope => new Map([...scope, ...names.map((name) => [name, false] as const)]);
 const identifiers = (node: RuleNode) => tokens(node).filter(({ type }) => type === "IDENT").map(({ text }) => text);
 const fieldName = (node: RuleNode) => nameOf(rules(node, "valueName")[0] ?? node);
 const patternBindings = (node: RuleNode) => tokens(node)[0]?.type === "IDENT" ? identifiers(node).slice(1) : identifiers(node);
 
-/** Link names available from surface syntax. Tag identity and expression sorts need type elaboration. */
-export function linkMember(declaration: MemberDeclaration, link: (reference: Reference) => void): void {
-  function walk(node: RuleNode, scope: Scope, tagOperand = false): void {
+type ResolveReference = (reference: Reference) => MemberDeclaration | undefined;
+
+type ResolveAnnotation = (owner: MemberDeclaration, head: RuleNode, field?: RuleNode) => MemberDeclaration | undefined;
+
+function annotationReference(node: RuleNode) {
+  for (;;) {
+    const children = childRules(node);
+    if (node.rule !== "postfix") {
+      if (children.length !== 1 || tokens(node).some(({ text }) => text !== "(" && text !== ")")) return;
+      [node] = children;
+      continue;
+    }
+    const [primary, suffix, extra] = children;
+    const [head] = rules(primary, "valueName");
+    if (!head && !suffix) { node = primary; continue; }
+    const field = suffix && rules(suffix, "fieldName")[0];
+    if (head && !extra && (!suffix || field)) return { head, field };
+    return;
+  }
+}
+
+function isUniverseAnnotation(node: RuleNode, owner: MemberDeclaration, resolve: ResolveAnnotation, locals: ReadonlySet<string>): boolean {
+  const seen = new Set<string>();
+  for (;;) {
+    const ref = annotationReference(node);
+    if (!ref) return false;
+    const { head, field } = ref;
+    if (locals.has(nameOf(head))) return false;
+    if (!field && /^U[₀-₉]+$/u.test(nameOf(head))) return true;
+    const target = resolve(owner, head, field);
+    if (target?.kind !== "type" || seen.has(target.id) || rules(target.syntax, "parameters").length) return false;
+    seen.add(target.id);
+    [node] = rules(target.syntax, "expression");
+    owner = target;
+    locals = new Set();
+  }
+}
+
+export function expectsTypeArgument(callee: MemberDeclaration, formals: readonly RuleNode[], actuals: readonly RuleNode[], index: number,
+  resolve: ResolveAnnotation, callerLocals: ReadonlySet<string>, caller = callee): boolean {
+  const formal = formals[index];
+  const annotation = formal && rules(formal, "valueExpression")[0];
+  if (!annotation) return false;
+  const earlier = formals.slice(0, index).map((part) => identifiers(part)[0]);
+  const ref = annotationReference(annotation);
+  const dependency = ref && !ref.field ? earlier.lastIndexOf(nameOf(ref.head)) : -1;
+  if (dependency >= 0) {
+    const [actual] = actuals[dependency] ? rules(actuals[dependency], "expression") : [];
+    return !!actual && isUniverseAnnotation(actual, caller, resolve, callerLocals);
+  }
+  return isUniverseAnnotation(annotation, callee, resolve, new Set(earlier));
+}
+
+function createWalker(link: ResolveReference, resolveAnnotation: ResolveAnnotation, outerUse?: (span: Span) => void, step?: (span: Span) => void,
+  caller?: MemberDeclaration) {
+  function walk(node: RuleNode, scope: Scope, tagOperand = false, valueContext = false): void {
+    for (;;) {
+    step?.(node.span);
     switch (node.rule) {
       case "postfix": {
         const [primary, ...suffixes] = childRules(node);
         const [head] = rules(primary, "valueName");
+        let typeArguments: RuleNode | undefined;
+        let target: MemberDeclaration | undefined;
         if (head) {
           const name = nameOf(head);
-          if (!scope.has(name) && !coreNames.has(name) && !/^U[₀-₉]+$/u.test(name)) {
-            const field = suffixes[0] && rules(suffixes[0], "fieldName")[0];
+          if (scope.get(name)) outerUse?.(head.span);
+          const field = suffixes[0] && rules(suffixes[0], "fieldName")[0];
+          const coreName = coreNames.has(name) || /^U[₀-₉]+$/u.test(name);
+          const first = suffixes[0];
+          if (!scope.has(name) && first && tokens(first)[0]?.text === "(" &&
+              typeArgumentIntrinsics.has(name)) typeArguments = first;
+          // Core names have special meaning only when unqualified. Resolve
+          // dotted names even when the expected module was not loaded.
+          if (!scope.has(name) && (field || !coreName)) {
             if (field) {
-              link({ segments: [name, fieldName(field)], headSpan: head.span, span: { ...head.span, end: field.span.end } });
+              target = link({ segments: [name, fieldName(field)], headSpan: head.span, span: { ...head.span, end: field.span.end } });
               suffixes.shift();
             } else {
               // A call head may be a sum constructor; its domain is not known at this stage.
               const mayBeConstructor = tagOperand || (suffixes[0] !== undefined && tokens(suffixes[0])[0]?.text === "(");
-              link({ segments: [name], span: head.span, headSpan: head.span, mayBeConstructor });
+              target = link({ segments: [name], span: head.span, headSpan: head.span, mayBeConstructor });
             }
           }
-        } else walk(primary, scope);
-        for (const suffix of suffixes) walk(suffix, scope);
+        } else {
+          // A projection can return a type without making its base a type
+          // position (for example a record containing a type-valued field).
+          const firstToken = suffixes[0] && tokens(suffixes[0])[0]?.text;
+          walk(primary, scope, tagOperand, valueContext || firstToken === "." || firstToken === "[");
+        }
+        const parameterList = target && rules(target.syntax, "parameters")[0];
+        const parameters = parameterList ? rules(parameterList, "parameter") : [];
+        for (const [index, suffix] of suffixes.entries()) {
+          const token = tokens(suffix)[0]?.text;
+          if (index === 0 && token === "(" && target && parameters.length) {
+            const actuals = rules(suffix, "argument");
+            const locals = new Set(scope.keys());
+            for (const [argumentIndex, argument] of actuals.entries()) {
+              const typeContext = expectsTypeArgument(target, parameters, actuals, argumentIndex, resolveAnnotation, locals, caller);
+              walk(argument, scope, false, !typeContext);
+            }
+          } else walk(suffix, scope, false, token === "[" || token === "(" && suffix !== typeArguments);
+        }
         return;
       }
       case "comparison": {
-        const [left, , right] = childRules(node);
-        walk(left, scope, tagOperand);
+        const [left, operator, right] = childRules(node);
+        const typeMembership = operator && tokens(operator).some(({ text }) => text === "belongs");
+        // Comparison operands are values, except for the type on the right
+        // of belongs to. A wrapper with no operator inherits its context.
+        walk(left, scope, tagOperand, !!operator || valueContext);
         if (right) {
           let head = left;
           while (head.rule !== "postfix" && childRules(head).length === 1) head = childRules(head)[0];
           const primary = rules(head, "primary")[0];
           const name = primary && rules(primary, "valueName")[0];
-          walk(right, scope, !!name && nameOf(name) === "tag" && !scope.has("tag"));
+          walk(right, scope, !!name && nameOf(name) === "tag" && !scope.has("tag"), !typeMembership);
         }
         return;
       }
@@ -53,17 +141,24 @@ export function linkMember(declaration: MemberDeclaration, link: (reference: Ref
       case "pattern":
         return;
       case "binderBody":
-        walk(rules(node, "expression")[0], extend(scope, identifiers(node)));
+        walk(rules(node, "expression")[0], extend(scope, identifiers(node)), false, valueContext);
         return;
       case "letExpression":
-        walk(rules(node, "letValue")[0], scope);
-        walk(rules(node, "expression")[0], extend(scope, [nameOf(rules(node, "valueName")[0])]));
+        // The initializer is a value expression; explicit exact/open
+        // product descriptors still introduce a dependent field scope.
+        walk(rules(node, "letValue")[0], scope, false, true);
+        walk(rules(node, "expression")[0], extend(scope, [nameOf(rules(node, "valueName")[0])]), false, valueContext);
         return;
       case "recursiveType":
         walk(rules(node, "valueExpression")[0], extend(scope, identifiers(node)));
         return;
+      case "matchBlock":
+        // Scrutinize a value even when the match itself yields a type.
+        walk(rules(node, "valueExpression")[0], scope, false, true);
+        for (const branch of rules(node, "matchCase")) walk(branch, scope, false, valueContext);
+        return;
       case "matchCase":
-        walk(rules(node, "expression")[0], extend(scope, patternBindings(rules(node, "pattern")[0])));
+        walk(rules(node, "expression")[0], extend(scope, patternBindings(rules(node, "pattern")[0])), false, valueContext);
         return;
       case "forallBlock":
       case "existsBlock":
@@ -71,26 +166,58 @@ export function linkMember(declaration: MemberDeclaration, link: (reference: Ref
         const [clauses, ...body] = childRules(node);
         let nested = scope;
         for (const clause of childRules(clauses)) {
-          walk(rules(clause, "valueExpression")[0], nested);
+          const valueSource = clause.rule === "generator" || tokens(clause).some(({ text }) => text === "in");
+          walk(rules(clause, "valueExpression")[0], nested, false, valueSource);
           const [pattern] = rules(clause, "pattern");
           const bindings = pattern ? patternBindings(pattern) : identifiers(clause);
           nested = extend(nested, bindings);
         }
-        for (const expression of body) walk(expression, nested);
+        const yieldToken = node.rule === "collectBlock" ? tokens(node).find(({ text }) => text === "yield") : undefined;
+        for (const expression of body) {
+          // Keep the where predicate distinct from yielded elements or key/value pairs.
+          const yieldValue = yieldToken !== undefined && expression.span.start.offset >= yieldToken.span.end.offset;
+          walk(expression, nested, false, yieldValue);
+        }
         return;
       }
+      case "listLiteral":
+      case "setLiteral":
+      case "mapBlock":
+        // Literal elements, keys and entries are value positions, regardless
+        // of the context in which the surrounding collection is used.
+        for (const child of childRules(node)) walk(child, scope, false, true);
+        return;
       case "productBlock": {
-        // The CST does not distinguish a dependent product type from a product value.
+        // A literal's labels do not bind its value expressions. Explicit
+        // exact/open descriptors keep the dependent field scope even as values.
         const fields = rules(node, "field");
-        const fieldScope = extend(scope, fields.map((field) => fieldName(rules(field, "fieldName")[0])));
-        for (const field of fields) walk(rules(field, "expression")[0], fieldScope);
+        const literal = valueContext && tokens(node)[0]?.text === "product";
+        const fieldScope = literal ? scope : extend(scope, fields.map((field) => fieldName(rules(field, "fieldName")[0])));
+        for (const field of fields) walk(rules(field, "expression")[0], fieldScope, false, literal);
         return;
       }
-      default:
-        for (const child of childRules(node)) walk(child, scope, tagOperand);
+      default: {
+        const children = childRules(node);
+        // Grammar precedence wrappers do not each need a JS stack frame.
+        if (children.length === 1) { node = children[0]; continue; }
+        for (const child of children) walk(child, scope, tagOperand, valueContext);
+        return;
+      }
+    }
     }
   }
-  let scope: Scope = new Set();
+  return walk;
+}
+
+/** Visit references to the selected outer bindings, respecting nested shadowing. */
+export function visitOuterBindings(root: RuleNode, names: readonly string[], use: (span: Span) => void, step: (span: Span) => void, resolve: ResolveReference, resolveAnnotation: ResolveAnnotation): void {
+  createWalker(resolve, resolveAnnotation, use, step)(root, new Map(names.map((name) => [name, true])));
+}
+
+/** Link names available from surface syntax. Tag identity and expression sorts need type elaboration. */
+export function linkMember(declaration: MemberDeclaration, link: ResolveReference, resolveAnnotation: ResolveAnnotation): void {
+  const walk = createWalker(link, resolveAnnotation, undefined, undefined, declaration);
+  let scope: Scope = new Map();
   const [parameters] = rules(declaration.syntax, "parameters");
   for (const parameter of parameters ? rules(parameters, "parameter") : []) {
     walk(rules(parameter, "valueExpression")[0], scope);

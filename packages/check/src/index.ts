@@ -2,6 +2,6 @@ export { challenge, type ChallengeDefinition, type ChallengeOptions, type Challe
 export { check, CheckError } from "./check.ts";
 export type {
   CheckCallback, CheckContext, CheckDefinition, CheckFailure, CheckObservation, CheckObservations,
-  CheckOptions, CheckReport, VerificationMethod, VerificationOracle,
+  CheckOptions, CheckReport, OracleOrigin, VerificationMethod, VerificationOracle,
 } from "./check.ts";
 export * from "@archeonis/unvibe-language";

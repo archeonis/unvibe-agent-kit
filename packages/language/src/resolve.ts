@@ -138,7 +138,7 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
           if (!required.has(target.id)) throw new SpecificationError(`Missing explicit requires for ${target.id}`, span);
         }
         record(span, segments, target.id);
-        return;
+        return target;
       }
       const matches = [...required.values()].filter(({ segments }) => segments[1] === head);
       const local = declarations.get(declarationId([source.segments[0], head]));
@@ -146,8 +146,23 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
         throw new SpecificationError(`Ambiguous name ${JSON.stringify(head)}`, headSpan);
       }
       const id = local?.id ?? matches[0]?.targetId;
-      if (id) record(headSpan, [head], id);
-      else if (!mayBeConstructor) throw new SpecificationError(`Unknown name ${JSON.stringify(head)}`, headSpan);
+      if (id) {
+        record(headSpan, [head], id);
+        const target = declarations.get(id);
+        if (target?.kind !== "module") return target;
+      } else if (!mayBeConstructor) throw new SpecificationError(`Unknown name ${JSON.stringify(head)}`, headSpan);
+    }, (owner, head, field) => {
+      const name = nameOf(head);
+      const visible = contracts.get(owner.ownerId)!.requires;
+      if (field) {
+        const target = declarations.get(declarationId([name, nameOf(rules(field, "valueName")[0] ?? field)]));
+        if (target && target.kind !== "module" && (target.ownerId === owner.ownerId || visible.has(target.id))) return target;
+        return undefined;
+      }
+      const matches = [...visible.values()].filter(({ segments }) => segments[1] === name);
+      if (matches.length > 1) return undefined;
+      const target = declarations.get(declarationId([owner.segments[0], name])) ?? declarations.get(matches[0]?.targetId ?? "");
+      return target?.kind === "module" ? undefined : target;
     });
   }
 

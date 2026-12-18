@@ -7,7 +7,9 @@ description: "Coordinate specification-first, test-driven Unvibe development whe
 
 Use this skill as the coordinating role. The user's intent and the canonical `spec/**/*.uv` files define the contract, not current implementation behavior or test output.
 
-Start by inspecting the target repository for its test runner and existing property-based, model-based, architecture-testing, and static-analysis tools. For each method relevant to the task, reuse a suitable repository tool; if none is suitable, ask the user what to use before adding a dependency or substituting a weaker method. Follow [tool discovery and test design](../unvibe-verification/references/test-design.md). The [language tooling](../unvibe-specification/references/tooling.md) and [Node check API](../unvibe-verification/references/check-api.md) are optional integrations. Record checks that could not run.
+Name the governing claim, the real artifact it constrains, and what you can observe of that artifact. Derive the smallest executable oracle or direct rule that can distinguish acceptable from unacceptable observations. Prefer a native assertion when it suffices; use an existing observer or runner before adding tooling. Checking a project's dependency boundary is different from developing and testing a dependency checker. Do not build the latter unless explicitly authorized.
+
+Use [oracle derivation](../unvibe-verification/references/oracle-derivation.md) and [test design](../unvibe-verification/references/test-design.md). The [language tooling](../unvibe-specification/references/tooling.md) and [Node check API](../unvibe-verification/references/check-api.md) are optional. Keep model adequacy and feasibility, refinement preservation, oracle correspondence and implementation conformance separate: a model witness does not exercise the implementation, and a passing test does not validate its oracle.
 
 ## Activate delegation
 
@@ -19,8 +21,8 @@ Before the first specialist stage, read and follow the guide for the active runt
 
 For new or changed behavior:
 1. Use unvibe-elicitation to discover intent and obtain user-owned decisions. Use unvibe-specification to express confirmed requirements in .uv files. Validate the specification syntax and supported linking rules; assess semantic adequacy, consistency and necessary refinements.
-2. Delegate test derivation to `unvibe-verifier` before implementing new behavior. Ask for a [mirrored spec/test structure](../unvibe-verification/references/test-layout.md) and favor property-based and model-based tests for applicable claims. When the checks are ready, delegate test-correspondence review to `unvibe-assessor` in a fresh context. Resolve material findings and establish relevant red evidence against the defective baseline or a minimal inert stub when applicable.
-3. Delegate implementation to `unvibe-implementer` after the contract and checks are ready. Run verification and delegate final evidence assessment to `unvibe-assessor` in a fresh context.
+2. Derive checks before implementing new behavior where feasible. Link each check to its claim and use the smallest sufficient method against the actual artifact. Use `unvibe-verifier` and fresh-context `unvibe-assessor` correspondence review when delegation is authorized and available; otherwise perform the responsibilities separately and disclose self-review. Resolve material findings and establish relevant red evidence against a defective baseline or inert stub when applicable.
+3. Implement after the contract and derived checks are ready, using `unvibe-implementer` when authorized and available. Run verification and assess the actual evidence; distinguish unavailable checks from passing checks.
 
 This is a methodological order, not a workflow state machine. Work on existing artifacts incrementally; combine or revisit activities when warranted. Do not start behavior-changing implementation before its applicable canonical contract and independently derived checks exist. A stub containing no new behavior is allowed to enable testing. Do not artificially make existing correct behavior fail.
 

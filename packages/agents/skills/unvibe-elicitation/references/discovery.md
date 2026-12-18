@@ -1,6 +1,6 @@
 # Discovery lenses
 
-Use only relevant lenses; consider omitted cases, not exhaustive questionnaires.
+Use only relevant lenses. For each uncertain case, identify who owns the decision, what would be observed under each answer, and which alternatives the contract may allow. Do not turn the lenses into a questionnaire.
 - Purpose and value: problem, actors, outcomes, exclusions, success criteria.
 - Domain: vocabulary, identities, units, valid/invalid values, ownership, cardinalities, invariants.
 - Operations: input, output, precondition, failure, side effects, atomicity, exception semantics.

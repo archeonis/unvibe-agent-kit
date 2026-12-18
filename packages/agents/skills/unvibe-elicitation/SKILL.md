@@ -13,7 +13,7 @@ Read the request, relevant existing specs and decisions first. Construct a provi
 
 Classify each material issue as explicit, logically derived (show derivation), user-owned decision, delegated implementation decision, proposed default, or unresolved. Never confuse a plausible default with a requirement. Existing behavior is evidence, not automatically intended behavior.
 
-Prioritize questions by consequence of a wrong assumption, observable semantic difference, effect on invariants, architecture, risk, and reversibility. Ask a small batch (normally 1–3 related questions) phrased in plain language. Provide alternatives and consequences when useful; allow a free answer. Do not ask what the artifacts already establish or delegate incidental coding choices back to the user.
+Prioritize observable differences, permitted alternatives, domain invariants, authority and environmental assumptions. Ask about architecture or quality only when the uncertainty materially changes the contract or feasible evidence. Ask a small batch (normally 1–3 related questions) phrased in plain language. Provide alternatives and consequences when useful; allow a free answer. Do not ask what the artifacts already establish or delegate incidental coding choices back to the user.
 
 When material user-owned uncertainty prevents a valid contract, ask the question and stop that affected work until answered. Do not ask a question and then silently choose an answer in the same response. Other independent work may continue. Reassess after each answer; check for ramifications and contradictions.
 

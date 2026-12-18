@@ -14,4 +14,4 @@ For each material finding:
 - Missing decision/evidence or counterexample:
 - Epistemic status (unknown, corroborated, challenged, proven within scope, falsified within scope, conflicted):
 
-Summarize unresolved findings, relevant execution evidence, unreviewed areas and limitations. Do not assert proof from this report alone. No edits to evaluated artifacts. Do not demand a particular repair order.
+Keep the result proportional to the assigned concern. Separate execution status from claim assessment; identify any unsupported scope, unreviewed mapping or correspondence assumption that affects the finding. Do not require a separate report file. Do not assert proof from this report alone. No edits to evaluated artifacts. Do not demand a particular repair order.

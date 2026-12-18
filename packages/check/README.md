@@ -19,7 +19,7 @@ its pinned language dependency. Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.2.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.3.0
 ```
 
 This also installs the pinned language dependency. Add `@archeonis/unvibe-language`
@@ -27,7 +27,7 @@ directly if you use the validator or import from that package by name. To try th
 packages locally before publication, install both built archives in one command:
 
 ```sh
-npm install --save-dev /absolute/path/archeonis-unvibe-language-0.2.0.tgz /absolute/path/archeonis-unvibe-check-0.2.0.tgz
+npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.0.tgz /absolute/path/archeonis-unvibe-check-0.3.0.tgz
 ```
 
 ## Develop in this repository
@@ -53,7 +53,7 @@ Await the check inside the test and run it with the project's test command
 (or `node --test` for Node tests). Use a callback when the test can assert behavior directly. Use structured
 observations to compare an independent expectation to the implementation and,
 optionally, a projection from the loaded specification. Each callback receives
-`{ spec, target }`. A regression requires a nonempty `regressionId`.
+`{ spec, target }`. The callback can ignore both: `check` does not interpret the selected model or validate the assertions. A regression requires a nonempty `regressionId`. For a nondeterministic result, use a native assertion such as `assert.ok(permitted.has(await observeActual()))` inside the callback instead of choosing one expected outcome. An unsupported observation must throw or be recorded explicitly by the runner, not silently return from the callback.
 
 For multiple roots, pass an array as `specification` and name the canonical
 project-relative `entry` to select from. Pass `moduleSources` as a
@@ -65,13 +65,16 @@ The structured form awaits `expected`, then optional `specification`, then
 round trip: use null, booleans, strings, finite numbers other than negative
 zero, dense arrays and plain objects with JSON values. Cycles, BigInt, dates,
 sparse arrays, and undefined properties cannot be used as observation values.
+Project exact integers as decimal strings, never as imprecise numbers. For sets or maps, use a documented, lossless deterministic array encoding that preserves semantic identity; use native assertions instead where no faithful JSON projection exists.
 A successful call resolves with no value. `CheckError.failure` discriminates:
 
 | Kind | Stage |
 | --- | --- |
-| `setup` | `definition`, `load`, or `selection`; no test callback ran |
+| `setup` | `definition` (for example, unknown method or oracle labels, non-string IDs, malformed check arguments or report hooks), `load`, or `selection`; no test callback ran |
 | `execution` | `callback`, `expected`, `specification`, `actual`, or `report`; the original error is in `cause` |
 | `mismatch` | `specification` or `actual`; includes expected and observed values |
+
+Structured observations are resolved in execution order: `expected`, optional `specification`, then `actual`. A missing or non-callable `actual` is an `execution/actual` error if it is still invalid when that stage is reached; earlier observations may already have run. Without a report hook, a successful check does not read the reporting scopes.
 
 A callback assertion is a test failure, not automatically a counterexample to
 the canonical rule. The declaration link, the reviewed correspondence between
@@ -80,16 +83,23 @@ Neither a no-op callback, a missing specification observation, nor metadata
 such as `method: "exhaustive"`, `scope`, `oracle`, or `obligationId` proves
 any semantic claim.
 
+For supported v7 declarations, the root export re-exports `createSpecificationOracle`
+from the language package. A callback can derive it from `spec` and `target.id`
+and compare its verdict to an actual observation. Check both the compilation
+and evaluation discriminants before using the verdict; an unsupported result
+is not an acceptance, a rejection or an instruction to skip silently. Earlier
+manual bindings and the legacy export do not need to migrate.
+
 ## Optional execution reports
 
 Pass `{ onReport }` as the third argument to receive the canonical entry and
 declaration ID, the declared method, oracle, scope and optional IDs, and the
-execution outcome. The hook is awaited and runs once per resolved, executed
+execution outcome. Optional additive metadata: `oracleOrigin` (`manual` includes LLM-assisted derivation; also `interpreted`, `generated`, or `unknown`), `claimId` (a caller label, not a resolved clause), and `observationScope` (runner-supplied actual cases, seed or bounds). `obligationId` is also an unvalidated caller label. The report never derives actual coverage from declared `scope`. The hook is awaited and runs once per resolved, executed
 check. It receives no observation values or exception messages. Setup errors
 before execution produce no report. A hook failure is a `report` execution
 error; if the check itself also failed, an `AggregateError` keeps both errors.
 
-Validate and redact caller-provided `scope` before serializing reports. Errors
+Validate and redact caller-provided `scope`, `observationScope`, and labels before serializing reports. Errors
 may include `scope`, cause messages, and expected or observed values; redact
 sensitive data before sharing diagnostics. Reports describe executed checks;
 they do not establish coverage or oracle independence.
@@ -125,7 +135,7 @@ either as verification of unobserved behavior or of every refinement claim.
 
 ## Explicit alternate challenge
 
-Use `challenge(definition, { alternate: { replaces, file }, project, expected })`
+`challenge()` is optional projection sensitivity evidence, not an equivalence or conformance check. Use `challenge(definition, { alternate: { replaces, file }, project, expected })`
 when testing whether an independent expectation at a specific input detects a
 plausible alternate specification. For example, project membership at `5n` from
 `Restricted(Int, x => x < 5)`; changing the bound to `x <= 5` changes that

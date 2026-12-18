@@ -76,6 +76,104 @@ module Twin predicate Withdraw = true end predicate end module`);
   await assert.rejects(check({ ...base, specification: [] }, () => assert.fail("callback ran")), /setup\/load.*at least one/);
 });
 
+test("check accepts structural definitions supplied as static class members", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  class Definition {
+    static projectRoot = base.projectRoot;
+    static specification = base.specification;
+    static target = base.target;
+    static method = base.method;
+    static oracle = base.oracle;
+    static scope = base.scope;
+  }
+  await check(Definition, ({ target }) => assert.equal(target.id, '["Baseline","Withdraw"]'));
+});
+
+test("load errors retain the requested target without masking the load failure", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const missing = { ...base, specification: "missing.uv", target: "Baseline.Withdraw" };
+  await assert.rejects(check(missing, () => assert.fail("callback ran")), (error) => {
+    assert.ok(error instanceof CheckError);
+    assert.deepEqual(error.failure, { kind: "setup", stage: "load" });
+    assert.match(error.message, /^Unvibe check failed: Baseline\.Withdraw;/);
+    return true;
+  });
+  await assert.rejects(check({ ...missing, get target(): never { throw new Error("target unavailable"); } },
+    () => assert.fail("callback ran")), (error) => {
+    assert.ok(error instanceof CheckError);
+    assert.deepEqual(error.failure, { kind: "setup", stage: "load" });
+    assert.match(String(error.cause), /missing\.uv/);
+    return true;
+  });
+});
+
+test("target and entry are read after loading, before the selected check runs", async (t) => {
+  const base = await fixture(t, `import Amounts.*
+module Baseline requires Amounts.* end requires
+predicate Withdraw(input:Amounts.Amount) = true end predicate
+predicate Dispatch = true end predicate end module`);
+  const events: string[] = [];
+  let selected = "Withdraw";
+  let scope = "before loading";
+  let loaded = false;
+  let cases = 0;
+  class Sources extends Map<string, string> {
+    override get(key: string) {
+      events.push("load");
+      selected = "Dispatch";
+      scope = "after loading";
+      loaded = true;
+      return super.get(key);
+    }
+  }
+  const reports: CheckReport[] = [];
+  await check({ ...base, moduleSources: new Sources([["Amounts", "amounts.uv"]]),
+    get target() { events.push("target"); return selected; },
+    get entry() { events.push("entry"); return "main.uv"; },
+    get scope() { events.push("scope"); return scope; },
+    get method() { return loaded ? "model" : "consistency"; },
+    get oracle() { return loaded ? "independent-model" : "specification"; },
+    get obligationId() { return loaded ? "dispatch" : "withdraw"; },
+    get observationScope() { return { cases }; },
+  }, ({ target }) => {
+    events.push("callback");
+    cases++;
+    assert.equal(target.id, '["Baseline","Dispatch"]');
+  }, { onReport: (report) => { reports.push(report); } });
+  assert.deepEqual(events, ["load", "target", "entry", "scope", "callback"]);
+  assert.equal(reports[0]?.targetId, '["Baseline","Dispatch"]');
+  assert.equal(reports[0]?.scope, "after loading");
+  assert.equal(reports[0]?.method, "model");
+  assert.equal(reports[0]?.oracle, "independent-model");
+  assert.equal(reports[0]?.obligationId, "dispatch");
+  assert.deepEqual(reports[0]?.observationScope, { cases: 1 });
+});
+
+test("checks without a reporter do not read reporting scopes", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  let ran = false;
+  await check({ ...base,
+    get oracle(): never { return assert.fail("oracle read without a reporter"); },
+    get obligationId(): never { return assert.fail("obligation read without a reporter"); },
+    get scope(): never { return assert.fail("declared scope read without a reporter"); },
+    get observationScope(): never { return assert.fail("observation scope read without a reporter"); },
+  }, () => { ran = true; });
+  assert.equal(ran, true);
+});
+
+test("reporting does not re-require a regression ID already checked at setup", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  let reads = 0;
+  let calls = 0;
+  const reports: CheckReport[] = [];
+  await check({ ...base, method: "regression", get regressionId() { return ++reads === 1 ? "setup-id" : undefined; } },
+    () => { calls++; }, { onReport: (report) => { reports.push(report); } });
+  assert.equal(calls, 1);
+  assert.equal(reads, 2);
+  assert.deepEqual(reports.map(({ outcome }) => outcome), [{ kind: "passed" }]);
+  assert.equal(reports[0]?.regressionId, undefined);
+});
+
 test("optional reports attribute only completed linked checks without observation values", async (t) => {
   const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
   const definition: CheckDefinition = { ...base, method: "regression", regressionId: "boundary", obligationId: "REG-1" };
@@ -101,6 +199,214 @@ test("optional reports attribute only completed linked checks without observatio
     assert.deepEqual(error.errors.map(({ cause }) => cause), [callbackError, reportError]);
     return true;
   });
+});
+
+test("reports keep caller-supplied claim, provenance and observed scope separate from binding", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const reports: CheckReport[] = [];
+  const options = { onReport: (report: CheckReport) => { reports.push(report); } };
+  const observationScope = { cases: 0, seed: 127 };
+  const definition: CheckDefinition = {
+    ...base, oracleOrigin: "manual", claimId: "permitted-payment-method", observationScope,
+  };
+  await check(definition, () => { observationScope.cases++; }, options);
+  assert.deepEqual(reports, [{
+    entry: "main.uv", targetId: '["Baseline","Withdraw"]', method: base.method,
+    oracle: "specification", scope: base.scope, oracleOrigin: "manual", claimId: "permitted-payment-method",
+    observationScope: { cases: 1, seed: 127 }, outcome: { kind: "passed" },
+  }]);
+  await assert.rejects(check({ ...definition, method: "regression" }, () => assert.fail("callback ran"), options), /setup\/definition/);
+  assert.equal(reports.length, 1);
+});
+
+test("native callbacks allow either permitted result and reject forbidden or unsupported outcomes", async (t) => {
+  const definition = await fixture(t, "module Baseline predicate Withdraw(code:Int) = code = 1 or code = 2 end predicate end module");
+  const permitted = new Set([1n, 2n]);
+  const run = (observe: () => bigint) => check(definition, () => { assert.ok(permitted.has(observe())); });
+  await run(() => 1n);
+  await run(() => 2n);
+  await assert.rejects(run(() => 3n), (error) =>
+    error instanceof CheckError && error.cause instanceof assert.AssertionError);
+  const unsupported = new Error("unsupported observation");
+  await assert.rejects(run(() => { throw unsupported; }), { cause: unsupported });
+});
+
+test("malformed JavaScript check configuration is a setup failure without execution or reporting", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  let executions = 0;
+  let reports = 0;
+  const called = () => { executions++; return null; };
+  const options = { onReport: () => { reports++; } };
+  const assertDefinitionFailure = (error: unknown) => {
+    assert.ok(error instanceof CheckError);
+    assert.deepEqual(error.failure, { kind: "setup", stage: "definition" });
+    assert.ok(error.cause instanceof TypeError);
+    return true;
+  };
+  for (const predicate of [null, "invalid", {}, { expected: false }]) {
+    await assert.rejects(check(base, predicate as never, options), assertDefinitionFailure);
+  }
+  for (const invalid of [null, { onReport: true }]) {
+    await assert.rejects(check(base, called, invalid as never), assertDefinitionFailure);
+  }
+  await assert.rejects(check(null as never, called, options), assertDefinitionFailure);
+  for (const metadata of [{ method: "bogus" }, { oracle: "bogus" }, { oracleOrigin: "bogus" },
+    { claimId: 42 }, { obligationId: null }, { regressionId: 12 }]) {
+    await assert.rejects(check({ ...base, ...metadata } as never, called, options), assertDefinitionFailure);
+  }
+  assert.equal(executions, 0);
+  assert.equal(reports, 0);
+});
+
+test("check reports a validated metadata snapshot and does not reread throwing properties", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const cause = new Error("unable to read method");
+  let methodReads = 0;
+  const broken = { ...base, get method(): never { methodReads++; throw cause; } };
+  await assert.rejects(check(broken, () => assert.fail("callback ran")), (error) => {
+    assert.ok(error instanceof CheckError);
+    assert.deepEqual(error.failure, { kind: "setup", stage: "definition" });
+    assert.equal(error.cause, cause);
+    return true;
+  });
+  assert.equal(methodReads, 1);
+  const unreadable = new Error();
+  Object.defineProperty(unreadable, "message", { get() { throw new Error("message getter must not escape"); } });
+  await assert.rejects(check({ ...base, get method(): never { throw unreadable; } }, () => assert.fail("callback ran")), (error) => {
+    assert.ok(error instanceof CheckError);
+    assert.deepEqual(error.failure, { kind: "setup", stage: "definition" });
+    assert.equal(error.cause, unreadable);
+    return true;
+  });
+  let originReads = 0;
+  const changing = { ...base, get oracleOrigin() { return ++originReads < 3 ? "manual" as const : "unexpected" as never; } };
+  const reports: CheckReport[] = [];
+  await check(changing, ({ target }) => {
+    (target as { id: string }).id = "not-a-declaration";
+  }, { onReport: (report) => { reports.push(report); } });
+  assert.equal(reports[0]?.targetId, '["Baseline","Withdraw"]');
+  assert.equal(originReads, 1);
+  assert.equal(reports[0]?.oracleOrigin, "manual");
+});
+
+test("structured observation getters are read at their original execution stages", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const events: string[] = [];
+  let prepared = 0;
+  await check(base, {
+    async expected() { await Promise.resolve(); events.push("expected"); prepared = 1; return 2; },
+    get specification() { events.push("get specification"); return () => { prepared++; return prepared; }; },
+    get actual() { events.push("get actual"); const observed = prepared; return () => observed; },
+  });
+  assert.deepEqual(events, ["expected", "get specification", "get specification", "get actual"]);
+});
+
+test("structured checks compare the second specification getter result when the first is truthy", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const events: string[] = [];
+  let reads = 0;
+  const reports: CheckReport[] = [];
+  await assert.rejects(check(base, {
+    expected() { events.push("expected"); return 2; },
+    get specification() { const read = ++reads; events.push(`get ${read}`); return () => read === 1 ? 2 : 1; },
+    actual() { assert.fail("actual must not run after the specification mismatch"); },
+  }, { onReport: (report) => { reports.push(report); } }), (error) => {
+    assert.ok(error instanceof CheckError);
+    assert.deepEqual(error.failure, { kind: "mismatch", stage: "specification", expected: 2, observed: 1 });
+    return true;
+  });
+  assert.deepEqual(events, ["expected", "get 1", "get 2"]);
+  assert.deepEqual(reports.map(({ outcome }) => outcome), [{ kind: "mismatch", stage: "specification" }]);
+});
+
+test("invalid specification observation fails at its own stage and cannot pass", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  for (const malformed of [false, null, 0, ""]) {
+    const events: string[] = [];
+    await assert.rejects(check(base, {
+      expected() { events.push("expected"); return 2; },
+      get specification() { events.push("specification"); return malformed as never; },
+      actual() { events.push("actual"); return 2; },
+    }, { onReport: ({ outcome }) => { events.push(outcome.kind); } }), (error) => {
+      assert.ok(error instanceof CheckError);
+      assert.deepEqual(error.failure, { kind: "execution", stage: "specification" });
+      return true;
+    });
+    assert.deepEqual(events, ["expected", "specification", "execution"]);
+  }
+});
+
+test("absent specification does not yield before reading the actual observation", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const events: string[] = [];
+  const observations = {
+    expected: () => 1,
+    get specification() {
+      events.push("specification");
+      queueMicrotask(() => { events.push("replace actual"); observations.actual = () => 1; });
+      return undefined;
+    },
+    actual() { events.push("original actual"); return 2; },
+  };
+  await assert.rejects(check(base, observations), (error) => {
+    assert.ok(error instanceof CheckError);
+    assert.deepEqual(error.failure, { kind: "mismatch", stage: "actual", expected: 1, observed: 2 });
+    return true;
+  });
+  assert.deepEqual(events, ["specification", "original actual", "replace actual"]);
+});
+
+test("source configuration can supply the expected observation before execution", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const events: string[] = [];
+  const observations: { expected?: () => number; actual: () => number } = {
+    actual() { events.push("actual"); return 2; },
+  };
+  await check({ ...base, get specification() {
+    events.push("source");
+    observations.expected = () => { events.push("expected"); return 2; };
+    return base.specification;
+  } }, observations as Required<typeof observations>);
+  assert.deepEqual(events, ["source", "expected", "actual"]);
+});
+
+test("earlier observations can install later observation methods", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const calls: string[] = [];
+  const definition: { expected: () => number; specification?: () => number; actual?: () => number } = {
+    expected() {
+      calls.push("expected");
+      definition.specification = () => {
+        calls.push("specification");
+        definition.actual = () => { calls.push("actual"); return 2; };
+        return 2;
+      };
+      return 2;
+    },
+  };
+  await check(base, definition as Required<typeof definition>);
+  assert.deepEqual(calls, ["expected", "specification", "actual"]);
+  await assert.rejects(check(base, { expected: () => 2 } as never), (error) => {
+    assert.ok(error instanceof CheckError);
+    assert.deepEqual(error.failure, { kind: "execution", stage: "actual" });
+    return true;
+  });
+});
+
+test("structured observation proxies resolve methods at execution time", async (t) => {
+  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const events: string[] = [];
+  let prepared = false;
+  const observations = new Proxy({} as { expected: () => number; actual: () => number }, {
+    get(_target, key) {
+      events.push(String(key));
+      if (key === "expected") return () => { prepared = true; return 2; };
+      if (key === "actual") return () => prepared ? 2 : 0;
+    },
+    getOwnPropertyDescriptor() { assert.fail("Proxy observation descriptors must not be queried"); },
+  });
+  await check(base, observations);
+  assert.deepEqual(events, ["expected", "specification", "actual"]);
 });
 
 test("check awaits an asynchronous callback through completion", async (t) => {

@@ -64,7 +64,7 @@ test("install the public packages and validate and check canonical entries in a 
     import { fileURLToPath } from "node:url";
     import { test } from "node:test";
     import { challenge, check, CheckError, findDeclaration } from "@archeonis/unvibe-check";
-    import { evaluateIntegerMembership, validateProject, parseSpecification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
+    import { analyzeModel, createSpecificationOracle, evaluateIntegerMembership, validateProject, parseSpecification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     import { check as legacyCheck } from "@archeonis/unvibe-check/legacy";
     const specification = "spec/example.uv";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
@@ -102,6 +102,20 @@ test("install the public packages and validate and check canonical entries in a 
       await check(definition, ({ target }) => { assert.deepEqual(target, declaration); checked = true; });
       assert.equal(checked, true);
       await check(definition, observations((value) => value < 5));
+    });
+    test("installed source-derived oracle carries provenance and evaluates the loaded declaration", async () => {
+      assert.match(readFileSync("node_modules/@archeonis/unvibe-language/SEMANTICS.md", "utf8"), /Executable v7 scalar subset/);
+      await check({ ...definition, oracleOrigin: "interpreted", claimId: "admission" }, ({ spec, target }) => {
+        const oracle = createSpecificationOracle(spec, target.id);
+        assert.equal(oracle.kind, "ready");
+        assert.equal(oracle.provenance.declarationId, target.id);
+        assert.equal(oracle.provenance.files.length, 2);
+        assert.deepEqual(oracle.evaluate([5n]), { kind: "evaluated", value: false });
+        const evidence = analyzeModel(oracle, [[4n], [5n]]);
+        assert.equal(evidence.complete, true);
+        assert.deepEqual(evidence.witness, [4n]);
+        assert.deepEqual(evidence.counterexample, [5n]);
+      });
     });
     test("installed check reports the module selected from an explicit root", async () => {
       const reports = [];
@@ -160,7 +174,7 @@ test("install the public packages and validate and check canonical entries in a 
     cwd: consumer, encoding: "utf8", env: { ...childEnv, UNVIBE_VERIFY_TOKEN: "inert", UNVIBE_VERIFY_CLAIM: "not-json" },
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /^# pass 4$/m, result.stdout + result.stderr);
+  assert.match(result.stdout, /^# pass 5$/m, result.stdout + result.stderr);
   assert.doesNotMatch(result.stdout + result.stderr, /unvibe(?:-binding|-comparison)?:v4:/);
 
   writeFileSync(join(consumer, "legacy.test.mjs"), `
@@ -200,7 +214,7 @@ test("install the public packages and validate and check canonical entries in a 
     cwd: demo, encoding: "utf8", env: childEnv,
   });
   assert.equal(examples.status, 0, examples.stdout + examples.stderr);
-  assert.match(examples.stdout, /^# pass 7$/m, examples.stdout + examples.stderr);
+  assert.match(examples.stdout, /^# pass 8$/m, examples.stdout + examples.stderr);
 
   for (const alternate of [false, true]) {
     const run = { obligationId: "LIMIT-5", specification: "spec/example.uv", entry: "spec/example.uv",

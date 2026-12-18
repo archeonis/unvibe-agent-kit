@@ -40,7 +40,11 @@ export function declarationId(segments: Declaration["segments"]): string {
   return JSON.stringify(segments);
 }
 
-export type LoadedDocument = Omit<Document, "imports"> & Readonly<{ imports: readonly (Import & { file: string })[] }>;
+export type LoadedDocument = Omit<Document, "imports"> & Readonly<{
+  imports: readonly (Import & { file: string })[];
+  /** SHA-256 of the UTF-8 source text used for this parse, including alternate content. */
+  sourceDigest?: string;
+}>;
 export type Symbol = Readonly<{ id: string; name: string; kind: DeclarationKind | "binding"; span: Span }>;
 export type ResolvedReference = Readonly<{ segments: readonly string[]; targetId: string; span: Span }>;
 export type ModuleExport = Readonly<{ moduleId: string; name: string; targetId: string }>;
