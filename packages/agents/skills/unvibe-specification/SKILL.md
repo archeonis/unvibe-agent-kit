@@ -5,7 +5,7 @@ description: "Author, validate and refine canonical .uv specifications from conf
 
 # Specification and refinement
 
-Load the [language guide](references/language.md) and use the bundled v7 grammar and reference for syntax and semantics. Check the project's actual language revision; if different, use the project's authoritative grammar/reference and report the mismatch. Never invent DSL syntax.
+Load the [language guide](references/language.md) and use the bundled v7 grammar and reference for syntax and semantics. Check the project's actual language revision; if different, use the project's authoritative grammar/reference and report the mismatch. Never invent DSL syntax. For syntax-only questions or parser diagnostics, use [unvibe-syntax](../unvibe-syntax/SKILL.md).
 
 - When creating, naming, moving or organizing canonical spec files, follow [project layout and naming](references/project-layout.md). Select the owning project root and keep semantically related declarations together; create only needed directories.
 - Express required domain types, constraints, operations, states, protocols and component contracts at the abstraction level needed. Preserve externally observable intent, assumptions, and exclusions. Mark unresolved intent rather than resolving it by invention.

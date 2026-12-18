@@ -1,4 +1,4 @@
-# Unvibe Agent Kit 0.4.0
+# Unvibe Agent Kit 0.5.0
 
 Unvibe Agent Kit helps developers use coding agents in Pi and Claude Code
 without leaving the intended behavior implicit in a chat thread or in generated
@@ -60,9 +60,11 @@ unvibe-agent-kit/
 └── PUBLISHING.md
 ```
 
-`@archeonis/unvibe-agents` includes six shared skills, eight assessment rubrics,
-and three specialist roles for Pi and Claude Code. The skills reference check
-0.3.0 and language v7, as recorded in
+`@archeonis/unvibe-agents` includes seven shared skills, eight assessment rubrics,
+and three specialist roles for Pi and Claude Code. Use
+[`unvibe-syntax`](packages/agents/skills/unvibe-syntax/SKILL.md) for `.uv` syntax
+examples and parser errors without starting the development workflow. The skills
+reference check 0.3.0 and language v7, as recorded in
 [`compatibility.json`](packages/agents/compatibility.json). See the
 [specification layout](packages/agents/skills/unvibe-specification/references/project-layout.md)
 and [test layout](packages/agents/skills/unvibe-verification/references/test-layout.md)
@@ -111,7 +113,7 @@ Verify the registry and package access before installing:
 
 ```sh
 npm config get @archeonis:registry
-npm view @archeonis/unvibe-agents@0.4.0 version
+npm view @archeonis/unvibe-agents@0.5.0 version
 ```
 
 See [Publishing](PUBLISHING.md) for the release workflow.
@@ -154,7 +156,7 @@ pi install "$PWD/packages/agents"
 To install a published version, first complete [GitHub Packages authentication](#github-packages-authentication):
 
 ```sh
-pi install npm:@archeonis/unvibe-agents@0.4.0
+pi install npm:@archeonis/unvibe-agents@0.5.0
 ```
 
 For automatic specialist delegation on Unvibe tasks, add this instruction to
@@ -187,10 +189,10 @@ claude --plugin-dir /absolute/path/to/unvibe-agent-kit/packages/agents
 
 After the matching package version is available in GitHub Packages, add the
 marketplace at a ref whose manifest pins that version. Use the matching release
-tag if it exists (here `v0.4.0`), or replace `v0.4.0` with the published commit SHA:
+tag if it exists (here `v0.5.0`), or replace `v0.5.0` with the published commit SHA:
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.4.0'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.5.0'
 claude plugin install unvibe@archeonis
 ```
 
@@ -217,7 +219,7 @@ with the user. Report self-review if no isolated delegation is available.
 
 ## Smoke test after installing
 
-1. Confirm all six skills and three roles are discoverable.
+1. Confirm all seven skills and three roles are discoverable.
 2. Ask the coordinator to clarify an underspecified feature; verify it asks a
    material question and waits rather than inventing the answer.
 3. Delegate a tiny test-derivation task; confirm tests link to the spec rather

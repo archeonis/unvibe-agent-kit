@@ -1,8 +1,20 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseSpecification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
 
 const parse = (source: string) => parseSpecification(source, "demo.uv");
+
+test("the syntax skill's examples illustrate parser acceptance and rejection", () => {
+  const guide = readFileSync(new URL("../../agents/skills/unvibe-syntax/references/syntax.md", import.meta.url), "utf8");
+  const examples = [...guide.matchAll(/^```(uv|uv-invalid)\r?\n([\s\S]*?)^```\r?$/gm)];
+  assert.ok(examples.some(([, kind]) => kind === "uv"), "No valid syntax examples");
+  assert.ok(examples.some(([, kind]) => kind === "uv-invalid"), "No invalid syntax examples");
+  for (const [, kind, source] of examples) {
+    if (kind === "uv") assert.doesNotThrow(() => parse(source), source);
+    else assert.throws(() => parse(source), SpecificationSyntaxError, source);
+  }
+});
 
 test("parse v7 declarations, imports, metadata and source-order identities", () => {
   const source = `// 😀\r\nimport "./support.uv"\nimport Core.*

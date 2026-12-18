@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const pkg = join(root, "packages/agents");
 const skillRoot = join(pkg, "skills");
-const skills = ["unvibe","unvibe-elicitation","unvibe-specification","unvibe-verification","unvibe-implementation","unvibe-assessment"];
+const skills = ["unvibe","unvibe-elicitation","unvibe-specification","unvibe-syntax","unvibe-verification","unvibe-implementation","unvibe-assessment"];
 const readJson = async path => JSON.parse(await readFile(path,"utf8"));
 const metadata = await readJson(join(pkg,"package.json"));
 const agents = await readJson(join(pkg,"agent-definitions/manifest.json"));
@@ -33,7 +33,7 @@ for (const file of skillFiles.filter(x=>x.endsWith(".md"))) {
   }
   assert.ok(!body.includes("transition implementation"),"Legacy workflow instruction: "+file);
 }
-for (const [skill,guide] of [["unvibe-specification","project-layout.md"],["unvibe-verification","test-layout.md"]]) {
+for (const [skill,guide] of [["unvibe-specification","project-layout.md"],["unvibe-syntax","syntax.md"],["unvibe-verification","test-layout.md"]]) {
   const body = await readFile(join(skillRoot,skill,"SKILL.md"),"utf8");
   assert.ok(body.includes("(references/"+guide+")"),"Missing skill routing: "+guide);
   assert.ok((await stat(join(skillRoot,skill,"references",guide))).isFile());
