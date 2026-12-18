@@ -10,6 +10,24 @@ This workspace publishes three npm packages to [GitHub Packages](https://github.
 
 Agents do not depend on either library at runtime. Check depends on an exact language package version: publish that language version and wait for its workflow to succeed before dispatching the check release. The DSL reference version is separate from the npm package versions.
 
+## Migration for the oracle-centered release
+
+Agent kit 0.4.0 documents optional check and language 0.3.0 integrations. Node
+26.15.0 or later is still required for those libraries. Existing manual callbacks,
+JSON observation comparisons, explicit traceability and native tests continue to
+work; no layout-only migration is required. Optional report metadata does not
+establish coverage. Source-derived oracles, bounded analysis and scalar
+abstraction checks cover a subset of v7; [the subset](packages/language/SEMANTICS.md)
+does not change the grammar, introduce a full evaluator, or obsolete manual oracles.
+Publish the language version before the exactly pinned check release, only after
+the release is approved. Local tarballs are sufficient for pre-release testing.
+
+For Pi release verification, use a user-level agent-package registration
+(`pi install /absolute/path/to/packages/agents`, without `-l`) if a project-local
+registration lists roles but fails launch with `Unknown agent`. This difference
+was observed on Pi 1.10.0 with pi-subagents 0.90.0. Record discovery and actual
+launch separately; see the [Pi installation instructions](README.md#pi-nicobailonpi-subagents).
+
 ## Prepare a release
 
 1. Confirm that the `archeonis` scope and repository are authorized to distribute the included references. Review applicable licenses. For agents, also run the [runtime smoke tests](README.md#smoke-test-after-installing) and behavioral evals separately from CI.

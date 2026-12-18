@@ -4,10 +4,22 @@ import { loadSpecification, selectDeclaration, type Declaration, type Declaratio
 import { observed, type CheckObservation } from "./observation.ts";
 
 export type { CheckObservation } from "./observation.ts";
-export type VerificationMethod = "consistency" | "exhaustive" | "property" | "model" | "refinement" | "architecture" | "metric" | "regression";
-export type VerificationOracle = "specification" | "independent-model" | "structural-rule";
+const methods = ["consistency", "exhaustive", "property", "model", "refinement", "architecture", "metric", "regression"] as const;
+const oracles = ["specification", "independent-model", "structural-rule"] as const;
+const origins = ["manual", "interpreted", "generated", "unknown"] as const;
+export type VerificationMethod = typeof methods[number];
+export type VerificationOracle = typeof oracles[number];
+export type OracleOrigin = typeof origins[number];
 
-export type CheckDefinition = Readonly<{
+type ClaimMetadata = Readonly<{
+  /** Caller label, not a clause resolved by check. */
+  claimId?: string;
+  oracleOrigin?: OracleOrigin;
+  /** Actual runner-supplied scope; not inferred from the declared scope. */
+  observationScope?: unknown;
+}>;
+
+export type CheckDefinition = ClaimMetadata & Readonly<{
   obligationId?: string;
   specification: string | readonly string[];
   moduleSources?: ReadonlyMap<string, string>;
@@ -35,7 +47,7 @@ export type CheckFailure =
   | { kind: "execution"; stage: "callback" | "expected" | ComparisonStage | "report" }
   | { kind: "mismatch"; stage: ComparisonStage; expected: CheckObservation; observed: CheckObservation };
 
-export type CheckReport = Readonly<{
+export type CheckReport = ClaimMetadata & Readonly<{
   entry: string;
   targetId: string;
   method: VerificationMethod;
@@ -57,16 +69,23 @@ function renderScope(scope: unknown): string {
   }
 }
 
+function errorDetail(cause: unknown): string {
+  try {
+    const message = cause instanceof Error ? cause.message : undefined;
+    return typeof message === "string" ? `: ${message}` : "";
+  } catch { return ""; }
+}
+
 export class CheckError extends Error {
-  constructor(readonly failure: CheckFailure, readonly definition: CheckDefinition, cause: unknown) {
-    const target = typeof definition.target === "string" ? definition.target : JSON.stringify(definition.target);
+  constructor(readonly failure: CheckFailure, readonly definition: CheckDefinition, cause: unknown, details: Partial<CheckDefinition> = definition) {
+    const target = typeof details?.target === "string" ? details.target : renderScope(details?.target);
     super([
       `Unvibe check failed: ${target}`,
-      `specification=${typeof definition.specification === "string" ? definition.specification : JSON.stringify(definition.specification)}`,
-      `method=${definition.method}`,
-      `oracle=${definition.oracle}`,
-      `scope=${renderScope(definition.scope)}`,
-      `${failure.kind}/${failure.stage}${cause instanceof Error ? `: ${cause.message}` : ""}`,
+      `specification=${typeof details?.specification === "string" ? details.specification : renderScope(details?.specification)}`,
+      `method=${typeof details?.method === "string" ? details.method : renderScope(details?.method)}`,
+      `oracle=${typeof details?.oracle === "string" ? details.oracle : renderScope(details?.oracle)}`,
+      `scope=${renderScope(details?.scope)}`,
+      `${failure.kind}/${failure.stage}${errorDetail(cause)}`,
     ].join("; "), { cause });
     this.name = "CheckError";
   }
@@ -74,35 +93,98 @@ export class CheckError extends Error {
 
 /** Run one test linked to a declaration, without workflow or runner state. */
 export async function check(definition: CheckDefinition, predicate: CheckCallback | CheckObservations, options: CheckOptions = {}): Promise<void> {
-  const fail = (failure: CheckFailure, cause: unknown) => new CheckError(failure, definition, cause);
-  if (definition.method === "regression" && !definition.regressionId) {
-    throw fail({ kind: "setup", stage: "definition" }, new Error("Regression check requires regressionId"));
+  let details: Partial<CheckDefinition> = {};
+  const fail = (failure: CheckFailure, cause: unknown) => {
+    const diagnostic = { ...details };
+    // Error-only context must not turn a successful unreported check into
+    // a failing one, or replace the original error if a getter throws.
+    for (const key of ["target", "oracle", "scope"] as const) {
+      if (key in diagnostic) continue;
+      try { Object.assign(diagnostic, { [key]: definition?.[key] }); } catch { /* Optional context. */ }
+    }
+    return new CheckError(failure, definition, cause, diagnostic);
+  };
+  let validated: CheckCallback | CheckObservations;
+  try {
+    if (!definition || (typeof definition !== "object" && typeof definition !== "function")) {
+      throw new TypeError("Expected a check definition with configuration properties");
+    }
+    const { method } = definition;
+    details = { method };
+    if (!methods.includes(method)) throw new TypeError("Unknown verification method");
+    if (!options || (typeof options !== "object" && typeof options !== "function")) throw new TypeError("Expected check options with configuration properties");
+    if (method === "regression") {
+      const { regressionId } = definition;
+      if (typeof regressionId !== "string" || !regressionId) throw new TypeError("Regression check requires regressionId");
+    }
+    if (typeof predicate === "function") validated = predicate;
+    else {
+      if (!predicate || typeof predicate !== "object") {
+        throw new TypeError("Expected a check callback or structured observations");
+      }
+      // Loading and selection can install observation functions. Resolve
+      // each property only when its original execution stage is reached.
+      validated = predicate;
+    }
+  } catch (error) {
+    throw fail({ kind: "setup", stage: "definition" }, error);
   }
   let spec: Specification;
   try {
     const projectRoot = resolve(definition.projectRoot ?? process.cwd());
-    spec = await loadSpecification({ projectRoot, specification: definition.specification, moduleSources: definition.moduleSources });
+    const specification = definition.specification;
+    details = { ...details, specification };
+    spec = await loadSpecification({ projectRoot, specification, moduleSources: definition.moduleSources });
   } catch (error) {
     throw fail({ kind: "setup", stage: "load" }, error);
   }
   let selection: DeclarationSelection;
   try {
-    selection = selectDeclaration(spec, definition.target, definition.entry);
+    // A loader may update the caller's selection. Preserve the baseline
+    // timing and keep the resolved identity stable once the check starts.
+    const target = definition.target;
+    details = { ...details, target };
+    selection = selectDeclaration(spec, target, definition.entry);
   } catch (error) {
     throw fail({ kind: "setup", stage: "selection" }, error);
   }
-  const context = { spec, target: selection.target };
-  const onReport = options.onReport;
-  if (!onReport) return execute(predicate, context, fail);
-
-  const { method, oracle, scope, obligationId, regressionId } = definition;
-  const report = (outcome: CheckReport["outcome"]) => onReport({
-    entry: selection.entry, targetId: selection.target.id, method, oracle, scope,
-    ...(obligationId === undefined ? {} : { obligationId }),
-    ...(regressionId === undefined ? {} : { regressionId }), outcome,
-  });
+  const { entry, target } = selection;
+  const targetId = target.id;
+  const context = { spec, target };
+  let report: ((outcome: CheckReport["outcome"]) => void | Promise<void>) | undefined;
   try {
-    await execute(predicate, context, fail);
+    const onReport = options.onReport;
+    if (onReport !== undefined && typeof onReport !== "function") throw new TypeError("onReport must be a function");
+    if (onReport) {
+      const { method, oracle, scope, obligationId, regressionId, claimId, oracleOrigin } = definition;
+      details = { ...details, method, oracle, scope };
+      if (!methods.includes(method)) throw new TypeError("Unknown verification method");
+      if (!oracles.includes(oracle)) throw new TypeError("Unknown verification oracle");
+      if (oracleOrigin !== undefined && !origins.includes(oracleOrigin)) throw new TypeError("Unknown oracle origin");
+      for (const [key, label] of Object.entries({ claimId, obligationId, regressionId })) {
+        if (label !== undefined && typeof label !== "string") throw new TypeError(`${key} must be a string`);
+      }
+      // The regression gate ran at setup. A re-read here supplies optional
+      // report metadata, not a second gate on executing the callback.
+      report = (outcome) => {
+        const { observationScope } = definition;
+        return onReport({
+          entry, targetId, method, oracle, scope,
+          ...(obligationId === undefined ? {} : { obligationId }),
+          ...(regressionId === undefined ? {} : { regressionId }),
+          ...(claimId === undefined ? {} : { claimId }),
+          ...(oracleOrigin === undefined ? {} : { oracleOrigin }),
+          ...(observationScope === undefined ? {} : { observationScope }),
+          outcome,
+        });
+      };
+    }
+  } catch (error) {
+    throw fail({ kind: "setup", stage: "definition" }, error);
+  }
+  if (!report) return execute(validated, context, fail);
+  try {
+    await execute(validated, context, fail);
   } catch (error) {
     if (error instanceof CheckError) {
       const { kind, stage } = error.failure;
@@ -135,21 +217,38 @@ async function execute(
     }
     return;
   }
-  const observe = async (stage: "expected" | ComparisonStage, observation: Observation) => {
+  const readObservation = <K extends "expected" | ComparisonStage>(stage: K): CheckObservations[K] => {
+    try { return predicate[stage]; }
+    catch (error) { throw fail({ kind: "execution", stage }, error); }
+  };
+  const observe = async (stage: "expected" | ComparisonStage, observation: Observation | undefined) => {
     try {
+      if (typeof observation !== "function") throw new TypeError(`${stage} must be an observation function`);
       return observed(await observation(context));
     } catch (error) {
       throw fail({ kind: "execution", stage }, error);
     }
   };
-  const expected = await observe("expected", predicate.expected);
-  const compare = async (stage: ComparisonStage, observation: Observation) => {
+  const expectedObservation = readObservation("expected");
+  if (typeof expectedObservation !== "function") {
+    throw fail({ kind: "setup", stage: "definition" }, new TypeError("Structured checks require an expected observation function"));
+  }
+  const expected = await observe("expected", expectedObservation);
+  const compare = async (stage: ComparisonStage, observation: Observation | undefined) => {
     const actual = await observe(stage, observation);
     if (!isDeepStrictEqual(actual, expected)) {
       throw fail({ kind: "mismatch", stage, expected, observed: actual },
         new Error(`Expected ${JSON.stringify(expected)}, observed ${JSON.stringify(actual)}`));
     }
   };
-  if (predicate.specification) await compare("specification", predicate.specification);
-  await compare("actual", predicate.actual);
+  // Preserve both legacy reads for a present observer and do not yield
+  // when it is absent. Undefined is absence; other nonfunctions are errors.
+  const specificationProbe = readObservation("specification");
+  if (specificationProbe !== undefined) {
+    if (typeof specificationProbe !== "function") {
+      throw fail({ kind: "execution", stage: "specification" }, new TypeError("specification must be an observation function"));
+    }
+    await compare("specification", readObservation("specification"));
+  }
+  await compare("actual", readObservation("actual"));
 }

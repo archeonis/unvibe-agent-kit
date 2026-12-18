@@ -11,7 +11,8 @@
     "build:agents": "node scripts/build.mjs",
     "build:libraries": "npm run build -w @archeonis/unvibe-language && npm run build -w @archeonis/unvibe-check",
     "validate": "node scripts/validate.mjs",
-    "test": "npm run validate && npm test -w @archeonis/unvibe-language && npm test -w @archeonis/unvibe-check",
+    "test": "npm run validate && npm test -w @archeonis/unvibe-language && npm test -w @archeonis/unvibe-check && npm run test:scenarios",
+    "test:scenarios": "node --test evals/scenarios.test.mjs",
     "pack:check": "node scripts/check-package.mjs",
     "prepare:pack-cache": "node scripts/prepare-pack-cache.mjs",
     "test:pack": "npm run build && node --test scripts/library-pack.test.mjs"

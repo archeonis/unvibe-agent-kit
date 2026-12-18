@@ -1,5 +1,7 @@
 import { nameOf, rules, SpecificationError, tokens, type MemberDeclaration, type ResolvedReference, type RuleNode } from "./model.ts";
 
+import { expectsTypeArgument } from "./link-members.ts";
+
 type Sort = "Type" | "Predicate" | "Term" | "Int" | "Bool" | "String" | "List" | "Set" | "Map" | "Collection" | "Tag" | "Unknown";
 type Scope = ReadonlyMap<string, Sort>;
 const children = (node: RuleNode) => node.children.filter((child) => child.kind === "rule");
@@ -84,7 +86,11 @@ export function elaborateMembers(
     return add(scope, names, sort);
   }
 
+  const precedence = new Set(["expression", "valueExpression", "comparison", "iffExpression", "implication", "disjunction", "conjunction", "negation", "additive", "multiplicative", "unary", "collectionExpression", "letValue", "ifExpression"]);
   function check(node: RuleNode, scope: Scope, expected: Sort = "Unknown"): Sort {
+    while (precedence.has(node.rule) && node.children.length === 1 && node.children[0].kind === "rule") {
+      node = node.children[0];
+    }
     const actual = infer(node, scope, expected);
     if (!accepts(expected, actual)) error(node, `Expected ${expected}, got ${actual}`);
     return actual;
@@ -167,8 +173,13 @@ export function elaborateMembers(
             if (target.kind === "refinement") error(head, `${target.name} is a refinement, not a value`);
             const result = target.kind === "type" ? "Type" : target.kind === "predicate" ? "Predicate" :
               annotationSort(rules(target.syntax, "valueExpression")[0]);
-            sort = call(app ?? head, scope, target.name, args, { args: params.map((param) => {
-              const sort = annotationSort(rules(param, "valueExpression")[0]);
+            sort = call(app ?? head, scope, target.name, args, { args: params.map((param, index) => {
+              const annotation = rules(param, "valueExpression")[0];
+              if (expectsTypeArgument(target, params, args, index, (_owner, head) => {
+                const reference = linked.get(at(head));
+                return reference && byId.get(reference.targetId);
+              }, new Set(scope.keys()))) return "Type";
+              const sort = annotationSort(annotation);
               return sort === "Unknown" ? "Term" : sort;
             }), result });
           } else if (primitiveTypes.has(name) || isUniverse(name)) {

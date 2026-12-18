@@ -6,7 +6,7 @@ Use this convention when creating, naming, moving or linking canonical specifica
 
 The project root is the root of the application, library or workspace package being specified, not necessarily the Git repository root. Discover it from the existing package configuration, specifications and tests; ask the user if semantic ownership is materially unclear. A nested package ordinarily owns its own spec/ and tests/ directories. A deliberately shared system-level specification may have its own explicit owner.
 
-Place canonical source files under the owning project's spec/ directory, with the .uv extension. Keep tests, fixtures, alternative test-only specifications and implementation outside that canonical specification tree. [Mirror its semantic grouping in the test tree](../../unvibe-verification/references/test-layout.md), not the layout of the implementation. Treat the canonical specification as the source of requirements. The physical directory layout does not determine module visibility or dependency semantics.
+Place canonical source files under the owning project's spec/ directory, with the .uv extension. Keep tests, fixtures, alternative test-only specifications and implementation outside that canonical specification tree. For applicable tests, [mirror its semantic grouping in the test tree](../../unvibe-verification/references/test-layout.md), not the implementation, dependency or standard-library tree. Do not create empty mirrors. Treat the canonical specification as the source of requirements. The physical directory layout does not determine module visibility or dependency semantics.
 
 ## Suggested layout
 

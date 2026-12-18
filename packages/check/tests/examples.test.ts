@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { check, CheckError, evaluateIntegerMembership, findDeclaration, type CheckCallback, type CheckDefinition, type CheckObservations, type SyntaxNode } from "@archeonis/unvibe-check";
+import { analyzeModel, check, CheckError, createSpecificationOracle, evaluateIntegerMembership, findDeclaration, loadSpecification, type CheckCallback, type CheckDefinition, type CheckObservations, type SyntaxNode } from "@archeonis/unvibe-check";
 import fc from "fast-check";
 import { admit, baselineAdmit, makeQueue } from "../examples/queue.ts";
 
@@ -42,14 +42,57 @@ test("regression: the off-by-one baseline fails at the actual comparison, then t
   await check(regression, observesBoundary(admit));
 });
 
+function deriveSizeOracle(spec: Awaited<ReturnType<typeof loadSpecification>>, targetId: string) {
+  const oracle = createSpecificationOracle(spec, targetId);
+  assert.equal(oracle.kind, "ready");
+  return oracle;
+}
+
+function observeQueueSizes(pushes: number): readonly bigint[] {
+  const queue = makeQueue();
+  const sizes = [BigInt(queue.size)];
+  for (let index = 0; index < pushes; index++) {
+    queue.push();
+    sizes.push(BigInt(queue.size));
+  }
+  return sizes;
+}
+
+function assertQueueInvariant(oracle: ReturnType<typeof deriveSizeOracle>, sizes: readonly bigint[]): void {
+  for (const [pushes, size] of sizes.entries()) {
+    assert.deepEqual(oracle.evaluate([size]), { kind: "evaluated", value: true },
+      `QueueSize rejected observed size ${size} after ${pushes} pushes`);
+  }
+}
+
+const sizeDefinition = { ...definition, target: "QueueSize", oracleOrigin: "interpreted" } as const;
+
+test("the source-derived QueueSize oracle checks model witnesses and actual queue observations", async () => {
+  // Use one observed trace so only the canonical bound changes between checks.
+  const sizes = observeQueueSizes(5);
+  const candidates = [[4n], [5n]];
+  await check({ ...sizeDefinition, regressionId: "DEMO-SOURCE-BOUND", scope: { pushes: [0, 5], candidateSizes: candidates.map(([size]) => size.toString()) } }, ({ spec, target }) => {
+    const oracle = deriveSizeOracle(spec, target.id);
+    const evidence = analyzeModel(oracle, candidates);
+    assert.equal(evidence.complete, true);
+    assert.deepEqual(evidence.witness, [4n]);
+    assert.deepEqual(evidence.counterexample, [5n]);
+    assertQueueInvariant(oracle, sizes);
+  });
+  const alternate = await loadSpecification({ ...sizeDefinition, alternate: {
+    replaces: "spec/bounds.uv", file: "alternates/bounds-tightened.uv",
+  } });
+  const target = findDeclaration(alternate, sizeDefinition.target);
+  const tightened = deriveSizeOracle(alternate, target.id);
+  const evidence = analyzeModel(tightened, candidates);
+  assert.equal(evidence.complete, true);
+  assert.deepEqual(evidence.counterexample, [4n]);
+  assert.throws(() => assertQueueInvariant(tightened, sizes), /QueueSize rejected observed size 4 after 4 pushes/);
+});
+
 test("invariant: size remains in the specified range through saturation", async () => {
-  await check({ ...definition, target: "QueueSize", method: "exhaustive", scope: { pushes: [0, 5] } }, () => {
-    const queue = makeQueue();
-    for (let pushes = 0; pushes <= 5; pushes++) {
-      assert.ok(queue.size >= 0 && queue.size < 5);
-      assert.equal(queue.size, Math.min(pushes, 4));
-      if (pushes < 5) queue.push();
-    }
+  await check({ ...sizeDefinition, method: "model", scope: { pushes: [0, 5] } }, ({ spec, target }) => {
+    assertQueueInvariant(deriveSizeOracle(spec, target.id), observeQueueSizes(5));
   });
 });
 

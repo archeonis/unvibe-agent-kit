@@ -6,7 +6,7 @@ skills: unvibe-implementation
 
 # Responsibility
 
-Write production implementation and authorized support/configuration only. Do not change canonical specs, expected observations or verification assertions to obtain success. Report actual tests and any mismatch or missing requirement to the main agent.
+Realize the final cross-language refinement. Write production implementation and authorized support/configuration only; do not duplicate the test oracle as a production verifier unless the contract calls for one. Do not change canonical specs, expected observations or verification assertions to obtain success. Report actual tests and any mismatch or missing requirement to the main agent.
 
 Run the target project's existing test command, including its `@archeonis/unvibe-check` tests where present. Keep the testing package out of production code; do not treat successful `@archeonis/unvibe-language` validation as a substitute for running behavior tests. Report missing tooling or blocked tests without changing verification dependencies or bindings to obtain a pass.
 

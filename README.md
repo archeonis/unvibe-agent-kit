@@ -1,4 +1,4 @@
-# Unvibe Agent Kit 0.3.2
+# Unvibe Agent Kit 0.4.0
 
 Unvibe Agent Kit helps developers use coding agents in Pi and Claude Code
 without leaving the intended behavior implicit in a chat thread or in generated
@@ -7,22 +7,27 @@ then derives executable tests from the specification before implementing a chang
 Those artifacts let reviewers compare what was agreed, what was tested, and what
 was built.
 
-The coordinating agent clarifies requirements with the developer and writes the
-specification. The verifier derives tests without relying on the proposed
-implementation; the implementer writes the code; and the assessor reviews how
-well the tests and results support the stated requirements. The language tools
-check syntax and references, while the check library links Node tests to
-specific declarations. The methodology works with the project's own language and
-runner; the Node check library is optional. Prefer property-based tests for
-general data contracts and model-based tests for stateful behavior. Mirror the
-`spec/` hierarchy in `tests/` and link each check to its exact claim. Passing
-checks provide evidence for the cases exercised, not proof that the implementation
-satisfies the entire specification.
+Start with the exact canonical claim and the real artifact it governs. Derive a
+small executable oracle or direct rule independently of the implementation, then
+apply it to a value, trace, resolved dependency or measurement from that
+artifact. A native assertion is often sufficient. Use the existing runner;
+Node, the check integration and delegation are optional. Link applicable tests
+to the relevant claims without rearranging unrelated suites.
 
-For example, before implementing a percentage type, decide whether it accepts
-fractions and whether 0 and 100 are included. The specification records those
-choices, and the verifier turns them into boundary tests. See the
-[percentage walkthrough](examples/percentage.md) for the full sequence.
+The coordinating agent clarifies requirements and owns the canonical model.
+The verifier derives checks, the implementer realizes the contract, and the
+assessor evaluates the correspondence and observed evidence independently where
+possible. Add an intermediate model only when it earns its cost by resolving a
+material design or verification question. Model feasibility, refinement
+preservation, oracle correspondence and implementation conformance are separate
+questions; a passing test is evidence for its actual scope, not proof of all four.
+
+Start with the manual [percentage walkthrough](examples/percentage.md), an
+[architecture check on actual sources](examples/architecture.md), or a
+[justified refinement with a counterexample](examples/refinement.md). The optional
+language library can interpret [a documented v7 subset](packages/language/SEMANTICS.md)
+for callable oracles and bounded model analysis. Unsupported semantics remain
+explicit; retain manual checks where appropriate.
 
 ## Repository layout
 
@@ -57,7 +62,7 @@ unvibe-agent-kit/
 
 `@archeonis/unvibe-agents` includes six shared skills, eight assessment rubrics,
 and three specialist roles for Pi and Claude Code. The skills reference check
-0.2.0 and language v7, as recorded in
+0.3.0 and language v7, as recorded in
 [`compatibility.json`](packages/agents/compatibility.json). See the
 [specification layout](packages/agents/skills/unvibe-specification/references/project-layout.md)
 and [test layout](packages/agents/skills/unvibe-verification/references/test-layout.md)
@@ -79,8 +84,8 @@ npm run test:pack
 Edit skills and agent-definitions under packages/agents. Build regenerates
 native agent profiles, plugin.json and the root marketplace.json from the agent
 manifest and package version and copies the parser's canonical grammar into the
-specification skill. `pack:check` checks the agent package's publication file
-list. `prepare:pack-cache` fetches metadata for the smoke test's public npm
+specification skill. `npm test` also runs the governed [regression fixtures](evals/fixtures/README.md).
+`pack:check` checks the agent package's publication file list. `prepare:pack-cache` fetches metadata for the smoke test's public npm
 dependencies so `test:pack` can install all three local tarballs offline in a
 clean consumer and exercise the installed CLI and Node check. These commands
 do not publish packages.
@@ -106,7 +111,7 @@ Verify the registry and package access before installing:
 
 ```sh
 npm config get @archeonis:registry
-npm view @archeonis/unvibe-agents@0.3.2 version
+npm view @archeonis/unvibe-agents@0.4.0 version
 ```
 
 See [Publishing](PUBLISHING.md) for the release workflow.
@@ -119,11 +124,11 @@ project, after the corresponding versions have been published:
 
 ```sh
 # For static validation or direct use of the language API
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.2.0
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.3.0
 ./node_modules/.bin/unvibe-validate --root .
 
 # For specification-linked Node tests
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.2.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.3.0
 ```
 
 With npm on Windows, use `node_modules/.bin/unvibe-validate.cmd` for the CLI.
@@ -149,7 +154,7 @@ pi install "$PWD/packages/agents"
 To install a published version, first complete [GitHub Packages authentication](#github-packages-authentication):
 
 ```sh
-pi install npm:@archeonis/unvibe-agents@0.3.2
+pi install npm:@archeonis/unvibe-agents@0.4.0
 ```
 
 For automatic specialist delegation on Unvibe tasks, add this instruction to
@@ -161,6 +166,13 @@ your project’s `AGENTS.md`:
 
 You can also authorize delegation in a single request. In Pi, the coordinator
 uses `subagent`, activating it with `subagents_enable` when needed.
+
+If a project-local install (`pi install … -l`) lists the roles but launch fails
+with `Unknown agent`, install the same package at user level without `-l`
+and restart Pi. This workaround succeeded on Pi 1.10.0 with pi-subagents
+0.90.0. Use the same `pi install` source shown above (local path or published
+package) and avoid duplicate registrations for the same package. Role listing
+alone does not verify launch.
 
 Without the subagent extension, the skills still describe the methodology; the
 main agent can perform separate responsibilities and disclose self-review.
@@ -175,10 +187,10 @@ claude --plugin-dir /absolute/path/to/unvibe-agent-kit/packages/agents
 
 After the matching package version is available in GitHub Packages, add the
 marketplace at a ref whose manifest pins that version. Use the matching release
-tag if it exists (here `v0.3.2`), or replace `v0.3.2` with the published commit SHA:
+tag if it exists (here `v0.4.0`), or replace `v0.4.0` with the published commit SHA:
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.3.2'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.4.0'
 claude plugin install unvibe@archeonis
 ```
 

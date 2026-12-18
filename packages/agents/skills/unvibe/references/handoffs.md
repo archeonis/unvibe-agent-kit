@@ -7,7 +7,7 @@ A launch receipt is not a result. Review the completed output before starting de
 ## Request
 - Project root and exact affected files/declarations; task and requested deliverable.
 - Confirmed requirements, user-owned decisions still open, delegated design freedom.
-- Existing artifact versions or content identifiers where practical.
+- Identity of the actual governed artifact (version or content identity when useful), observation boundary, and any mapping or classification assumptions. Distinguish actual observations from fixtures and model-only inputs.
 - Applicable skill and rubric names; known commands and installed language/check versions. Include the validation working directory, selected roots and wildcard module mappings when relevant.
 - What is authorized to change and what must remain unchanged.
 

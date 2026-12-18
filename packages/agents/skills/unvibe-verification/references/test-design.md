@@ -4,11 +4,11 @@
 
 Inspect the owning project's dependency manifests and lockfiles, existing tests and helpers, runner and analyzer configuration, and test commands in scripts or CI. Identify the tools and commands already used for property-based testing, model-based testing, architecture checks, and static analysis. A package in a lockfile alone does not establish that the project uses or supports it. A runner or generator already in use may support model traces without a separate MBT library.
 
-For each method the contract calls for, reuse a suitable existing tool. If none fits, the coordinator asks the user which tool or approach to use. The verifier reports gaps to the coordinator. Do not select or install a new dependency, replace the runner, or silently downgrade to example tests. Continue only on checks that do not depend on the open choice. Do not ask for a tool for an irrelevant method.
+Reuse tools that already provide the observations needed for the claim. If a native assertion or existing command supplies sufficient evidence, use it. If there is a material gap, state what cannot be observed, propose the simplest adequate approach, and follow the project's dependency approval policy before adding tools or replacing the runner. Do not silently substitute weaker evidence for required evidence.
 
 ## Choose a method for each claim
 
-Start with property-based testing (PBT) for general data and operation contracts and model-based testing (MBT) for stateful contracts. PBT generates values against independent properties; MBT exercises traces against an independently derived model. Combine them when useful, for example by generating command sequences for a reference model. Use the project's approved tools; these methods do not require a particular language, runner or library. Choose a different method when it gives stronger or more direct evidence for the claim.
+Start with the exact claim and an observation of the governed artifact, then choose the smallest sufficient method. Focused examples may cover a local boundary; bounded enumeration can cover a declared finite scope; generated values or traces help where relevant interactions outgrow fixed examples. No declaration requires PBT or MBT merely by category. Derive expected outcomes separately from the implementation, and check that generation does not filter out relevant violations.
 
 | Claim | Useful method | Key qualification |
 |---|---|---|
@@ -24,4 +24,4 @@ For a universal claim, one independently validated in-domain counterexample can 
 
 Cover positive and negative witnesses, boundary values, meaningful invalid inputs, transitions and failure behavior. A nondeterministic contract requires membership in the allowed result relation, not comparison to an arbitrary chosen output. Mutation evidence is useful when it targets a claimed violation; it is not proof of correspondence.
 
-For architecture, use existing tooling and the observable dependency graph. For measured constraints, define threshold, workload, measurement method, uncertainty and repeatability; a proxy is separate evidence. Respect approved dependencies and platform choices.
+For architecture, inspect actual source or build artifacts with the project's existing resolver or analyzer. Justify how observations are classified; fixtures can validate a nontrivial observer but cannot establish application conformance. For measured constraints, define threshold, workload, environment, measurement method, uncertainty and repeatability; a proxy is separate evidence. Respect approved dependencies and platform choices.

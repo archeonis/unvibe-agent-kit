@@ -1,0 +1,11 @@
+module Wallet
+    type Balance = Restricted(Int, n => n >= 0) end type
+    predicate Initialized(opening:Int, observed:Int) = opening belongs to Balance and observed = opening end predicate
+    predicate AllowedWithdrawal(before:Int, amount:Int, after:Int) =
+        before belongs to Balance and amount >= 0 and amount <= before
+        and after = before - amount and after belongs to Balance
+    end predicate
+    predicate RejectedWithdrawal(before:Int, amount:Int, after:Int) =
+        before belongs to Balance and amount > before and after = before
+    end predicate
+end module

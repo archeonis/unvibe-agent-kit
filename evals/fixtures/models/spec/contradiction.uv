@@ -1,0 +1,3 @@
+module Contradiction
+    type Impossible = Restricted(Int, x => x > 10 and x < 5) end type
+end module

@@ -2,7 +2,7 @@
 
 For the requested change, summarize:
 - Confirmed contract and affected .uv declarations.
-- Tests bound to claims, scope, method, and actual execution outcome; relevant red/baseline evidence.
+- Relevant checks, actual targets and execution outcomes; note oracle origin, observation mapping, scope and red/baseline evidence when they matter.
 - Specification/refinement review, test correspondence review, and remaining findings.
 - Implementation changes and current verification commands.
 - Unsupported semantics, bounded/sampled/empirical limits, unknown or challenged claims, and any unverified user-owned decisions.

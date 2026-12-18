@@ -16,31 +16,37 @@ npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=l
 Use your GitHub username and a personal access token (classic) with
 `read:packages` as the password. Your account must have access to this package.
 Do not commit the token. To verify access, run
-`npm view @archeonis/unvibe-agents@0.3.2 version`.
+`npm view @archeonis/unvibe-agents@0.4.0 version` once published.
 
-Pi, with nicobailon/pi-subagents (replace `0.3.2` with the desired published version):
+Pi, with nicobailon/pi-subagents (replace `0.4.0` with the desired published version):
 
 ```sh
 pi install npm:pi-subagents
-pi install npm:@archeonis/unvibe-agents@0.3.2
+pi install npm:@archeonis/unvibe-agents@0.4.0
 ```
 
 Claude Code: once the matching package is available, add the Archeonis marketplace at a tag or commit that pins the published package version and install Unvibe.
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.3.2'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.4.0'
 claude plugin install unvibe@archeonis
 ```
 
 For local use, point `pi install` or `claude --plugin-dir` at this package directory. Invoke the Unvibe skill to coordinate requirements elicitation, specification, independent test derivation, implementation, and assessment.
+
+If Pi lists the roles from a project-local install (`pi install … -l`) but
+launch fails with `Unknown agent`, use the user-level `pi install` shown above
+(without `-l`), or `pi install /absolute/path/to/packages/agents` for a local
+trial. Restart Pi and verify by launching a role, not just listing it. This
+workaround was verified on Pi 1.10.0 with pi-subagents 0.90.0.
 
 Installing the agent kit does not install project tooling. In the target project,
 with Node.js 26.15.0 or later and GitHub Packages configured as above, add the
 published packages that the project uses directly:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.2.0
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.2.0
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.3.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.3.0
 ```
 
 Use language for `unvibe-validate` and the parser/linker API, and check for

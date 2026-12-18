@@ -28,7 +28,7 @@ Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.2.0
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.3.0
 ```
 
 Use a regular dependency instead if production code imports the API. For a
@@ -103,6 +103,30 @@ path. No library is implicitly in scope. Use a relative file import and declare
 `requires Relation.Pair` (or `requires Relation.*`) to use its public symbols.
 For `import Relation.*`, pass an explicit mapping with `--module-source
 Relation=vendor/unvibe/stdlib/relation.uv` or `moduleSources` in the API.
+
+## Execute supported v7 declarations
+
+For a loaded specification containing a canonical `Domain.Percentage` type:
+
+```js
+import { analyzeModel, createSpecificationOracle, loadSpecification, selectDeclaration } from "@archeonis/unvibe-language";
+
+const spec = await loadSpecification({ projectRoot: process.cwd(), specification: "spec/domain.uv" });
+const { target } = selectDeclaration(spec, ["Domain", "Percentage"]);
+const oracle = createSpecificationOracle(spec, target.id);
+if (oracle.kind !== "ready") throw new Error(oracle.reason);
+const verdict = oracle.evaluate([100n]);
+if (verdict.kind !== "evaluated") throw new Error(verdict.reason);
+const evidence = analyzeModel(oracle, [[-1n], [0n], [100n], [101n]]);
+```
+
+The same `oracle.evaluate` can be used in a native test to compare the verdict
+against the actual artifact. The four inputs are a selected scope, not the
+integer domain. `compileExecutable` and `evaluateExecutable` also support
+selected scalar terms. `analyzeRefinementMembership` checks only scoped scalar
+abstraction range preservation. See [the executable subset and value encoding](SEMANTICS.md)
+for unsupported constructs, limits and provenance. The v7 grammar, validator,
+and manual verification interfaces are unchanged.
 
 ## Exact membership for one integer-bound fragment
 

@@ -14,7 +14,7 @@ spec/                              tests/
                                            └── fulfillment.model.test
 ```
 
-A specification can have several test files or cases: keep them adjacent and retain the shared stem. Do not copy the specification into tests or create empty test files for claims that cannot be exercised. Keep reusable generators, models, fixtures, and setup in test support. Label methods in test names or metadata rather than splitting the mirrored tree into top-level `property/`, `model/`, or `regression/` directories.
+A specification can have several test files or cases: keep them adjacent and retain the shared stem. Do not copy the specification into tests or create empty test files for claims that cannot be exercised. Prefer a readable inline predicate. Keep reused nontrivial oracles, observations, generators, fixtures and setup in test support. Do not mirror dependencies, stdlib declarations or every reusable model. A production verifier is a separately authorized system with its own contract and tests. Label methods in test names or metadata rather than splitting the mirrored tree into top-level `property/`, `model/`, or `regression/` directories.
 
 Keep the runner and avoid unrelated moves in existing projects. If existing conventions prevent a physical mirror, make the equivalent grouping explicit in test suites or in a maintained mapping. For a cross-cutting test, place it under its canonical owning specification when possible and record each additional claim it covers. If there is no single owner, use the project's shared test location and link all affected claims. In either direction, a reviewer should be able to locate the counterpart without guessing from a filename.
 

@@ -1,6 +1,6 @@
 # Quality and environmental concern discovery
 
-Identify which concerns materially change; use existing project documents and constraints. Ask only for missing decisions that affect required outcomes. An absent requirement is not evidence that a concern is irrelevant.
+Identify which concerns materially change; use existing project documents and constraints. Ask only for unresolved, user-owned decisions that affect required outcomes or the conditions under which they are observable. Treat other concerns as review prompts, not speculative requirements or questions about tools.
 
 | Concern | Decisions to discover | Typical evidence later |
 |---|---|---|

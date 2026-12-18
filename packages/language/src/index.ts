@@ -1,4 +1,9 @@
 export { evaluateIntegerMembership, type IntegerMembership } from "./integer-membership.ts";
+export { compileExecutable } from "./compile-executable.ts";
+export { evaluateExecutable } from "./evaluate-executable.ts";
+export { analyzeModel, analyzeRefinementMembership, createSpecificationOracle } from "./model-analysis.ts";
+export type { AnalysisOptions, ModelAnalysis, OracleProvenance, RefinementMembershipAnalysis, SpecificationOracle } from "./model-analysis.ts";
+export type { Compilation, Evaluation, EvaluationOptions, Executable, SemanticDiagnostic, SemanticValue } from "./executable-model.ts";
 export { validateProject, type ValidationOptions } from "./validate.ts";
 export { loadSpecification } from "./load.ts";
 export type { LoadOptions } from "./load.ts";
