@@ -9,4 +9,5 @@ export { runVerificationPlan, type AdapterObservation, type BindingResult, type 
   type VerificationAdapter, type VerificationBinding, type VerificationObligation } from "./verification-plan.ts";
 export { checkVerificationLock, runLockedVerificationPlan, writeVerificationLock, writeVerificationReport,
   type VerificationFileOptions, type VerificationLockCheck, type VerificationLockWriteOptions } from "./verification-files.ts";
+export { deriveResultMembershipPlan, type ResultMembershipPlanOptions } from "./result-membership.ts";
 export * from "@archeonis/unvibe-language";

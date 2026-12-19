@@ -66,7 +66,6 @@ async function runBinding(binding: VerificationBinding, fingerprint: string, pro
 }
 
 export function validateVerificationPlan(obligations: readonly VerificationObligation[]): void {
-  if (!obligations.length) throw new TypeError("A verification plan requires at least one obligation");
   uniqueIds(obligations, "obligation");
   for (const { bindings, id, scope } of obligations) {
     if (typeof scope !== "string" || !scope.trim()) throw new TypeError(`Obligation ${id} requires an explicit scope`);

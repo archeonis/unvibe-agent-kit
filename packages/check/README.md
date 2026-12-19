@@ -19,7 +19,7 @@ its pinned language dependency. Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.6.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.7.0
 ```
 
 This also installs the pinned language dependency. Add `@archeonis/unvibe-language`
@@ -27,7 +27,7 @@ directly if you use the validator or import from that package by name. To try th
 packages locally before publication, install both built archives in one command:
 
 ```sh
-npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.1.tgz /absolute/path/archeonis-unvibe-check-0.6.0.tgz
+npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.1.tgz /absolute/path/archeonis-unvibe-check-0.7.0.tgz
 ```
 
 ## Develop in this repository
@@ -148,6 +148,32 @@ bindings produces `corroborated` within the reported scope. Everything else is
 with its claim. Persist the report or apply your acceptance policy in CI; the
 library does not set an exit code. Existing `check()` execution reports are
 separate; they are not automatically discovered or imported into the plan.
+
+### Derive result-membership obligations from `.uv`
+
+`deriveResultMembershipPlan({ specification, projectRoot, bindings })` derives
+one obligation from the declared result type of each `term` in the selected
+canonical entry files, including terms with no parameters. It does not use
+predicates or type declarations as obligation sources, and does not derive
+obligations from import-only files unless they are also selected as entries.
+The result type already carries the type constraints; do not duplicate them
+in a TypeScript plan. Derivation records the contract, not a proof of type
+membership or a connection to a particular implementation.
+
+```js
+import { deriveResultMembershipPlan, writeVerificationLock } from "@archeonis/unvibe-check";
+
+const plan = await deriveResultMembershipPlan({ specification: "spec/accounts.uv" });
+await writeVerificationLock(plan);
+```
+
+Pass `bindings` as an optional object keyed by derived obligation ID, for
+example `result-membership:["Accounts","Deposit"]`. Unknown keys are errors.
+Unbound obligations remain in the plan. A result type change keeps the same
+ID and changes the obligation's scope and fingerprint. Use the resulting plan
+with the existing lock and runner APIs. An empty derived inventory is valid
+(for example after removing the last term); reject an unexpected empty plan
+explicitly if your CI policy requires at least one obligation.
 
 ### Review the lock and inspect run results
 
