@@ -28,7 +28,7 @@ Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.3.0
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.3.1
 ```
 
 Use a regular dependency instead if production code imports the API. For a

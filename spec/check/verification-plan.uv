@@ -1,0 +1,15 @@
+describe "A project declares verification obligations against selected canonical Unvibe declarations. A binding identifies an adapter and its scope; the plan reports unbound obligations and distinguishes absent or inconclusive execution from a violation or a passing run. Results describe evidence, not proofs."
+module VerificationPlan
+    describe "Every binding is required for corroboration. Duplicate identities are rejected; a missing adapter or stale specification marker never supplies passing evidence."
+    predicate Corroborates(required : Int, passed : Int, challenged : Bool) =
+        required > 0 and passed = required and challenged = false
+    end predicate
+
+    describe "Oxlint evidence is admitted only for a supported tool version and enabled built-in rule against the complete explicitly selected file set, with no unaccounted suppressions or tool errors."
+    predicate AdmitsLint(supported : Bool, enabled : Bool, complete : Bool, unsuppressed : Bool, ran : Bool) =
+        supported = true and enabled = true and complete = true and unsuppressed = true and ran = true
+    end predicate
+
+    describe "The lock is a deterministic snapshot of canonical obligation identities, scope and reviewed bindings. Checking it does not run adapters or change any files; writing it never updates a reviewed fingerprint. Execution results are written separately under .unvibe/runs with a UTC timestamp and collision suffix. A report never overwrites another run or becomes a lock entry."
+    predicate LockMatches(recorded : String, current : String) = recorded = current end predicate
+end module

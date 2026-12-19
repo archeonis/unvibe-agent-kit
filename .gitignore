@@ -1,5 +1,6 @@
 /.codegraph
 /.pi
+/.unvibe/
 node_modules/
 /packages/*/dist/
 *.tgz
