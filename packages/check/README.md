@@ -19,7 +19,7 @@ its pinned language dependency. Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.8.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.8.1
 ```
 
 This also installs the pinned language dependency. Add `@archeonis/unvibe-language`
@@ -27,7 +27,7 @@ directly if you use the validator or import from that package by name. To try th
 packages locally before publication, install both built archives in one command:
 
 ```sh
-npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.1.tgz /absolute/path/archeonis-unvibe-check-0.8.0.tgz
+npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.1.tgz /absolute/path/archeonis-unvibe-check-0.8.1.tgz
 ```
 
 ## Develop in this repository
@@ -178,16 +178,22 @@ library is installed):
 }
 ```
 
-Each entry point imports `obligations` from `./obligations.mjs`. In
-`obligations-list.mjs`, print `console.dir(obligations.list(), { depth: null })`.
-In `obligations-evaluate.mjs`, print `console.dir(await obligations.evaluate(), { depth: null })`.
+Each entry point imports `obligations` from `./obligations.mjs`. Use
+`formatObligationList(obligations.list())` for a compact inventory or pass
+`{ details: true }` to include statements and artifact paths. To print a compact
+evaluation, pass `{ inventoryChanged: false, obligations: await obligations.evaluate() }`
+to `formatObligationStatus`. In the list script retain a `--json` path if you
+write a machine-readable inventory: `npm run obligations:list -- --json`.
 For a read-only CI gate, `obligations-status.mjs` can use:
 
 ```js
+import { formatObligationStatus } from "@archeonis/unvibe-check";
 import { obligations } from "./obligations.mjs";
 
 const status = await obligations.status();
-console.dir(status, { depth: null });
+console.log(process.argv.includes("--json")
+  ? JSON.stringify(status, null, 2)
+  : formatObligationStatus(status));
 if (status.inventoryChanged || status.obligations.some(({ assessment }) => assessment !== "corroborated")) {
   process.exitCode = 1;
 }

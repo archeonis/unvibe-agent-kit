@@ -115,7 +115,7 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
           reviewDrift: drift(inputs, review), evaluationDrift: drift(inputs, evaluation?.inputs) };
       });
       const current = states.filter((state) => !state.reviewDrift.length && !state.evaluationDrift.length);
-      const assessment = current.some(({ outcome }) => outcome === "violation") ? "challenged"
+      const assessment: "challenged" | "corroborated" | "unknown" = current.some(({ outcome }) => outcome === "violation") ? "challenged"
         : states.length > 0 && current.length === states.length && current.every(({ outcome }) => outcome === "passed") ? "corroborated" : "unknown";
       return { relationId, obligationId, assessment, bindings: states };
     });
