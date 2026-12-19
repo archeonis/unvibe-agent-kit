@@ -50,4 +50,16 @@ test("tracks subject, reference and verifier drift independently of evaluation a
   }] });
   await assert.rejects(unstable.evaluate(), /tracked inputs changed/i);
   assert.equal(await readFile(lock, "utf8"), contents);
+  await writeFile(join(projectRoot, "concrete.uv"), "concrete.uv");
+  const changedMapping = createObligationWorkflow({ projectRoot, relations: [{
+    id: "refines", relation: "weak simulation", subject: ["concrete.uv"], reference: ["abstract.uv"], obligations: [{
+      id: "step", statement: "Every visible step can be matched",
+      correspondence: { subject: "Concrete.Step", reference: "Abstract.Step", comparison: "Hide internal events" },
+      bindings: [{ id: "test", files: ["check.test.ts"], run: () => "passed" }],
+    }],
+  }] });
+  const status = await changedMapping.status();
+  assert.equal(status.inventoryChanged, true);
+  assert.deepEqual(status.obligations[0].bindings[0].evaluationDrift, ["definition"]);
+  assert.equal(changedMapping.list()[0].obligations[0].correspondence?.comparison, "Hide internal events");
 });

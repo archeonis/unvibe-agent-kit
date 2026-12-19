@@ -19,7 +19,7 @@ its pinned language dependency. Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.8.1
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.9.0
 ```
 
 This also installs the pinned language dependency. Add `@archeonis/unvibe-language`
@@ -27,7 +27,7 @@ directly if you use the validator or import from that package by name. To try th
 packages locally before publication, install both built archives in one command:
 
 ```sh
-npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.1.tgz /absolute/path/archeonis-unvibe-check-0.8.1.tgz
+npm install --save-dev /absolute/path/archeonis-unvibe-language-0.4.0.tgz /absolute/path/archeonis-unvibe-check-0.9.0.tgz
 ```
 
 ## Develop in this repository
@@ -125,22 +125,27 @@ need changing. A matching marker neither proves a review occurred nor validates
 the oracle or test coverage. Leave the field absent to retain ordinary execution;
 this option is not part of the legacy API.
 
-## Relation obligations with npm scripts
+## Relation obligations with the CLI
 
 Use `createObligationWorkflow({ projectRoot, relations })` when a subject must
 conform to a reference, such as an implementation to a specification or a
 concrete specification to an abstract one. Declare both sets of project-relative
 source paths, a relation name, and the obligations derived from that relation.
-Bind tests and other observers separately. A term declaration is not by itself
-a relation obligation. The library does not derive simulation laws or generate tests.
+Bind tests and other observers separately. An obligation can record a
+`correspondence: { subject, reference, comparison }` to state the exact subject
+observation, reference clause and comparison or projection. This is a reviewed
+mapping, not a runner configuration or an automatically verified semantic link.
+Changing it invalidates the definition baseline independently of the verifier.
+A term declaration is not by itself a relation obligation. The library does not
+derive simulation laws or generate tests.
 
-In a shared project module such as `scripts/obligations.mjs`, export the workflow:
+In `obligations.config.mjs` at the project root, default-export the workflow:
 
 ```js
 import { createObligationWorkflow } from "@archeonis/unvibe-check";
-import { compareVisibleSteps } from "../test/support/compare-visible-steps.mjs";
+import { compareVisibleSteps } from "./test/support/compare-visible-steps.mjs";
 
-export const obligations = createObligationWorkflow({
+export default createObligationWorkflow({
   relations: [{
     id: "protocol-refinement",
     relation: "The concrete protocol weakly simulates the abstract protocol",
@@ -151,7 +156,7 @@ export const obligations = createObligationWorkflow({
       statement: "Every required visible step has a matching abstract step",
       bindings: [{
         id: "step-observer",
-        files: ["scripts/obligations.mjs", "test/support/compare-visible-steps.mjs"],
+        files: ["obligations.config.mjs", "test/support/compare-visible-steps.mjs"],
         run: compareVisibleSteps,
       }],
     }],
@@ -165,48 +170,81 @@ is inconclusive. List all relevant source dependencies, harnesses, scripts and
 config files under the applicable tracked inputs. Tracking is explicit, not
 transitive. Use a stable checkout and one lock writer at a time.
 
-Add project-owned scripts to `package.json` (npm does not add them when the
-library is installed):
+After installing `@archeonis/unvibe-cli`, run the included commands from the project root:
 
-```json
-{
-  "scripts": {
-    "obligations:list": "node scripts/obligations-list.mjs",
-    "obligations:status": "node scripts/obligations-status.mjs",
-    "obligations:evaluate": "node scripts/obligations-evaluate.mjs"
-  }
-}
+```sh
+npm exec -- unvibe obligations list
+npm exec -- unvibe obligations status
+npm exec -- unvibe obligations evaluate
 ```
 
-Each entry point imports `obligations` from `./obligations.mjs`. Use
-`formatObligationList(obligations.list())` for a compact inventory or pass
-`{ details: true }` to include statements and artifact paths. To print a compact
-evaluation, pass `{ inventoryChanged: false, obligations: await obligations.evaluate() }`
-to `formatObligationStatus`. In the list script retain a `--json` path if you
-write a machine-readable inventory: `npm run obligations:list -- --json`.
-For a read-only CI gate, `obligations-status.mjs` can use:
+No project-owned entry scripts are required. Use `--json` for structured output:
 
-```js
-import { formatObligationStatus } from "@archeonis/unvibe-check";
-import { obligations } from "./obligations.mjs";
-
-const status = await obligations.status();
-console.log(process.argv.includes("--json")
-  ? JSON.stringify(status, null, 2)
-  : formatObligationStatus(status));
-if (status.inventoryChanged || status.obligations.some(({ assessment }) => assessment !== "corroborated")) {
-  process.exitCode = 1;
-}
+```sh
+npm exec -- unvibe obligations list --json
 ```
+
+The list command also accepts `--details` for statements and artifact paths.
+Status never writes the lock and exits with 1 when the inventory has changed
+or any obligation lacks current corroboration. Evaluate updates the lock and
+reports the outcome; use status separately to enforce the CI gate. Errors in
+command usage or configuration exit with 2. If you prefer an `npm run` alias,
+map it directly to the installed executable, e.g.
+`"obligations:status": "unvibe obligations status"`. npm does not modify the
+project's `package.json` on installation.
 
 Commit `proof-obligations.lock`. It stores the resolved inventory, separate
 review and evaluation inputs, and the most recent outcome per binding. It is
-not an execution history. To review, explicitly call `await obligations.review([{ relationId, obligationId, bindingId }])` after comparing the artifacts and
+not an execution history. To review, explicitly run `npm exec -- unvibe obligations review RELATION_ID OBLIGATION_ID BINDING_ID` after comparing the artifacts and
 observer. This does not run checks; evaluate does not update reviews. The status
 script distinguishes changes to the definition, subject, reference and verifier
 from observed violations. There is no generated run directory. The previous
 plan lock format is not interchangeable: archive or remove it deliberately and
 re-review the new relation bindings before relying on results.
+
+### Built-in bindings
+
+Use these as entries in an obligation's `bindings` array. The generic `run`
+function remains available for other verifiers. Built-in binding selections
+are recorded in the inventory and fingerprinted independently of the
+correspondence. Use `inputs` to track supporting fixtures, helper files, or
+configuration not listed by a binding itself.
+
+```js
+import { bindNodeTest } from "@archeonis/unvibe-check";
+import { bindOxlint } from "@archeonis/unvibe-check/oxlint";
+
+const test = bindNodeTest({
+  id: "scaffold", file: "tests/scaffold.test.ts",
+  tests: ["creates an application", "creates a private workspace"],
+});
+const sourceLint = bindOxlint({
+  id: "source-lint", executable: process.env.PROJECT_OXLINT,
+  config: "verify.json", rule: "no-debugger", files: ["src/client.ts"],
+});
+const ruleContract = bindOxlint({
+  id: "rule-contract", executable: process.env.PROJECT_OXLINT,
+  config: "verify.json", rules: ["no-debugger"], mode: "rule-contract",
+  files: ["fixtures/clean.ts", "fixtures/debugger.ts"],
+  expected: [{ file: "fixtures/debugger.ts", rule: "no-debugger" }],
+});
+```
+
+The Node binding uses the current Node executable and native `node:test`
+without inherited `NODE_OPTIONS`. Names must be exact and unique among the
+selected tests in the file. Missing, duplicate, skipped or TODO tests, setup
+and other execution errors, and timeouts are inconclusive. An observed native
+assertion failure is a violation. Ordinary console logs are not proof that
+a test ran. Select test cases rather than suite wrappers.
+
+The Oxlint binding uses the same strict tool/config/coverage checks as the
+adapter below. In `source` mode a confirmed diagnostic violates the obligation.
+In `rule-contract` mode provide at least one clean fixture and one expected
+diagnostic; the exact multiset of `(file, rule)` pairs must match. Repeat a
+pair when multiple diagnostics are expected. Missing or extra diagnostics in
+a valid run violate the rule contract; an invalid run remains inconclusive.
+This checks rule behavior on the selected fixtures, not implementation
+conformance elsewhere.
 
 ## Legacy verification plans and adapters
 

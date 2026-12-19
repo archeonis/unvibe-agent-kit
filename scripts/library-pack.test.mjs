@@ -13,10 +13,10 @@ test("install the public packages and validate and check canonical entries in a 
   const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd });
   mkdirSync(packs);
   npm(new URL("..", import.meta.url), "pack", "--offline", "--ignore-scripts", "--pack-destination", packs,
-    "-w", "@archeonis/unvibe-language", "-w", "@archeonis/unvibe-check", "-w", "@archeonis/unvibe-agents");
+    "-w", "@archeonis/unvibe-language", "-w", "@archeonis/unvibe-check", "-w", "@archeonis/unvibe-agents", "-w", "@archeonis/unvibe-cli");
 
   const archives = readdirSync(packs);
-  assert.equal(archives.length, 3);
+  assert.equal(archives.length, 4);
   mkdirSync(consumer);
   writeFileSync(join(consumer, "package.json"), '{"name":"unvibe-pack-consumer","private":true,"type":"module"}');
   const parser = process.env.PACK_CHECK_ANTLR_TARBALL;
@@ -24,7 +24,7 @@ test("install the public packages and validate and check canonical entries in a 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
     ...archives.map((name) => join(packs, name)), ...localParser);
   const lock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
-  for (const name of ["@archeonis/unvibe-check", "@archeonis/unvibe-language", "@archeonis/unvibe-agents"]) {
+  for (const name of ["@archeonis/unvibe-check", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli"]) {
     const installed = lock.packages[`node_modules/${name}`];
     assert.match(installed.resolved, /^file:.*\.tgz$/);
     assert.ok(installed.integrity);
@@ -42,9 +42,9 @@ test("install the public packages and validate and check canonical entries in a 
   writeFileSync(join(consumer, "unresolved.uv"), "module Unresolved type Value = Missing end type end module");
   const cli = (...args) => {
     const bin = process.platform === "win32"
-      ? [process.execPath, "./node_modules/@archeonis/unvibe-language/dist/cli.js"]
-      : ["./node_modules/.bin/unvibe-validate"];
-    return spawnSync(bin[0], [...bin.slice(1), "--root", ".", ...args], { cwd: consumer, encoding: "utf8" });
+      ? [process.execPath, "./node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs"]
+      : ["./node_modules/.bin/unvibe"];
+    return spawnSync(bin[0], [...bin.slice(1), "validate", "--root", ".", ...args], { cwd: consumer, encoding: "utf8" });
   };
   const valid = cli();
   assert.equal(valid.status, 0, valid.stderr);
@@ -208,6 +208,35 @@ test("install the public packages and validate and check canonical entries in a 
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /^# pass 6$/m, result.stdout + result.stderr);
   assert.doesNotMatch(result.stdout + result.stderr, /unvibe(?:-binding|-comparison)?:v4:/);
+
+  writeFileSync(join(consumer, "spec/observation.test.mjs"), 'import { test } from "node:test"; test("admits value", () => {});');
+  writeFileSync(join(consumer, "obligations.config.mjs"), `
+    import { bindNodeTest, createObligationWorkflow } from "@archeonis/unvibe-check";
+    export default createObligationWorkflow({ projectRoot: "spec", relations: [{
+      id: "example", relation: "Correspondence", subject: ["example.uv"], reference: ["bounds.uv"],
+      obligations: [{ id: "admission", statement: "Inputs correspond", bindings: [bindNodeTest({ id: "example-observer", file: "observation.test.mjs", tests: ["admits value"] })] }],
+    }] });
+  `);
+  const obligationCommand = (command, ...flags) => spawnSync(process.execPath, [process.env.npm_execpath, "exec", "--offline", "--", "unvibe", "obligations", command, ...flags], {
+    cwd: consumer, encoding: "utf8", env: childEnv,
+  });
+  const listed = obligationCommand("list");
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.match(listed.stdout, /admission: example-observer/);
+  const json = obligationCommand("list", "--json");
+  assert.equal(json.status, 0, json.stderr);
+  assert.equal(JSON.parse(json.stdout)[0].id, "example");
+  const pending = obligationCommand("status");
+  assert.equal(pending.status, 1, pending.stdout + pending.stderr);
+  assert.match(pending.stdout, /changed or missing/);
+  assert.throws(() => readFileSync(join(consumer, "spec/proof-obligations.lock")), { code: "ENOENT" });
+  const evaluated = obligationCommand("evaluate");
+  assert.equal(evaluated.status, 0, evaluated.stderr);
+  assert.match(evaluated.stdout, /example-observer: passed; not reviewed/);
+  assert.match(readFileSync(join(consumer, "spec/proof-obligations.lock"), "utf8"), /"outcome": "passed"/);
+  const reviewed = obligationCommand("review", "example", "admission", "example-observer");
+  assert.equal(reviewed.status, 0, reviewed.stderr);
+  assert.equal(obligationCommand("status").status, 0);
 
   writeFileSync(join(consumer, "legacy.test.mjs"), `
     import assert from "node:assert/strict";

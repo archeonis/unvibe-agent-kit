@@ -20,4 +20,8 @@ module VerificationPlan
     predicate AdmitsCurrentEvidence(passed : Bool, reviewed : Bool, current : Bool) =
         passed = true and reviewed = true and current = true
     end predicate
+    describe "A Node binding requires each selected exact test name to execute once. Assertion failures challenge the obligation; selection gaps, skips, setup failures and process errors do not corroborate it. An Oxlint rule contract passes only when each selected fixture has exactly its expected file and rule diagnostics."
+    predicate AdmitsSelectedObservation(validRun : Bool, expectedObservation : Bool) =
+        validRun = true and expectedObservation = true
+    end predicate
 end module

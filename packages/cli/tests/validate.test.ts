@@ -7,12 +7,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { validateProject } from "@archeonis/unvibe-language";
 
-const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+const cli = fileURLToPath(new URL("../bin/unvibe.mjs", import.meta.url));
 
 test("validate selects all canonical paths in deterministic order without granting visibility", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "unvibe-validate-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const run = (...args: string[]) => spawnSync(process.execPath, [cli, "--root", root, ...args], { encoding: "utf8" });
+  const run = (...args: string[]) => spawnSync(process.execPath, [cli, "validate", "--root", root, ...args], { encoding: "utf8" });
   assert.match(run().stderr, /spec:1:1: Cannot discover/);
   await mkdir(join(root, "spec", "nested"), { recursive: true });
   assert.match(run().stderr, /spec:1:1: No specification entries selected/);

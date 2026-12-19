@@ -1,4 +1,4 @@
-# Unvibe Agent Kit 0.8.2
+# Unvibe Agent Kit 0.9.0
 
 Unvibe Agent Kit helps developers use coding agents in Pi and Claude Code
 without leaving the intended behavior implicit in a chat thread or in generated
@@ -64,7 +64,7 @@ unvibe-agent-kit/
 and three specialist roles for Pi and Claude Code. Use
 [`unvibe-syntax`](packages/agents/skills/unvibe-syntax/SKILL.md) for `.uv` syntax
 examples and parser errors without starting the development workflow. The skills
-reference check 0.8.1 and language v7, as recorded in
+reference check 0.9.0 and language v7, as recorded in
 [`compatibility.json`](packages/agents/compatibility.json). See the
 [specification layout](packages/agents/skills/unvibe-specification/references/project-layout.md)
 and [test layout](packages/agents/skills/unvibe-verification/references/test-layout.md)
@@ -88,7 +88,7 @@ native agent profiles, plugin.json and the root marketplace.json from the agent
 manifest and package version and copies the parser's canonical grammar into the
 specification skill. `npm test` also runs the governed [regression fixtures](evals/fixtures/README.md).
 `pack:check` checks the agent package's publication file list. `prepare:pack-cache` fetches metadata for the smoke test's public npm
-dependencies so `test:pack` can install all three local tarballs offline in a
+dependencies so `test:pack` can install all four local tarballs offline in a
 clean consumer and exercise the installed CLI and Node check. These commands
 do not publish packages.
 
@@ -113,7 +113,7 @@ Verify the registry and package access before installing:
 
 ```sh
 npm config get @archeonis:registry
-npm view @archeonis/unvibe-agents@0.8.2 version
+npm view @archeonis/unvibe-agents@0.9.0 version
 ```
 
 See [Publishing](PUBLISHING.md) for the release workflow.
@@ -126,21 +126,21 @@ project, after the corresponding versions have been published:
 
 ```sh
 # For static validation or direct use of the language API
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.3.1
-./node_modules/.bin/unvibe-validate --root .
+npm install --save-dev --save-exact @archeonis/unvibe-cli@0.1.0
+npm exec -- unvibe validate --root .
 
 # For specification-linked Node tests
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.8.1
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.9.0
 ```
 
-With npm on Windows, use `node_modules/.bin/unvibe-validate.cmd` for the CLI.
+With npm on Windows, use the same `npm exec` syntax.
 Install both if the project uses both interfaces directly. Check already pulls
 in its exact language dependency; tests that only import check do not need a
 separate language dependency. See the [language guide](packages/language/README.md)
 and [check guide](packages/check/README.md) for CLI options, bindings, and examples.
 Manually derived Node tests can opt into a [specification freshness guard](packages/check/README.md#guard-a-manually-derived-test-against-specification-changes)
 that flags changes to the reviewed `.uv` sources in the normal test run.
-[Relation obligation workflows](packages/check/README.md#relation-obligations-with-npm-scripts)
+[Relation obligation workflows](packages/check/README.md#relation-obligations-with-the-cli)
 track obligations and their bindings, with a reviewable lock and the latest
 recorded evaluation. The optional Oxlint adapter uses a linter
 installed by the target project.
@@ -162,7 +162,7 @@ pi install "$PWD/packages/agents"
 To install a published version, first complete [GitHub Packages authentication](#github-packages-authentication):
 
 ```sh
-pi install npm:@archeonis/unvibe-agents@0.8.2
+pi install npm:@archeonis/unvibe-agents@0.9.0
 ```
 
 For automatic specialist delegation on Unvibe tasks, add this instruction to
@@ -195,10 +195,10 @@ claude --plugin-dir /absolute/path/to/unvibe-agent-kit/packages/agents
 
 After the matching package version is available in GitHub Packages, add the
 marketplace at a ref whose manifest pins that version. Use the matching release
-tag if it exists (here `v0.8.2`), or replace `v0.8.2` with the published commit SHA:
+tag if it exists (here `v0.9.0`), or replace `v0.9.0` with the published commit SHA:
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.8.2'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.9.0'
 claude plugin install unvibe@archeonis
 ```
 

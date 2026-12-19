@@ -11,7 +11,7 @@ on:
         description: Package to publish from main
         required: true
         type: choice
-        options: [agents, language, check]
+        options: [agents, language, check, cli]
 
 permissions: {}
 
@@ -45,7 +45,7 @@ jobs:
             exit 1
           fi
           case "$WORKSPACE" in
-            agents|language|check) ;;
+            agents|language|check|cli) ;;
             *) echo 'Unknown workspace.' >&2; exit 1 ;;
           esac
           version=$(node -p 'require(process.argv[1]).version' "./packages/$WORKSPACE/package.json")
@@ -127,6 +127,18 @@ jobs:
             echo "Publish @archeonis/unvibe-language@$LANGUAGE_VERSION before publishing check." >&2
             exit 1
           fi
+      - name: Verify published CLI dependencies
+        if: needs.verify.outputs.workspace == 'cli'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          tarball=$(find "$RUNNER_TEMP/unvibe-package" -maxdepth 1 -name '*.tgz' -print -quit)
+          dependencies=$(tar -xOf "$tarball" package/package.json | node -e 'for (const [name, version] of Object.entries(JSON.parse(require("node:fs").readFileSync(0, "utf8")).dependencies)) console.log(name + " " + version)')
+          while read -r name version; do
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+            [[ $(npm view "$name@$version" version --registry https://npm.pkg.github.com) == "$version" ]]
+          done <<< "$dependencies"
       - name: Publish verified tarball
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
