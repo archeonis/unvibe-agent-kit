@@ -19,7 +19,7 @@ its pinned language dependency. Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.4.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.5.0
 ```
 
 This also installs the pinned language dependency. Add `@archeonis/unvibe-language`
@@ -27,7 +27,7 @@ directly if you use the validator or import from that package by name. To try th
 packages locally before publication, install both built archives in one command:
 
 ```sh
-npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.0.tgz /absolute/path/archeonis-unvibe-check-0.4.0.tgz
+npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.1.tgz /absolute/path/archeonis-unvibe-check-0.5.0.tgz
 ```
 
 ## Develop in this repository
@@ -124,6 +124,125 @@ the current contract before recording the new fingerprint, even if no assertions
 need changing. A matching marker neither proves a review occurred nor validates
 the oracle or test coverage. Leave the field absent to retain ordinary execution;
 this option is not part of the legacy API.
+
+## Verification plans and adapters
+
+Keep an explicit inventory of obligations derived from the project's canonical
+claims, including obligations with no binding yet. `runVerificationPlan()`
+resolves each declared reference to its actual `.uv` entry, declaration ID and
+source span. It does not infer obligations from declarations, guess subclauses,
+or assume that a declaration with a binding is completely covered.
+
+Each obligation has a unique `id`, `specification` binding and stated `scope`.
+Each evidence binding has its own `id`, adapter name, reviewed specification
+fingerprint and adapter-specific `options`. Every listed binding is required.
+Pass a registry of project-selected `VerificationAdapter` functions. The plan
+records missing adapters (`not-run`), unresolved declarations (`invalid`),
+changed specifications (`stale`), and the adapter's `passed`, `violation`, or
+`inconclusive` result. A binding-free obligation remains in the report. An
+observed violation produces `challenged`; only a nonempty set of all-passing
+bindings produces `corroborated` within the reported scope. Everything else is
+`unknown`. No status asserts proof or validates the correspondence of a rule
+with its claim. Persist the report or apply your acceptance policy in CI; the
+library does not set an exit code. Existing `check()` execution reports are
+separate; they are not automatically discovered or imported into the plan.
+
+### Review the lock and inspect run results
+
+Use `writeVerificationLock(plan, { projectRoot })` as an explicit maintenance
+operation. It generates `proof-obligations.lock` at the project root. Commit
+this deterministic JSON snapshot and review it in pull requests. It records
+resolved identities, scope, adapter options and both the current and reviewed
+fingerprints. It contains no run results, and writing the file never replaces a
+reviewed fingerprint. Lock options must be JSON data; use project-relative
+paths and keep secrets out of the plan. For cross-platform checkouts, keep the
+lock and `.uv` sources on consistent line endings.
+
+In CI use `checkVerificationLock(plan, { projectRoot })`. It returns
+`matches`, `missing`, `invalid`, or `changed` with added, removed and changed
+obligation IDs. The check only reads files, never runs an adapter, and fails on
+unresolved plan references. A matching lock alone says nothing about evidence
+or whether a reviewed fingerprint is stale.
+
+After running the plan, call `writeVerificationReport(results, { projectRoot })`
+to store this run as a new JSON file under `.unvibe/runs/`, for example
+`.unvibe/runs/2026-12-19T09-10-11.123Z-000.json`. The UTC timestamp marks when
+the report was written; the numeric suffix prevents runs written in the same
+millisecond from overwriting each other. The function returns the new path.
+Add `/.unvibe/` to the target project's `.gitignore`. Open a report locally
+or upload it as a CI artifact; do not commit it with the lock. The library
+does not edit `.gitignore`, prune old reports, or decide CI policy.
+
+### Optional Oxlint adapter
+
+Import `createOxlintAdapter` from `@archeonis/unvibe-check/oxlint`. It invokes
+only the executable selected by the target project, from the target project's
+root. It neither installs nor bundles a linter, runs a package installer, nor
+changes the project's normal lint configuration. Supply an absolute executable
+path (an actual executable rather than a shell command or Windows `.cmd` shim).
+This adapter verifies the Oxlint **1.98.0** CLI protocol. It supports the
+built-in `no-debugger` and literal `no-restricted-imports` rules; plugins,
+config inheritance, type-aware rules and project graph claims are outside its
+scope.
+
+For example, commit this dedicated `spec-lint.json` in the target project:
+
+```json
+{
+  "categories": { "correctness": "off" },
+  "rules": { "no-restricted-imports": ["error", { "paths": ["internal-sdk"] }] }
+}
+```
+
+After reviewing both the rule and the contract, record the output of
+`readSpecificationFingerprint(specification)` as a literal in the plan. A
+project CI script can then run:
+
+```js
+import { checkVerificationLock, runVerificationPlan, writeVerificationLock, writeVerificationReport } from "@archeonis/unvibe-check";
+import { createOxlintAdapter } from "@archeonis/unvibe-check/oxlint";
+
+const specification = { specification: "spec/architecture.uv", target: ["Architecture", "NoInternalImports"] };
+const plan = [{
+  id: "ARCH-01",
+  specification,
+  scope: "Disallow the literal internal-sdk import in src/client.ts",
+  bindings: [{
+    id: "restricted-import",
+    adapter: "oxlint",
+    reviewedSpecificationFingerprint: "<record the reviewed fingerprint here>",
+    options: { config: "spec-lint.json", rule: "no-restricted-imports", files: ["src/client.ts"] },
+  }],
+}];
+if (process.argv.includes("--write-lock")) {
+  console.log(await writeVerificationLock(plan));
+} else {
+  const lock = await checkVerificationLock(plan);
+  const results = await runVerificationPlan(plan, {
+    oxlint: createOxlintAdapter({ executable: process.env.PROJECT_OXLINT }),
+  });
+  console.log(await writeVerificationReport(results));
+  if (lock.status !== "matches") console.error(lock);
+  if (lock.status !== "matches" || results.some(({ assessment }) => assessment !== "corroborated")) process.exitCode = 1;
+}
+```
+
+Use a stable checkout during verification. The adapter checks the dedicated
+configuration, exact file set and the report's processed-file and active-rule
+counts. It treats parse errors, ignores that remove an expected file, directive
+spellings that may suppress diagnostics, unsupported configurations, and tool
+errors as inconclusive. Expected files are explicit canonical project-relative
+JS/TS paths; they are not inferred from a directory or Git diff. The successful
+or violating result records the tool version, configuration digest, files and
+diagnostics. Review changes to the file set, configuration and executable
+separately: the specification fingerprint covers `.uv` sources only. An import
+spelling restriction does not establish the absence of resolved, indirect or
+runtime dependencies.
+
+To exercise the adapter with a real binary while developing this library, set
+`UNVIBE_TEST_OXLINT` to an absolute path to an existing compatible executable.
+The regular suite requires no linter installation; it also tests the adapter's
+subprocess protocol with a fixture executable.
 
 ## Optional execution reports
 

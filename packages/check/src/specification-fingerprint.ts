@@ -36,12 +36,14 @@ export function fingerprintSelection(spec: Specification, { entry, target }: Dec
   return `${format}:${digest}`;
 }
 
+export async function resolveSpecificationBinding(binding: SpecificationBinding) {
+  const projectRoot = resolve(binding.projectRoot ?? process.cwd());
+  const spec = await loadSpecification({ projectRoot, specification: binding.specification, moduleSources: binding.moduleSources });
+  const selection = selectDeclaration(spec, binding.target, binding.entry);
+  return { ...selection, projectRoot, fingerprint: fingerprintSelection(spec, selection) };
+}
+
 /** Read the current fingerprint without executing a test or writing review metadata. */
 export async function readSpecificationFingerprint(binding: SpecificationBinding): Promise<string> {
-  const spec = await loadSpecification({
-    projectRoot: resolve(binding.projectRoot ?? process.cwd()),
-    specification: binding.specification,
-    moduleSources: binding.moduleSources,
-  });
-  return fingerprintSelection(spec, selectDeclaration(spec, binding.target, binding.entry));
+  return (await resolveSpecificationBinding(binding)).fingerprint;
 }
