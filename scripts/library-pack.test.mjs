@@ -60,10 +60,10 @@ test("install the public packages and validate and check canonical entries in a 
 
   writeFileSync(join(consumer, "consumer.test.mjs"), `
     import assert from "node:assert/strict";
-    import { readFileSync } from "node:fs";
+    import { readFileSync, writeFileSync } from "node:fs";
     import { fileURLToPath } from "node:url";
     import { test } from "node:test";
-    import { challenge, check, CheckError, findDeclaration } from "@archeonis/unvibe-check";
+    import { challenge, check, CheckError, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-check";
     import { analyzeModel, createSpecificationOracle, evaluateIntegerMembership, validateProject, parseSpecification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     import { check as legacyCheck } from "@archeonis/unvibe-check/legacy";
     const specification = "spec/example.uv";
@@ -102,6 +102,24 @@ test("install the public packages and validate and check canonical entries in a 
       await check(definition, ({ target }) => { assert.deepEqual(target, declaration); checked = true; });
       assert.equal(checked, true);
       await check(definition, observations((value) => value < 5));
+    });
+    test("installed check blocks a stale review after an imported file changes", async () => {
+      const reviewedSpecificationFingerprint = await readSpecificationFingerprint(definition);
+      await check({ ...definition, reviewedSpecificationFingerprint }, ({ target }) => assert.equal(target.name, "Admit"));
+      const path = "spec/bounds.uv";
+      const baseline = readFileSync(path, "utf8");
+      writeFileSync(path, readFileSync("alternate.uv", "utf8"));
+      try {
+        await assert.rejects(check({ ...definition, reviewedSpecificationFingerprint }, () => assert.fail("stale check executed")), (error) => {
+          assert.ok(error instanceof CheckError);
+          assert.equal(error.failure.stage, "freshness");
+          assert.equal(error.failure.reviewedFingerprint, reviewedSpecificationFingerprint);
+          assert.notEqual(error.failure.currentFingerprint, reviewedSpecificationFingerprint);
+          return true;
+        });
+      } finally {
+        writeFileSync(path, baseline);
+      }
     });
     test("installed source-derived oracle carries provenance and evaluates the loaded declaration", async () => {
       assert.match(readFileSync("node_modules/@archeonis/unvibe-language/SEMANTICS.md", "utf8"), /Executable v7 scalar subset/);
@@ -174,7 +192,7 @@ test("install the public packages and validate and check canonical entries in a 
     cwd: consumer, encoding: "utf8", env: { ...childEnv, UNVIBE_VERIFY_TOKEN: "inert", UNVIBE_VERIFY_CLAIM: "not-json" },
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /^# pass 5$/m, result.stdout + result.stderr);
+  assert.match(result.stdout, /^# pass 6$/m, result.stdout + result.stderr);
   assert.doesNotMatch(result.stdout + result.stderr, /unvibe(?:-binding|-comparison)?:v4:/);
 
   writeFileSync(join(consumer, "legacy.test.mjs"), `

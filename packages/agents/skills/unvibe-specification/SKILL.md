@@ -13,6 +13,7 @@ Load the [language guide](references/language.md) and use the bundled v7 grammar
 - Use [specification analysis](references/specification-analysis.md) for consistency, non-vacuity, feasibility, reachability and compatibility. Validate relevant witnesses against the canonical clauses; retain executable model checks only when they earn their maintenance cost.
 - Apply [adaptive refinement](references/refinement.md). Intent, abstract system, architecture, concrete design and code are lenses, not required levels. Distinguish preservation under a mapping from decomposition, views and elaboration. Justify intermediate models and assess both missing and redundant detail.
 - Stop when a meaningful oracle and observation mapping are feasible and remaining choices are safely delegated. Code is the final cross-language refinement.
+- When editing an existing contract, identify changed claims and affected imports for verification. Ask the verifier to re-review linked manual tests, not just rerun them or refresh their review markers.
 - Ask the main agent/user about material unresolved semantics; make no unauthorized specification weakening to accommodate a test or implementation.
 
 Deliver canonical files, changed declaration identities, affected claims, reviewed assumptions, and limits of current static/semantic assessment. When delegation is authorized and available, use `unvibe-assessor` for independent artifact review. Otherwise, apply the relevant assessment rubric yourself and label the result as self-review.

@@ -19,7 +19,7 @@ its pinned language dependency. Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.3.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.4.0
 ```
 
 This also installs the pinned language dependency. Add `@archeonis/unvibe-language`
@@ -27,7 +27,7 @@ directly if you use the validator or import from that package by name. To try th
 packages locally before publication, install both built archives in one command:
 
 ```sh
-npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.0.tgz /absolute/path/archeonis-unvibe-check-0.3.0.tgz
+npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.0.tgz /absolute/path/archeonis-unvibe-check-0.4.0.tgz
 ```
 
 ## Develop in this repository
@@ -70,7 +70,7 @@ A successful call resolves with no value. `CheckError.failure` discriminates:
 
 | Kind | Stage |
 | --- | --- |
-| `setup` | `definition` (for example, unknown method or oracle labels, non-string IDs, malformed check arguments or report hooks), `load`, or `selection`; no test callback ran |
+| `setup` | `definition` (for example, unknown method or oracle labels, non-string IDs, malformed check arguments or report hooks), `load`, `selection`, or `freshness`; no test callback ran |
 | `execution` | `callback`, `expected`, `specification`, `actual`, or `report`; the original error is in `cause` |
 | `mismatch` | `specification` or `actual`; includes expected and observed values |
 
@@ -89,6 +89,41 @@ and compare its verdict to an actual observation. Check both the compilation
 and evaluation discriminants before using the verdict; an unsupported result
 is not an acceptance, a rejection or an instruction to skip silently. Earlier
 manual bindings and the legacy export do not need to migrate.
+
+## Guard a manually derived test against specification changes
+
+After reviewing the test's expectations, boundary cases and scope against the
+current specification, obtain a fingerprint with the same binding the test uses:
+
+```js
+import { readSpecificationFingerprint } from "@archeonis/unvibe-check";
+
+console.log(await readSpecificationFingerprint({
+  specification: "spec/domain.uv",
+  target: ["Domain", "Percentage"],
+}));
+```
+
+Copy the output into `reviewedSpecificationFingerprint` in the test's `check()`
+definition, or in committed test metadata passed to it. Supply the same
+`projectRoot`, `entry`, and `moduleSources` if used by the test. Run the normal
+test command in CI. Do not compute the reviewed value during the test or
+refresh it automatically in CI: that would compare the current source to itself.
+
+The fingerprint identifies the canonical entry, selected declaration and its
+entry's transitive file-import graph (paths, source digests, resolved import
+edges). Edits to comments or unrelated declarations within that graph can flag a
+review. Roots outside the selected entry's graph are not hashed, but still must
+load and link if requested. Moving an otherwise identical checkout does not change
+the fingerprint. The reader only loads the model; it never writes a review marker.
+
+A mismatch raises `CheckError` with `failure.kind === "setup"` and
+`failure.stage === "freshness"`, plus `entry`, `targetId`, `reviewedFingerprint`
+and `currentFingerprint`. No test observation or report runs. Review against
+the current contract before recording the new fingerprint, even if no assertions
+need changing. A matching marker neither proves a review occurred nor validates
+the oracle or test coverage. Leave the field absent to retain ordinary execution;
+this option is not part of the legacy API.
 
 ## Optional execution reports
 
