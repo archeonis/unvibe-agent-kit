@@ -61,6 +61,33 @@ test("writing a lock after source changes never refreshes a review or stores exe
   assert.equal(await readFile(path, "utf8"), contents);
 });
 
+test("lock-backed runs require explicit review and never borrow it for changed bindings", async (t) => {
+  const { projectRoot, source, obligation, binding } = await fixture(t);
+  const options = { projectRoot };
+  const plan = [{ ...obligation, bindings: [{ id: binding.id, adapter: binding.adapter, options: binding.options }] }];
+  let calls = 0;
+  const adapters = { tool: () => { calls++; return { status: "passed" as const, evidence: {} }; } };
+  const run = async (input = plan) => (await api.runLockedVerificationPlan(input, adapters, options))[0];
+  assert.equal((await run()).bindings[0].status, "not-run");
+  await api.writeVerificationLock(plan, options);
+  assert.equal((await run()).bindings[0].status, "not-run");
+  const review = { ...options, review: [{ obligationId: obligation.id, bindingId: binding.id }] };
+  await api.writeVerificationLock(plan, review);
+  assert.equal((await api.checkVerificationLock(plan, options)).status, "matches");
+  assert.equal((await run()).assessment, "corroborated");
+  const changed = [{ ...plan[0], scope: "Different scope" }];
+  assert.equal((await run(changed)).bindings[0].status, "not-run");
+  const narrowed = [{ ...plan[0], bindings: [{ ...plan[0].bindings[0], options: { z: 1, a: ["a.ts"] } }] }];
+  assert.equal((await run(narrowed)).bindings[0].status, "not-run");
+  await writeFile(join(projectRoot, "domain.uv"), `// newer\n${source}`);
+  assert.equal((await run()).bindings[0].status, "stale");
+  await api.writeVerificationLock(plan, options);
+  assert.equal((await run()).bindings[0].status, "stale");
+  assert.equal(calls, 1);
+  await api.writeVerificationLock(plan, review);
+  assert.equal((await run()).assessment, "corroborated");
+});
+
 test("reports from the same instant get separate files without overwriting", async (t) => {
   const { projectRoot } = await fixture(t);
   const now = "2026-12-19T09:10:11.123Z";

@@ -19,7 +19,7 @@ its pinned language dependency. Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.5.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.6.0
 ```
 
 This also installs the pinned language dependency. Add `@archeonis/unvibe-language`
@@ -27,7 +27,7 @@ directly if you use the validator or import from that package by name. To try th
 packages locally before publication, install both built archives in one command:
 
 ```sh
-npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.1.tgz /absolute/path/archeonis-unvibe-check-0.5.0.tgz
+npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.1.tgz /absolute/path/archeonis-unvibe-check-0.6.0.tgz
 ```
 
 ## Develop in this repository
@@ -134,8 +134,10 @@ source span. It does not infer obligations from declarations, guess subclauses,
 or assume that a declaration with a binding is completely covered.
 
 Each obligation has a unique `id`, `specification` binding and stated `scope`.
-Each evidence binding has its own `id`, adapter name, reviewed specification
-fingerprint and adapter-specific `options`. Every listed binding is required.
+Each evidence binding has its own `id`, adapter name and adapter-specific
+`options`. Every listed binding is required. Use `runLockedVerificationPlan()`
+to keep reviewed fingerprints in `proof-obligations.lock`, not in TypeScript.
+The existing `runVerificationPlan()` API still supports inline review markers.
 Pass a registry of project-selected `VerificationAdapter` functions. The plan
 records missing adapters (`not-run`), unresolved declarations (`invalid`),
 changed specifications (`stale`), and the adapter's `passed`, `violation`, or
@@ -153,10 +155,22 @@ Use `writeVerificationLock(plan, { projectRoot })` as an explicit maintenance
 operation. It generates `proof-obligations.lock` at the project root. Commit
 this deterministic JSON snapshot and review it in pull requests. It records
 resolved identities, scope, adapter options and both the current and reviewed
-fingerprints. It contains no run results, and writing the file never replaces a
-reviewed fingerprint. Lock options must be JSON data; use project-relative
-paths and keep secrets out of the plan. For cross-platform checkouts, keep the
-lock and `.uv` sources on consistent line endings.
+fingerprints. It contains no run results. After reviewing a binding against
+its current specification, select that binding explicitly with
+`writeVerificationLock(plan, { review: [{ obligationId, bindingId }] })`.
+A plain write retains earlier reviews for unchanged bindings but never
+refreshes them. Changes to scope, target, adapter or options require a new
+review. Review changes to external config files and tool installations
+separately; the lock does not hash them. Lock options must be JSON data;
+use project-relative paths and keep secrets out of the plan. For cross-platform
+checkouts, keep the lock and `.uv` sources on consistent line endings.
+
+`runLockedVerificationPlan()` ignores inline markers and reads only matching
+reviews from the lock. Missing or unmatched reviews are `not-run`; a review
+against older `.uv` sources is `stale`. Move an existing plan to this API by
+keeping its committed lock and removing the inline fingerprints. If there is
+no lock yet, write it once with the legacy markers before removing them, or
+review the bindings explicitly against the current specification.
 
 In CI use `checkVerificationLock(plan, { projectRoot })`. It returns
 `matches`, `missing`, `invalid`, or `changed` with added, removed and changed
@@ -194,12 +208,12 @@ For example, commit this dedicated `spec-lint.json` in the target project:
 }
 ```
 
-After reviewing both the rule and the contract, record the output of
-`readSpecificationFingerprint(specification)` as a literal in the plan. A
-project CI script can then run:
+After reviewing both the rule and the contract, run the project's script
+with `--review` to record the reviewed binding in the lock. Running without
+that flag checks the lock and collects evidence without refreshing reviews:
 
 ```js
-import { checkVerificationLock, runVerificationPlan, writeVerificationLock, writeVerificationReport } from "@archeonis/unvibe-check";
+import { checkVerificationLock, runLockedVerificationPlan, writeVerificationLock, writeVerificationReport } from "@archeonis/unvibe-check";
 import { createOxlintAdapter } from "@archeonis/unvibe-check/oxlint";
 
 const specification = { specification: "spec/architecture.uv", target: ["Architecture", "NoInternalImports"] };
@@ -210,15 +224,16 @@ const plan = [{
   bindings: [{
     id: "restricted-import",
     adapter: "oxlint",
-    reviewedSpecificationFingerprint: "<record the reviewed fingerprint here>",
     options: { config: "spec-lint.json", rule: "no-restricted-imports", files: ["src/client.ts"] },
   }],
 }];
-if (process.argv.includes("--write-lock")) {
-  console.log(await writeVerificationLock(plan));
+if (process.argv.includes("--review")) {
+  console.log(await writeVerificationLock(plan, {
+    review: [{ obligationId: "ARCH-01", bindingId: "restricted-import" }],
+  }));
 } else {
   const lock = await checkVerificationLock(plan);
-  const results = await runVerificationPlan(plan, {
+  const results = await runLockedVerificationPlan(plan, {
     oxlint: createOxlintAdapter({ executable: process.env.PROJECT_OXLINT }),
   });
   console.log(await writeVerificationReport(results));

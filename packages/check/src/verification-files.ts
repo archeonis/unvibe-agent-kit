@@ -2,9 +2,12 @@ import { link, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile 
 import { join } from "node:path";
 import { observed, type CheckObservation } from "./observation.ts";
 import { isSpecificationFingerprint, resolveSpecificationBinding } from "./specification-fingerprint.ts";
-import { validateVerificationPlan, type ObligationResult, type VerificationObligation } from "./verification-plan.ts";
+import { runVerificationPlan, validateVerificationPlan, type ObligationResult, type VerificationAdapter, type VerificationObligation } from "./verification-plan.ts";
 
 export type VerificationFileOptions = Readonly<{ projectRoot?: string }>;
+export type VerificationLockWriteOptions = VerificationFileOptions & Readonly<{
+  review?: readonly Readonly<{ obligationId: string; bindingId: string }>[];
+}>;
 export type VerificationLockCheck = Readonly<{ path: string }> & (
   | Readonly<{ status: "matches" | "missing" }>
   | Readonly<{ status: "invalid"; reason: string }>
@@ -33,7 +36,8 @@ async function snapshot(obligations: readonly VerificationObligation[], root: st
     const { entry, target, fingerprint } = await resolveSpecificationBinding({ ...specification, projectRoot: root });
     entries.push({ id, scope, entry, targetId: target.id, source: target.syntax.span.file, currentFingerprint: fingerprint,
       bindings: [...bindings].sort(byId).map(({ id: bindingId, adapter, reviewedSpecificationFingerprint, options }) => {
-        if (typeof adapter !== "string" || !adapter.trim() || !isSpecificationFingerprint(reviewedSpecificationFingerprint)) {
+        if (typeof adapter !== "string" || !adapter.trim() ||
+          (reviewedSpecificationFingerprint !== undefined && !isSpecificationFingerprint(reviewedSpecificationFingerprint))) {
           throw new TypeError(`Invalid adapter or review marker for ${id}/${bindingId}`);
         }
         let data: CheckObservation;
@@ -57,24 +61,70 @@ async function publishFile<T>(directory: string, text: string, publish: (pending
   }
 }
 
-/** Write a deterministic inventory, without executing bindings or updating their review markers. */
-export async function writeVerificationLock(obligations: readonly VerificationObligation[], { projectRoot = process.cwd() }: VerificationFileOptions = {}): Promise<string> {
+type Snapshot = Awaited<ReturnType<typeof snapshot>>;
+type Entry = Snapshot["obligations"][number];
+
+async function readLock(path: string): Promise<string | undefined> {
+  try { return await readFile(path, "utf8"); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+function sameTarget(a: Entry, b: Entry) {
+  return a.scope === b.scope && a.entry === b.entry && a.targetId === b.targetId && a.source === b.source;
+}
+
+function applyReviews(current: Snapshot, previous: ReadonlyMap<string, Entry>, review: VerificationLockWriteOptions["review"], allowInline: boolean) {
+  const key = (obligationId: string, bindingId: string) => JSON.stringify([obligationId, bindingId]);
+  const selected = new Set(review?.map(({ obligationId, bindingId }) => key(obligationId, bindingId)));
+  if (review && selected.size !== review.length) throw new TypeError("Duplicate bindings selected for review");
+  for (const entry of current.obligations) {
+    const prior = previous.get(entry.id);
+    for (const binding of entry.bindings) {
+      const match = prior && sameTarget(entry, prior) && prior.bindings.find((candidate) =>
+        candidate.id === binding.id && candidate.adapter === binding.adapter &&
+        encode(sortedJson(candidate.options)) === encode(binding.options));
+      const retained = match ? match.reviewedSpecificationFingerprint : undefined;
+      binding.reviewedSpecificationFingerprint = selected.delete(key(entry.id, binding.id)) ? entry.currentFingerprint
+        : (allowInline ? binding.reviewedSpecificationFingerprint : undefined) ?? retained;
+    }
+  }
+  if (selected.size) throw new TypeError(`Unknown bindings selected for review: ${[...selected].join(", ")}`);
+  return current;
+}
+
+/** Write the inventory; only explicitly selected bindings acquire the current fingerprint. */
+export async function writeVerificationLock(obligations: readonly VerificationObligation[], { projectRoot = process.cwd(), review }: VerificationLockWriteOptions = {}): Promise<string> {
   const root = await realpath(projectRoot);
   const path = join(root, lockName);
-  await publishFile(root, encode(await snapshot(obligations, root)), (pending) => rename(pending, path));
+  const recorded = await readLock(path);
+  const current = applyReviews(await snapshot(obligations, root), recorded === undefined ? new Map() : indexLock(recorded), review, true);
+  await publishFile(root, encode(current), (pending) => rename(pending, path));
   return path;
 }
 
-function indexLock(text: string): Map<string, string> {
+function indexLock(text: string): Map<string, Entry> {
   const value: unknown = JSON.parse(text);
   if (!value || typeof value !== "object" || !("version" in value) || value.version !== version ||
     !("obligations" in value) || !Array.isArray(value.obligations)) throw new Error("Unsupported verification lock format");
-  const indexed = new Map<string, string>();
+  const indexed = new Map<string, Entry>();
   for (const obligation of value.obligations) {
     if (!obligation || typeof obligation.id !== "string" || !obligation.id.trim() || indexed.has(obligation.id)) {
       throw new Error("Invalid or duplicate obligation ID in the lock");
     }
-    indexed.set(obligation.id, encode(sortedJson(obligation)));
+    if (!Array.isArray(obligation.bindings)) throw new Error(`Invalid bindings for ${obligation.id} in the lock`);
+    const ids = new Set<string>();
+    for (const binding of obligation.bindings) {
+      if (!binding || typeof binding.id !== "string" || !binding.id.trim() || ids.has(binding.id) ||
+        typeof binding.adapter !== "string" || !Object.hasOwn(binding, "options") ||
+        (binding.reviewedSpecificationFingerprint !== undefined && !isSpecificationFingerprint(binding.reviewedSpecificationFingerprint))) {
+        throw new Error(`Invalid or duplicate binding in ${obligation.id}`);
+      }
+      ids.add(binding.id);
+    }
+    indexed.set(obligation.id, obligation);
   }
   return indexed;
 }
@@ -83,21 +133,32 @@ function indexLock(text: string): Map<string, string> {
 export async function checkVerificationLock(obligations: readonly VerificationObligation[], { projectRoot = process.cwd() }: VerificationFileOptions = {}): Promise<VerificationLockCheck> {
   const root = await realpath(projectRoot);
   const path = join(root, lockName);
-  const expected = encode(await snapshot(obligations, root));
-  let recorded: string;
-  try { recorded = await readFile(path, "utf8"); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { path, status: "missing" };
-    throw error;
-  }
-  if (recorded === expected) return { path, status: "matches" };
-  let before: Map<string, string>;
+  const current = await snapshot(obligations, root);
+  const recorded = await readLock(path);
+  if (recorded === undefined) return { path, status: "missing" };
+  let before: Map<string, Entry>;
   try { before = indexLock(recorded); }
   catch (error) { return { path, status: "invalid", reason: error instanceof Error ? error.message : String(error) }; }
+  const expected = encode(applyReviews(current, before, undefined, true));
+  if (recorded === expected) return { path, status: "matches" };
   const after = indexLock(expected);
   return { path, status: "changed", added: [...after.keys()].filter((id) => !before.has(id)),
     removed: [...before.keys()].filter((id) => !after.has(id)).sort(),
-    changed: [...after.keys()].filter((id) => before.has(id) && before.get(id) !== after.get(id)) };
+    changed: [...after.keys()].filter((id) => before.has(id) &&
+      encode(sortedJson(before.get(id)! as CheckObservation)) !== encode(sortedJson(after.get(id)! as CheckObservation))) };
+}
+
+/** Run a plan using review markers from the lock only. A missing review never executes an adapter. */
+export async function runLockedVerificationPlan(obligations: readonly VerificationObligation[], adapters: Readonly<Record<string, VerificationAdapter>>,
+  { projectRoot = process.cwd() }: VerificationFileOptions = {}): Promise<readonly ObligationResult[]> {
+  const root = await realpath(projectRoot);
+  const recorded = await readLock(join(root, lockName));
+  const current = applyReviews(await snapshot(obligations, root), recorded === undefined ? new Map() : indexLock(recorded), undefined, false);
+  const byObligation = new Map(current.obligations.map((entry) => [entry.id, entry]));
+  return runVerificationPlan(obligations.map((obligation) => ({ ...obligation,
+    specification: { ...obligation.specification, projectRoot: root },
+    bindings: byObligation.get(obligation.id)!.bindings,
+  })), adapters);
 }
 
 /** Store each execution under a timestamped path, separately from the reviewed lock. */

@@ -4,7 +4,7 @@ import { isSpecificationFingerprint, resolveSpecificationBinding, type Specifica
 export type VerificationBinding = Readonly<{
   id: string;
   adapter: string;
-  reviewedSpecificationFingerprint: string;
+  reviewedSpecificationFingerprint?: string;
   options: unknown;
 }>;
 export type VerificationObligation = Readonly<{
@@ -51,6 +51,7 @@ async function runBinding(binding: VerificationBinding, fingerprint: string, pro
   adapters: Readonly<Record<string, VerificationAdapter>>): Promise<BindingResult> {
   const { id, adapter, reviewedSpecificationFingerprint: reviewed } = binding;
   const identity = { id, adapter };
+  if (reviewed === undefined) return { ...identity, status: "not-run", reason: "No reviewed specification fingerprint" };
   if (!isSpecificationFingerprint(reviewed)) return { ...identity, status: "invalid", reason: "Missing or invalid reviewed specification fingerprint" };
   if (reviewed !== fingerprint) return { ...identity, status: "stale", reason: `Review the binding before replacing ${reviewed} with ${fingerprint}` };
   const execute = Object.hasOwn(adapters, adapter) ? adapters[adapter] : undefined;
