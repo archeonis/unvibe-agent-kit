@@ -16,19 +16,19 @@ npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=l
 Use your GitHub username and a personal access token (classic) with
 `read:packages` as the password. Your account must have access to this package.
 Do not commit the token. To verify access, run
-`npm view @archeonis/unvibe-agents@0.8.0 version` once published.
+`npm view @archeonis/unvibe-agents@0.8.1 version` once published.
 
-Pi, with nicobailon/pi-subagents (replace `0.8.0` with the desired published version):
+Pi, with nicobailon/pi-subagents (replace `0.8.1` with the desired published version):
 
 ```sh
 pi install npm:pi-subagents
-pi install npm:@archeonis/unvibe-agents@0.8.0
+pi install npm:@archeonis/unvibe-agents@0.8.1
 ```
 
 Claude Code: once the matching package is available, add the Archeonis marketplace at a tag or commit that pins the published package version and install Unvibe.
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.8.0'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.8.1'
 claude plugin install unvibe@archeonis
 ```
 

@@ -13,7 +13,9 @@ Use [oracle derivation](../unvibe-verification/references/oracle-derivation.md) 
 
 ## Activate delegation
 
-When the user or applicable project instructions authorize specialist delegation, launch each specialist as its stage becomes ready. Do not wait for a separate request for each launch. If the runtime requires authorization and none applies, ask once before the first specialist stage; a request limited to design or clarification does not authorize implementation.
+Handle small or straightforward changes in the main session. A new stage, available role, or fresh context alone is not a reason to launch a child. For larger work, default to at most one specialist doing the work and, when independent review materially reduces risk, one assessor for the integrated specification, tests, and implementation. This is a default for the whole task, not a quota per stage. Add a specialist only for a concrete, non-overlapping question whose value justifies the extra context. Do not launch multiple agents to rediscover the same facts.
+
+Delegate only with authorization from the user or applicable project instructions. If authorization is required and delegation is justified but not authorized, ask once before launching. A design or clarification request does not authorize implementation. Do not delegate recursively by default.
 
 Before the first specialist stage, read and follow the guide for the active runtime: [Pi delegation](references/delegation-pi.md) or [Claude Code delegation](references/delegation-claude.md). In other runtimes, use the native delegation tool and the discovered role names. Follow the shared [handoff contract](references/handoffs.md) in every runtime.
 
@@ -21,8 +23,8 @@ Before the first specialist stage, read and follow the guide for the active runt
 
 For new or changed behavior:
 1. Use unvibe-elicitation to discover intent and obtain user-owned decisions. Use unvibe-specification to express confirmed requirements in .uv files. Validate the specification syntax and supported linking rules; assess semantic adequacy, consistency and necessary refinements.
-2. Derive checks before implementing new behavior where feasible. Link each check to its claim and use the smallest sufficient method against the actual artifact. Use `unvibe-verifier` and fresh-context `unvibe-assessor` correspondence review when delegation is authorized and available; otherwise perform the responsibilities separately and disclose self-review. Resolve material findings and establish relevant red evidence against a defective baseline or inert stub when applicable.
-3. Implement after the contract and derived checks are ready, using `unvibe-implementer` when authorized and available. Run verification and assess the actual evidence; distinguish unavailable checks from passing checks.
+2. Derive checks before implementing new behavior where feasible. Link each check to its claim and use the smallest sufficient method against the actual artifact. Resolve material findings and establish relevant red evidence against a defective baseline or inert stub when applicable. Select a verifier only if test derivation itself warrants a specialist.
+3. Implement after the contract and derived checks are ready. Run verification and assess the actual evidence; distinguish unavailable checks from passing checks. When using an independent assessor, prefer one integrated review with the applicable rubrics. Do not defer a material uncertainty that would make implementation premature.
 
 This is a methodological order, not a workflow state machine. Work on existing artifacts incrementally; combine or revisit activities when warranted. Do not start behavior-changing implementation before its applicable canonical contract and independently derived checks exist. A stub containing no new behavior is allowed to enable testing. Do not artificially make existing correct behavior fail.
 
@@ -31,9 +33,10 @@ This is a methodological order, not a workflow state machine. Work on existing a
 - The main agent owns user interaction, confirmed requirements, specification edits and reconciliation. Use the elicitation skill at the beginning of a task and whenever new material uncertainty appears.
 - A user request to design or clarify does not authorize implementation. Respect the requested scope.
 - For material, user-owned ambiguity, ask a focused question and end the response when the answer is necessary. Work on independent portions only when useful. Never turn silence into consent.
-- Use specialists in fresh contexts where available. Delegate with exact artifact paths, scope, user-confirmed decisions and constraints. Give the verifier contracts, necessary public interfaces, and the repository's verified or user-approved tools and commands, not the intended algorithm or internal implementation rationale. Give the assessor evidence and rubrics, not the author's reasoning.
+- Reserve a fresh context for independent review. For corrections, resume the same specialist when available and send the changed paths and outstanding findings, not the original brief again. Do not ask an author to review their own work independently. When a new independent pass is warranted, bound it to the changed evidence and affected findings, widening only when dependencies require it.
+- Pass exact artifact paths and relevant sections, prior checks and their outcomes, and the unresolved question. Give the verifier contracts, necessary public interfaces, and verified tools and commands, not the intended algorithm. Give the assessor canonical artifacts, evidence and rubrics, not the author's conclusions.
 - Only the main agent reconciles findings that require changes to specifications or user decisions; the verifier writes tests, implementer writes production code, assessor reports findings. Avoid concurrent edits to the same files.
-- If the runtime has no delegation capability or the user declines delegation, load the appropriate skill and perform the responsibility separately within the authorized scope. Label review as self-review. Do not claim independence.
+- When acting without an assessor, label the review as self-review. If independent review is required but unavailable, report the unmet requirement; do not substitute self-review silently.
 - Use [coordination and handoffs](references/handoffs.md) for role contracts and [completion](references/completion.md) for the final evidence report.
 
 ## Existing work
