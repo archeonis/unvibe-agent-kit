@@ -7,7 +7,8 @@ export type {
 export { readSpecificationFingerprint, type SpecificationBinding } from "./specification-fingerprint.ts";
 export { runVerificationPlan, type AdapterObservation, type BindingResult, type ObligationResult,
   type VerificationAdapter, type VerificationBinding, type VerificationObligation } from "./verification-plan.ts";
-export { checkVerificationLock, runLockedVerificationPlan, writeVerificationLock, writeVerificationReport,
+export { checkVerificationLock, runLockedVerificationPlan, writeVerificationLock,
   type VerificationFileOptions, type VerificationLockCheck, type VerificationLockWriteOptions } from "./verification-files.ts";
 export { deriveResultMembershipPlan, type ResultMembershipPlanOptions } from "./result-membership.ts";
+export { createObligationWorkflow, type ObligationBinding, type ObligationOutcome, type ObligationRelation, type ObligationReview } from "./obligations.ts";
 export * from "@archeonis/unvibe-language";

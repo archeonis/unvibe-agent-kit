@@ -19,7 +19,7 @@ its pinned language dependency. Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.7.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.8.0
 ```
 
 This also installs the pinned language dependency. Add `@archeonis/unvibe-language`
@@ -27,7 +27,7 @@ directly if you use the validator or import from that package by name. To try th
 packages locally before publication, install both built archives in one command:
 
 ```sh
-npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.1.tgz /absolute/path/archeonis-unvibe-check-0.7.0.tgz
+npm install --save-dev /absolute/path/archeonis-unvibe-language-0.3.1.tgz /absolute/path/archeonis-unvibe-check-0.8.0.tgz
 ```
 
 ## Develop in this repository
@@ -125,7 +125,84 @@ need changing. A matching marker neither proves a review occurred nor validates
 the oracle or test coverage. Leave the field absent to retain ordinary execution;
 this option is not part of the legacy API.
 
-## Verification plans and adapters
+## Relation obligations with npm scripts
+
+Use `createObligationWorkflow({ projectRoot, relations })` when a subject must
+conform to a reference, such as an implementation to a specification or a
+concrete specification to an abstract one. Declare both sets of project-relative
+source paths, a relation name, and the obligations derived from that relation.
+Bind tests and other observers separately. A term declaration is not by itself
+a relation obligation. The library does not derive simulation laws or generate tests.
+
+In a shared project module such as `scripts/obligations.mjs`, export the workflow:
+
+```js
+import { createObligationWorkflow } from "@archeonis/unvibe-check";
+import { compareVisibleSteps } from "../test/support/compare-visible-steps.mjs";
+
+export const obligations = createObligationWorkflow({
+  relations: [{
+    id: "protocol-refinement",
+    relation: "The concrete protocol weakly simulates the abstract protocol",
+    subject: ["spec/concrete.uv"],
+    reference: ["spec/abstract.uv"],
+    obligations: [{
+      id: "visible-step",
+      statement: "Every required visible step has a matching abstract step",
+      bindings: [{
+        id: "step-observer",
+        files: ["scripts/obligations.mjs", "test/support/compare-visible-steps.mjs"],
+        run: compareVisibleSteps,
+      }],
+    }],
+  }],
+});
+```
+
+A binding returns `passed`, `violation`, `not-run`, or `inconclusive`. Return
+`passed` only when the bound check actually ran and passed; an unexpected error
+is inconclusive. List all relevant source dependencies, harnesses, scripts and
+config files under the applicable tracked inputs. Tracking is explicit, not
+transitive. Use a stable checkout and one lock writer at a time.
+
+Add project-owned scripts to `package.json` (npm does not add them when the
+library is installed):
+
+```json
+{
+  "scripts": {
+    "obligations:list": "node scripts/obligations-list.mjs",
+    "obligations:status": "node scripts/obligations-status.mjs",
+    "obligations:evaluate": "node scripts/obligations-evaluate.mjs"
+  }
+}
+```
+
+Each entry point imports `obligations` from `./obligations.mjs`. In
+`obligations-list.mjs`, print `console.dir(obligations.list(), { depth: null })`.
+In `obligations-evaluate.mjs`, print `console.dir(await obligations.evaluate(), { depth: null })`.
+For a read-only CI gate, `obligations-status.mjs` can use:
+
+```js
+import { obligations } from "./obligations.mjs";
+
+const status = await obligations.status();
+console.dir(status, { depth: null });
+if (status.inventoryChanged || status.obligations.some(({ assessment }) => assessment !== "corroborated")) {
+  process.exitCode = 1;
+}
+```
+
+Commit `proof-obligations.lock`. It stores the resolved inventory, separate
+review and evaluation inputs, and the most recent outcome per binding. It is
+not an execution history. To review, explicitly call `await obligations.review([{ relationId, obligationId, bindingId }])` after comparing the artifacts and
+observer. This does not run checks; evaluate does not update reviews. The status
+script distinguishes changes to the definition, subject, reference and verifier
+from observed violations. There is no generated run directory. The previous
+plan lock format is not interchangeable: archive or remove it deliberately and
+re-review the new relation bindings before relying on results.
+
+## Legacy verification plans and adapters
 
 Keep an explicit inventory of obligations derived from the project's canonical
 claims, including obligations with no binding yet. `runVerificationPlan()`
@@ -204,14 +281,7 @@ obligation IDs. The check only reads files, never runs an adapter, and fails on
 unresolved plan references. A matching lock alone says nothing about evidence
 or whether a reviewed fingerprint is stale.
 
-After running the plan, call `writeVerificationReport(results, { projectRoot })`
-to store this run as a new JSON file under `.unvibe/runs/`, for example
-`.unvibe/runs/2026-12-19T09-10-11.123Z-000.json`. The UTC timestamp marks when
-the report was written; the numeric suffix prevents runs written in the same
-millisecond from overwriting each other. The function returns the new path.
-Add `/.unvibe/` to the target project's `.gitignore`. Open a report locally
-or upload it as a CI artifact; do not commit it with the lock. The library
-does not edit `.gitignore`, prune old reports, or decide CI policy.
+Legacy plan results are returned in memory. Use the relation workflow below to persist the latest evaluation.
 
 ### Optional Oxlint adapter
 
@@ -239,7 +309,7 @@ with `--review` to record the reviewed binding in the lock. Running without
 that flag checks the lock and collects evidence without refreshing reviews:
 
 ```js
-import { checkVerificationLock, runLockedVerificationPlan, writeVerificationLock, writeVerificationReport } from "@archeonis/unvibe-check";
+import { checkVerificationLock, runLockedVerificationPlan, writeVerificationLock } from "@archeonis/unvibe-check";
 import { createOxlintAdapter } from "@archeonis/unvibe-check/oxlint";
 
 const specification = { specification: "spec/architecture.uv", target: ["Architecture", "NoInternalImports"] };
@@ -262,7 +332,7 @@ if (process.argv.includes("--review")) {
   const results = await runLockedVerificationPlan(plan, {
     oxlint: createOxlintAdapter({ executable: process.env.PROJECT_OXLINT }),
   });
-  console.log(await writeVerificationReport(results));
+  console.log(JSON.stringify(results, null, 2));
   if (lock.status !== "matches") console.error(lock);
   if (lock.status !== "matches" || results.some(({ assessment }) => assessment !== "corroborated")) process.exitCode = 1;
 }

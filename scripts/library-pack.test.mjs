@@ -63,7 +63,7 @@ test("install the public packages and validate and check canonical entries in a 
     import { readFileSync, writeFileSync } from "node:fs";
     import { fileURLToPath } from "node:url";
     import { test } from "node:test";
-    import { challenge, check, CheckError, checkVerificationLock, findDeclaration, readSpecificationFingerprint, runLockedVerificationPlan, writeVerificationLock, writeVerificationReport } from "@archeonis/unvibe-check";
+    import { challenge, check, CheckError, checkVerificationLock, createObligationWorkflow, findDeclaration, readSpecificationFingerprint, runLockedVerificationPlan, writeVerificationLock } from "@archeonis/unvibe-check";
     import { createOxlintAdapter } from "@archeonis/unvibe-check/oxlint";
     import { analyzeModel, createSpecificationOracle, evaluateIntegerMembership, validateProject, parseSpecification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     import { check as legacyCheck } from "@archeonis/unvibe-check/legacy";
@@ -88,6 +88,9 @@ test("install the public packages and validate and check canonical entries in a 
     test("public exports, CLI graph, assertion callback and independent oracle", async () => {
       assert.equal(typeof parseSpecification, "function");
       assert.equal(typeof createOxlintAdapter, "function");
+      const workflow = createObligationWorkflow({ relations: [] });
+      assert.deepEqual(workflow.list(), []);
+      assert.deepEqual(await workflow.status(), { inventoryChanged: true, obligations: [] });
       const plan = [{ id: "ADMISSION", specification: definition, scope: "Input at the boundary", bindings: [] }];
       const results = await runLockedVerificationPlan(plan, {});
       const [unbound] = results;
@@ -97,8 +100,6 @@ test("install the public packages and validate and check canonical entries in a 
       const lockPath = await writeVerificationLock(plan);
       assert.equal((await checkVerificationLock(plan)).status, "matches");
       assert.equal(JSON.parse(readFileSync(lockPath, "utf8")).obligations[0].entry, specification);
-      const reportPath = await writeVerificationReport(results);
-      assert.equal(JSON.parse(readFileSync(reportPath, "utf8")).obligations[0].assessment, "unknown");
       assert.equal(typeof legacyCheck, "function");
       assert.notEqual(legacyCheck, check);
       const grammar = (packageName) => readFileSync(new URL(import.meta.resolve(packageName + "/Unvibe.g4")));

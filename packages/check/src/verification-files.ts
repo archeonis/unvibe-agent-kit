@@ -1,4 +1,4 @@
-import { link, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { observed, type CheckObservation } from "./observation.ts";
 import { isSpecificationFingerprint, resolveSpecificationBinding } from "./specification-fingerprint.ts";
@@ -159,29 +159,4 @@ export async function runLockedVerificationPlan(obligations: readonly Verificati
     specification: { ...obligation.specification, projectRoot: root },
     bindings: byObligation.get(obligation.id)!.bindings,
   })), adapters);
-}
-
-/** Store each execution under a timestamped path, separately from the reviewed lock. */
-export async function writeVerificationReport(obligations: readonly ObligationResult[], { projectRoot = process.cwd() }: VerificationFileOptions = {}): Promise<string> {
-  const createdAt = new Date().toISOString();
-  const timestamp = createdAt.replaceAll(":", "-");
-  const root = await realpath(projectRoot);
-  const directory = join(root, ".unvibe");
-  const runs = join(directory, "runs");
-  for (const path of [directory, runs]) {
-    await mkdir(path, { recursive: true });
-    if (!(await lstat(path)).isDirectory()) throw new Error(".unvibe and its runs directory must be real project directories");
-  }
-  return publishFile(runs, encode({ version, createdAt, obligations }), async (pending) => {
-    for (let sequence = 0; ; sequence++) {
-      const path = join(runs, `${timestamp}-${String(sequence).padStart(3, "0")}.json`);
-      try {
-        // A hard link publishes the complete file atomically without overwriting an existing run.
-        await link(pending, path);
-        return path;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      }
-    }
-  });
 }
