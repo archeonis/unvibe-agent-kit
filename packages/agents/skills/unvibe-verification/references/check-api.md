@@ -1,6 +1,6 @@
-# Standalone check API (workspace reference 0.6.0)
+# Standalone check API (workspace reference 0.7.0)
 
-Use the target project's compatible `@archeonis/unvibe-check` dev dependency (0.6.0 requires Node.js 26.15.0 or later). The agent kit does not install it. Check the project's lockfile and dependency policy before adding it; the published package is on GitHub Packages and pins its language dependency. If the project directly imports language APIs or invokes the validator, declare `@archeonis/unvibe-language` as a direct dev dependency at a compatible version. Prefer the project's test command, or run `node --test` for ordinary Node tests. If the API or compatible runtime is unavailable, retain explicit declaration traceability and report the missing binding or execution.
+Use the target project's compatible `@archeonis/unvibe-check` dev dependency (0.7.0 requires Node.js 26.15.0 or later). The agent kit does not install it. Check the project's lockfile and dependency policy before adding it; the published package is on GitHub Packages and pins its language dependency. If the project directly imports language APIs or invokes the validator, declare `@archeonis/unvibe-language` as a direct dev dependency at a compatible version. Prefer the project's test command, or run `node --test` for ordinary Node tests. If the API or compatible runtime is unavailable, retain explicit declaration traceability and report the missing binding or execution.
 
 ```ts
 import assert from "node:assert/strict";
@@ -36,6 +36,8 @@ An optional third argument `{ onReport }` observes the selected identity, caller
 ## Optional freshness check for manual oracles
 
 After reviewing a manually derived test against the current canonical claim, call `readSpecificationFingerprint(binding)` with the test's `specification`, `target`, and any `entry`, `projectRoot`, or `moduleSources`. Store the resulting literal as `reviewedSpecificationFingerprint` in the `check()` definition or committed test metadata. The API only reads; do not substitute a value computed during the test or refresh it automatically in CI. Run the normal test command in CI.
+
+To seed an inventory from `.uv` term result annotations, use `deriveResultMembershipPlan({ specification, bindings })`. Each selected entry's terms contribute their own result-membership obligations, including unbound terms. Use the canonical type as the constraint rather than repeating its invariant in the plan. Bind only to known obligation IDs.
 
 For verification plans with adapters, prefer `runLockedVerificationPlan(plan, adapters)`. Keep reviewed fingerprints in the version-controlled `proof-obligations.lock`, not in plan or binding source files. After reviewing a binding, record it explicitly with `writeVerificationLock(plan, { review: [{ obligationId, bindingId }] })`. A normal lock write does not refresh reviews. This workflow is separate from the optional freshness parameter on individual `check()` calls.
 
