@@ -1,0 +1,14 @@
+{
+  "name": "@archeonis/unvibe-cli",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "Command-line tools for Unvibe specifications and relation obligations.",
+  "type": "module",
+  "engines": { "node": ">=26.15.0" },
+  "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/cli" },
+  "bin": { "unvibe": "./bin/unvibe.mjs" },
+  "files": ["bin/"],
+  "scripts": { "test": "node --test tests/validate.test.ts" },
+  "publishConfig": { "registry": "https://npm.pkg.github.com" },
+  "dependencies": { "@archeonis/unvibe-check": "0.9.0", "@archeonis/unvibe-language": "0.4.0" }
+}

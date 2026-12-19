@@ -1,19 +1,26 @@
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { observed, type CheckObservation } from "./observation.ts";
 
 export type ObligationOutcome = "passed" | "violation" | "inconclusive" | "not-run";
 export type ObligationBinding = Readonly<{
   id: string;
   files: readonly string[];
+  selection?: CheckObservation;
   run: (context: Readonly<{ projectRoot: string }>) => ObligationOutcome | Promise<ObligationOutcome>;
+}>;
+export type ObligationCorrespondence = Readonly<{
+  subject: string;
+  reference: string;
+  comparison: string;
 }>;
 export type ObligationRelation = Readonly<{
   id: string;
   relation: string;
   subject: readonly string[];
   reference: readonly string[];
-  obligations: readonly Readonly<{ id: string; statement: string; bindings?: readonly ObligationBinding[] }>[];
+  obligations: readonly Readonly<{ id: string; statement: string; correspondence?: ObligationCorrespondence; bindings?: readonly ObligationBinding[] }>[];
 }>;
 export type ObligationReview = Readonly<{ relationId: string; obligationId: string; bindingId: string }>;
 const fields = ["definition", "subject", "reference", "verifier"] as const;
@@ -70,13 +77,14 @@ async function readLock(path: string): Promise<{ relations: unknown; records: Re
 /** Create a script-friendly workflow for an explicit relation inventory. */
 export function createObligationWorkflow({ projectRoot = process.cwd(), relations }: Readonly<{ projectRoot?: string; relations: readonly ObligationRelation[] }>) {
   const config = ordered(relations, "relation").map(({ id, relation, subject, reference, obligations }) => ({
-    id, relation, subject: files(subject), reference: files(reference), obligations: ordered(obligations, `obligation in ${id}`).map(({ id, statement, bindings = [] }) => ({
-      id, statement, bindings: ordered(bindings, `binding in ${id}`).map(({ id, files: inputs, run }) => ({ id, files: files(inputs), run })),
+    id, relation, subject: files(subject), reference: files(reference), obligations: ordered(obligations, `obligation in ${id}`).map(({ id, statement, correspondence, bindings = [] }) => ({
+      id, statement, ...(correspondence ? { correspondence: { ...correspondence } } : {}), bindings: ordered(bindings, `binding in ${id}`).map(({ id, files: inputs, selection, run }) => ({ id, files: files(inputs), selection: selection === undefined ? undefined : observed(selection), run })),
     })),
   }));
   function list() {
     return config.map(({ obligations, subject, reference, ...relation }) => ({ ...relation, subject: [...subject], reference: [...reference],
-      obligations: obligations.map(({ bindings, ...obligation }) => ({ ...obligation, bindings: bindings.map(({ id, files }) => ({ id, files: [...files] })) })),
+      obligations: obligations.map(({ bindings, correspondence, ...obligation }) => ({ ...obligation,
+        ...(correspondence ? { correspondence: { ...correspondence } } : {}), bindings: bindings.map(({ id, files, selection }) => ({ id, files: [...files], ...(selection === undefined ? {} : { selection: observed(selection) }) })) })),
     }));
   }
   async function snapshot(root: string) {
@@ -96,10 +104,16 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
       const subject = await digest(relation.subject);
       const reference = await digest(relation.reference);
       for (const obligation of relation.obligations) {
-        const definition = hash(encode([relation.id, relation.relation, obligation.id, obligation.statement]));
+        const definition = hash(encode([relation.id, relation.relation, obligation.id, obligation.statement,
+          ...(obligation.correspondence ? [[obligation.correspondence.subject, obligation.correspondence.reference, obligation.correspondence.comparison]] : []),
+        ]));
         const bindings = [];
-        for (const binding of obligation.bindings) bindings.push({ id: binding.id, run: binding.run,
-          key: key(relation.id, obligation.id, binding.id), inputs: { definition, subject, reference, verifier: await digest(binding.files) } });
+        for (const binding of obligation.bindings) {
+          const filesDigest = await digest(binding.files);
+          const verifier = binding.selection === undefined ? filesDigest : hash(encode([filesDigest, binding.selection]));
+          bindings.push({ id: binding.id, run: binding.run,
+            key: key(relation.id, obligation.id, binding.id), inputs: { definition, subject, reference, verifier } });
+        }
         inventory.push({ relationId: relation.id, obligationId: obligation.id, bindings });
       }
     }

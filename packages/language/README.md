@@ -28,7 +28,7 @@ Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.3.1
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.4.0
 ```
 
 Use a regular dependency instead if production code imports the API. For a
@@ -51,13 +51,12 @@ The package exports the grammar as `@archeonis/unvibe-language/Unvibe.g4`.
 
 ## Validate a project
 
-With the language package installed, run from the target project root (npm on a
-POSIX shell; use `node_modules/.bin/unvibe-validate.cmd` with npm on Windows):
+Install `@archeonis/unvibe-cli`, then run from the target project root:
 
 ```sh
-./node_modules/.bin/unvibe-validate --root .
-./node_modules/.bin/unvibe-validate --root . --entry spec/main.uv --entry spec/helper.uv
-./node_modules/.bin/unvibe-validate --root . --entry spec/main.uv --module-source Tools=vendor/tools.uv
+npm exec -- unvibe validate --root .
+npm exec -- unvibe validate --root . --entry spec/main.uv --entry spec/helper.uv
+npm exec -- unvibe validate --root . --entry spec/main.uv --module-source Tools=vendor/tools.uv
 ```
 
 Without explicit entries, the command selects all regular `spec/**/*.uv`

@@ -16,19 +16,19 @@ npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=l
 Use your GitHub username and a personal access token (classic) with
 `read:packages` as the password. Your account must have access to this package.
 Do not commit the token. To verify access, run
-`npm view @archeonis/unvibe-agents@0.8.2 version` once published.
+`npm view @archeonis/unvibe-agents@0.9.0 version` once published.
 
-Pi, with nicobailon/pi-subagents (replace `0.8.2` with the desired published version):
+Pi, with nicobailon/pi-subagents (replace `0.9.0` with the desired published version):
 
 ```sh
 pi install npm:pi-subagents
-pi install npm:@archeonis/unvibe-agents@0.8.2
+pi install npm:@archeonis/unvibe-agents@0.9.0
 ```
 
 Claude Code: once the matching package is available, add the Archeonis marketplace at a tag or commit that pins the published package version and install Unvibe.
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.8.2'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.9.0'
 claude plugin install unvibe@archeonis
 ```
 
@@ -45,11 +45,11 @@ with Node.js 26.15.0 or later and GitHub Packages configured as above, add the
 published packages that the project uses directly:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.3.1
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.8.1
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.4.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.9.0
 ```
 
-Use language for `unvibe-validate` and the parser/linker API, and check for
+Use `@archeonis/unvibe-cli` for `unvibe validate`, language for the parser/linker API, and check for
 specification-linked Node tests. Check brings in its pinned language dependency;
 install language directly if the project invokes the validator or imports its API
 by name. See `compatibility.json` for the reference revisions.

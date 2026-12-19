@@ -1,0 +1,62 @@
+import { execFile } from "node:child_process";
+import { realpath, stat } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { ObligationBinding, ObligationOutcome } from "./obligations.ts";
+
+export type NodeTestBindingOptions = Readonly<{
+  id: string;
+  file: string;
+  tests: readonly string[];
+  inputs?: readonly string[];
+  timeoutMs?: number;
+}>;
+
+const reporter = fileURLToPath(new URL("./node-test-reporter.js", import.meta.url));
+type Event = { type: string; kind?: string; name?: string; file?: string; skipped?: boolean; failure?: string; code?: string };
+
+/** Bind exact, unique Node test names from one project-owned test file. */
+export function bindNodeTest({ id, file, tests, inputs = [], timeoutMs = 30_000 }: NodeTestBindingOptions): ObligationBinding {
+  const expected = new Set(tests);
+  if (!expected.size || expected.size !== tests.length || tests.some((name) => !name.trim()) ||
+      !Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) {
+    throw new TypeError("Provide distinct nonempty test names and a valid timeout");
+  }
+  const pattern = [...expected].map((name) => `^(?:${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})$`).join("|");
+  return { id, files: [...new Set([file, ...inputs])], selection: { method: "node:test", file, tests: [...expected].sort(), timeoutMs }, async run({ projectRoot }): Promise<ObligationOutcome> {
+    try {
+      const root = await realpath(projectRoot);
+      const path = await realpath(resolve(root, file));
+      const rel = relative(root, path);
+      if (!rel || isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || rel.split(sep).join("/") !== file || !(await stat(path)).isFile()) return "inconclusive";
+      const env = { ...process.env, NODE_OPTIONS: "" };
+      // A parent node:test process marks its own worker with a private reporter protocol.
+      delete (env as NodeJS.ProcessEnv).NODE_TEST_CONTEXT;
+      const result = await new Promise<{ text: string; status: number }>((accept, reject) => {
+        execFile(process.execPath, ["--test", "--test-isolation=none", "--test-reporter", reporter, `--test-name-pattern=${pattern}`, "--", path],
+          { cwd: root, timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024, windowsHide: true,
+            env }, (error, stdout, stderr) => {
+            if (stderr.trim() || (error && (error.code !== 1 || error.killed || error.signal))) reject(error ?? new Error(stderr));
+            else accept({ text: stdout, status: error ? 1 : 0 });
+          });
+      });
+      const events: Event[] = result.text.trim().split(/\r?\n/).map((entry) => JSON.parse(entry));
+      if (events.at(-1)?.type !== "test:summary" || events.filter(({ type }) => type === "test:summary").length !== 1) return "inconclusive";
+      const seen = new Set<string>();
+      let failures = 0;
+      for (const event of events.slice(0, -1)) {
+        if (event.type !== "test:pass" && event.type !== "test:fail") return "inconclusive";
+        if (event.kind === "test" && event.name !== undefined && expected.has(event.name)) {
+          if (event.skipped || event.file !== path || seen.has(event.name)) return "inconclusive";
+          seen.add(event.name);
+          if (event.type === "test:fail") {
+            if (event.failure !== "testCodeFailure" || event.code !== "ERR_ASSERTION") return "inconclusive";
+            failures++;
+          }
+        } else if (event.type === "test:fail" && event.failure !== "subtestsFailed") return "inconclusive";
+      }
+      if (seen.size !== expected.size || result.status !== (failures ? 1 : 0)) return "inconclusive";
+      return failures ? "violation" : "passed";
+    } catch { return "inconclusive"; }
+  } };
+}

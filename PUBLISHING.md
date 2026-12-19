@@ -1,14 +1,15 @@
 # Publishing Unvibe packages
 
-This workspace publishes three npm packages to [GitHub Packages](https://github.com/archeonis/unvibe-agent-kit/packages), not to npmjs.org. Each package has its own version and can be published independently:
+This workspace publishes four npm packages to [GitHub Packages](https://github.com/archeonis/unvibe-agent-kit/packages), not to npmjs.org. Each package has its own version and can be published independently:
 
 | Package | Version source | Workflow input |
 | --- | --- | --- |
 | `@archeonis/unvibe-agents` | `packages/agents/package.json` | `agents` |
 | `@archeonis/unvibe-language` | `packages/language/package.json` | `language` |
 | `@archeonis/unvibe-check` | `packages/check/package.json` | `check` |
+| `@archeonis/unvibe-cli` | `packages/cli/package.json` | `cli` |
 
-Agents do not depend on either library at runtime. Check depends on an exact language package version: publish that language version and wait for its workflow to succeed before dispatching the check release. The DSL reference version is separate from the npm package versions.
+Agents do not depend on either library at runtime. Check depends on an exact language package version: publish that language version and wait for its workflow to succeed before dispatching the check release. CLI pins both libraries; publish the referenced versions before dispatching the CLI release. The DSL reference version is separate from the npm package versions.
 
 ## Migration for the oracle-centered release
 

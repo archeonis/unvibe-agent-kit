@@ -19,7 +19,13 @@ export function formatObligationList(inventory: Inventory, { details = false } =
     for (const obligation of obligations) {
       const binding = obligation.bindings.length ? joined(obligation.bindings.map(({ id }) => id)) : "unbound";
       lines.push(`  ${line(obligation.id)}: ${binding}`);
-      if (details) lines.push(`    ${line(obligation.statement)}`);
+      if (details) {
+        lines.push(`    ${line(obligation.statement)}`);
+        if (obligation.correspondence) {
+          const { subject, reference, comparison } = obligation.correspondence;
+          lines.push(`    Observe ${line(subject)} against ${line(reference)}: ${line(comparison)}`);
+        }
+      }
     }
   }
   return lines.join("\n");
