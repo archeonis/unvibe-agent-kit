@@ -15,8 +15,9 @@ npm exec -- unvibe obligations review RELATION_ID OBLIGATION_ID BINDING_ID
 `--entry` and `--module-source MODULE=FILE` options. It replaces the old
 `unvibe-validate` executable.
 
-The obligations commands load `obligations.config.mjs` in the current working
-directory. Default-export the result of `createObligationWorkflow()` from
+The obligations commands load exactly one of `obligations.config.mjs`, `.js`,
+`.mts` or `.ts` in the current working directory. TypeScript configuration uses
+Node's native type stripping, so keep it to erasable syntax. Default-export the result of `createObligationWorkflow()` from
 `@archeonis/unvibe-check`. Declare that package as a direct dependency if your
 project imports it. See the [relation workflow example](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/check/README.md#relation-obligations-with-the-cli).
 

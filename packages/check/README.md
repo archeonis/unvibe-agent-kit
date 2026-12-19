@@ -19,7 +19,7 @@ its pinned language dependency. Do not commit the token.
 Once the version is published, run from the target project:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.9.0
+npm install --save-dev --save-exact @archeonis/unvibe-check@0.10.0
 ```
 
 This also installs the pinned language dependency. Add `@archeonis/unvibe-language`
@@ -27,7 +27,7 @@ directly if you use the validator or import from that package by name. To try th
 packages locally before publication, install both built archives in one command:
 
 ```sh
-npm install --save-dev /absolute/path/archeonis-unvibe-language-0.4.0.tgz /absolute/path/archeonis-unvibe-check-0.9.0.tgz
+npm install --save-dev /absolute/path/archeonis-unvibe-language-0.4.0.tgz /absolute/path/archeonis-unvibe-check-0.10.0.tgz
 ```
 
 ## Develop in this repository
@@ -131,6 +131,10 @@ Use `createObligationWorkflow({ projectRoot, relations })` when a subject must
 conform to a reference, such as an implementation to a specification or a
 concrete specification to an abstract one. Declare both sets of project-relative
 source paths, a relation name, and the obligations derived from that relation.
+Paths may be explicit files or glob patterns such as `src/**/*.ts`; prefix a
+pattern with `!` to exclude matches. `node_modules` and `.git` are skipped. A
+pattern that matches nothing is an error, and the resolved file list is stored in
+the lock, so adding or removing a matching file shows up as an inventory change.
 Bind tests and other observers separately. An obligation can record a
 `correspondence: { subject, reference, comparison }` to state the exact subject
 observation, reference clause and comparison or projection. This is a reviewed
@@ -139,7 +143,8 @@ Changing it invalidates the definition baseline independently of the verifier.
 A term declaration is not by itself a relation obligation. The library does not
 derive simulation laws or generate tests.
 
-In `obligations.config.mjs` at the project root, default-export the workflow:
+In `obligations.config.mjs` (or `.js`, `.mts`, `.ts`) at the project root,
+default-export the workflow:
 
 ```js
 import { createObligationWorkflow } from "@archeonis/unvibe-check";
@@ -201,6 +206,22 @@ script distinguishes changes to the definition, subject, reference and verifier
 from observed violations. There is no generated run directory. The previous
 plan lock format is not interchangeable: archive or remove it deliberately and
 re-review the new relation bindings before relying on results.
+
+### Seed obligations from the specification
+
+`deriveResultMembershipObligations({ specification, projectRoot, bindings, correspondence })`
+returns relation obligations for every `term` in the selected entries, ready to
+pass as `obligations`. Bind verifiers by `Module.term` name instead of the full
+derived ID; unbound terms stay in the list, and an unknown name is an error.
+`correspondence` is either one object or a function of `{ id, term, statement }`.
+
+```js
+obligations: await deriveResultMembershipObligations({
+  specification: ["spec/accounts.uv"],
+  bindings: { "Accounts.Deposit": [bindNodeTest({ id: "deposit", file: "tests/accounts.test.ts", tests: ["deposits"] })] },
+  correspondence: ({ term }) => ({ subject: `Observed ${term}`, reference: term, comparison: "Result belongs to the declared type" }),
+}),
+```
 
 ### Built-in bindings
 

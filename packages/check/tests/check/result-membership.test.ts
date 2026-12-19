@@ -41,3 +41,28 @@ end module`;
     path: lock, status: "changed", added: [], removed: [id, 'result-membership:["Accounts","Open"]'], changed: [],
   });
 });
+
+test("derive workflow obligations and bind verifiers by module and term name", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-membership-workflow-"));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  await writeFile(join(projectRoot, "accounts.uv"), `module Accounts
+  type Balance = Int end type
+  term Open : Balance = 0 end term
+  term Deposit(n : Balance) : Balance = n + 1 end term
+end module`);
+  const binding = { id: "named-tests", files: ["accounts.uv"], run: () => "passed" as const };
+  const options = { projectRoot, specification: "accounts.uv" };
+  const derived = await api.deriveResultMembershipObligations({ ...options, bindings: { "Accounts.Deposit": [binding] },
+    correspondence: ({ term }) => ({ subject: `Observed ${term}`, reference: term, comparison: "Result type membership" }) });
+  assert.deepEqual(derived.map(({ id, bindings }) => [id, bindings.length]).sort(), [
+    ['result-membership:["Accounts","Deposit"]', 1], ['result-membership:["Accounts","Open"]', 0],
+  ]);
+  assert.equal(derived.find(({ id }) => id.endsWith('"Deposit"]'))?.correspondence?.subject, "Observed Accounts.Deposit");
+  const workflow = api.createObligationWorkflow({ projectRoot, relations: [{
+    id: "accounts", relation: "Accounts conform", subject: ["accounts.uv"], reference: ["accounts.uv"], obligations: derived,
+  }] });
+  assert.equal(workflow.list()[0].obligations.length, 2);
+  await assert.rejects(api.deriveResultMembershipObligations({ ...options, bindings: { "Accounts.Missing": [binding] } }), /unknown obligations/i);
+  await assert.rejects(api.deriveResultMembershipObligations({ ...options, bindings: {
+    "Accounts.Deposit": [binding], 'result-membership:["Accounts","Deposit"]': [binding] } }), /more than once/);
+});

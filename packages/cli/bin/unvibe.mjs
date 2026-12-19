@@ -9,7 +9,7 @@ const help = `Usage: unvibe <command>
   obligations evaluate [--json]
   obligations review RELATION_ID OBLIGATION_ID BINDING_ID [--json]
 
-Obligations commands use ./obligations.config.mjs.`;
+Obligations commands use ./obligations.config.{mjs,js,mts,ts}.`;
 
 const [command, ...args] = process.argv.slice(2);
 try {

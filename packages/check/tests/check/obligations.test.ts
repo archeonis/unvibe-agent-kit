@@ -63,3 +63,30 @@ test("tracks subject, reference and verifier drift independently of evaluation a
   assert.deepEqual(status.obligations[0].bindings[0].evaluationDrift, ["definition"]);
   assert.equal(changedMapping.list()[0].obligations[0].correspondence?.comparison, "Hide internal events");
 });
+
+test("glob inputs resolve to a stable inventory and fail closed", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-globs-"));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  const { mkdir } = await import("node:fs/promises");
+  await mkdir(join(projectRoot, "src/nested"), { recursive: true });
+  await mkdir(join(projectRoot, "node_modules/pkg"), { recursive: true });
+  await writeFile(join(projectRoot, "src/a.ts"), "a");
+  await writeFile(join(projectRoot, "src/nested/b.ts"), "b");
+  await writeFile(join(projectRoot, "src/skip.test.ts"), "t");
+  await writeFile(join(projectRoot, "node_modules/pkg/c.ts"), "c");
+  await writeFile(join(projectRoot, "spec.uv"), "spec");
+  const make = (subject: string[]) => createObligationWorkflow({ projectRoot, relations: [{
+    id: "r", relation: "r", subject, reference: ["spec.uv"], obligations: [{ id: "o", statement: "s" }],
+  }] });
+  const workflow = make(["src/**/*.ts", "!src/**/*.test.ts"]);
+  assert.deepEqual(workflow.list()[0].subject, ["src/a.ts", "src/nested/b.ts"]);
+  await workflow.evaluate();
+  assert.equal((await workflow.status()).inventoryChanged, false);
+  await writeFile(join(projectRoot, "src/c.ts"), "c");
+  assert.equal((await make(["src/**/*.ts", "!src/**/*.test.ts"]).status()).inventoryChanged, true);
+  assert.deepEqual(make(["**/*.ts", "!**/*.test.ts"]).list()[0].subject, ["src/a.ts", "src/c.ts", "src/nested/b.ts"]);
+  assert.throws(() => make(["missing/**/*.ts"]), /matched no files/);
+  assert.throws(() => make(["src/**/*.ts", "src/**/*.ts"]), /distinct/);
+  assert.throws(() => make(["!src/a.ts"]), /distinct|glob/);
+  assert.throws(() => make(["../**/*.ts"]), /project-relative/);
+});

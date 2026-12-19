@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import { globSync, statSync } from "node:fs";
 import { mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { isAbsolute, join, matchesGlob, relative, resolve, sep } from "node:path";
 import { observed, type CheckObservation } from "./observation.ts";
 
 export type ObligationOutcome = "passed" | "violation" | "inconclusive" | "not-run";
@@ -39,12 +40,31 @@ function ordered<T extends { id: string }>(values: readonly T[], label: string):
   return [...values].sort(compare);
 }
 
-function files(paths: readonly string[]): string[] {
-  if (!paths.length || paths.some((path) => !path || isAbsolute(path) || path.includes(":") || path.includes("\\") ||
-    path.split("/").some((part) => !part || part === "." || part === "..") || path === "proof-obligations.lock")) {
-    throw new TypeError("Tracked inputs must be explicit project-relative files outside verification output");
+const magic = /[*?[\]{}()!+@]/;
+
+/** Resolve explicit paths and glob patterns to a sorted project-relative file list. */
+function files(root: string, patterns: readonly string[]): string[] {
+  const include = patterns.filter((pattern) => !pattern.startsWith("!"));
+  const exclude = patterns.filter((pattern) => pattern.startsWith("!")).map((pattern) => pattern.slice(1));
+  if (!include.length || patterns.some((pattern, index) => patterns.indexOf(pattern) !== index) ||
+    [...include, ...exclude].some((path) => !path || isAbsolute(path) || path.includes(":") || path.includes("\\") ||
+      path.split("/").some((part) => !part || part === "." || part === "..") || path === "proof-obligations.lock")) {
+    throw new TypeError("Tracked inputs must be distinct project-relative files or glob patterns outside verification output");
   }
-  return [...new Set(paths)].sort();
+  const found = new Set<string>();
+  for (const pattern of include) {
+    if (!magic.test(pattern)) { found.add(pattern); continue; }
+    const before = found.size;
+    const matches = globSync(pattern, { cwd: root, exclude: (name) => name === "node_modules" || name === ".git" });
+    for (const match of matches) {
+      const path = match.split(sep).join("/");
+      if (path !== "proof-obligations.lock" && statSync(resolve(root, path)).isFile() && !exclude.some((pattern) => matchesGlob(path, pattern))) found.add(path);
+    }
+    if (found.size === before) throw new TypeError(`Tracked input pattern matched no files: ${pattern}`);
+  }
+  const result = [...found].filter((path) => !exclude.some((pattern) => matchesGlob(path, pattern))).sort();
+  if (!result.length) throw new TypeError("Tracked input patterns matched no files");
+  return result;
 }
 
 function validInputs(value: unknown): value is Inputs {
@@ -76,9 +96,10 @@ async function readLock(path: string): Promise<{ relations: unknown; records: Re
 
 /** Create a script-friendly workflow for an explicit relation inventory. */
 export function createObligationWorkflow({ projectRoot = process.cwd(), relations }: Readonly<{ projectRoot?: string; relations: readonly ObligationRelation[] }>) {
+  const root = resolve(projectRoot);
   const config = ordered(relations, "relation").map(({ id, relation, subject, reference, obligations }) => ({
-    id, relation, subject: files(subject), reference: files(reference), obligations: ordered(obligations, `obligation in ${id}`).map(({ id, statement, correspondence, bindings = [] }) => ({
-      id, statement, ...(correspondence ? { correspondence: { ...correspondence } } : {}), bindings: ordered(bindings, `binding in ${id}`).map(({ id, files: inputs, selection, run }) => ({ id, files: files(inputs), selection: selection === undefined ? undefined : observed(selection), run })),
+    id, relation, subject: files(root, subject), reference: files(root, reference), obligations: ordered(obligations, `obligation in ${id}`).map(({ id, statement, correspondence, bindings = [] }) => ({
+      id, statement, ...(correspondence ? { correspondence: { ...correspondence } } : {}), bindings: ordered(bindings, `binding in ${id}`).map(({ id, files: inputs, selection, run }) => ({ id, files: files(root, inputs), selection: selection === undefined ? undefined : observed(selection), run })),
     })),
   }));
   function list() {
