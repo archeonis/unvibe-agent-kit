@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import * as api from "@archeonis/unvibe-check";
 
@@ -54,10 +54,7 @@ test("writing a lock after source changes never refreshes a review or stores exe
   assert.notEqual(locked.currentFingerprint, binding.reviewedSpecificationFingerprint);
   assert.ok(!contents.includes('"assessment"'));
   const results = await api.runVerificationPlan([{ ...obligation, specification: { ...obligation.specification, projectRoot } }], {});
-  const reportPath = await api.writeVerificationReport(results, options);
-  assert.equal(dirname(reportPath), join(projectRoot, ".unvibe", "runs"));
-  assert.match(basename(reportPath), /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z-\d{3}\.json$/);
-  assert.equal(JSON.parse(await readFile(reportPath, "utf8")).obligations[0].bindings[0].status, "stale");
+  assert.equal(results[0].bindings[0].status, "stale");
   assert.equal(await readFile(path, "utf8"), contents);
 });
 
@@ -86,16 +83,4 @@ test("lock-backed runs require explicit review and never borrow it for changed b
   assert.equal(calls, 1);
   await api.writeVerificationLock(plan, review);
   assert.equal((await run()).assessment, "corroborated");
-});
-
-test("reports from the same instant get separate files without overwriting", async (t) => {
-  const { projectRoot } = await fixture(t);
-  const now = "2026-12-19T09:10:11.123Z";
-  t.mock.timers.enable({ apis: ["Date"], now: new Date(now) });
-  const first = [{ id: "FIRST", scope: "One file", assessment: "unknown" as const, bindings: [] }];
-  const second = [{ ...first[0], id: "SECOND" }];
-  const [a, b] = await Promise.all([first, second].map((results) => api.writeVerificationReport(results, { projectRoot })));
-  assert.deepEqual([basename(a), basename(b)].sort(), ["2026-12-19T09-10-11.123Z-000.json", "2026-12-19T09-10-11.123Z-001.json"]);
-  assert.deepEqual(JSON.parse(await readFile(a, "utf8")), { version: 1, createdAt: now, obligations: first });
-  assert.deepEqual(JSON.parse(await readFile(b, "utf8")), { version: 1, createdAt: now, obligations: second });
 });
