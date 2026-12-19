@@ -1,0 +1,47 @@
+import { createHash } from "node:crypto";
+import { resolve } from "node:path";
+import { loadSpecification, selectDeclaration, type DeclarationSelection, type DeclarationTarget, type Specification } from "@archeonis/unvibe-language";
+
+export type SpecificationBinding = Readonly<{
+  specification: string | readonly string[];
+  moduleSources?: ReadonlyMap<string, string>;
+  entry?: string;
+  target: DeclarationTarget;
+  projectRoot?: string;
+}>;
+
+const format = "uv-source-v1";
+
+export function isSpecificationFingerprint(value: unknown): value is string {
+  return typeof value === "string" && value.length === format.length + 65 &&
+    value.startsWith(`${format}:`) && /^[0-9a-f]{64}$/.test(value.slice(format.length + 1));
+}
+
+// Use the graph already loaded for this execution, not a second filesystem read.
+export function fingerprintSelection(spec: Specification, { entry, target }: DeclarationSelection): string {
+  const files = new Map(spec.files.map((file) => [file.path, file]));
+  const closure = new Map<string, { digest: string; imports: string[] }>();
+  const pending = [entry];
+  while (pending.length) {
+    const path = pending.pop()!;
+    if (closure.has(path)) continue;
+    const file = files.get(path);
+    if (file?.sourceDigest === undefined) throw new Error(`Missing loaded source digest for ${JSON.stringify(path)}`);
+    const imports = file.imports.map(({ file }) => file);
+    closure.set(path, { digest: file.sourceDigest, imports });
+    for (const imported of imports) pending.push(imported);
+  }
+  const snapshot = [...closure.keys()].sort().map((path) => [path, closure.get(path)]);
+  const digest = createHash("sha256").update(JSON.stringify([format, entry, target.id, snapshot])).digest("hex");
+  return `${format}:${digest}`;
+}
+
+/** Read the current fingerprint without executing a test or writing review metadata. */
+export async function readSpecificationFingerprint(binding: SpecificationBinding): Promise<string> {
+  const spec = await loadSpecification({
+    projectRoot: resolve(binding.projectRoot ?? process.cwd()),
+    specification: binding.specification,
+    moduleSources: binding.moduleSources,
+  });
+  return fingerprintSelection(spec, selectDeclaration(spec, binding.target, binding.entry));
+}

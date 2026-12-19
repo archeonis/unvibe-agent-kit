@@ -1,7 +1,8 @@
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { loadSpecification, selectDeclaration, type Declaration, type DeclarationSelection, type DeclarationTarget, type Specification } from "@archeonis/unvibe-language";
+import { loadSpecification, selectDeclaration, type Declaration, type DeclarationSelection, type Specification } from "@archeonis/unvibe-language";
 import { observed, type CheckObservation } from "./observation.ts";
+import { fingerprintSelection, isSpecificationFingerprint, type SpecificationBinding } from "./specification-fingerprint.ts";
 
 export type { CheckObservation } from "./observation.ts";
 const methods = ["consistency", "exhaustive", "property", "model", "refinement", "architecture", "metric", "regression"] as const;
@@ -19,17 +20,14 @@ type ClaimMetadata = Readonly<{
   observationScope?: unknown;
 }>;
 
-export type CheckDefinition = ClaimMetadata & Readonly<{
+export type CheckDefinition = SpecificationBinding & ClaimMetadata & Readonly<{
   obligationId?: string;
-  specification: string | readonly string[];
-  moduleSources?: ReadonlyMap<string, string>;
-  entry?: string;
-  target: DeclarationTarget;
   method: VerificationMethod;
   scope: unknown;
   oracle: VerificationOracle;
   regressionId?: string;
-  projectRoot?: string;
+  /** Optional marker captured after reviewing the test against this specification. */
+  reviewedSpecificationFingerprint?: string;
 }>;
 
 export type CheckContext = Readonly<{ spec: Specification; target: Declaration }>;
@@ -44,6 +42,7 @@ export type CheckObservations = Readonly<{
 type ComparisonStage = "specification" | "actual";
 export type CheckFailure =
   | { kind: "setup"; stage: "definition" | "load" | "selection" }
+  | { kind: "setup"; stage: "freshness"; entry: string; targetId: string; reviewedFingerprint: string; currentFingerprint: string }
   | { kind: "execution"; stage: "callback" | "expected" | ComparisonStage | "report" }
   | { kind: "mismatch"; stage: ComparisonStage; expected: CheckObservation; observed: CheckObservation };
 
@@ -105,6 +104,7 @@ export async function check(definition: CheckDefinition, predicate: CheckCallbac
     return new CheckError(failure, definition, cause, diagnostic);
   };
   let validated: CheckCallback | CheckObservations;
+  let reviewedFingerprint: string | undefined;
   try {
     if (!definition || (typeof definition !== "object" && typeof definition !== "function")) {
       throw new TypeError("Expected a check definition with configuration properties");
@@ -116,6 +116,10 @@ export async function check(definition: CheckDefinition, predicate: CheckCallbac
     if (method === "regression") {
       const { regressionId } = definition;
       if (typeof regressionId !== "string" || !regressionId) throw new TypeError("Regression check requires regressionId");
+    }
+    reviewedFingerprint = definition.reviewedSpecificationFingerprint;
+    if (reviewedFingerprint !== undefined && !isSpecificationFingerprint(reviewedFingerprint)) {
+      throw new TypeError("reviewedSpecificationFingerprint must be a uv-source-v1 fingerprint from readSpecificationFingerprint()");
     }
     if (typeof predicate === "function") validated = predicate;
     else {
@@ -139,17 +143,23 @@ export async function check(definition: CheckDefinition, predicate: CheckCallbac
     throw fail({ kind: "setup", stage: "load" }, error);
   }
   let selection: DeclarationSelection;
+  let currentFingerprint: string | undefined;
   try {
     // A loader may update the caller's selection. Preserve the baseline
     // timing and keep the resolved identity stable once the check starts.
     const target = definition.target;
     details = { ...details, target };
     selection = selectDeclaration(spec, target, definition.entry);
+    if (reviewedFingerprint !== undefined) currentFingerprint = fingerprintSelection(spec, selection);
   } catch (error) {
     throw fail({ kind: "setup", stage: "selection" }, error);
   }
   const { entry, target } = selection;
   const targetId = target.id;
+  if (reviewedFingerprint !== undefined && currentFingerprint !== undefined && reviewedFingerprint !== currentFingerprint) {
+    throw fail({ kind: "setup", stage: "freshness", entry, targetId, reviewedFingerprint, currentFingerprint },
+      new Error(`Specification changed for ${targetId} from ${JSON.stringify(entry)} (reviewed ${reviewedFingerprint}, current ${currentFingerprint}). Review the test against the current specification before updating the marker.`));
+  }
   const context = { spec, target };
   let report: ((outcome: CheckReport["outcome"]) => void | Promise<void>) | undefined;
   try {

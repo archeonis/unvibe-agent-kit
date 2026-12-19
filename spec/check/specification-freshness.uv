@@ -1,0 +1,13 @@
+describe "Opt-in review marker for a test bound to a canonical specification. This gate applies after successful loading and selection, before any test observation or execution report. It does not attest to review or semantic correspondence."
+module SpecificationFreshness
+    describe "A versioned fingerprint from the canonical entry, selected declaration, and all and only the entry's transitively loaded files, identified by canonical project-relative paths, source digests and resolved import edges. It is independent of the absolute checkout path and of unselected roots outside this graph."
+    type Fingerprint = String end type
+
+    describe "An omitted marker preserves ordinary test execution; malformed markers are definition failures. Compare the supplied marker against the same loaded graph that the test would receive."
+    predicate MayExecuteAfterSelection(hasMarker : Bool, reviewed : Fingerprint, current : Fingerprint) =
+        hasMarker = false or reviewed = current
+    end predicate
+
+    describe "A stale marker fails setup with the selected entry, declaration and both fingerprints. Reading the current marker never writes or refreshes the reviewed one."
+    predicate IsStale(reviewed : Fingerprint, current : Fingerprint) = reviewed != current end predicate
+end module
