@@ -63,7 +63,7 @@ test("install the public packages and validate and check canonical entries in a 
     import { readFileSync, writeFileSync } from "node:fs";
     import { fileURLToPath } from "node:url";
     import { test } from "node:test";
-    import { challenge, check, CheckError, checkVerificationLock, findDeclaration, readSpecificationFingerprint, runVerificationPlan, writeVerificationLock, writeVerificationReport } from "@archeonis/unvibe-check";
+    import { challenge, check, CheckError, checkVerificationLock, findDeclaration, readSpecificationFingerprint, runLockedVerificationPlan, writeVerificationLock, writeVerificationReport } from "@archeonis/unvibe-check";
     import { createOxlintAdapter } from "@archeonis/unvibe-check/oxlint";
     import { analyzeModel, createSpecificationOracle, evaluateIntegerMembership, validateProject, parseSpecification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     import { check as legacyCheck } from "@archeonis/unvibe-check/legacy";
@@ -89,7 +89,7 @@ test("install the public packages and validate and check canonical entries in a 
       assert.equal(typeof parseSpecification, "function");
       assert.equal(typeof createOxlintAdapter, "function");
       const plan = [{ id: "ADMISSION", specification: definition, scope: "Input at the boundary", bindings: [] }];
-      const results = await runVerificationPlan(plan, {});
+      const results = await runLockedVerificationPlan(plan, {});
       const [unbound] = results;
       assert.equal(unbound.targetId, '["Baseline","Admit"]');
       assert.equal(unbound.assessment, "unknown");

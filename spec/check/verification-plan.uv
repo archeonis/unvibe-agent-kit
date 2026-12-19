@@ -10,6 +10,6 @@ module VerificationPlan
         supported = true and enabled = true and complete = true and unsuppressed = true and ran = true
     end predicate
 
-    describe "The lock is a deterministic snapshot of canonical obligation identities, scope and reviewed bindings. Checking it does not run adapters or change any files; writing it never updates a reviewed fingerprint. Execution results are written separately under .unvibe/runs with a UTC timestamp and collision suffix. A report never overwrites another run or becomes a lock entry."
+    describe "The lock is a deterministic snapshot of canonical obligation identities, scope and reviewed bindings. Checking it does not run adapters or change any files; writing it only records the current fingerprint as reviewed for explicitly selected bindings. Lock-backed execution uses only matching reviews from the lock; changing scope, target, adapter or options invalidates reuse of a review. Execution results are written separately under .unvibe/runs with a UTC timestamp and collision suffix. A report never overwrites another run or becomes a lock entry."
     predicate LockMatches(recorded : String, current : String) = recorded = current end predicate
 end module
