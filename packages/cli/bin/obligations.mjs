@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -13,7 +14,10 @@ export async function run([command, ...args], help) {
     if (values.help) return console.log(help);
     if (positionals.length !== (command === "review" ? 3 : 0)) throw new Error(command === "review"
       ? "Expected RELATION_ID OBLIGATION_ID BINDING_ID" : "Unexpected positional arguments");
-    const config = resolve("obligations.config.mjs");
+    const candidates = ["mjs", "js", "mts", "ts"].map((extension) => resolve(`obligations.config.${extension}`)).filter(existsSync);
+    if (candidates.length !== 1) throw new Error(candidates.length ? `Ambiguous obligations configuration: ${candidates.join(", ")}`
+      : "Missing obligations.config.mjs, .js, .mts or .ts in the current directory");
+    const [config] = candidates;
     const { default: workflow } = await import(pathToFileURL(config).href);
     if (!workflow || !["list", "status", "evaluate", "review"].every((method) => typeof workflow[method] === "function")) {
       throw new Error(`${config} must default-export a createObligationWorkflow() instance`);

@@ -9,7 +9,7 @@ export { runVerificationPlan, type AdapterObservation, type BindingResult, type 
   type VerificationAdapter, type VerificationBinding, type VerificationObligation } from "./verification-plan.ts";
 export { checkVerificationLock, runLockedVerificationPlan, writeVerificationLock,
   type VerificationFileOptions, type VerificationLockCheck, type VerificationLockWriteOptions } from "./verification-files.ts";
-export { deriveResultMembershipPlan, type ResultMembershipPlanOptions } from "./result-membership.ts";
+export { deriveResultMembershipObligations, deriveResultMembershipPlan, type ResultMembershipObligation, type ResultMembershipObligationOptions, type ResultMembershipPlanOptions } from "./result-membership.ts";
 export { createObligationWorkflow, type ObligationBinding, type ObligationCorrespondence, type ObligationOutcome, type ObligationRelation, type ObligationReview } from "./obligations.ts";
 export { formatObligationList, formatObligationStatus } from "./obligation-format.ts";
 export { bindNodeTest, type NodeTestBindingOptions } from "./node-test-binding.ts";
