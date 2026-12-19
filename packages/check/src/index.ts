@@ -11,4 +11,5 @@ export { checkVerificationLock, runLockedVerificationPlan, writeVerificationLock
   type VerificationFileOptions, type VerificationLockCheck, type VerificationLockWriteOptions } from "./verification-files.ts";
 export { deriveResultMembershipPlan, type ResultMembershipPlanOptions } from "./result-membership.ts";
 export { createObligationWorkflow, type ObligationBinding, type ObligationOutcome, type ObligationRelation, type ObligationReview } from "./obligations.ts";
+export { formatObligationList, formatObligationStatus } from "./obligation-format.ts";
 export * from "@archeonis/unvibe-language";
