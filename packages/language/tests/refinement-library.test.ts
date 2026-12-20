@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
-import { compileDeclaration, loadSpecification, mapPoint, recordPoint, setPoint, type Point } from "@archeonis/unvibe-language";
+import { compileDeclaration, loadSpecification, mapPoint, recordPoint, setPoint, variantPoint, RecordPoint, type Point } from "@archeonis/unvibe-language";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const spec = await loadSpecification({ projectRoot, specification: ["examples/core.uv", "stdlib/composition.uv"] });
@@ -66,4 +66,62 @@ test("behavior-coverage: initial witness directions and assignment exports", () 
     assert.deepEqual(initial.truth([...args, empty]), truth(false));
     assert.deepEqual(external.truth([...args, empty]), truth(false));
   }));
+});
+
+
+test("refinement/behavior-input-preservation", () => {
+  const preserves = formed("Behavior", "InputsPreserved");
+  const initial = formed("Behavior", "InitialCorrespondence");
+  const refines = formed("Behavior", "Refines");
+  const empty = setPoint([]);
+  fc.assert(fc.property(fc.bigInt({min: 1n, max: 40n}), (input) => {
+    const offer = recordPoint({label: 1n, input});
+    const visible = recordPoint({...offer.fields,output: 0n});
+    const lts = (hasInput: boolean) => recordPoint({nodes:setPoint([0n,1n]), initial:setPoint([0n]), terminal:setPoint([1n]),
+      labels:setPoint([1n]), inputLabels:setPoint([1n]), edges:hasInput
+        ? setPoint([recordPoint({source:0n,target:1n,observation:variantPoint("Visible",visible)})]) : empty});
+    const sim = setPoint([pair(0n,0n),pair(1n,1n)]);
+    const relation = (retainInput: boolean) => recordPoint({abstract:lts(true),concrete:lts(retainInput),gluing:sim,
+      actions:mapPoint([[1n,variantPoint("Label",1n)]]),observations:retainInput ? setPoint([pair(visible,visible)]) : empty,
+      inputs:retainInput ? setPoint([pair(offer,offer)]) : empty,translations:empty,requiredInitial:setPoint([0n])});
+    const codes = Array<Point>(8).fill(quote);
+    for (const available of [true,false]) {
+      const args = [...codes,relation(available)];
+      assert.deepEqual(initial.truth([...args,sim]),truth(true));
+      assert.deepEqual(preserves.truth([...args,sim]),truth(available));
+      // requireProgress=false isolates loss of the offered input from deadlock checks.
+      assert.deepEqual(refines.truth([...args,false]),truth(available));
+    }
+  }), {numRuns: 20});
+});
+
+test("refinement/assignment-is-not-refinement", async () => {
+  const model = await loadSpecification({projectRoot, specification:["tests/fixtures/composition-assignment.uv","stdlib/composition.uv"]});
+  const scope = {carrier:setPoint([])};
+  const compile = (module: string, name: string) => {
+    const result = compileDeclaration(model, JSON.stringify([module,name]), undefined, scope);
+    assert.equal(result.kind,"formed");
+    return result;
+  };
+  const fixture = (name: string, args: readonly Point[] = []) => {
+    const result = compile("AssignmentFixture", name).point(args);
+    assert.equal(result.kind,"point");
+    return result.value;
+  };
+  const I=fixture("IntCode"), E=fixture("UnitCode"), L=fixture("StringCode");
+  const args=[I,E,L,I,E];
+  const assignment=fixture("Assignment",["Alice"]);
+  assert.ok(assignment instanceof RecordPoint);
+  const role=assignment.fields.roleRefinement;
+  const asAssignment=compile("Composition","ParticipantAssignment"), asRefinement=compile("Role","ValidRefinement");
+  assert.deepEqual(asAssignment.member(args,assignment),{kind:"membership",member:true});
+  assert.deepEqual(asAssignment.member(args,role),{kind:"membership",member:false});
+  assert.deepEqual(asRefinement.member([I,L,I,E],assignment),{kind:"membership",member:false});
+  assert.deepEqual(asRefinement.member([I,L,I,E],role),{kind:"membership",member:true});
+  // A shaped plan can have no assignments, but it does not then meet the
+  // separate participant coverage claim, despite the valid role witness above.
+  const unassigned=recordPoint({session:fixture("Meeting"),assignments:mapPoint([])});
+  assert.deepEqual(compile("Composition","Plan").member(args,unassigned),{kind:"membership",member:true});
+  assert.deepEqual(compile("Composition","AssignmentsOK").truth([...args,unassigned]),truth(false));
+  assert.deepEqual(compile("Composition","AssignedPlan").member(args,unassigned),{kind:"membership",member:false});
 });
