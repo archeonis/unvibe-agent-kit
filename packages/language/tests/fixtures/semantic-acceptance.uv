@@ -1,0 +1,68 @@
+import "../../stdlib/refinement.uv"
+import "../../stdlib/operation.uv"
+import "../../stdlib/collection.uv"
+
+module Acceptance
+    requires
+        Refinement.Covers Refinement.Pair Refinement.Included
+        Operation.Contract Operation.Total
+        Collection.FieldSet
+    end requires
+
+    type IntMember = 5 belongs to Int end type
+    type SingletonMember = 5 belongs to 5 end type
+    type SingletonNonmember = 6 belongs to 5 end type
+    type Add = 5+1 end type
+    type DomainOperand = Int+1 end type
+    type IntQuote = Quote(Int) belongs to U₀ end type
+    type PointQuote = Quote(5) belongs to U₀ end type
+    type LowUniverse = Quote(U₀) belongs to U₀ end type
+    type HigherUniverse = Quote(U₀) belongs to U₁ end type
+    type Unquote = El(Quote(Int)) end type
+    type UnquoteDomain = El(Int) end type
+    type Five = 5 end type
+    type AddAlias = Five+1 end type
+    type DomainBody:Int = Int end type
+    type WrongResult:Int = "5" end type
+    type Positive(n:Int) = n>0 end type
+    type BooleanMember = true belongs to Bool end type
+    type TruthIsNotBoolean = Unit belongs to Bool end type
+    type BooleanConditional = if true then 5 else 6 end type
+    type Lookup = map 0->1 end map[1] end type
+    type UndefinedTruth = Lookup=1 end type
+    type DecisiveAnd = Never and UndefinedTruth end type
+    type DecisiveOr = Unit or UndefinedTruth end type
+    type NegatedUndefined = not UndefinedTruth end type
+    type Empty = Restricted(Int,x=>Never) end type
+    type EmptyMembers = cardinality(Members(Empty))>0 end type
+    type Distinct = 5=Restricted(Int,x=>x=5) end type
+    type LookupDefined = defined(Lookup) end type
+    type SymbolicTruth = Restricted(Unit,u=>UndefinedTruth) end type
+    type DescriptorDefined = defined(SymbolicTruth) end type
+    type TruthDefined = DefinedTruth(SymbolicTruth) end type
+    type IncompleteDefined = defined(Members(Int)) end type
+    type IncompleteTruthDefined = DefinedTruth(cardinality(Members(Int))>0) end type
+    type Person = product name:String end product end type
+    type ExactPerson = Intersect(Person,Collection.FieldSet(set["name"])) end type
+    type OpenField = product a:5 end product end type
+    type ExactRecord = record a:5 end record end type
+    type DomainFieldPoint = record T:Int end record end type
+    type Box = product T:U₀,item:El(T) end product end type
+    type IntCode = Quote(Int) end type
+    type DuplicateMap = map record id:1 end record -> 1, record id:1 end record -> 2 end map end type
+    type Mixed = Union(Int,String) end type
+    type Tagged = sum I:Int,S:String end sum end type
+    type ScopedInt = 3 in Members(Int) end type
+    type PointSet = 3 in set[1+2] end type
+    type VacuousAll = forall x:Never where Never end forall end type
+    type VacuousExists = exists x:Never where Unit end exists end type
+    type Chain = recursive X . sum End:Unit, Next:X end sum end type
+    type AliasCycle = AliasCycle end type
+    type IdentityRelation = Restricted(Refinement.Pair(Quote(Int),Quote(Int)),p=>p.concrete=p.abstract) end type
+    type IdentityCovers = Refinement.Covers(Quote(Int),Quote(Int),Quote(IdentityRelation)) end type
+    type ScopedRelation = Set(Refinement.Pair(Quote(Restricted(Int,n=>n>=0)),Quote(Int))) end type
+    type Forward = Operation.Contract(Quote(Int),Quote(Int)) end type
+    type Removed = record domain:set[0],outcomes:set[] end record end type
+    type Inclusion = Refinement.Included(Quote(Forward),Quote(Restricted(Forward,m=>m=Removed))) end type
+    type MissingTotality = Operation.Total(Quote(Int),Quote(Int),Removed) end type
+end module
