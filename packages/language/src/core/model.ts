@@ -65,6 +65,8 @@ export type Specification = Readonly<{
   files: readonly LoadedDocument[];
   symbols: readonly Symbol[];
   references: readonly ResolvedReference[];
+  /** Bare calls with plausible sum labels, to be admitted or rejected during formation. */
+  contextualCalls?: readonly Readonly<{ tag: string; span: Span; unresolved: boolean }>[];
   contracts: readonly ModuleContract[];
   exports: readonly ModuleExport[];
 }>;

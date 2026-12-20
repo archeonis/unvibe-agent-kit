@@ -2,7 +2,7 @@
 
 Baseline implementation: `c6fc051`. This is a formation and fixture inventory, not verification evidence for artifacts or unselected claims.
 
-- `semantic-acceptance.uv` and `../semantic-acceptance.test.ts`: all 30 cases in semantics §12, ordered as in the reference. Case 23 explicitly tracks a heterogeneous-union formation gap (task 3). The test names and result discriminants identify the actual observed judgment.
+- `semantic-acceptance.uv` and `../semantic-acceptance.test.ts`: all 30 cases in semantics §12, ordered as in the reference. Case 23 tracked a heterogeneous-union formation gap at baseline and now asserts the intended membership judgment. The test names and result discriminants identify the actual observed judgment.
 - `bundled-formation-baseline.tsv`: all 346 declarations in the 19 shipped examples and library sources; run `node scripts/audit-semantics.mjs` for a current inventory, or add `--strict` for the completion gate. Do not equate the 249 formed declarations with successful executions or update the baseline to hide regressions.
 - The five symbols listed in `reference/verification-selections.json` are checked for presence and reported without execution by the audit. §12/28–30 exercises model-level refinement and totality with an independent explicit carrier. Task 9 must execute the named core example claims and the illustrative quality case separately; the latter cannot establish measured runtime evidence. Annotated contracts that take parameters still need admitted valuations or independent proofs.
 
