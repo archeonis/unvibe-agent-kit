@@ -117,8 +117,10 @@ function matrixOracle(families: number, calls: readonly Call[]): boolean {
     multiply(matrix, matrix).join("") !== matrix.join("") || matrix[0] === 2 || matrix[3] === 2));
 }
 
-test("recursion/dense-matrix-oracle", async () => {
-  const { loadSpecificationFromSources } = await import("@archeonis/unvibe-language");
+test("recursion/dense-matrix-oracle", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-size-change-oracle-"));
+  t.after(() => rm(projectRoot, {recursive:true, force:true}));
+  const specification = "graph.uv";
   const outcomes = new Set<boolean>();
   const arguments_ = fc.tuple(fc.nat(4), fc.nat(4));
   const model = fc.array(fc.record({ ring: arguments_, extra: fc.array(fc.tuple(fc.nat(2), arguments_), { maxLength: 2 }) }), { minLength: 1, maxLength: 3 });
@@ -134,10 +136,11 @@ test("recursion/dense-matrix-oracle", async () => {
       return `type F${from}(x:Chain,y:Chain):point Int = match x case End then 0 end case case Next(a) then
         match y case End then 0 end case case Next(b) then ${choice} end case end match end case end match end type`;
     });
-    const spec = await loadSpecificationFromSources([{id:"graph.uv",text:`module G
+    await writeFile(join(projectRoot,specification), `module G
       type Chain = recursive X . sum End:Unit, Next:X end sum end type
       ${definitions.join("\n")}
-    end module`}], {byPath: async () => undefined, byModule: async () => []});
+    end module`);
+    const spec = await loadSpecification({projectRoot,specification});
     const result = compileDeclaration(spec, '["G","F0"]');
     assert.equal(result.kind, expected ? "formed" : "invalid-model");
     if (result.kind === "invalid-model") assert.match(result.reason, /idempotent size-change graph/);
