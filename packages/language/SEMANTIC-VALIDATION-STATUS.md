@@ -13,6 +13,7 @@ This record evaluates the [completion plan](SEMANTIC-VALIDATION-PLAN.md) against
 
 - `256c7d3` adds reviewed semantic selections to Check. Review and evaluation now drift together if the selected judgment, valuation, scope or provenance, evaluator revision, or tracked observer inputs change. A passing reviewed selection is reported separately from artifact conformance.
 - `cb6a9a6` propagates statically known variant labels through exact concatenation and admitted record fields. It still rejects arbitrary runtime strings as ambiguous labels.
+- `92f8e76` gates every name in the normative core registry against a successful expression and a rejected use, plus applicable partiality cases and independently generated map lookups.
 
 ## Criteria still open
 
@@ -21,6 +22,6 @@ This record evaluates the [completion plan](SEMANTIC-VALIDATION-PLAN.md) against
 | 3, 4 | Contextual formation covers known shapes, but not every context that needs inference. Examples include inferring exact labels from general closed computations and dependent projections that cannot recover sufficient rank/shape information from the source. Add regressions for these and define when ambiguity is an invalid judgment. |
 | 5 | The implemented recursion proof uses a common fixed parameter position. Unannotated recursive truth families are supported; unannotated recursive families returning other domains and recursion with changing type arguments remain unsupported. Resolve the accepted termination and result-inference fragment explicitly. |
 | 6 | Identity covers lexical captures, linked transitive definitions, and the implemented recursive encodings. It does not yet have evidence for equivalence of every admissible finite recursive graph representation (e.g. redundant states versus minimal graphs), or a general normalization proof. Do not equate extensional coincidence with identity. |
-| 7, 11 | The minimum acceptance matrix and core operation properties are executable; a per-operation CI matrix of **all** normative positive, invalid and partiality boundaries remains to be demonstrated. Full execution parity of all bundled contracts is not implied by the formation gate. |
+| 7, 11 | The registry matrix gates every name. It does not yet exhaust every overload and semantic boundary, nor establish execution parity of all bundled contracts. |
 
 An explicit carrier is a host attestation, not a proof that the supplied scope was adequate for a real artifact. A bounded adapter result and finite model analysis do not establish implementation liveness. The standard library and CLI use the same linked AST and evaluator; the finite model progress checker is an explicit graph analysis, not a second language parser or semantics mode.
