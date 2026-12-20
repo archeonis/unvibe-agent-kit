@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { encodePoint, identifyScope, languageRevision, pointKey, pointsEqual, RecordPoint, recordPoint, semanticEvaluatorRevision, setPoint, verifySelection,
   type EvaluationScope, type ModelLoadRequest, type Point, type VerificationReport } from "@archeonis/unvibe-language";
-import { createNodeAcquisition, type NodeObservation, type NodeBuild, type NodeObservationAdapter } from "./node-acquisition.ts";
+import { createNodeAcquisition, validateAcquisitionResult, type NodeObservation, type NodeBuild, type NodeObservationAdapter } from "./node-acquisition.ts";
 import { createRegistration, RefinementError, type AdapterRef, type Refinement, type SlotValue, type TrustedClaim } from "./registration.ts";
 
 export type VerificationPlan = Readonly<{ kind: "sample"; inputs: readonly Point[]; scope?: EvaluationScope; seed?: string; timeoutMs?: number }> |
@@ -199,25 +199,24 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       }
       if (!node) return failure("incomplete", "No independent Node acquisition is configured");
       if (!inputs.length) return failure("incomplete", "No nonempty observation attempts were selected");
-      const acquired = await node.acquire({ artifact: concrete.artifact, adapter: concrete.adapter, inputs, timeoutMs: timeoutMs });
+      const acquisition = { artifact: concrete.artifact, adapter: concrete.adapter, inputs, timeoutMs };
+      const acquired = await node.acquire(acquisition);
+      validateAcquisitionResult(acquisition, acquired);
       observations = acquired.observations;
-      if (acquired.artifactDigest !== concrete.artifact.contentDigest || acquired.adapterDigest !== concrete.adapter.digest || observations.length !== inputs.length) return failure("invalid", "Acquisition identity or attempts do not match the registered artifact");
       const outcomes = new Map<string, Point[]>(), reports: VerificationReport[] = [];
       let counterexample: Point | undefined;
       let aggregateRefuted = false;
       let issue: { status: "execution-fault" | "incomplete" | "invalid"; reason: string } | undefined;
       const observedInputKeys = new Set<string>();
-      for (const [index, o] of observations.entries()) {
+      for (const o of observations) {
         const key = pointKey(o.input);
-        if (key !== pointKey(inputs[index])) return failure("invalid", "Observation input differs from its acquisition request");
         attempted.push(o.input);
-        if (!("receipt" in o)) {
+        if ("reason" in o) {
           missing.push(o.input);
           const status = o.kind === "incomplete" ? "incomplete" : "execution-fault";
           if (!issue || status === "execution-fault") issue = { status, reason: o.reason };
           continue;
         }
-        if (!o.receipt) return failure("invalid", "Missing required observation receipt");
         observedInputKeys.add(key);
         const existing = outcomes.get(key) ?? [];
         existing.push(o.concrete);

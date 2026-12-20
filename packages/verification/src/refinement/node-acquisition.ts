@@ -17,10 +17,11 @@ export type NodeBuild = Readonly<{
   /** Export name -> pinned entry module. */
   targets: Readonly<Record<string, string>>;
 }>;
+export type NodeAdapterContext = Readonly<{ artifact: ArtifactRef; adapter: AdapterRef }>;
 export type NodeObservationAdapter = Readonly<{
   id: string; digest: string;
-  arguments(input: Point): readonly unknown[];
-  observe(input: Point, result: TargetOutcome): Point;
+  arguments(input: Point, context: NodeAdapterContext): readonly unknown[];
+  observe(input: Point, result: TargetOutcome, context: NodeAdapterContext): Point;
 }>;
 export type TargetOutcome = Readonly<{ kind: "returned"; value: unknown }> |
   Readonly<{ kind: "target-threw"; value: Readonly<{ name: string; message: string }> }>;
@@ -34,6 +35,30 @@ const canonical = (path: string) => typeof path === "string" && !!path && !isAbs
 const artifactError = (reason: string): never => { throw new RefinementError("artifact", reason); };
 const sorted = (files: readonly BuildFile[]) => [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 const adapterKey = ({id, digest}: { id: string; digest: string }) => JSON.stringify([id, digest]);
+
+function receiptFor({ artifact, adapter }: NodeAdapterContext, index: number, input: string, kind: TargetOutcome["kind"], rawDigest: string, concrete: string): string {
+  return `unvibe-node-receipt-v1:${digest(JSON.stringify([artifact.locator, artifact.revision, artifact.contentDigest, adapter.id,
+    adapter.digest, adapter.target, process.version, index, input, kind, rawDigest, concrete]))}`;
+}
+
+/** Fail closed before using acquisitions as premises, including when a successful attempt lacks its receipt. */
+export function validateAcquisitionResult(request: AcquisitionRequest, received: AcquisitionResult): void {
+  if (received.artifactDigest !== request.artifact.contentDigest || received.adapterDigest !== request.adapter.digest || received.observations.length !== request.inputs.length) {
+    artifactError("Acquisition identity or attempts do not match the registered artifact");
+  }
+  for (const [index, o] of received.observations.entries()) {
+    const input = encodePoint(o.input);
+    if (input !== encodePoint(request.inputs[index])) artifactError("Observation input differs from its acquisition request");
+    if (o.kind !== "returned" && o.kind !== "target-threw") {
+      if (o.kind !== "incomplete" && o.kind !== "execution-fault") artifactError("Unknown acquisition outcome");
+      continue;
+    }
+    if (!o.receipt) artifactError("Missing required observation receipt");
+    if (!/^[0-9a-f]{64}$/.test(o.rawDigest) || o.receipt !== receiptFor(request, index, input, o.kind, o.rawDigest, encodePoint(o.concrete))) {
+      artifactError("Observation receipt does not match the pinned attempt");
+    }
+  }
+}
 
 /** Identity includes source provenance, executable dependency contents and export mapping. */
 export function nodeBuildDigest(build: Pick<NodeBuild, "source" | "output" | "targets">): string {
@@ -118,7 +143,8 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
       build.artifact.contentDigest, process.version, await Promise.all(sorted(build.source).map(fileState)), await Promise.all(sorted(build.output).map(fileState))]));
   }
   return Object.freeze({ fingerprint, async acquire(request: AcquisitionRequest): Promise<AcquisitionResult> {
-    const artifact = { ...request.artifact }, adapter = { ...request.adapter }, inputs = [...request.inputs];
+    const artifact = Object.freeze({ ...request.artifact }), adapter = Object.freeze({ ...request.adapter }), inputs = [...request.inputs];
+    const context: NodeAdapterContext = Object.freeze({ artifact, adapter });
     const timeoutMs = request.timeoutMs ?? 1000;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000 || inputs.length > 10_000) artifactError("Invalid Node observation budget");
     const build = builds.get(artifact.locator) ?? artifactError("Artifact locator is not trusted");
@@ -142,7 +168,7 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
         try {
           if (!isPoint(input)) artifactError("Expected a canonical Node observation input");
           const bytes = encodePoint(input);
-          const raw = await execute(url(entry), allowed, adapter.target, observer.arguments(input), timeoutMs);
+          const raw = await execute(url(entry), allowed, adapter.target, observer.arguments(input, context), timeoutMs);
           if (raw.kind === "invalid") artifactError(raw.reason);
           if (!("value" in raw)) {
             observations.push({ input, kind: raw.kind === "incomplete" ? "incomplete" : "execution-fault", reason: raw.reason });
@@ -150,13 +176,12 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
           }
           const rawDigest = digest(serialize(raw));
           let concrete: Point;
-          try { concrete = observer.observe(input, raw); }
+          try { concrete = observer.observe(input, raw, context); }
           catch {
             observations.push({ input, kind: "execution-fault", reason: `Adapter could not represent ${raw.kind}`, rawDigest, targetOutcome: raw.kind });
             continue;
           }
-          const receipt = `unvibe-node-receipt-v1:${digest(JSON.stringify([artifact.locator, artifact.revision, artifact.contentDigest, adapter.id,
-            adapter.digest, adapter.target, process.version, index, bytes, raw.kind, rawDigest, encodePoint(concrete)]))}`;
+          const receipt = receiptFor(context, index, bytes, raw.kind, rawDigest, encodePoint(concrete));
           observations.push({ input, concrete, kind: raw.kind, receipt, rawDigest });
         } catch (error) {
           if (error instanceof RefinementError) throw error;

@@ -33,8 +33,16 @@ export function infrastructure() { process.exit(1); }`;
   };
   const artifact = { locator: "entry.ts", revision: "example", contentDigest: nodeBuildDigest(files) };
   const adapter: NodeObservationAdapter = {
-    id: "fixture", digest: "trusted-adapter-fixture", arguments: (input) => [input],
-    observe(input, result) {
+    id: "fixture", digest: "trusted-adapter-fixture", arguments(input, context) {
+      assert.deepEqual(context.artifact, artifact);
+      assert.equal(context.adapter.id, "fixture");
+      assert.ok(Object.isFrozen(context) && Object.isFrozen(context.artifact) && Object.isFrozen(context.adapter));
+      assert.deepEqual(Object.keys(context).sort(), ["adapter", "artifact"]);
+      return [input];
+    },
+    observe(input, result, context) {
+      assert.deepEqual(context.artifact, artifact);
+      assert.ok(Object.hasOwn(files.targets, context.adapter.target));
       if (result.kind === "target-threw") return recordPoint({input, name: result.value.name, message: result.value.message});
       assert.equal(typeof result.value, "bigint");
       return result.value;
