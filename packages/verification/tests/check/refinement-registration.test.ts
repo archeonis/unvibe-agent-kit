@@ -120,3 +120,27 @@ test("refinement cannot discard a recursive point premise when quoting an endpoi
     if (observed.status === "verified") assert.deepEqual(observed.evidence.prerequisites, direct.prerequisites);
   }
 });
+
+test("deferred endpoint admission is recorded and rechecked with the selected carrier", async () => {
+  const policy = { digest: "scope-binding", verifierId: "fixture", verifierDigest: "revision", requiredCoverage: "complete", allowScopedProof: true, acceptedArtifactAdapters: [] } as const;
+  const runtime = createUnvibe({ policies: [{ policy }] });
+  const loaded = await runtime.load({ roots: [{ id: "scoped.uv", text: `import "./refinement.uv"
+    module M requires Refinement.* end requires
+      type A = Int end type
+      type Scoped(x:Restricted(Int,n=>n in Members(Int))) = x end type
+      type Strict(x:Restricted(Int,n=>n>1)) = x end type
+    end module` }], resolver });
+  assert.equal(loaded.status, "loaded");
+  const model = loaded.model.digest;
+  const abstract = {kind:"model",descriptor:{model,symbol:{module:"M",name:"A"},arguments:[]}} as const;
+  const register = (name: string) => runtime.refinement({ id: name, abstract, concrete: {kind:"model",descriptor:{model,symbol:{module:"M",name},arguments:[1n]}},
+    claim: {model,family:{module:"Refinement",name:"Included"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"}]}, evidenceSlots:[] });
+  assert.throws(() => register("Strict"), {status:"invalid"});
+  const refinement = register("Scoped");
+  assert.ok(refinement.obligations.some(({kind,endpoint}) => kind === "endpoint-admission" && endpoint === "concrete"));
+  assert.ok(refinement.obligations.some(({kind}) => kind === "claim-admission"));
+  assert.throws(() => runtime.instantiate(refinement), {status:"incomplete"});
+  const verify = (carrier: ReturnType<typeof setPoint>) => runtime.verify(refinement,{policy,plan:{kind:"complete-finite",inputs:[],scope:{carrier}}});
+  assert.equal((await verify(setPoint([1n]))).status,"verified");
+  assert.equal((await verify(setPoint([2n]))).status,"invalid");
+});
