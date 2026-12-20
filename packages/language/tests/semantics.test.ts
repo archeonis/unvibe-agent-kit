@@ -484,7 +484,12 @@ test("descriptor equality normalizes lexical captures, field order and recursive
   type B = sum Next:A end sum end type
   type C = sum Next:D, End:Unit end sum end type
   type D = sum Next:C end sum end type
-  type GraphEquality = Quote(A) = Quote(C) and Quote(A) != Quote(B) end type
+  type Single = recursive X . sum End:Unit, Next:X end sum end type
+  type Left = sum End:Unit, Next:Right end sum end type
+  type Right = sum Next:Left, End:Unit end sum end type
+  type Expanded = sum End:Unit, Next:Single end sum end type
+  type GraphEquality = Quote(A) = Quote(C) and Quote(A) != Quote(B)
+    and Quote(Single)=Quote(Left) and Quote(Single)=Quote(Expanded) end type
   type LocalEquality = (recursive X . sum End:Unit, Next:X end sum) = (recursive Y . sum Next:Y, End:Unit end sum) end type
   type VacuousBinder(T:U₀) = Quote(recursive Unused . List(El(T))) = Quote(List(El(T))) end type
   type IntCode:U₀ = Quote(Int) end type
@@ -739,4 +744,18 @@ test("static tags flow through exact string computations and admitted fields", a
     assert.deepEqual(inspect.truth([recordPoint({ label: "Item" }), n]), { kind: "truth", value: true });
     assert.deepEqual(inspect.admits([recordPoint({ label: "Other" }), n]), { kind: "admission", admitted: false });
   }));
+});
+
+test("recursive graph identity ignores redundant states but retains changed labels", async (t) => {
+  await fc.assert(fc.asyncProperty(fc.integer({ min: 2, max: 8 }), fc.nat(40), async (size, marker) => {
+    const names = Array.from({ length: size }, (_, i) => `Node${i}`);
+    const declarations = (stem: string, extra: boolean) => names.map((name, i) =>
+      `type ${stem}${name} = sum End:${marker}, Next:${stem}${names[(i + 1) % size]}${extra && i === size - 1 ? ", Extra:Unit" : ""} end sum end type`);
+    const prepare = await compile(t, `type Single = recursive X . sum End:${marker}, Next:X end sum end type
+      ${[...declarations("A", false), ...declarations("B", true)].join("\n")}
+      type Same = Quote(Single)=Quote(ANode0) and Quote(Single)!=Quote(BNode0) end type`);
+    const same = prepare("Same");
+    assert.equal(same.kind, "formed");
+    assert.deepEqual(same.truth([]), { kind: "truth", value: true });
+  }), { numRuns: 20 });
 });
