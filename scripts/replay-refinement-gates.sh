@@ -122,8 +122,8 @@ checkpoint 'Task 05: check contextual formation and rank constraints'
 git read-tree --reset -u beb3695
 termination_checks
 npm run build:libraries
-node --test packages/language/tests/size-change.test.ts
-checkpoint 'Task 06: check termination against the independent dense oracle'
+node --test packages/language/tests/{size-change,semantics}.test.ts
+checkpoint 'Task 06: check termination and generated recursive graph identity'
 
 git read-tree --reset -u ec50f2a
 termination_checks
@@ -160,6 +160,7 @@ const result = await runtime.load({ roots: [{ id: "rank.uv", text: `import "./re
   module Replay requires Refinement.* end requires
     type A = Int end type
     type TooHigh(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else U₁ end type
+    type NestedHigh(x:Restricted(Int,n=>n in Members(Int))) = List(if x=0 then U₀ else U₁) end type
     type Admissible(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else Int end type
   end module` }], resolver: { async byPath(_, path) {
     return { id:path.slice(2), text:await readFile(new URL(import.meta.resolve("@archeonis/unvibe-language/stdlib/"+path.slice(2))),"utf8") };
@@ -170,6 +171,7 @@ const endpoint = (name, args) => ({kind:"model",descriptor:{model,symbol:{module
 const register = (name) => runtime.refinement({id:name,abstract:endpoint("A",[]),concrete:endpoint(name,[1n]),
   claim:{model,family:{module:"Refinement",name:"Included"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"}]},evidenceSlots:[]});
 assert.throws(() => register("TooHigh"), {status:"invalid"});
+assert.throws(() => register("NestedHigh"), {status:"invalid"});
 assert.equal(runtime.instantiate(register("Admissible"),[],{carrier:setPoint([1n])}).args.length,2);
 JS
 checkpoint 'Task 09: reject bad rank and witness orientation before deferred admission'
