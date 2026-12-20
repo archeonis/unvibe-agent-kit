@@ -238,19 +238,17 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       if (roles === builtinRoles.get("Operation.Refines")) checkOperationOrientation(selected.args[4]);
       return selected.args;
     };
-    if (slots.size) {
-      preflight(() => {
-        const prefix: Point[] = [];
-        for (let index = 0; index < claim.arguments.length; index++) {
-          const value = getArgument(index, new Map());
-          if (value === undefined) break;
-          prefix.push(value);
-        }
-        const admission = formed.admitsPrefix(prefix);
-        if (admission.kind !== "admission" || !admission.admitted) rejectJudgment("shape", "Known claim argument admission failed", admission);
-      }, deferClaim);
-      deferClaim();
-    } else preflight(() => { validateArguments(new Map()); }, deferClaim);
+    const known = claim.arguments.map((_, index) => {
+      let value: Point | undefined;
+      preflight(() => { value = getArgument(index, new Map()); }, deferClaim);
+      return value;
+    });
+    preflight(() => {
+      const admission = formed.admitsKnown(known);
+      if (admission.kind !== "partial-admission" || !admission.admitted) rejectJudgment("shape", "Known claim argument admission failed", admission);
+      if (admission.deferred) deferClaim();
+      else if (roles === builtinRoles.get("Operation.Refines")) checkOperationOrientation(known[4]!);
+    }, deferClaim);
     const digest = `unvibe-refinement-v1:${hash(JSON.stringify([id, refKey(abstract.descriptor), refKey(concrete.descriptor),
       concrete.kind === "artifact" ? [concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,
         concrete.adapter.id, concrete.adapter.digest, concrete.adapter.target] : null,
