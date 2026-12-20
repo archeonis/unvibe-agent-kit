@@ -873,18 +873,18 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const { tag, payload } = branch.pattern;
       const shape = subject.fields!.get(tag);
       if (!shape) return invalid(branch.pattern, `Unknown match tag ${JSON.stringify(tag)}`);
-      const local = payload ? extend(scope, payload.name, descendant(slot(payload, payload.name, shape.bound, true, true, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling), subject)) : scope;
+      const local = payload ? extend(scope, payload.name, descendant({ ...slot(payload, payload.name, shape.bound, true, true, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling), staticString: shape.staticString }, subject)) : scope;
       return [tag, { payload, body: form(branch.body, local, expected) }] as const;
     }));
     const bodies = [...branches.values()].map(({ body }) => body);
     const shape = bodies.reduce<Shape>(alternatives, { bound: "Never" });
-    return plan(node, shape.bound, bodies.every((body) => body.point), bodies.every((body) => body.comparable), (env) => {
+    return { ...plan(node, shape.bound, bodies.every((body) => body.point), bodies.every((body) => body.comparable), (env) => {
       const value = actual(node.subject, subject.evaluate(env));
       if (!(value instanceof VariantPoint)) return invalid(node.subject, "Expected a variant point");
       const branch = branches.get(value.tag);
       if (!branch) return undefinedAt(node, "No matching variant case");
       return branch.body.evaluate(branch.payload ? new Map([...env, [branch.payload.name, point(value.payload)]]) : env);
-    }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling);
+    }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling), staticString: shape.staticString };
   }
   function completeScope(node: Located): EvaluationScope {
     if (!scope?.carrier) return stop("incomplete", "Complete scoped enumeration requires an explicit finite carrier", node.span);
@@ -926,7 +926,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (name) {
         const origin = binding.kind === "domain-binding" ? {} : iterationOrigin(source);
         localScope = extend(localScope, name, { ...slot(binding, name, element.bound, true, true, element.element, element.fields, element.key, element.quoted, element.universe, element.ceiling),
-          ...(tag === undefined ? origin : { origin: strict(origin.origin) }) });
+          ...(tag === undefined ? origin : { origin: strict(origin.origin) }), staticString: element.staticString });
       }
       return { source, name, tag, single, typed: binding.kind === "domain-binding" };
     });

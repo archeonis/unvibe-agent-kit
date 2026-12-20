@@ -723,11 +723,18 @@ test("static tags flow through exact string computations and admitted fields", a
     type Build(n:Int):Tagged = Variant(Label,n) end type
     type Fields = product label:"Item" end product end type
     type Test(r:Fields,n:Int) = TagIs(Build(n),r.label) end type
+    type Selector = sum Left:"I", Right:"I" end sum end type
+    type Choose(s:Selector) = match s case Left(k) then k ++ "tem" end case case Right(k) then k ++ "tem" end case end match end type
+    type FromMatch(s:Selector,n:Int) = TagIs(Build(n),Choose(s)) end type
+    type FromSet(n:Int) = forall label in set["Item"] where TagIs(Build(n),label) end forall end type
     type NotStatic(s:String,n:Int) = TagIs(Build(n),s) end type`);
-  const build = prepare("Build"), inspect = prepare("Test");
+  const build = prepare("Build"), inspect = prepare("Test"), match = prepare("FromMatch"), quantified = prepare("FromSet");
   assert.equal(build.kind, "formed"); assert.equal(inspect.kind, "formed");
   assert.equal(prepare("NotStatic").kind, "invalid-model");
-  fc.assert(fc.property(fc.bigInt({ min: -99n, max: 99n }), (n) => {
+  assert.equal(match.kind, "formed"); assert.equal(quantified.kind, "formed");
+  fc.assert(fc.property(fc.bigInt({ min: -99n, max: 99n }), fc.constantFrom("Left", "Right"), (n, tag) => {
+    assert.deepEqual(match.truth([variantPoint(tag, "I"), n]), { kind: "truth", value: true });
+    assert.deepEqual(quantified.truth([n]), { kind: "truth", value: true });
     assert.deepEqual(build.point([n]), { kind: "point", value: variantPoint("Item", n) });
     assert.deepEqual(inspect.truth([recordPoint({ label: "Item" }), n]), { kind: "truth", value: true });
     assert.deepEqual(inspect.admits([recordPoint({ label: "Other" }), n]), { kind: "admission", admitted: false });
