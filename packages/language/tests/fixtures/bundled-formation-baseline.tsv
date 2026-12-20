@@ -1,0 +1,347 @@
+file	declaration	formation	diagnostic
+examples/account.uv	AccountExample.AccountGraph	formed	-
+examples/account.uv	AccountExample.Amount	formed	-
+examples/account.uv	AccountExample.Balance	formed	-
+examples/account.uv	AccountExample.Inc	formed	-
+examples/account.uv	AccountExample.ProgressClaim	formed	-
+examples/account.uv	AccountExample.Withdrawal	formed	-
+examples/account.uv	AccountExample.WithdrawalArguments	formed	-
+examples/account.uv	AccountExample.WithdrawalStep	formed	-
+stdlib/architecture.uv	Architecture.AcyclicImports	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.AdapterImplementation	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.BehaviorCompatible	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.BehaviorContracts	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.Behavioral	formed	-
+stdlib/architecture.uv	Architecture.Binding	formed	-
+stdlib/architecture.uv	Architecture.BindingTarget	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.CapDirection	formed	-
+stdlib/architecture.uv	Architecture.Capability	formed	-
+stdlib/architecture.uv	Architecture.CapabilityMapping	formed	-
+stdlib/architecture.uv	Architecture.Child	formed	-
+stdlib/architecture.uv	Architecture.CompleteArchitecture	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.ComponentArchitecture	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.CrossOwnerAllowed	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.DelegatedOrigin	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.Delegation	formed	-
+stdlib/architecture.uv	Architecture.DelegationsOK	formed	-
+stdlib/architecture.uv	Architecture.DependencyPolicy	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.Design	formed	-
+stdlib/architecture.uv	Architecture.DistributionDirection	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.EdgeGrant	formed	-
+stdlib/architecture.uv	Architecture.EdgeInsideAllowed	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.Element	formed	-
+stdlib/architecture.uv	Architecture.ElementKind	formed	-
+stdlib/architecture.uv	Architecture.EntryPoints	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.ExportGrant	formed	-
+stdlib/architecture.uv	Architecture.ExportPurpose	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.ExternalSDKIsolation	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.Granted	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.Hierarchy	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.HierarchyOK	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.ImplementationUnit	formed	-
+stdlib/architecture.uv	Architecture.Instance	formed	-
+stdlib/architecture.uv	Architecture.Layer	formed	-
+stdlib/architecture.uv	Architecture.LayerIsolation	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.LayerOf	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.LinkedDesign	formed	-
+stdlib/architecture.uv	Architecture.Mapped	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.Model	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.NoForbiddenDeclarations	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.OriginArtifact	formed	-
+stdlib/architecture.uv	Architecture.Owner	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.Ownership	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.Package	formed	-
+stdlib/architecture.uv	Architecture.Parent	formed	-
+stdlib/architecture.uv	Architecture.PublicExports	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.PublicTarget	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.References	formed	-
+stdlib/architecture.uv	Architecture.RequiredCoverage	formed	-
+stdlib/architecture.uv	Architecture.RoleCoverage	formed	-
+stdlib/architecture.uv	Architecture.RoleDecl	formed	-
+stdlib/architecture.uv	Architecture.SDKAllowed	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.SameOwnerAllowed	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.SharedAllowed	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.SignatureSafe	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.UnitsOK	formed	-
+stdlib/architecture.uv	Architecture.ValidBehaviorContracts	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/architecture.uv	Architecture.ValidDesign	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+stdlib/behavior.uv	Behavior.Action	formed	-
+stdlib/behavior.uv	Behavior.ActionTarget	formed	-
+stdlib/behavior.uv	Behavior.Context	formed	-
+stdlib/behavior.uv	Behavior.DeadlockFree	formed	-
+stdlib/behavior.uv	Behavior.Edge	formed	-
+stdlib/behavior.uv	Behavior.EffectiveNext	formed	-
+stdlib/behavior.uv	Behavior.ExternalInitialPreserved	formed	-
+stdlib/behavior.uv	Behavior.GreatestSimulation	formed	-
+stdlib/behavior.uv	Behavior.InitialCorrespondence	formed	-
+stdlib/behavior.uv	Behavior.InputsPreserved	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/behavior.uv	Behavior.Integrity	formed	-
+stdlib/behavior.uv	Behavior.LTS	formed	-
+stdlib/behavior.uv	Behavior.Machine	formed	-
+stdlib/behavior.uv	Behavior.MachineIntegrity	formed	-
+stdlib/behavior.uv	Behavior.MappedRefinement	formed	-
+stdlib/behavior.uv	Behavior.Match	formed	-
+stdlib/behavior.uv	Behavior.Next	formed	-
+stdlib/behavior.uv	Behavior.NoPreterminalCycles	formed	-
+stdlib/behavior.uv	Behavior.NoSilentDivergence	formed	-
+stdlib/behavior.uv	Behavior.Observation	formed	-
+stdlib/behavior.uv	Behavior.Offer	formed	-
+stdlib/behavior.uv	Behavior.OfferedInputs	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/behavior.uv	Behavior.PreterminalGraph	formed	-
+stdlib/behavior.uv	Behavior.PreterminalReachable	formed	-
+stdlib/behavior.uv	Behavior.Progress	formed	-
+stdlib/behavior.uv	Behavior.Project	formed	-
+stdlib/behavior.uv	Behavior.ReachableStates	formed	-
+stdlib/behavior.uv	Behavior.RefinementRecord	formed	-
+stdlib/behavior.uv	Behavior.Refines	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/behavior.uv	Behavior.SilentGraph	formed	-
+stdlib/behavior.uv	Behavior.TerminalCorrespondence	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/behavior.uv	Behavior.Terminates	formed	-
+stdlib/behavior.uv	Behavior.Underlying	formed	-
+stdlib/behavior.uv	Behavior.ValidLTS	formed	-
+stdlib/behavior.uv	Behavior.ValidMachine	formed	-
+stdlib/behavior.uv	Behavior.ValidMaps	formed	-
+stdlib/behavior.uv	Behavior.ValidRefinement	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/behavior.uv	Behavior.Visible	formed	-
+stdlib/behavior.uv	Behavior.WeakVisible	formed	-
+examples/choice.uv	ChoiceExample.Bystander	invalid-model	stdlib/role.uv:54:76: Recursive call does not descend into the first parameter
+examples/choice.uv	ChoiceExample.Client	invalid-model	stdlib/role.uv:54:76: Recursive call does not descend into the first parameter
+examples/choice.uv	ChoiceExample.Coordinator	invalid-model	stdlib/role.uv:54:76: Recursive call does not descend into the first parameter
+examples/choice.uv	ChoiceExample.ObserverClaim	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+examples/choice.uv	ChoiceExample.Payload	formed	-
+examples/choice.uv	ChoiceExample.Protocol	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+stdlib/collection.uv	Collection.ContainsAll	formed	-
+stdlib/collection.uv	Collection.Count	formed	-
+stdlib/collection.uv	Collection.Disjoint	formed	-
+stdlib/collection.uv	Collection.FieldSet	formed	-
+stdlib/collection.uv	Collection.Indices	formed	-
+stdlib/collection.uv	Collection.NonEmptyList	formed	-
+stdlib/collection.uv	Collection.NonEmptySet	formed	-
+stdlib/collection.uv	Collection.Subset	formed	-
+stdlib/collection.uv	Collection.ToSet	formed	-
+stdlib/collection.uv	Collection.UniqueList	formed	-
+examples/component.uv	ComponentExample.API	formed	-
+examples/component.uv	ComponentExample.Checked	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+examples/component.uv	ComponentExample.Design	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+examples/component.uv	ComponentExample.Inventory	formed	-
+examples/component.uv	ComponentExample.Model	invalid-model	stdlib/architecture.uv:161:71: Expected a finite collection point
+examples/component.uv	ComponentExample.Snapshot	formed	-
+stdlib/composition.uv	Composition.AdmittedState	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.Aligned	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.Authorized	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.Binding	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.BindingsOK	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.Bound	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.BoundPlan	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.Compatible	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.Endpoint	formed	-
+stdlib/composition.uv	Composition.Initial	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.Offered	formed	-
+stdlib/composition.uv	Composition.Outgoing	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.Plan	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.Put	formed	-
+stdlib/composition.uv	Composition.Raw	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.Reachable	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.ReceiveLabel	formed	-
+stdlib/composition.uv	Composition.Receptive	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.SendLabel	formed	-
+stdlib/composition.uv	Composition.Silent	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.SilentGraph	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.State	formed	-
+stdlib/composition.uv	Composition.ToLTS	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.ValidComposition	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.WeakRaw	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/composition.uv	Composition.WireSafe	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+examples/core.uv	CoreExample.Aged	formed	-
+examples/core.uv	CoreExample.Box	formed	-
+examples/core.uv	CoreExample.ClosedPerson	formed	-
+examples/core.uv	CoreExample.ExtendedPerson	formed	-
+examples/core.uv	CoreExample.Identity	formed	-
+examples/core.uv	CoreExample.IdentityAbstraction	formed	-
+examples/core.uv	CoreExample.IdentityGraph	formed	-
+examples/core.uv	CoreExample.IdentityRefinement	formed	-
+examples/core.uv	CoreExample.Named	formed	-
+examples/core.uv	CoreExample.Narrow	formed	-
+examples/core.uv	CoreExample.NarrowGraph	formed	-
+examples/core.uv	CoreExample.Pair	formed	-
+examples/core.uv	CoreExample.Person	formed	-
+examples/core.uv	CoreExample.Positive	formed	-
+examples/core.uv	CoreExample.PositiveClaim	formed	-
+examples/core.uv	CoreExample.SelectType	formed	-
+examples/core.uv	CoreExample.Small	formed	-
+stdlib/graph.uv	Graph.Acyclic	formed	-
+stdlib/graph.uv	Graph.Closure	formed	-
+stdlib/graph.uv	Graph.Induced	formed	-
+stdlib/graph.uv	Graph.Integrity	formed	-
+stdlib/graph.uv	Graph.PositiveClosure	formed	-
+stdlib/graph.uv	Graph.PositiveReachable	formed	-
+stdlib/graph.uv	Graph.Reach	formed	-
+stdlib/graph.uv	Graph.Reachable	formed	-
+stdlib/graph.uv	Graph.Valid	formed	-
+stdlib/graph.uv	Graph.Value	formed	-
+examples/handshake.uv	HandshakeExample.EndpointMachine	formed	-
+examples/handshake.uv	HandshakeExample.Graph	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+examples/handshake.uv	HandshakeExample.MakeBinding	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+examples/handshake.uv	HandshakeExample.Payload	formed	-
+examples/handshake.uv	HandshakeExample.Plan	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+examples/handshake.uv	HandshakeExample.Protocol	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+examples/handshake.uv	HandshakeExample.Validated	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/operation.uv	Operation.Admissible	formed	-
+stdlib/operation.uv	Operation.Applies	formed	-
+stdlib/operation.uv	Operation.Arguments	formed	-
+stdlib/operation.uv	Operation.Contract	formed	-
+stdlib/operation.uv	Operation.Deterministic	formed	-
+stdlib/operation.uv	Operation.FromSteps	formed	-
+stdlib/operation.uv	Operation.Integrity	formed	-
+stdlib/operation.uv	Operation.NonVacuous	formed	-
+stdlib/operation.uv	Operation.Outcomes	formed	-
+stdlib/operation.uv	Operation.RefinementRecord	formed	-
+stdlib/operation.uv	Operation.Refines	formed	-
+stdlib/operation.uv	Operation.Results	formed	-
+stdlib/operation.uv	Operation.Step	formed	-
+stdlib/operation.uv	Operation.ToSteps	formed	-
+stdlib/operation.uv	Operation.Total	formed	-
+stdlib/operation.uv	Operation.ValidRefinement	formed	-
+stdlib/quality.uv	Quality.AcceptedTiming	formed	-
+stdlib/quality.uv	Quality.Accepts	unsupported	stdlib/quality.uv:55:28: El requires a statically known quoted descriptor shape or universe bound
+stdlib/quality.uv	Quality.Applicable	formed	-
+stdlib/quality.uv	Quality.ApplicableObservation	formed	-
+stdlib/quality.uv	Quality.HasViolation	unsupported	stdlib/quality.uv:55:28: El requires a statically known quoted descriptor shape or universe bound
+stdlib/quality.uv	Quality.MeetsAll	unsupported	stdlib/quality.uv:55:28: El requires a statically known quoted descriptor shape or universe bound
+stdlib/quality.uv	Quality.NonEmptySample	formed	-
+stdlib/quality.uv	Quality.Observation	formed	-
+stdlib/quality.uv	Quality.Profile	formed	-
+stdlib/quality.uv	Quality.Requirement	formed	-
+stdlib/quality.uv	Quality.Sample	formed	-
+stdlib/quality.uv	Quality.TimingObservation	formed	-
+stdlib/quality.uv	Quality.Violates	unsupported	stdlib/quality.uv:55:28: El requires a statically known quoted descriptor shape or universe bound
+examples/quality.uv	QualityExample.Acceptable	unsupported	stdlib/quality.uv:55:28: El requires a statically known quoted descriptor shape or universe bound
+examples/quality.uv	QualityExample.SampleObservation	formed	-
+examples/quality.uv	QualityExample.TimingRequirement	formed	-
+stdlib/refinement.uv	Refinement.Covers	formed	-
+stdlib/refinement.uv	Refinement.FieldSet	formed	-
+stdlib/refinement.uv	Refinement.Included	formed	-
+stdlib/refinement.uv	Refinement.Pair	formed	-
+stdlib/relation.uv	Relation.Compose	formed	-
+stdlib/relation.uv	Relation.Converse	formed	-
+stdlib/relation.uv	Relation.Domain	formed	-
+stdlib/relation.uv	Relation.FunctionOn	formed	-
+stdlib/relation.uv	Relation.Functional	formed	-
+stdlib/relation.uv	Relation.Image	formed	-
+stdlib/relation.uv	Relation.MakePair	formed	-
+stdlib/relation.uv	Relation.Pair	formed	-
+stdlib/relation.uv	Relation.Range	formed	-
+stdlib/relation.uv	Relation.Total	formed	-
+stdlib/relation.uv	Relation.Value	formed	-
+stdlib/role.uv	Role.Advance	formed	-
+stdlib/role.uv	Role.Belief	formed	-
+stdlib/role.uv	Role.BuildView	formed	-
+stdlib/role.uv	Role.CanHalt	formed	-
+stdlib/role.uv	Role.Classify	formed	-
+stdlib/role.uv	Role.Close	formed	-
+stdlib/role.uv	Role.Conjugate	invalid-model	stdlib/role.uv:72:73: Recursive call does not descend into the first parameter
+stdlib/role.uv	Role.Discover	formed	-
+stdlib/role.uv	Role.Distinguishes	formed	-
+stdlib/role.uv	Role.Erase	invalid-model	stdlib/role.uv:54:76: Recursive call does not descend into the first parameter
+stdlib/role.uv	Role.Events	formed	-
+stdlib/role.uv	Role.Explicit	invalid-model	stdlib/role.uv:265:64: Recursive call does not descend into the first parameter
+stdlib/role.uv	Role.ExplicitResult	formed	-
+stdlib/role.uv	Role.Fresh	formed	-
+stdlib/role.uv	Role.HiddenCycle	formed	-
+stdlib/role.uv	Role.HiddenGraph	formed	-
+stdlib/role.uv	Role.Initial	formed	-
+stdlib/role.uv	Role.Label	formed	-
+stdlib/role.uv	Role.Lift	invalid-model	stdlib/role.uv:282:73: Recursive call does not descend into the first parameter
+stdlib/role.uv	Role.Local	formed	-
+stdlib/role.uv	Role.Model	formed	-
+stdlib/role.uv	Role.NormalizeSequence	formed	-
+stdlib/role.uv	Role.ObserverBound	formed	-
+stdlib/role.uv	Role.OperationOf	formed	-
+stdlib/role.uv	Role.Peers	invalid-model	stdlib/role.uv:265:64: Recursive call does not descend into the first parameter
+stdlib/role.uv	Role.Project	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+stdlib/role.uv	Role.Projectable	invalid-model	stdlib/role.uv:54:76: Recursive call does not descend into the first parameter
+stdlib/role.uv	Role.Projected	invalid-model	stdlib/role.uv:54:76: Recursive call does not descend into the first parameter
+stdlib/role.uv	Role.ProjectionResult	invalid-model	stdlib/role.uv:54:76: Recursive call does not descend into the first parameter
+stdlib/role.uv	Role.Realization	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/role.uv	Role.Realized	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/role.uv	Role.ResidualPairs	formed	-
+stdlib/role.uv	Role.RoleId	formed	-
+stdlib/role.uv	Role.SessionProjectable	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+stdlib/role.uv	Role.Simulation	invalid-model	stdlib/behavior.uv:255:32: Expected a finite collection point
+stdlib/role.uv	Role.States	formed	-
+stdlib/role.uv	Role.ToLTS	invalid-model	stdlib/role.uv:315:63: Expected a finite collection point
+stdlib/role.uv	Role.ValidView	formed	-
+stdlib/role.uv	Role.View	formed	-
+stdlib/role.uv	Role.ViewEdge	formed	-
+stdlib/role.uv	Role.ViewEvent	formed	-
+stdlib/role.uv	Role.WireValues	formed	-
+stdlib/session.uv	Session.Arc	formed	-
+stdlib/session.uv	Session.BranchSite	formed	-
+stdlib/session.uv	Session.Choice	formed	-
+stdlib/session.uv	Session.Control	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+stdlib/session.uv	Session.ControlGraph	formed	-
+stdlib/session.uv	Session.Decision	formed	-
+stdlib/session.uv	Session.Edge	formed	-
+stdlib/session.uv	Session.EmptyFragment	formed	-
+stdlib/session.uv	Session.Event	formed	-
+stdlib/session.uv	Session.Expand	invalid-model	stdlib/session.uv:146:25: Recursive call does not descend into the first parameter
+stdlib/session.uv	Session.Fragment	formed	-
+stdlib/session.uv	Session.Indices	formed	-
+stdlib/session.uv	Session.InputWire	formed	-
+stdlib/session.uv	Session.Join	formed	-
+stdlib/session.uv	Session.LoopFrame	formed	-
+stdlib/session.uv	Session.Message	formed	-
+stdlib/session.uv	Session.Path	formed	-
+stdlib/session.uv	Session.Payloads	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+stdlib/session.uv	Session.Protocol	formed	-
+stdlib/session.uv	Session.Segment	formed	-
+stdlib/session.uv	Session.Spec	formed	-
+stdlib/session.uv	Session.ToLTS	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+stdlib/session.uv	Session.TreeOK	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+stdlib/session.uv	Session.Underlying	formed	-
+stdlib/session.uv	Session.ValidSpec	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+stdlib/session.uv	Session.WellFormed	unsupported	stdlib/session.uv:65:52: Recursive calls require explicitly annotated point families without type parameters
+stdlib/session.uv	Session.Wire	formed	-
+stdlib/session.uv	Session.WireTable	formed	-
+stdlib/source.uv	Source.Acyclic	formed	-
+stdlib/source.uv	Source.Artifact	formed	-
+stdlib/source.uv	Source.ContainsArtifact	formed	-
+stdlib/source.uv	Source.Covers	formed	-
+stdlib/source.uv	Source.Declaration	formed	-
+stdlib/source.uv	Source.Declares	formed	-
+stdlib/source.uv	Source.DependenciesFrom	formed	-
+stdlib/source.uv	Source.Dependency	formed	-
+stdlib/source.uv	Source.DependencyGraph	formed	-
+stdlib/source.uv	Source.DirectOrigin	formed	-
+stdlib/source.uv	Source.Export	formed	-
+stdlib/source.uv	Source.ExportIntegrity	formed	-
+stdlib/source.uv	Source.ExportKey	formed	-
+stdlib/source.uv	Source.ExportShape	formed	-
+stdlib/source.uv	Source.ExportShapes	formed	-
+stdlib/source.uv	Source.FileIdentity	formed	-
+stdlib/source.uv	Source.InSpan	formed	-
+stdlib/source.uv	Source.Indices	formed	-
+stdlib/source.uv	Source.Integrity	formed	-
+stdlib/source.uv	Source.Inventory	formed	-
+stdlib/source.uv	Source.InventoryIntegrity	formed	-
+stdlib/source.uv	Source.Location	formed	-
+stdlib/source.uv	Source.MatchesRequest	formed	-
+stdlib/source.uv	Source.NoUnresolved	formed	-
+stdlib/source.uv	Source.Origin	formed	-
+stdlib/source.uv	Source.OriginExists	formed	-
+stdlib/source.uv	Source.PublicSurface	formed	-
+stdlib/source.uv	Source.RootsCovered	formed	-
+stdlib/source.uv	Source.Snapshot	formed	-
+stdlib/source.uv	Source.Span	formed	-
+stdlib/source.uv	Source.Symbol	formed	-
+stdlib/source.uv	Source.Unresolved	formed	-
+stdlib/source.uv	Source.Use	formed	-
+stdlib/source.uv	Source.ValidInventory	formed	-
+stdlib/source.uv	Source.ValidObservation	formed	-
+stdlib/source.uv	Source.ValidSnapshot	formed	-
+stdlib/source.uv	Source.ViaHop	formed	-
+stdlib/strings.uv	Strings.CodeUnit	formed	-
+stdlib/strings.uv	Strings.FromUnits	formed	-
+stdlib/strings.uv	Strings.NonEmpty	formed	-
+stdlib/strings.uv	Strings.Prefix	formed	-
+stdlib/strings.uv	Strings.Units	formed	-
