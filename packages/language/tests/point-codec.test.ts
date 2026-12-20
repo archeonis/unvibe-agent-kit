@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import fc from "fast-check";
+import { decodePoint, encodePoint, identifyScope, listPoint, loadModel, mapPoint, pointsEqual, recordPoint, resolveModelDescriptor, setPoint, unit, variantPoint, type Point } from "@archeonis/unvibe-language";
+
+test("point-roundtrip: exact UTF-16 and canonical unordered structures", () => {
+  const text = fc.array(fc.integer({ min: 0, max: 65535 }), { maxLength: 16 }).map((xs) => String.fromCharCode(...xs));
+  fc.assert(fc.property(text, fc.bigInt(), fc.array(fc.integer(), { maxLength: 12 }), (s, n, numbers) => {
+    const list = numbers.map(BigInt);
+    const value = recordPoint({ other: listPoint(list), data: mapPoint([[s, n], [unit, variantPoint("value", setPoint(list))]]) });
+    const reordered = recordPoint({ data: mapPoint([[unit, variantPoint("value", setPoint([...list].reverse()))], [s, n]]), other: listPoint(list) });
+    const encoded = encodePoint(value);
+    assert.equal(encoded, encodePoint(reordered));
+    assert.ok(pointsEqual(decodePoint(encoded), value));
+    if (list.length > 1 && list[0] !== list[1]) assert.notEqual(encodePoint(listPoint(list)), encodePoint(listPoint([list[1], list[0], ...list.slice(2)])));
+  }));
+});
+
+test("point-invalid: transport rejects malformed tags, lossy integers and duplicate decoded keys", () => {
+  const malformed: unknown[] = [["int", 9007199254740993], ["int", "01"], ["int", "-0"], ["variant", 1, ["unit"]],
+    ["record", [["name", ["null"]], ["name", ["unit"]]]],
+    ["map", [[["set", [["int", "1"], ["int", "2"]]], ["unit"]], [["set", [["int", "2"], ["int", "1"]]], ["unit"]]]],
+    ["unknown", "value"], ["unit", "extra"]];
+  for (const raw of malformed) assert.throws(() => decodePoint(JSON.stringify(["unvibe-point-v1", raw])));
+  assert.throws(() => decodePoint(JSON.stringify(["unknown-version", ["unit"]])));
+});
+
+test("scope-identity and portable quote admission are independent of actual membership", async () => {
+  const resolver = { byPath: async () => undefined, byModule: async () => [] };
+  const load = (text: string) => loadModel({ roots: [{ id: "main.uv", text }], resolver });
+  const source = `module M type Exact(n:Int) = n end type type IntCode = Int end type type Low = U₀ end type type Code:point U₀ = Quote(Int) end type type Options = sum Yes:Int end sum end type end module`;
+  const result = await load(source), changed = await load(source.replace("= n end type", "= n+1 end type"));
+  assert.equal(result.status, "loaded"); assert.equal(changed.status, "loaded");
+  const ref = (name: string, args: Point[] = []) => resolveModelDescriptor(result.model, { model: result.model.digest, symbol: { module: "M", name }, arguments: args });
+  const exact = ref("Exact", [7n]), quoted = exact.quote();
+  assert.equal(quoted.kind, "point");
+  const bytes = encodePoint(quoted.value);
+  assert.ok(pointsEqual(quoted.value, decodePoint(bytes, { models: [result.model], expected: ref("Low") })));
+  assert.throws(() => decodePoint(bytes, { models: [changed.model] }), /model/);
+  const tampered = JSON.parse(bytes);
+  tampered[1][7] = "1";
+  assert.throws(() => decodePoint(JSON.stringify(tampered), { models: [result.model] }), /rank/);
+  const code = ref("Code").point();
+  assert.equal(code.kind, "point");
+  assert.ok(pointsEqual(decodePoint(encodePoint(code.value), { models: [result.model] }), code.value));
+  const high = ref("Low").quote();
+  assert.equal(high.kind, "point");
+  assert.throws(() => decodePoint(encodePoint(high.value), { models: [result.model], expected: ref("Low") }), /admission/);
+  assert.throws(() => decodePoint(encodePoint(variantPoint("No", 7n)), { expected: ref("Options") }), /admission/);
+  const scope = { carrier: setPoint([1n, 2n]), provenance: "bounded fixture" };
+  assert.equal(identifyScope(scope).identity, identifyScope({ ...scope, carrier: setPoint([2n, 1n]) }).identity);
+  assert.notEqual(identifyScope(scope).identity, identifyScope({ ...scope, provenance: "different" }).identity);
+  assert.notEqual(identifyScope(scope).identity, identifyScope({ ...scope, completeness: "incomplete" }).identity);
+  assert.notEqual(identifyScope({carrier: setPoint([])}).identity, identifyScope(scope).identity);
+  const universe = { carrier: setPoint([quoted.value, high.value]), provenance: "bounded catalog" };
+  const lowCatalog = { universe: 0n, codes: setPoint([quoted.value]) };
+  const highCatalog = { universe: 1n, codes: setPoint([high.value]) };
+  assert.equal(identifyScope({ ...universe, quoteCatalogs: [lowCatalog, highCatalog] }).identity,
+    identifyScope({ ...universe, quoteCatalogs: [highCatalog, lowCatalog] }).identity);
+  assert.notEqual(identifyScope({ ...universe, quoteCatalogs: [lowCatalog] }).identity, identifyScope(universe).identity);
+  assert.throws(() => identifyScope({ ...universe, quoteCatalogs: [{...highCatalog, universe: 0n}] }), /outside its universe/);
+  assert.throws(() => identifyScope({ ...universe, carrier: setPoint([]), quoteCatalogs: [lowCatalog] }), /outside its universe or the scope carrier/);
+  assert.deepEqual(exact.member(7n), {kind: "membership", member: true});
+});

@@ -3,8 +3,9 @@ export { validateProject, type ValidationOptions } from "./frontend/validate.ts"
 export { findAstDeclaration, findAstTarget } from "./core/specification-index.ts";
 export { semanticEvaluatorRevision, verifySelection, type VerificationSelection, type VerificationReport } from "./runtime/verify.ts";
 export { validateFormation } from "./runtime/formation.ts";
-export { compileDeclaration, identifyScope, type FormedDeclaration, type ScalarPoint, type ScalarSort, type PointSort, type PointShape, type EvaluationScope, type EvaluationOptions, type AnnotationPrerequisite, type ScopeEvidence } from "./runtime/scalar.ts";
+export { compileDeclaration, identifyScope, type FormedDeclaration, type ScalarPoint, type ScalarSort, type PointSort, type PointShape, type EvaluationScope, type QuoteCatalog, type EvaluationOptions, type AnnotationPrerequisite, type ScopeEvidence } from "./runtime/scalar.ts";
 export { CollectionPoint, type QuotedPoint, MapPoint, VariantPoint, mapPoint, variantPoint, RecordPoint, recordPoint, describeValue, isPoint, listPoint, pointKey, pointsEqual, semanticIdentityVersion, setPoint, unit, UnitValue, type Point } from "./core/values.ts";
+export { encodePoint, decodePoint, pointTransportVersion, type PointTransportOptions } from "./runtime/point-codec.ts";
 export { languageRevision, loadModel, resolveModelDescriptor, type DescriptorRef, type DescriptorHandle, type ResolvedModel, type ModelObligation, type ModelLoadRequest, type ModelLoadResult } from "./runtime/model.ts";
 export { loadSpecification, loadSpecificationFromSources, parseSpecificationFile, SourceUnavailableError } from "./frontend/load.ts";
 export type { LoadOptions, ParseFileOptions, SourceResolver, SourceSnapshot } from "./frontend/load.ts";

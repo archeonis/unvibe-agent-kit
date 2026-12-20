@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { atStart, SpecificationError, type Specification } from "../core/model.ts";
 import type { SemanticDiagnostic } from "../core/diagnostics.ts";
-import { semanticIdentityVersion, type Point } from "../core/values.ts";
+import { CollectionPoint, MapPoint, RecordPoint, VariantPoint, semanticIdentityVersion, type Point, QuotedPoint } from "../core/values.ts";
 import { loadSpecification, loadSpecificationFromSources, SourceUnavailableError, type LoadOptions, type SourceResolver, type SourceSnapshot } from "../frontend/load.ts";
 import { selectDeclaration } from "../frontend/resolve.ts";
 import { validateFormation } from "./formation.ts";
@@ -42,6 +42,26 @@ export type DescriptorHandle = Readonly<{
   quote(): ReturnType<FormedDeclaration["quote"]>;
   member(point: Point): ReturnType<FormedDeclaration["member"]>;
 }>;
+
+type PortableQuote = Readonly<DescriptorRef & { via: "quote" | "point" }>;
+const quoteReferences = new WeakMap<QuotedPoint, PortableQuote>();
+export const portableQuoteReference = (quote: QuotedPoint): PortableQuote | undefined => quoteReferences.get(quote);
+
+function containsQuote(values: readonly Point[], quote: QuotedPoint): boolean {
+  const pending = [...values], visited = new WeakSet<object>();
+  while (pending.length) {
+    const value = pending.pop()!;
+    if (value === quote) return true;
+    if (value === null || typeof value !== "object" || visited.has(value)) continue;
+    visited.add(value);
+    if (value instanceof CollectionPoint) for (const child of value.items) pending.push(child);
+    else if (value instanceof RecordPoint) for (const child of Object.values(value.fields)) pending.push(child);
+    else if (value instanceof MapPoint) for (const [key, child] of value.entries) pending.push(key, child);
+    else if (value instanceof VariantPoint) pending.push(value.payload);
+    else if (value instanceof QuotedPoint) for (const argument of quoteReferences.get(value)?.arguments ?? []) pending.push(argument);
+  }
+  return false;
+}
 
 const loaded = new WeakSet<ResolvedModel>();
 function freeze<T extends object>(root: T): Readonly<T> {
@@ -114,7 +134,18 @@ export function resolveModelDescriptor(model: ResolvedModel, reference: Descript
   if (formed.kind !== "formed") throw new SpecificationError(formed.reason, formed.span);
   if (!Array.isArray(reference.arguments) || reference.arguments.length !== formed.parameters.length) throw new TypeError("Incorrect descriptor argument count");
   const args = Object.freeze([...reference.arguments]);
+  const origin = Object.freeze({ model: model.digest, symbol: Object.freeze({ ...reference.symbol }), entry: reference.entry, arguments: args });
   return Object.freeze({ model: model.digest, declarationId: target.id, args,
-    admits: () => formed.admits(args), point: () => formed.point(args), quote: () => formed.quote(args),
+    admits: () => formed.admits(args), point: () => {
+      const result = formed.point(args);
+      if (!scope && result.kind === "point" && result.value instanceof QuotedPoint && !quoteReferences.has(result.value) && !containsQuote(args, result.value)) {
+        quoteReferences.set(result.value, Object.freeze({ ...origin, via: "point" }));
+      }
+      return result;
+    }, quote: () => {
+      const result = formed.quote(args);
+      if (!scope && result.kind === "point") quoteReferences.set(result.value, Object.freeze({ ...origin, via: "quote" }));
+      return result;
+    },
     member: (point: Point) => formed.member(args, point) });
 }
