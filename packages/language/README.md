@@ -129,6 +129,20 @@ convert between them and JavaScript values. See [the executable subset, structur
 for unsupported constructs, limits and provenance. The v7 grammar, validator,
 and manual verification interfaces are unchanged.
 
+## Internal layers
+
+The package root is the public API. The directories under `src/` are implementation boundaries, not public subpaths.
+
+| Directory | Responsibility |
+| --- | --- |
+| `core/` | Syntax and resolved model, structural values, declaration/reference indexes, and shared diagnostics. No parser, evaluator, or verification dependencies. |
+| `frontend/` | Parse, resolve, elaborate, load, and validate specifications. Generated ANTLR sources stay in `src/generated/`. |
+| `runtime/` | Interpret resolved declarations, test type membership, and decode host values by type. Does not import the scalar evaluator or the frontend. |
+| `scalar/` | Compile and evaluate scalar plans. The compiler also uses the frontend's lexical binder traversal. |
+| `analysis/` | Scoped model and refinement analyses and the narrow integer-membership compatibility API. |
+
+`@archeonis/unvibe-check` consumes the public API and owns verifier integration and property-test sampling. Sampling does not belong in the runtime and cannot serve as complete scoped enumeration for `Members` or typed quantifiers. The two evaluation paths remain separate; sharing the model does not make their supported subsets identical.
+
 ## Exact membership for one integer-bound fragment
 
 `evaluateIntegerMembership(declaration, value)` accepts an exact `bigint` and a

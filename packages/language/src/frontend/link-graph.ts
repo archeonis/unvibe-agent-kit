@@ -1,4 +1,4 @@
-import { SpecificationError, type Span } from "./model.ts";
+import { SpecificationError, type Span } from "../core/model.ts";
 
 export type Edge = Readonly<{ targetId: string; span: Span }>;
 

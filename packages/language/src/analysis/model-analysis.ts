@@ -1,9 +1,10 @@
+import { SemanticStop, type EvaluationOptions, type SemanticDiagnostic } from "../core/diagnostics.ts";
 import { createHash } from "node:crypto";
-import { compileExecutable } from "./compile-executable.ts";
-import { loadedSourceSnapshot } from "./load.ts";
-import { evaluateExecutable, evaluateRefinementCase, evaluationBudget } from "./evaluate-executable.ts";
-import { indexedArgument, SemanticStop, type Evaluation, type EvaluationOptions, type SemanticDiagnostic, type SemanticValue } from "./executable-model.ts";
-import type { Span, Specification } from "./model.ts";
+import { compileExecutable } from "../scalar/compile-executable.ts";
+import { loadedSourceSnapshot } from "../frontend/load.ts";
+import { evaluateExecutable, evaluateRefinementCase, evaluationBudget } from "../scalar/evaluate-executable.ts";
+import { indexedArgument, type Evaluation, type SemanticValue } from "../scalar/executable-model.ts";
+import type { Span, Specification } from "../core/model.ts";
 
 export type OracleProvenance = Readonly<{
   declarationId: string;

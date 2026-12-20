@@ -1,4 +1,4 @@
-import type { Declaration, Span, SyntaxNode, TokenNode } from "./model.ts";
+import type { Declaration, Span, SyntaxNode, TokenNode } from "../core/model.ts";
 
 export type IntegerMembership = Readonly<
   { kind: "evaluated"; member: boolean } |

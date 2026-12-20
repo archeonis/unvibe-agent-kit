@@ -1,7 +1,7 @@
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { loadSpecification, type LoadOptions } from "./load.ts";
-import { atStart, SpecificationError, type Specification } from "./model.ts";
+import { atStart, SpecificationError, type Specification } from "../core/model.ts";
 
 export type ValidationOptions = Pick<LoadOptions, "moduleSources"> & {
   projectRoot?: string;

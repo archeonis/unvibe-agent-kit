@@ -1,5 +1,6 @@
-import type { Span } from "./model.ts";
-import { indexedArgument, scalarSort, SemanticStop, stop, type Abstraction, type Callable, type Domain, type Evaluation, type EvaluationOptions, type Executable, type Expression, type RefinementCase, type SemanticDiagnostic, type SemanticValue } from "./executable-model.ts";
+import { SemanticStop, stop, type EvaluationOptions, type SemanticDiagnostic } from "../core/diagnostics.ts";
+import type { Span } from "../core/model.ts";
+import { indexedArgument, scalarSort, type Abstraction, type Callable, type Domain, type Evaluation, type Executable, type Expression, type RefinementCase, type SemanticValue } from "./executable-model.ts";
 
 type Env = ReadonlyMap<number, SemanticValue>;
 export function evaluationBudget(options: EvaluationOptions): Readonly<{ steps: number; integerBits: number }> | undefined {

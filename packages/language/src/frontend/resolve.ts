@@ -5,7 +5,7 @@ import {
   atStart, declarationId, nameOf, rules, tokens, SpecificationError,
   type ContractLink, type Declaration, type LoadedDocument, type MemberDeclaration, type ModuleContract,
   type ModuleDeclaration, type ResolvedReference, type RuleNode, type Span, type Specification, type Symbol,
-} from "./model.ts";
+} from "../core/model.ts";
 
 // A multi-entry load shares the identity index, not permissions. A shared file
 // has to link in each entry that reaches it, without borrowing another root.

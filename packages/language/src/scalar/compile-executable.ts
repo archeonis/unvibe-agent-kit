@@ -1,7 +1,9 @@
-import { atStart, nameOf, rules, tokens, type Declaration, type RuleNode, type Specification } from "./model.ts";
-import { SemanticStop, stop, type Binary, type Binding, type Compilation, type Domain, type Executable, type Expression, type ScalarSort, type SemanticValue, type Sort } from "./executable-model.ts";
+import { SemanticStop, stop } from "../core/diagnostics.ts";
+import { indexSpecification, referenceKey } from "../core/specification-index.ts";
+import { atStart, nameOf, rules, tokens, type Declaration, type RuleNode, type Specification } from "../core/model.ts";
+import { type Binary, type Binding, type Compilation, type Domain, type Executable, type Expression, type ScalarSort, type SemanticValue, type Sort } from "./executable-model.ts";
 
-import { visitOuterBindings } from "./link-members.ts";
+import { visitOuterBindings } from "../frontend/link-members.ts";
 
 type RecursionContext = Readonly<{ structuralDepth: number; expressionDepth: number }>;
 type StaticBinding = Readonly<{ span: RuleNode["span"]; sort?: OperandSort; elementSorts?: SortPath; presentListSorts?: ReadonlySet<OperandSort>; alternatives?: ReadonlySet<OperandSort>; excludedListSorts?: ReadonlySet<OperandSort>; emptyList?: true; entryFields?: EntryFields; descriptor?: true; gap: SemanticStop; recursive?: RecursionContext }>;
@@ -31,7 +33,6 @@ const literalShapes = new Map<string, OperandSort>([
 ]);
 const children = (node: RuleNode) => node.children.filter((child) => child.kind === "rule");
 const isProjection = (node: RuleNode) => rules(node, "fieldName").length > 0 || tokens(node)[0]?.text === "[";
-const key = (node: { span: RuleNode["span"] }) => `${node.span.file}\0${node.span.start.offset}`;
 const primitiveSort = (name: string): ScalarSort | undefined => {
   switch (name) {
     case "Int": case "String": case "Bool": case "Null": return name;
@@ -44,8 +45,7 @@ function unsupported(node: RuleNode, reason = `Executable semantics do not suppo
 
 /** Compile a declaration from a loaded, resolved specification, without running it. */
 export function compileExecutable(spec: Specification, declarationId: string): Compilation {
-  const declarations = new Map(spec.files.flatMap((file) => file.declarations.map((d) => [d.id, d] as const)));
-  const references = new Map(spec.references.map((reference) => [key(reference), reference]));
+  const { declarations, references } = indexSpecification(spec);
   const root = declarations.get(declarationId);
   if (!root) return { kind: "invalid-model", reason: `Unknown declaration ${declarationId}`, span: atStart(spec.entry) };
   const active = new Map<string, RecursionContext & { changingCallDepth: number }>();
@@ -264,7 +264,7 @@ export function compileExecutable(spec: Specification, declarationId: string): C
   }
 
   function reference(head: RuleNode, suffix?: RuleNode): { target: Declaration; qualified: boolean } | undefined {
-    const link = references.get(key(head));
+    const link = references.get(referenceKey(head));
     const target = link && declarations.get(link.targetId);
     if (!link || !target) return undefined;
     if (link.segments.length === 1) return { target, qualified: false };
@@ -674,7 +674,7 @@ export function compileExecutable(spec: Specification, declarationId: string): C
         (_owner, head) => memberAt(head.span));
     }
     function memberAt(span: RuleNode["span"]) {
-      const linked = references.get(key({ span }));
+      const linked = references.get(referenceKey({ span }));
       const target = linked && declarations.get(linked.targetId);
       return target?.kind === "module" ? undefined : target;
     }
