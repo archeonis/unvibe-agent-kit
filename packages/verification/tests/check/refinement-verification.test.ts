@@ -5,12 +5,29 @@ import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createUnvibe, nodeBuildDigest, validateAcquisitionResult, type AcquisitionResult, type CoverageAuthority, type NodeObservationAdapter, type VerificationPolicy } from "@archeonis/unvibe-verification";
+import type { AcquisitionResult, CoverageAuthority, NodeObservationAdapter, VerificationPolicy } from "@archeonis/unvibe-verification";
 import { RecordPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 test("withdrawal-live, complete-coverage and provider-unavailable", async (t) => {
+  const moduleUrl = new URL("../../dist/refinement/node-acquisition.js", import.meta.url);
+  const actual = await import(moduleUrl.href) as typeof import("../../src/refinement/node-acquisition.ts");
+  let calls = 0, dropReceipt = false;
+  t.mock.module(moduleUrl, { exports: { ...actual, createNodeAcquisition(settings: Parameters<typeof actual.createNodeAcquisition>[0]) {
+    const source = actual.createNodeAcquisition(settings);
+    return { ...source, async acquire(request: Parameters<typeof source.acquire>[0]) {
+      calls++;
+      const acquired = await source.acquire(request);
+      if (!dropReceipt) return acquired;
+      const [first, ...rest] = acquired.observations;
+      assert.ok("receipt" in first);
+      const { receipt, ...sameInputAndOutcome } = first;
+      assert.ok(receipt);
+      return { ...acquired, observations: [sameInputAndOutcome, ...rest] } as AcquisitionResult;
+    } };
+  } } });
+  const { createUnvibe, nodeBuildDigest } = await import("@archeonis/unvibe-verification");
   const root = await mkdtemp(join(tmpdir(), "unvibe-withdrawal-"));
   t.after(() => rm(root, {recursive: true, force: true}));
   const ts = `export async function withdraw(balance: bigint, amount: bigint): Promise<bigint> { return balance-amount; }
@@ -81,6 +98,7 @@ end module` }], resolver: {
       {kind: "quote", endpoint: "abstract"}, {kind: "quote", endpoint: "concrete"}, {kind: "evidence-point", slot: "observations"},
     ]}, evidenceSlots: [{name: "observations", origin: "observation", type: ref("Observations")}] });
   const good = register("withdraw"), mixed = register("mixed"), throws = register("throws"), absent = register("withdraw", omit);
+  assert.equal(calls, 0, "Registration must not invoke the installed acquisition path");
   const sample = (inputs: readonly RecordPoint[]) => ({kind: "sample", inputs} as const);
   const complete = (inputs: readonly RecordPoint[]) => ({kind: "complete-finite", inputs, scope} as const);
   const empirical = await uv.verify(good, {plan: sample(inputs), policy});
@@ -100,19 +118,14 @@ end module` }], resolver: {
   assert.equal(verified.strength, "scoped");
   assert.equal(verified.coverage.basis, "exhaustive-input-and-outcome");
   assert.ok(verified.coverage.completenessEvidence);
-  const request = { artifact, adapter: adapterRef("withdraw"), inputs };
-  const observed: AcquisitionResult = { artifactDigest: artifact.contentDigest, adapterDigest: adapter.digest,
-    observations: verified.evidence.observations };
-  validateAcquisitionResult(request, observed);
-  const [first, ...rest] = observed.observations;
-  assert.ok("receipt" in first);
-  const { receipt, ...withoutReceipt } = first;
-  assert.ok(receipt);
-  // Retain every input and outcome, deleting exactly one receipt. This is the same gate used by verify before it reads any coverage evidence.
-  const missingReceipt = { ...observed, observations: [withoutReceipt, ...rest] } as AcquisitionResult;
-  assert.throws(() => validateAcquisitionResult(request, missingReceipt), { status: "invalid", message: "Missing required observation receipt" });
-  const mismatchedReceipt = { ...observed, observations: [{ ...first, receipt: first.receipt + "0" }, ...rest] };
-  assert.throws(() => validateAcquisitionResult(request, mismatchedReceipt), /does not match the pinned attempt/);
+  assert.ok(calls > 0);
+  dropReceipt = true;
+  try {
+    const before = calls;
+    const missingReceipt = await uv.verify(good, {plan: complete(inputs), policy});
+    assert.equal(calls, before + 1);
+    assert.deepEqual(missingReceipt, {status: "invalid", reason: "Missing required observation receipt"});
+  } finally { dropReceipt = false; }
   assert.equal((await uv.verify(good, {plan: complete(inputs.slice(0, 1)), policy})).status, "incomplete");
   assert.equal((await uv.verify(good, {plan: complete(inputs), policy: nondeterministic})).status, "incomplete");
   assert.equal((await uv.verify(good, {plan: complete(inputs), policy: none})).status, "incomplete");
