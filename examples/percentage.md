@@ -13,7 +13,7 @@ provides Percentage end provides
 end module
 ```
 
-Validate the source with the v8 validator. For a TypeScript consumer whose public operation accepts `bigint`, a native test needs no toolkit integration. The predicate follows both inclusive inequalities; the production operation is the observed target.
+Validate the source with the validator. For a TypeScript consumer whose public operation accepts `bigint`, a native test needs no toolkit integration. The predicate follows both inclusive inequalities; the production operation is the observed target.
 
 ```ts
 import assert from "node:assert/strict";
