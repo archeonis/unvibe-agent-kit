@@ -218,21 +218,51 @@ function recursiveGraphKey(value: Descriptor): string {
     return node;
   }
   const root = index(value);
-  // Discover the complete finite graph. Labels and constructor structure use the
-  // same encoding as nonrecursive descriptors; only child positions are edges.
-  for (let i = 0; i < nodes.length; i++) charge(undefined, () => computeDescriptorKey(nodes[i], (child) => `@${index(child)}`));
-  let classes = nodes.map(() => 0);
-  let count = 1;
+  const redirects = new Map<number, number>();
+  function representative(node: number): number {
+    let next = node;
+    for (let count = 0; redirects.has(next); count++) {
+      if (count >= nodes.length) throw new OpaqueQuoteError();
+      next = redirects.get(next)!;
+    }
+    if (next !== node) redirects.set(node, next);
+    return next;
+  }
   for (;;) {
-    const labels = nodes.map((node) => charge(undefined, () => computeDescriptorKey(node, (child) => `@${classes[index(child)]}`)));
-    const ordered = [...new Set(labels)].sort();
-    const order = new Map(ordered.map((label, position) => [label, position]));
-    const refined = labels.map((label) => order.get(label)!);
-    // Starting from one class, constructor signatures only refine the partition.
-    // At stability the sorted quotient is canonical for the reachable graph.
-    if (ordered.length === count) return frameKey("graph", [String(refined[root]), ...ordered]);
-    classes = refined;
-    count = ordered.length;
+    // Discover the reachable graph. Labels use the same encoding as nonrecursive
+    // descriptors; only child positions are represented as edges.
+    const reachable = new Set([representative(root)]);
+    for (const id of reachable) charge(undefined, () => computeDescriptorKey(nodes[id], (child) => {
+      const target = representative(index(child));
+      reachable.add(target);
+      return `@${target}`;
+    }));
+    const ids = [...reachable];
+    let classes = new Map(ids.map((id) => [id, 0]));
+    let count = 1;
+    for (;;) {
+      const labels = ids.map((id) => charge(undefined, () => computeDescriptorKey(nodes[id], (child) => `@${classes.get(representative(index(child)))}`)));
+      const ordered = [...new Set(labels)].sort();
+      const order = new Map(ordered.map((label, position) => [label, position]));
+      const refined = new Map(ids.map((id, i) => [id, order.get(labels[i])!]));
+      // Starting from one class, constructor signatures only refine the partition.
+      if (ordered.length === count) {
+        const classMembers = new Map([...classes].map(([id, label]) => [label, id]));
+        let contracted = false;
+        for (const [i, label] of labels.entries()) {
+          // Union/intersection of equivalent operands canonicalizes to a child,
+          // so this graph node is a transparent alias after refinement.
+          if (!/^@\d+$/.test(label)) continue;
+          const target = classMembers.get(Number(label.slice(1)))!;
+          redirects.set(ids[i], target);
+          contracted = true;
+        }
+        if (!contracted) return frameKey("graph", [String(refined.get(representative(root))), ...ordered]);
+        break;
+      }
+      classes = refined;
+      count = ordered.length;
+    }
   }
 }
 function computeDescriptorKey(value: Descriptor, childKey: (child: Descriptor) => string): string {

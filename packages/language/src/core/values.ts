@@ -6,7 +6,7 @@ export class UnitValue {
 export const unit = UnitValue.instance;
 
 /** Semantic identity schema used by structural keys and reviewed evidence. */
-export const semanticIdentityVersion = "unvibe-structural-v3";
+export const semanticIdentityVersion = "unvibe-structural-v4";
 
 export type ScalarPoint = bigint | string | boolean | null | UnitValue;
 
