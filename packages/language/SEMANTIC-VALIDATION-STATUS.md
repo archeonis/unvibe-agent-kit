@@ -9,12 +9,16 @@ This record evaluates the [completion plan](SEMANTIC-VALIDATION-PLAN.md) against
 - The clean consumer uses the installed CLI for formation-only JSON and explicit claim verification. The graph progress tests compare the finite-model checker with a separate closure matrix and validate returned paths and cycles. MBT trace observations and bounded implementation progress observations are separate evidence.
 - Parser regeneration check, build, 146 workspace tests, `pack:check`, the clean-consumer `test:pack`, and `git diff --check` passed. No tests were skipped. Run `node scripts/audit-semantics.mjs --strict` after building the libraries to repeat the formation gate.
 
+## Progress after the closure run
+
+- `256c7d3` adds reviewed semantic selections to Check. Review and evaluation now drift together if the selected judgment, valuation, scope or provenance, evaluator revision, or tracked observer inputs change. A passing reviewed selection is reported separately from artifact conformance.
+- `cb6a9a6` propagates statically known variant labels through exact concatenation and admitted record fields. It still rejects arbitrary runtime strings as ambiguous labels.
+
 ## Criteria still open
 
 | Plan task | Remaining work before claiming completion |
 | --- | --- |
-| 2, 9 | Bind selected claims and their scope and observer provenance into the reviewed-evidence workflow end to end. `verifySelection` emits the selected outcome and scope; it does not persist or revalidate a review. Source and declaration fingerprints alone are not review evidence for a new scope or observer. |
-| 3, 4 | Contextual formation covers known shapes, but not every context that needs inference. Examples include deriving shape through arbitrary exact string computations for tags and dependent projections that cannot recover sufficient rank/shape information from the source. Add regressions for these and define when ambiguity is an invalid judgment. |
+| 3, 4 | Contextual formation covers known shapes, but not every context that needs inference. Examples include inferring exact labels from general closed computations and dependent projections that cannot recover sufficient rank/shape information from the source. Add regressions for these and define when ambiguity is an invalid judgment. |
 | 5 | The implemented recursion proof uses a common fixed parameter position. Unannotated recursive truth families are supported; unannotated recursive families returning other domains and recursion with changing type arguments remain unsupported. Resolve the accepted termination and result-inference fragment explicitly. |
 | 6 | Identity covers lexical captures, linked transitive definitions, and the implemented recursive encodings. It does not yet have evidence for equivalence of every admissible finite recursive graph representation (e.g. redundant states versus minimal graphs), or a general normalization proof. Do not equate extensional coincidence with identity. |
 | 7, 11 | The minimum acceptance matrix and core operation properties are executable; a per-operation CI matrix of **all** normative positive, invalid and partiality boundaries remains to be demonstrated. Full execution parity of all bundled contracts is not implied by the formation gate. |
