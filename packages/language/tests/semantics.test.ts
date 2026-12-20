@@ -742,7 +742,7 @@ test("explicit scope judgments carry reproducible coverage without truncating ac
 });
 
 test("static tags flow through exact string computations and admitted fields", async (t) => {
-  const prepare = await compile(t, `type Label = "I" ++ "tem" end type
+  const source = `type Label = "I" ++ "tem" end type
     type Tagged = sum Item:Int end sum end type
     type Build(n:Int): point Tagged = Variant(Label,n) end type
     type Fields = product label:"Item" end product end type
@@ -755,7 +755,10 @@ test("static tags flow through exact string computations and admitted fields", a
     type FromClosed(n:Int) = TagIs(Build(n),Closed) end type
     type Dependent(n:Int) = TagIs(Build(n),if n=0 then "Item" else "Other") end type
     type ScopeDependent = Variant(if cardinality(Members(Int))=0 then "Item" else "Other",1) end type
-    type NotStatic(s:String,n:Int) = TagIs(Build(n),s) end type`, setPoint([]));
+    type NotStatic(s:String,n:Int) = TagIs(Build(n),s) end type`;
+  const prepare = await compile(t, source, setPoint([]));
+  const otherCarrier = await compile(t, source, setPoint([1n]));
+  for (const name of ["ScopeDependent", "FromClosed"]) assert.equal(otherCarrier(name).kind, prepare(name).kind);
   const build = prepare("Build"), inspect = prepare("Test"), match = prepare("FromMatch"), quantified = prepare("FromSet");
   assert.equal(build.kind, "formed"); assert.equal(inspect.kind, "formed");
   assert.equal(prepare("NotStatic").kind, "invalid-model");
@@ -785,4 +788,47 @@ test("recursive graph identity ignores redundant states but retains changed labe
     assert.equal(same.kind, "formed");
     assert.deepEqual(same.truth([]), { kind: "truth", value: true });
   }), { numRuns: 20 });
+});
+
+test("contextual-constraints: consumers constrain let bindings and fold yields", async (t) => {
+  const prepare = await compile(t, `type Item = sum Some:Int end sum end type
+    type Other = sum Some:Bool end sum end type
+    type Read(x:Item):point Int = match x case Some(n) then n end case end match end type
+    type ReadOther(x:Other):point Bool = match x case Some(b) then b end case end match end type
+    type Inferred(n:Int) = let value=Some(n) in Read(value) end type
+    type Contextual(n:Int):point Item = let value=Some(n) in value end type
+    type FromSibling(n:Int,flip:Bool) = if flip=true then Some(n) else Variant("Some",n) end type
+    type Unconstrained(n:Int) = let value=Some(n) in value end type
+    type Conflict(n:Int) = let value=Some(n) in record left:Read(value),right:ReadOther(value) end record end type
+    type Build(n:Int):point List(Item) = fold([n],[],(x,a)=>a ++ [Some(x)]) end type
+    type ConflictingFold(n:Bool):point List(Item) = fold([n],[],(x,a)=>a ++ [Some(x)]) end type`);
+  const inferred = prepare("Inferred"), contextual = prepare("Contextual"), build = prepare("Build");
+  const branch = prepare("FromSibling");
+  assert.equal(inferred.kind, "formed"); assert.equal(contextual.kind, "formed"); assert.equal(build.kind, "formed"); assert.equal(branch.kind, "formed");
+  for (const name of ["Unconstrained", "Conflict", "ConflictingFold"]) assert.equal(prepare(name).kind, "invalid-model");
+  fc.assert(fc.property(fc.bigInt({ min: -99n, max: 99n }), fc.boolean(), (n, flip) => {
+    assert.deepEqual(branch.point([n, flip]), { kind: "point", value: variantPoint("Some", n) });
+    assert.deepEqual(inferred.point([n]), { kind: "point", value: n });
+    assert.deepEqual(contextual.point([n]), { kind: "point", value: variantPoint("Some", n) });
+    assert.deepEqual(build.point([n]), { kind: "point", value: listPoint([variantPoint("Some", n)]) });
+  }));
+});
+
+test("rank-boundaries: nested projections keep admitted quotation ceilings", async (t) => {
+  const prepare = await compile(t, `type Catalog = Map(Int,k=>product index:k, code:U₀ end product) end type
+    type Decode(m:Catalog,k:Int) = El(m[k].code) end type
+    type IntCode = Quote(Int) end type
+    type High = Quote(U₀) end type
+    type UnknownField(m:Catalog,k:Int) = El(m[k].other) end type
+    type NotQuoted(m:Catalog,k:Int) = El(m[k].index) end type`);
+  const decode = prepare("Decode"), low = prepare("IntCode"), high = prepare("High");
+  assert.equal(decode.kind, "formed"); assert.equal(low.kind, "formed"); assert.equal(high.kind, "formed");
+  assert.equal(prepare("UnknownField").kind, "invalid-model"); assert.equal(prepare("NotQuoted").kind, "invalid-model");
+  const l = low.point([]), h = high.point([]);
+  assert.equal(l.kind, "point"); assert.equal(h.kind, "point");
+  fc.assert(fc.property(fc.bigInt({ min: -99n, max: 99n }), (k) => {
+    assert.deepEqual(decode.member([mapPoint([[k, recordPoint({ index: k, code: l.value })]]), k], k), { kind: "membership", member: true });
+    assert.deepEqual(decode.admits([mapPoint([[k, recordPoint({ index: k, code: h.value })]]), k]), {kind: "admission", admitted: false});
+    assert.equal(decode.member([mapPoint([]), k], k).kind, "undefined");
+  }));
 });
