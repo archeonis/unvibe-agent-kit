@@ -42,7 +42,7 @@ function graph(value: Point) {
     return index;
   };
   const initial = requireSet(model.initial).map(nodeId);
-  requireSet(model.terminal).forEach(nodeId);
+  const terminal = new Set(requireSet(model.terminal).map(nodeId));
   if (!initial.length || inputLabels.some((label) => !labels.some((known) => pointsEqual(known, label)))) throw new OracleError("Invalid LTS initial states or input labels");
   const outgoing: Edge[][] = nodes.map(() => []);
   for (const value of edges) {
@@ -63,7 +63,55 @@ function graph(value: Point) {
     }
     return reached;
   };
-  return { nodes, outgoing, closure, initial: closure(initial) };
+  return { nodes, outgoing, closure, starting: initial, terminal, initial: closure(initial) };
+}
+
+export type ModelProgressClaim = "deadlock-free" | "no-silent-divergence" | "no-preterminal-cycles";
+export type ModelProgressReport = Readonly<{
+  claim: ModelProgressClaim;
+  basis: "finite-model";
+  assumptions: "all-edges-no-fairness";
+} & ({ status: "verified" } | { status: "refuted"; path: readonly Point[]; cycle?: readonly Point[] })>;
+
+/** Decide a single finite graph property with a path (and cycle where applicable). */
+export function checkModelProgress(value: Point, claim: ModelProgressClaim): ModelProgressReport {
+  const model = graph(value);
+  const report = { claim, basis: "finite-model", assumptions: "all-edges-no-fairness" } as const;
+  const parent = new Map<number, number | undefined>(model.starting.map((state) => [state, undefined]));
+  const pending = [...parent.keys()];
+  const path = (state: number): readonly Point[] => {
+    const result = [];
+    for (let cursor: number | undefined = state; cursor !== undefined; cursor = parent.get(cursor)) result.push(model.nodes[cursor]);
+    return result.reverse();
+  };
+  for (let i = 0; i < pending.length; i++) {
+    const node = pending[i], terminal = model.terminal.has(node);
+    if (claim === "deadlock-free" && !terminal && !model.outgoing[node].length) return { ...report, status: "refuted", path: path(node) };
+    if (claim !== "deadlock-free" && terminal) continue;
+    for (const { target } of model.outgoing[node]) if (!parent.has(target)) { parent.set(target, node); pending.push(target); }
+  }
+  if (claim !== "deadlock-free") {
+    const finished = new Set<number>();
+    const neighbors = (node: number) => model.terminal.has(node) ? [] : model.outgoing[node]
+      .filter((edge) => claim !== "no-silent-divergence" || !edge.visible).map(({ target }) => target);
+    for (const start of pending) {
+      if (finished.has(start)) continue;
+      const stack = [{ node: start, remaining: neighbors(start) }];
+      const visiting = new Map([[start, 0]]);
+      while (stack.length) {
+        const top = stack.at(-1)!;
+        const next = top.remaining.pop();
+        if (next === undefined) { visiting.delete(top.node); finished.add(top.node); stack.pop(); continue; }
+        if (finished.has(next)) continue;
+        const position = visiting.get(next);
+        if (position !== undefined) return { ...report, status: "refuted", path: path(next),
+          cycle: [...stack.slice(position).map(({ node }) => model.nodes[node]), model.nodes[next]] };
+        visiting.set(next, stack.length);
+        stack.push({ node: next, remaining: neighbors(next) });
+      }
+    }
+  }
+  return { ...report, status: "verified" };
 }
 
 class TraceViolation extends Error {
@@ -127,4 +175,32 @@ export async function modelBasedTest<T>(options: ModelTestOptions<T>): Promise<v
     if (!(error instanceof TraceViolation)) throw new OracleError("Model execution or observation unavailable", { cause: error });
     throw new AssertionError({ message: `${error.message} (seed=${result.seed}, path=${result.counterexamplePath})\n${error.trace.join("\n")}` });
   }
+}
+
+export type BoundedProgressReport = Readonly<{
+  name: string;
+  windowMs: number;
+  basis: "single-bounded-observation";
+  status: "observed" | "refuted" | "incomplete";
+}>;
+
+/** A bounded adapter observation is not a fairness or liveness proof. */
+export async function observeBoundedProgress(options: Readonly<{
+  name: string;
+  windowMs: number;
+  observe(signal: AbortSignal): Promise<"observed" | "refuted" | "unavailable">;
+}>): Promise<BoundedProgressReport> {
+  const { name, windowMs, observe } = options;
+  if (!name.trim() || !Number.isSafeInteger(windowMs) || windowMs < 1 || windowMs > 60_000) throw new TypeError("Expected a named bounded progress claim and a finite observation window");
+  const controller = new AbortController();
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<undefined>((resolve) => { deadline = setTimeout(() => { resolve(undefined); controller.abort(); }, windowMs); });
+  const started = performance.now();
+  const report = { name, windowMs, basis: "single-bounded-observation" } as const;
+  try {
+    const value = await Promise.race([Promise.resolve().then(() => observe(controller.signal)), timeout]);
+    const elapsed = performance.now() - started;
+    return { ...report, status: elapsed <= windowMs && (value === "observed" || value === "refuted") ? value : "incomplete" };
+  } catch { return { ...report, status: "incomplete" }; }
+  finally { if (deadline !== undefined) clearTimeout(deadline); }
 }
