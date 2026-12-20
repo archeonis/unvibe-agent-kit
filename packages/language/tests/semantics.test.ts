@@ -433,3 +433,64 @@ test("mutually recursive families share a structural measure", async (t) => {
     assert.deepEqual(odd.point([chain]), { kind: "point", value: count % 2 !== 0 });
   }));
 });
+
+
+test("named mutually recursive descriptors descend on finite points", async (t) => {
+  const prepare = await compile(t, `type Even = sum End:Unit, Next:Odd end sum end type
+  type Odd = sum Next:Even end sum end type
+  type RankedLeft = sum Nested:RankedRight end sum end type
+  type RankedRight = sum Nested:RankedLeft, Code:U₁ end sum end type
+  type Rank = not (Quote(RankedLeft) belongs to U₁) and Quote(RankedLeft) belongs to U₂ end type
+  type Bad = Intersect(Int,BadOther) end type
+  type BadOther = List(Bad) end type`);
+  const even = prepare("Even"), odd = prepare("Odd"), rank = prepare("Rank");
+  assert.equal(even.kind, "formed");
+  assert.equal(odd.kind, "formed");
+  assert.equal(rank.kind, "formed");
+  assert.deepEqual(rank.truth([]), { kind: "truth", value: true });
+  for (const name of ["Bad", "BadOther"]) assert.equal(prepare(name).kind, "invalid-model");
+  fc.assert(fc.property(fc.nat({ max: 30 }), (count) => {
+    let chain = variantPoint("End", unit);
+    for (let i = 0; i < count; i++) chain = variantPoint("Next", chain);
+    assert.deepEqual(even.member([], chain), { kind: "membership", member: count % 2 === 0 });
+    assert.deepEqual(odd.member([], chain), { kind: "membership", member: count % 2 !== 0 });
+  }));
+});
+
+
+test("descriptor equality normalizes lexical captures, field order and recursive binder names", async (t) => {
+  const prepare = await compile(t, `type Above(n:Int) = Restricted(Int,x=>x>n) end type
+  type Greater(bound:Int) = Restricted(Int,y=>y>bound) end type
+  type Same(n:Int,m:Int) = Quote(Above(n)) = Quote(Greater(m)) end type
+  type MapEquality = Map(Int,k=>k) = Map(Int,i=>i) and Map(Int,k=>k) != Map(Int,i=>i+1) end type
+  type ProductEquality = product n:Int, same:n end product = product same:n, n:Int end product end type
+  type A = sum End:Unit, Next:B end sum end type
+  type B = sum Next:A end sum end type
+  type C = sum Next:D, End:Unit end sum end type
+  type D = sum Next:C end sum end type
+  type GraphEquality = Quote(A) = Quote(C) and Quote(A) != Quote(B) end type
+  type LocalEquality = (recursive X . sum End:Unit, Next:X end sum) = (recursive Y . sum Next:Y, End:Unit end sum) end type`);
+  const same = prepare("Same");
+  assert.equal(same.kind, "formed");
+  fc.assert(fc.property(fc.bigInt(), fc.bigInt(), (n, m) => {
+    assert.deepEqual(same.truth([n, m]), { kind: "truth", value: n === m });
+    assert.deepEqual(same.truth([n, n]), { kind: "truth", value: true });
+  }));
+  for (const name of ["MapEquality", "ProductEquality", "GraphEquality", "LocalEquality"]) {
+    const result = prepare(name);
+    assert.equal(result.kind, "formed");
+    assert.deepEqual(result.truth([]), { kind: "truth", value: true });
+  }
+});
+
+test("fold infers the element shape of an empty accumulator and retains order", async (t) => {
+  const prepare = await compile(t, `type Copy(xs:List(Int)):List(Int) = fold(xs,[],(x,acc) => acc ++ [x]) end type
+  type Gather(xs:List(Int)):Int = cardinality(fold(xs,set[],(x,acc) => acc union set[x])) end type`);
+  const copy = prepare("Copy"), gather = prepare("Gather");
+  assert.equal(copy.kind, "formed");
+  assert.equal(gather.kind, "formed");
+  fc.assert(fc.property(fc.array(fc.bigInt({ min: -9n, max: 9n })), (items) => {
+    assert.deepEqual(copy.point([listPoint(items)]), { kind: "point", value: listPoint(items) });
+    assert.deepEqual(gather.point([listPoint(items)]), { kind: "point", value: BigInt(new Set(items).size) });
+  }));
+});
