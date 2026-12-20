@@ -74,4 +74,6 @@ assert.equal(compatibility.languageReferenceVersion,"7");
 assert.equal(compatibility.checkApiReferenceVersion,(await readJson(join(root,"packages/check/package.json"))).version);
 assert.deepEqual(await readFile(join(skillRoot,"unvibe-specification/references/Unvibe.g4")),
   await readFile(join(root,"packages/language/grammar/Unvibe.g4")),"Packaged grammar diverges from the parser source; run npm run build:agents");
+assert.deepEqual(await readFile(join(skillRoot,"unvibe-syntax/references/Unvibe_v8.g4")),
+  await readFile(join(root,"packages/language/grammar/Unvibe_v8.g4")),"Packaged v8 grammar diverges from the parser source; run npm run build:agents");
 console.log("Validated shared skills, layout references, canonical agent bodies, native profiles, npm manifest, plugin and marketplace version alignment.");

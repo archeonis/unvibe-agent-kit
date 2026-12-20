@@ -51,4 +51,5 @@ await writeFile(join(root, ".claude-plugin/marketplace.json"), json({
   }],
 }));
 await copyFile(join(root, "packages/language/grammar/Unvibe.g4"), join(pkg, "skills/unvibe-specification/references/Unvibe.g4"));
+await copyFile(join(root, "packages/language/grammar/Unvibe_v8.g4"), join(pkg, "skills/unvibe-syntax/references/Unvibe_v8.g4"));
 console.log("Generated native agent profiles and Claude manifests for " + metadata.name + "@" + metadata.version);
