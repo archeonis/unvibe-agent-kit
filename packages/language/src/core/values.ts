@@ -23,7 +23,7 @@ export class CollectionPoint<K extends "List" | "Set" = "List" | "Set"> {
   }
 }
 
-export type Point = ScalarPoint | CollectionPoint | RecordPoint;
+export type Point = ScalarPoint | CollectionPoint | RecordPoint | MapPoint | VariantPoint;
 
 /** An exact record point. Field labels are ordinary data, including prototype names. */
 export class RecordPoint {
@@ -41,13 +41,49 @@ export class RecordPoint {
   }
 }
 
+export class DuplicateMapKeyError extends TypeError {
+  constructor() { super("Duplicate structural map key"); }
+}
+
+export class MapPoint {
+  readonly entries: readonly (readonly [Point, Point])[];
+  readonly #keys: ReadonlyMap<string, Point>;
+
+  constructor(entries: Iterable<readonly [Point, Point]>) {
+    const values: (readonly [Point, Point])[] = [];
+    const keys = new Map<string, Point>();
+    for (const [key, value] of entries) {
+      if (!isPoint(key) || !isPoint(value)) throw new TypeError("Expected a map key and value point");
+      if (keys.size >= 100_000) throw new PointKeyBudgetError();
+      const id = pointKey(key);
+      if (keys.has(id)) throw new DuplicateMapKeyError();
+      keys.set(id, value);
+      values.push(Object.freeze([key, value] as const));
+    }
+    this.#keys = keys;
+    this.entries = Object.freeze(values.sort(([a], [b]) => comparePoints(a, b)));
+    Object.freeze(this);
+  }
+
+  has(key: Point): boolean { return this.#keys.has(pointKey(key)); }
+}
+
+export class VariantPoint {
+  constructor(readonly tag: string, readonly payload: Point) {
+    if (typeof tag !== "string" || !isPoint(payload)) throw new TypeError("Expected a string tag and a payload point");
+    Object.freeze(this);
+  }
+}
+
+export const mapPoint = (entries: Iterable<readonly [Point, Point]>) => new MapPoint(entries);
+export const variantPoint = (tag: string, payload: Point) => new VariantPoint(tag, payload);
 export const recordPoint = (fields: Readonly<Record<string, Point>>) => new RecordPoint(Object.entries(fields));
 export const listPoint = (items: Iterable<Point>) => new CollectionPoint("List", items);
 export const setPoint = (items: Iterable<Point>) => new CollectionPoint("Set", items);
 
 function isPoint(value: unknown): value is Point {
   return value === null || value === unit || typeof value === "boolean" || typeof value === "string" || typeof value === "bigint" ||
-    value instanceof CollectionPoint || value instanceof RecordPoint;
+    value instanceof CollectionPoint || value instanceof RecordPoint || value instanceof MapPoint || value instanceof VariantPoint;
 }
 
 export class PointKeyBudgetError extends RangeError {
@@ -87,6 +123,13 @@ function keyAt(value: Point, depth: number): string {
       add(label);
       add(keyAt(value.fields[label], depth + 1));
     }
+  } else if (value instanceof MapPoint) {
+    tag = "m";
+    for (const [key, item] of value.entries) { add(keyAt(key, depth + 1)); add(keyAt(item, depth + 1)); }
+  } else if (value instanceof VariantPoint) {
+    tag = "v";
+    add(value.tag);
+    add(keyAt(value.payload, depth + 1));
   } else if (value instanceof CollectionPoint) {
     tag = value.sort === "List" ? "l" : "e";
     for (const item of value.items) add(keyAt(item, depth + 1));
@@ -99,7 +142,7 @@ function keyAt(value: Point, depth: number): string {
 export const pointsEqual = (left: Point, right: Point): boolean => left === right || pointKey(left) === pointKey(right);
 
 const order = (value: Point): number => value === unit ? 0 : value === null ? 1 : typeof value === "boolean" ? 2
-  : typeof value === "bigint" ? 3 : typeof value === "string" ? 4 : value instanceof RecordPoint ? 5 : value instanceof CollectionPoint && value.sort === "List" ? 6 : 7;
+  : typeof value === "bigint" ? 3 : typeof value === "string" ? 4 : value instanceof RecordPoint ? 5 : value instanceof CollectionPoint && value.sort === "List" ? 6 : value instanceof CollectionPoint ? 7 : value instanceof MapPoint ? 8 : 9;
 const compare = <T extends number | bigint | string>(a: T, b: T) => a < b ? -1 : a > b ? 1 : 0;
 function compareSequence<T>(a: readonly T[], b: readonly T[], compareItem: (x: T, y: T) => number): number {
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
@@ -120,10 +163,14 @@ function comparePoints(a: Point, b: Point): number {
       compare(x, y) || comparePoints(a.fields[x], b.fields[y]));
   }
   if (a instanceof CollectionPoint && b instanceof CollectionPoint) return compareSequence(a.items, b.items, comparePoints);
+  if (a instanceof MapPoint && b instanceof MapPoint) return compareSequence(a.entries, b.entries, ([ak, av], [bk, bv]) => comparePoints(ak, bk) || comparePoints(av, bv));
+  if (a instanceof VariantPoint && b instanceof VariantPoint) return compare(a.tag, b.tag) || comparePoints(a.payload, b.payload);
   return 0;
 }
 
 export function describeValue(value: Point): string {
+  if (value instanceof MapPoint) return `map ${value.entries.map(([key, item]) => `${describeValue(key)} -> ${describeValue(item)}`).join(", ")} end map`;
+  if (value instanceof VariantPoint) return `Variant(${JSON.stringify(value.tag)}, ${describeValue(value.payload)})`;
   if (value instanceof RecordPoint) return `record ${Object.keys(value.fields).sort().map((label) => `${JSON.stringify(label)}: ${describeValue(value.fields[label])}`).join(", ")} end record`;
   if (value instanceof CollectionPoint) return `${value.sort === "Set" ? "set" : ""}[${value.items.map(describeValue).join(", ")}]`;
   if (value === unit) return "unit";
