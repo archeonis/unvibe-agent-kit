@@ -275,26 +275,31 @@ test("install the public packages and validate and check canonical entries in a 
     import {readFile} from "node:fs/promises";
     import {writeFileSync} from "node:fs";
     import {join} from "node:path";
-    import {createUnvibe, defineRefinementProject, nodeBuildDigest, recordPoint} from "@archeonis/unvibe-verification";
+    import {createUnvibe, defineRefinementProject, nodeBuildDigest, recordPoint, setPoint} from "@archeonis/unvibe-verification";
     export default defineRefinementProject(async ({projectRoot}) => {
       const file = async (path) => ({path, digest: createHash("sha256").update(await readFile(join(projectRoot,path))).digest("hex")});
       const files = { source:[await file("withdraw.mts")], output:[await file("build/withdraw.mjs")], targets:{withdraw:"build/withdraw.mjs"} };
       const artifact = { locator:"withdraw.mts", revision:"fixture", contentDigest:nodeBuildDigest(files) };
       const adapter = { id:"fixture", digest:"withdraw-v1", target:"withdraw" };
       const policy = { digest:"sample-v1", verifierId:"uv", verifierDigest:"fixture", acceptedArtifactAdapters:[adapter], requiredCoverage:"sample", allowScopedProof:false };
+      const completePolicy = {...policy, digest:"complete-v1", requiredCoverage:"complete", allowScopedProof:true};
+      const requiredInput = recordPoint({balance:8n,amount:3n});
+      const authority = { id:"singleton-fixture", digest:"withdrawal-domain-v1", analyze: () => ({ inputs:[requiredInput], outcomes:{kind:"deterministic"}, justification:"Independently fixed singleton and deterministic pure withdrawal" }) };
       const runtime = createUnvibe({node:{mode:"trusted-local",builds:[{...files,root:projectRoot,artifact}],adapters:[{
         ...adapter, arguments: (input) => [input.fields.balance,input.fields.amount], observe(input,outcome) {
           writeFileSync(join(projectRoot,"adapter-ran"),"observed");
           assert.equal(outcome.kind,"returned"); return recordPoint({...input.fields,result:outcome.value});
         },
-      }]},policies:[{policy}]});
+      }]},policies:[{policy},{policy:completePolicy,coverage:authority}]});
       const loaded = await runtime.load({ roots:[{id:"main.uv",text:'import "./refinement.uv" module Demo requires Refinement.* end requires type Step = product balance:Int,amount:Int,result:balance-amount end product end type type Observation = product balance:Int,amount:Int,result:Int end product end type type Observations=Set(Observation) end type end module'}],
         resolver:{async byPath(_,path) { return {id:path.slice(2),text:await readFile(new URL(import.meta.resolve("@archeonis/unvibe-language/stdlib/"+path.slice(2))),"utf8")}; }, async byModule() { return []; }} });
       assert.equal(loaded.status,"loaded");
       const model=loaded.model.digest, ref=(name)=>({model,symbol:{module:"Demo",name},arguments:[]});
-      return {runtime, refinements:[{declaration:{id:"withdraw",abstract:{kind:"model",descriptor:ref("Step")},concrete:{kind:"artifact",descriptor:ref("Observation"),artifact,adapter},
+      const declaration={id:"withdraw",abstract:{kind:"model",descriptor:ref("Step")},concrete:{kind:"artifact",descriptor:ref("Observation"),artifact,adapter},
         claim:{model,family:{module:"Refinement",name:"ActualIncluded"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"},{kind:"evidence-point",slot:"actual"}]},
-        evidenceSlots:[{name:"actual",origin:"observation",type:ref("Observations")}]},request:{policy,plan:{kind:"sample",inputs:[recordPoint({balance:8n,amount:3n})]}}}]};
+        evidenceSlots:[{name:"actual",origin:"observation",type:ref("Observations")}]};
+      return {runtime,refinements:[{declaration,request:{policy,plan:{kind:"sample",inputs:[requiredInput]}}},
+        {declaration:{...declaration,id:"complete-withdraw"},request:{policy:completePolicy,plan:{kind:"complete-finite",inputs:[requiredInput],scope:{carrier:setPoint([requiredInput]),provenance:"fixture singleton"}}}}]};
     });
   `);
   const refine = (...args) => spawnSync(process.execPath, ["./node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs", "refinement", ...args, "--config", "refinements.config.mjs"], { cwd: consumer, encoding:"utf8" });
@@ -308,21 +313,41 @@ test("install the public packages and validate and check canonical entries in a 
   assert.equal(verified.status,0,verified.stdout+verified.stderr);
   assert.equal(JSON.parse(verified.stdout).status,"not-falsified");
   assert.equal(readFileSync(join(consumer,"adapter-ran"),"utf8"),"observed");
+  const complete = refine("verify","complete-withdraw");
+  assert.equal(complete.status,0,complete.stdout+complete.stderr);
+  assert.equal(JSON.parse(complete.stdout).status,"verified");
+  assert.equal(JSON.parse(complete.stdout).strength,"scoped");
+  assert.equal(JSON.parse(complete.stdout).coverage.basis,"exhaustive-input-and-outcome");
   writeFileSync(join(consumer,"refinement-library.mjs"), `
     import assert from "node:assert/strict";
     import factory from "./refinements.config.mjs";
-    import {decodePoint,verificationJSON,RecordPoint} from "@archeonis/unvibe-verification";
+    import {createObligationWorkflow,decodePoint,verificationJSON,RecordPoint} from "@archeonis/unvibe-verification";
     import {RecordPoint as LanguageRecord} from "@archeonis/unvibe-language";
     assert.equal(RecordPoint,LanguageRecord);
     await assert.rejects(import("@archeonis/"+"unvibe-check"), {code:"ERR_MODULE_NOT_FOUND"});
-    const {runtime,refinements:[{declaration,request}]}=await factory({projectRoot:process.cwd()});
-    const result=verificationJSON(await runtime.verify(runtime.refinement(declaration),request));
-    assert.equal(decodePoint(result.evidence.observations[0].concrete).fields.result, 5n);
-    console.log(JSON.stringify(result));
+    const context={projectRoot:process.cwd()};
+    const {runtime,refinements}=await factory(context);
+    const results=[];
+    for (const {declaration,request} of refinements) {
+      const result=verificationJSON(await runtime.verify(runtime.refinement(declaration),request));
+      assert.equal(decodePoint(result.evidence.observations[0].concrete).fields.result, 5n);
+      results.push(result);
+    }
+    const obligation = createObligationWorkflow({relations:[{id:"fixture",relation:"Installed refinement",obligations:[{id:"withdraw",statement:"Scoped refinement",kind:"artifact",bindings:[{id:"run",files:["refinements.config.mjs"],async artifact() {
+      const {runtime,refinements}=await factory(context);
+      const {declaration,request}=refinements[1];
+      return {runtime,refinement:runtime.refinement(declaration),request};
+    }}]}]}]});
+    await obligation.evaluate();
+    await obligation.review([{relationId:"fixture",obligationId:"withdraw",bindingId:"run"}]);
+    const checked=(await obligation.status()).obligations[0];
+    assert.equal(checked.assessment,"verified-artifact");
+    assert.ok(checked.bindings[0].artifact.observations[0].receipt);
+    console.log(JSON.stringify(results));
   `);
   const throughLibrary=spawnSync(process.execPath,["refinement-library.mjs"],{cwd:consumer,encoding:"utf8"});
   assert.equal(throughLibrary.status,0,throughLibrary.stdout+throughLibrary.stderr);
-  assert.deepEqual(JSON.parse(verified.stdout),JSON.parse(throughLibrary.stdout));
+  assert.deepEqual([JSON.parse(verified.stdout),JSON.parse(complete.stdout)],JSON.parse(throughLibrary.stdout));
 
   const demo = join(consumer, "unvibe-demo");
   mkdirSync(demo);
