@@ -19,7 +19,8 @@ type RankEvidence = {
   minimum: bigint;
   fields?: ReadonlyMap<string, RankEvidence>;
   element?: RankEvidence;
-  payloads?: ReadonlyMap<string, RankEvidence>;
+  // If present, this lists every possible tag, including tags with unknown payload rank.
+  cases?: ReadonlyMap<string, RankEvidence | undefined>;
   positions?: ReadonlyMap<number, RankEvidence>;
   keys?: ReadonlyMap<string, RankEvidence>;
   length?: number;
@@ -396,8 +397,20 @@ function commonRank(ranks: Iterable<RankEvidence | undefined>): RankEvidence | u
       }
       return shared.size ? shared : undefined;
     }
+    function taggedCases(left?: RankEvidence["cases"], right?: RankEvidence["cases"]) {
+      if (!left || !right) return undefined;
+      const possible = new Map(left);
+      for (const [tag, second] of right) {
+        if (!left.has(tag)) possible.set(tag, second);
+        else {
+          const first = left.get(tag);
+          possible.set(tag, first && second ? pair(first, second) : undefined);
+        }
+      }
+      return possible;
+    }
     const result = charge(undefined, () => ({ minimum: a.minimum < b.minimum ? a.minimum : b.minimum,
-      fields: labels(a.fields, b.fields), payloads: labels(a.payloads, b.payloads),
+      fields: labels(a.fields, b.fields), cases: taggedCases(a.cases, b.cases),
       positions: labels(a.positions, b.positions), keys: labels(a.keys, b.keys),
       length: a.length === b.length ? a.length : undefined,
       element: a.element && b.element && pair(a.element, b.element) }));
@@ -569,8 +582,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     if (!rank) return 0;
     const cached = rankKeys.get(rank);
     if (cached !== undefined) return cached;
-    const labels = <Key extends string | number>(entries?: ReadonlyMap<Key, RankEvidence>) => entries && [...entries.keys()].sort().map((label) => [label, rankKey(entries.get(label))]);
-    const key = JSON.stringify([rank.minimum.toString(), labels(rank.fields), rankKey(rank.element), labels(rank.payloads),
+    const labels = <Key extends string | number>(entries?: ReadonlyMap<Key, RankEvidence | undefined>) => entries && [...entries.keys()].sort().map((label) => [label, rankKey(entries.get(label))]);
+    const key = JSON.stringify([rank.minimum.toString(), labels(rank.fields), rankKey(rank.element), labels(rank.cases),
       labels(rank.positions), labels(rank.keys), rank.length]);
     const id = internedRanks.get(key) ?? internedRanks.size + 1;
     internedRanks.set(key, id);
@@ -598,7 +611,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   const bottom: DescriptorShape = { bound: "Never", point: true, comparable: true };
   let inferred = new Map<string, DescriptorShape>();
   let observed = new Map<string, DescriptorShape>();
-  const familyKey = (id: string, types: readonly (DescriptorShape | undefined)[]) => JSON.stringify([id, !unspecialized.has(id) && types.some(Boolean) ? types.map(shapeKey) : []]);
+  const familyKey = (id: string, types: readonly (DescriptorShape | undefined)[], ranks: readonly (RankEvidence | undefined)[] = []) =>
+    JSON.stringify([id, !unspecialized.has(id) && types.some(Boolean) ? types.map(shapeKey) : [], ranks.some(Boolean) ? ranks.map(rankKey) : []]);
   const frames = new Map<string, RecursiveFrame>();
   const markers = new Map<string, symbol>();
   function marker(id: string): symbol {
@@ -1188,18 +1202,20 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const { tag, payload } = branch.pattern;
       const shape = subject.fields!.get(tag);
       if (!shape) return invalid(branch.pattern, `Unknown match tag ${JSON.stringify(tag)}`);
-      const local = payload ? extend(scope, payload.name, descendant({ ...slot(payload, payload.name, shape.bound, true, true, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank: subject.rank?.payloads?.get(tag) }, subject)) : scope;
+      const local = payload ? extend(scope, payload.name, descendant({ ...slot(payload, payload.name, shape.bound, true, true, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank: subject.rank?.cases?.get(tag) }, subject)) : scope;
       return [tag, { payload, body: form(branch.body, local, expected) }] as const;
     }));
     const bodies = [...branches.values()].map(({ body }) => body);
     const shape = bodies.reduce<Shape>(alternatives, { bound: "Never" });
+    const cases = subject.rank?.cases;
+    const reachable = cases ? [...branches].filter(([tag]) => cases.has(tag)).map(([, {body}]) => body) : bodies;
     return { ...plan(node, shape.bound, bodies.every((body) => body.point), bodies.every((body) => body.comparable), (env) => {
       const value = actual(node.subject, subject.evaluate(env));
       if (!(value instanceof VariantPoint)) return invalid(node.subject, "Expected a variant point");
       const branch = branches.get(value.tag);
       if (!branch) return undefinedAt(node, "No matching variant case");
       return branch.body.evaluate(branch.payload ? new Map([...env, [branch.payload.name, point(value.payload)]]) : env);
-    }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank: commonRank(bodies.map(({rank}) => rank)) };
+    }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank: commonRank(reachable.map(({rank}) => rank)) };
   }
   function completeScope(node: Located): EvaluationScope {
     if (formingConstant) throw notStatic;
@@ -1411,7 +1427,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         requirePoint(arguments_[0], payload);
         if (shape.bound !== "Recursive" && !allowsSort(shape, payload)) return invalid(arguments_[0], "Unexpected sum payload shape");
         return compositeRank(plan(node, "Sum", true, true, (env) => point(new VariantPoint(name, actual(node, payload.evaluate(env)))),
-          undefined, new Map([[name, payload]])), [payload], {payloads: labeledRanks([[name, payload]])});
+          undefined, new Map([[name, payload]])), [payload], {cases: new Map([[name, payload.rank]])});
       }
       if (constructorCandidates.has(referenceKey(head))) {
         if (!expected && collectingContext) throw new MissingContext(head, name);
@@ -1507,7 +1523,12 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           return answer;
         }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts);
       }
-      const callee = family(target, actuals.map((value) => value.quoted));
+      // Forward rank evidence through ordinary calls, but never specialize a
+      // recursive family on changing argument ranks. Its existing fixed point
+      // uses the generic parameter domains and termination analysis.
+      const recursiveTarget = [...(adjacency.get(target.id) ?? [])].some((id) => reaches(id, target.id));
+      const ranks = recursiveTarget ? [] : actuals.map(({rank}) => rank);
+      const callee = family(target, actuals.map((value) => value.quoted), ranks);
       actuals.forEach((value, index) => {
         requirePoint(args[index], value);
         const bound = callee.formals[index].domain.bound;
@@ -1539,11 +1560,15 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const rankLimit = input.universe ?? (input.ceiling !== undefined && input.ceiling > 0n ? input.ceiling - 1n : undefined);
       const shape = input.quoted ?? (rankLimit !== undefined ? { bound: "Dynamic" as const, point: false, comparable: true, ceiling: rankLimit } : undefined);
       if (!shape) return unsupported(node, "El requires a statically known quoted descriptor shape or universe bound");
+      const quotedMinimum = input.rank?.minimum ?? 0n;
+      const rank = quotedMinimum > 0n
+        ? { ...shape.rank, minimum: max(quotedMinimum - 1n, shape.rank?.minimum ?? 0n) }
+        : shape.rank;
       return { ...plan(node, shape.bound, shape.point, shape.comparable, (env) => {
         const value = actual(node, input.evaluate(env));
         const quote = value instanceof QuotedPoint && quotedDescriptors.get(value);
         return quote ? quote.descriptor : invalid(node, "Expected a quoted descriptor");
-      }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank: shape.rank };
+      }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank };
     }
     if (name === "Intersect" || name === "Union" || name === "Difference") {
       if (!args.length || (name === "Difference" && args.length !== 2)) return invalid(node, `${name} has invalid descriptor arity`);
@@ -1662,7 +1687,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         return compositeRank(plan(node, "Sum", true, true, (env) => {
           if (actual(labelNode, label.evaluate(env)) !== tag) return invalid(labelNode, "Value did not match its formed label");
           return point(new VariantPoint(tag, actual(node, payload.evaluate(env))));
-        }, undefined, new Map([[tag, payload]])), [payload], {payloads: labeledRanks([[tag, payload]])});
+        }, undefined, new Map([[tag, payload]])), [payload], {cases: new Map([[tag, payload.rank]])});
       }
       requirePoint(args[0], payload, "Sum");
       if (!payload.fields?.has(tag)) return invalid(labelNode, `Unknown variant tag ${JSON.stringify(tag)}`);
@@ -1730,18 +1755,18 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     return invalid(node, `Unknown intrinsic ${name}`);
   }
   function parameterScope(scope: ReadonlyMap<string, Plan>, parameter: AstDeclaration["parameters"][number], domain: Plan,
-    supplied?: DescriptorShape, origin?: Origin): ReadonlyMap<string, Plan> {
+    supplied?: DescriptorShape, origin?: Origin, rank?: RankEvidence): ReadonlyMap<string, Plan> {
     const { name } = parameter.name;
     if (scope.has(name)) return invalid(parameter, `Duplicate parameter ${name}`);
     const binding = { ...slot(parameter, name, domain.bound, true, true, domain.element, domain.fields, domain.key,
-      domain.bound === "Quote" ? supplied ?? domain.quoted : undefined, domain.universe, knownLevel(domain, true), domain.sorts), staticString: domain.staticString };
+      domain.bound === "Quote" ? supplied ?? domain.quoted : undefined, domain.universe, knownLevel(domain, true), domain.sorts), staticString: domain.staticString, rank };
     return extend(scope, name, origin ? { ...binding, origin } : binding);
   }
-  function family(target: AstDeclaration, types: readonly (DescriptorShape | undefined)[] = []): Family {
+  function family(target: AstDeclaration, types: readonly (DescriptorShape | undefined)[] = [], ranks: readonly (RankEvidence | undefined)[] = []): Family {
     // A specialization depends on shape guarantees, not on the captured runtime
     // descriptors. Repeated family uses share formation while retaining separate environments.
     if (unspecialized.has(target.id)) types = [];
-    const key = familyKey(target.id, types);
+    const key = familyKey(target.id, types, ranks);
     const known = compiled.get(key);
     if (known) return known;
     const node = target;
@@ -1754,7 +1779,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const formals: Formal[] = [];
         for (const [index, parameter] of node.parameters.entries()) {
           const domain = form(parameter.domain, scope);
-          scope = parameterScope(scope, parameter, domain, types[index], { family: target.id, parameter: index, strict: false });
+          scope = parameterScope(scope, parameter, domain, types[index], { family: target.id, parameter: index, strict: false }, ranks[index]);
           formals.push({ name: parameter.name.name, domain, node: parameter });
         }
         const result = node.result && form(node.result.domain, scope);
