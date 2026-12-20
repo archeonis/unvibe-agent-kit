@@ -219,19 +219,32 @@ function computeDescriptorKey(value: Descriptor, graph: readonly symbol[]): stri
 function sameDomain(a: Descriptor, b: Descriptor): boolean {
   return descriptorKey(a) === descriptorKey(b);
 }
-function groundShape(shape: Shape): boolean {
-  if (shape.bound === "Dynamic" || shape.bound === "Quote" || shape.bound === "Recursive") return false;
-  if (shape.bound === "Map" && (!shape.key || !shape.element)) return false;
-  if ((shape.bound === "Set" || shape.bound === "List") && !shape.element) return false;
-  // An open product can contain higher-level extra fields when used as a point.
-  if (shape.bound === "Record" || shape.bound === "Sum") return false;
-  return (!shape.element || groundShape(shape.element)) && (!shape.key || groundShape(shape.key));
+function maximumLevel(shapes: Iterable<Shape>, asMember = false): bigint | undefined {
+  let result = 0n;
+  for (const shape of shapes) {
+    const level = knownLevel(shape, asMember);
+    if (level === undefined) return undefined;
+    result = max(result, level);
+  }
+  return result;
 }
-function knownLevel(shape: Shape): bigint | undefined {
-  if (shape.ceiling !== undefined) return shape.ceiling;
+function knownLevel(shape: Shape, asMember = false): bigint | undefined {
+  if (!asMember && shape.ceiling !== undefined) return shape.ceiling;
   if (shape.universe !== undefined) return shape.universe + 1n;
-  if (groundShape(shape)) return 0n;
-  return undefined;
+  if (shape.bound === "Quote") {
+    const payload = shape.quoted && knownLevel(shape.quoted);
+    return payload !== undefined ? payload + 1n : undefined;
+  }
+  if (shape.bound === "Dynamic" || shape.bound === "Recursive") return undefined;
+  const points = asMember || ("point" in shape && shape.point === true);
+  if (shape.bound === "Record" || shape.bound === "Sum") {
+    // An admitted record may hide fields that raise the rank of the actual point.
+    if (shape.bound === "Record" && points) return undefined;
+    return shape.fields && maximumLevel(shape.fields.values(), points);
+  }
+  if (shape.bound === "List" || shape.bound === "Set") return shape.element && knownLevel(shape.element, points);
+  if (shape.bound === "Map") return shape.key && shape.element && maximumLevel([shape.key, shape.element], points);
+  return 0n;
 }
 function inferEmptySlots(shape: Shape, observed: Shape | undefined): Shape {
   if (!observed || observed.bound === "Never") return shape;
@@ -295,10 +308,11 @@ function commonShape(a: Shape, b: Shape): Shape | undefined {
   })) : undefined;
   const element = a.element && b.element ? commonShape(a.element, b.element) : undefined;
   const key = a.key && b.key ? commonShape(a.key, b.key) : undefined;
-  const shape = a.quoted && b.quoted ? commonShape(a.quoted, b.quoted) : undefined;
+  const shape = a.quoted && b.quoted ? alternatives(a.quoted, b.quoted) : undefined;
   const quoted = shape && { ...shape, point: a.quoted!.point && b.quoted!.point, comparable: a.quoted!.comparable && b.quoted!.comparable };
   const universe = a.universe !== undefined && b.universe !== undefined ? max(a.universe, b.universe) : undefined;
-  const ceiling = a.ceiling !== undefined && b.ceiling !== undefined ? max(a.ceiling, b.ceiling) : undefined;
+  const levelA = knownLevel(a), levelB = knownLevel(b);
+  const ceiling = levelA !== undefined && levelB !== undefined ? max(levelA, levelB) : undefined;
   return { bound: a.bound, fields, element, key, quoted, universe, ceiling };
 }
 function alternatives(a: Shape, b: Shape): Shape {
@@ -609,7 +623,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           return plan(node, node.kind === "sum" ? "Sum" : "Record", node.kind === "record", [...fields.values()].every((field) => field.comparable), (env) => {
             if (node.kind === "record") return point(new RecordPoint([...fields].map(([label, field]) => [label, actual(node, field.evaluate(env))])));
             return { kind: "domain", bound: "Sum", fields: new Map([...fields].map(([label, field]) => [label, field.evaluate(env)])) };
-          }, undefined, fields);
+          }, undefined, fields, undefined, undefined, undefined, maximumLevel(fields.values()));
         }
         case "map": {
           const entries = node.entries.map(({ key, value }) => {
@@ -689,7 +703,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const scope = new Map(outer);
         for (const sibling of node.fields) {
           const shape: Shape = fields.get(sibling.label) ?? { bound: "Never" };
-          scope.set(sibling.label, { ...slot(sibling, sibling.label, shape.bound, true, true, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling),
+          scope.set(sibling.label, { ...slot(sibling, sibling.label, shape.bound, true, true, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, knownLevel(shape, true)),
             fieldUse: () => { if (!fields.has(sibling.label)) throw new WaitingForField(); required.add(sibling.label); } });
         }
         try {
@@ -1031,9 +1045,11 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (name === "Unit" || name === "Null") return literal(node, name === "Unit" ? unit : null);
       return plan(node, name as Bound, false, true, () => domain(name as Bound));
     }
-    if (/^U(?:₀|[₁-₉][₀-₉]*)$/.test(name)) {
+    if (/^U[₀-₉]+$/.test(name)) {
+      if (!/^U(?:₀|[₁-₉][₀-₉]*)$/.test(name)) return invalid(node, "Universe index must use canonical subscript digits");
+      if (name.length > 1235) return stop("exhausted", "Universe level exceeds the integer budget", node.span);
       if (arguments_) return invalid(node, "A universe is not a family");
-      const universe = BigInt(Array.from(name.slice(1), (digit) => digit.charCodeAt(0) - 0x2080).join(""));
+      const universe = boundedInteger(node, BigInt(Array.from(name.slice(1), (digit) => digit.charCodeAt(0) - 0x2080).join("")));
       return plan(node, "Quote", false, true, () => ({ kind: "domain", bound: "Quote", universe }), undefined, undefined, undefined, undefined, universe);
     }
     if (name === "Quote" || name === "El") {
@@ -1049,7 +1065,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         return point(value);
       }, undefined, undefined, undefined, input);
       requirePoint(args[0], input, "Quote");
-      const shape = input.quoted ?? (input.universe !== undefined ? { bound: "Dynamic" as const, point: false, comparable: false, ceiling: input.universe } : undefined);
+      const rankLimit = input.universe ?? (input.ceiling !== undefined && input.ceiling > 0n ? input.ceiling - 1n : undefined);
+      const shape = input.quoted ?? (rankLimit !== undefined ? { bound: "Dynamic" as const, point: false, comparable: false, ceiling: rankLimit } : undefined);
       if (!shape) return unsupported(node, "El requires a statically known quoted descriptor shape or universe bound");
       return plan(node, shape.bound, shape.point, shape.comparable, (env) => {
         const value = actual(node, input.evaluate(env));
@@ -1145,7 +1162,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (value.kind === "binder") {
         if (value.parameters.length !== 1) return invalid(value, "Dependent Map requires one key binder");
         const { name: parameter } = value.parameters[0];
-        const element = form(value.body, extend(scope, parameter, slot(value, parameter, key.bound, true, true, key.element, key.fields, key.key, key.quoted, key.universe, key.ceiling)));
+        const element = form(value.body, extend(scope, parameter, slot(value, parameter, key.bound, true, true, key.element, key.fields, key.key, key.quoted, key.universe, knownLevel(key, true))));
         if (knownLevel(element) === undefined) return unsupported(value, "Dependent map value needs a known universe bound");
         return plan(node, "Map", false, key.comparable && element.comparable, (env) => {
           const keyDomain = key.evaluate(env);
@@ -1220,7 +1237,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const base = argument(args[0]);
       const variable = binder.parameters[0].name;
       const predicateNode = binder.body;
-      const predicate = form(predicateNode, extend(scope, variable, slot(binder, variable, base.bound, true, true, base.element, base.fields, base.key, base.quoted, base.universe, base.ceiling)));
+      const predicate = form(predicateNode, extend(scope, variable, slot(binder, variable, base.bound, true, true, base.element, base.fields, base.key, base.quoted, base.universe, knownLevel(base, true))));
       requireTruth(predicateNode, predicate);
       return plan(node, base.bound, false, base.comparable && predicate.comparable, (env) => {
         const descriptor = base.evaluate(env);
@@ -1234,7 +1251,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     const { name } = parameter.name;
     if (scope.has(name)) return invalid(parameter, `Duplicate parameter ${name}`);
     const binding = slot(parameter, name, domain.bound, true, true, domain.element, domain.fields, domain.key,
-      domain.bound === "Quote" ? supplied ?? domain.quoted : undefined, domain.universe, domain.ceiling);
+      domain.bound === "Quote" ? supplied ?? domain.quoted : undefined, domain.universe, knownLevel(domain, true));
     return extend(scope, name, owner ? { ...binding, origin: { family: owner.id, strict: false } } : binding);
   }
   function family(target: AstDeclaration, types: readonly (DescriptorShape | undefined)[] = []): Family {

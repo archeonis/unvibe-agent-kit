@@ -554,3 +554,30 @@ test("contextual constructors use proven sum labels without inferring free names
     assert.deepEqual(nested.point([n]), { kind: "point", value: recordPoint({ move: variantPoint("Replace", n) }) });
   }));
 });
+
+
+test("ranks follow quote branches, dependent containers and exact record extras", async (t) => {
+  const prepare = await compile(t, `type Select(flag:Bool):U₁ = if flag=true then Quote(U₀) else Quote(Int) end type
+  type Stateful(flag:Bool) = product key:Bool, value:El(Select(key)) end product end type
+  type Capture(p:product n:Int end product):U₁ = Quote(p) end type
+  type CaptureAtZero(p:product n:Int end product):U₀ = Quote(p) end type
+  type RankedMap = Quote(Map(Int,k=>record data:k end record)) belongs to U₀ end type
+  type WrongUniverse = U₀₁ end type
+  type Code:U₀ = Quote(Int) end type`);
+  const capture = prepare("Capture"), captureLow = prepare("CaptureAtZero"), ranked = prepare("RankedMap"), code = prepare("Code"), stateful = prepare("Stateful");
+  assert.equal(capture.kind, "formed"); assert.equal(captureLow.kind, "formed"); assert.equal(ranked.kind, "formed");
+  assert.equal(code.kind, "formed"); assert.equal(stateful.kind, "formed");
+  assert.deepEqual(ranked.truth([]), { kind: "truth", value: true });
+  assert.equal(prepare("WrongUniverse").kind, "invalid-model");
+  const quoted = code.point([]);
+  assert.equal(quoted.kind, "point");
+  fc.assert(fc.property(fc.bigInt({ min: -50n, max: 50n }), fc.boolean(), (n, high) => {
+    const record = high ? recordPoint({ n, hidden: quoted.value }) : recordPoint({ n });
+    const answer = capture.point([record]);
+    assert.equal(answer.kind, "point");
+    assert.deepEqual(capture.accepts([record], answer.value), { kind: "membership", member: true });
+    assert.deepEqual(captureLow.accepts([record], answer.value), { kind: "membership", member: !high });
+    assert.deepEqual(stateful.member([high], recordPoint({ key: high, value: high ? quoted.value : n })), { kind: "membership", member: true });
+    assert.deepEqual(stateful.member([high], recordPoint({ key: high, value: high ? n : quoted.value })), { kind: "membership", member: false });
+  }));
+});
