@@ -199,6 +199,19 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       }
       if (!node) return failure("incomplete", "No independent Node acquisition is configured");
       if (!inputs.length) return failure("incomplete", "No nonempty observation attempts were selected");
+      const authorizedBasis = plan.kind === "complete-finite" ? expected : undefined;
+      if (plan.kind === "complete-finite") {
+        if (!authorizedBasis?.justification.trim() || !authorizedBasis.inputs.length || !trusted.coverage || !trusted.policy.allowScopedProof || trusted.policy.requiredCoverage !== "complete") {
+          return failure("incomplete", "No independently authorized complete finite coverage");
+        }
+        const authorized = keySet(authorizedBasis.inputs);
+        const carrier = keySet(evidenceScope!.carrier.items);
+        if (authorized.size !== authorizedBasis.inputs.length || [...authorized].some((key) => !carrier.has(key))) {
+          return failure("invalid", "Independent required inputs are duplicated or outside the declared carrier");
+        }
+        // Every selected input must be applicable before any execution or counterexample.
+        if (inputs.some((input) => !authorized.has(pointKey(input)))) return failure("invalid", "Selected input is outside the independently authorized domain");
+      }
       const acquisition = { artifact: concrete.artifact, adapter: concrete.adapter, inputs, timeoutMs };
       const acquired = await node.acquire(acquisition);
       validateAcquisitionResult(acquisition, acquired);
@@ -271,26 +284,20 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       if (plan.kind === "sample") return aggregateRefuted
         ? { status: "incomplete", reason: "The selected witness did not cover the sample; an aggregate sample cannot establish complete correspondence", evidence: evidence(reports), coverage: coverage() }
         : { status: "not-falsified", evidence: evidence(reports), coverage: coverage() };
-      if (!expected?.justification.trim() || !expected.inputs.length || !trusted.coverage || !trusted.policy.allowScopedProof || trusted.policy.requiredCoverage !== "complete") {
-        return { status: "incomplete", reason: "No independently authorized complete finite coverage", evidence: evidence(reports), coverage: coverage() };
-      }
-      const required = keySet(expected.inputs);
-      const carrier = keySet(evidenceScope!.carrier.items);
-      if ([...required].some((key) => !carrier.has(key))) return failure("invalid", "Independent required inputs are outside the declared carrier");
-      if (required.size !== expected.inputs.length || [...observedInputKeys].some((key) => !required.has(key))) return failure("invalid", "Acquired inputs or required domain are inconsistent with the complete finite plan");
-      const missingInputs = expected.inputs.filter((input) => !observedInputKeys.has(pointKey(input)));
+      const required = keySet(authorizedBasis!.inputs);
+      const missingInputs = authorizedBasis!.inputs.filter((input) => !observedInputKeys.has(pointKey(input)));
       if (missingInputs.length) {
         missing.push(...missingInputs);
         return { status: "incomplete", reason: "Required inputs were not observed", evidence: evidence(reports), coverage: coverage() };
       }
       let outcomeIdentity: unknown;
-      if (expected.outcomes.kind === "deterministic") {
+      if (authorizedBasis!.outcomes.kind === "deterministic") {
         if ([...outcomes.values()].some((items) => keySet(items).size !== 1)) return failure("invalid", "Observed outcomes contradict the independent determinism premise");
         outcomeIdentity = "deterministic";
       } else {
-        const known = new Map(expected.outcomes.entries.map(({input, outcomes}) => [pointKey(input), keySet(outcomes)]));
-        if (known.size !== expected.outcomes.entries.length || known.size !== required.size || [...known].some(([key, set]) => !required.has(key) || !set.size)) return failure("invalid", "Malformed independent outcome inventory");
-        for (const input of expected.inputs) {
+        const known = new Map(authorizedBasis!.outcomes.entries.map(({input, outcomes}) => [pointKey(input), keySet(outcomes)]));
+        if (known.size !== authorizedBasis!.outcomes.entries.length || known.size !== required.size || [...known].some(([key, set]) => !required.has(key) || !set.size)) return failure("invalid", "Malformed independent outcome inventory");
+        for (const input of authorizedBasis!.inputs) {
           const key = pointKey(input), allowed = known.get(key)!, actual = keySet(outcomes.get(key)!);
           if ([...actual].some((value) => !allowed.has(value))) return failure("invalid", "Observed outcomes contradict the independent inventory");
           if ([...allowed].some((value) => !actual.has(value))) missing.push(input);
@@ -298,7 +305,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
         if (missing.length) return { status: "incomplete", reason: "Required outcomes were not observed", evidence: evidence(reports), coverage: coverage() };
         outcomeIdentity = [...known].map(([key, set]) => [key, [...set].sort()]).sort();
       }
-      completeness = digest("unvibe-coverage-v1", [trusted.coverage.id, trusted.coverage.digest, expected.justification, [...required].sort(), outcomeIdentity]);
+      completeness = digest("unvibe-coverage-v1", [trusted.coverage!.id, trusted.coverage!.digest, authorizedBasis!.justification, [...required].sort(), outcomeIdentity]);
       coverageBasis = "exhaustive-input-and-outcome";
       return aggregateRefuted ? { status: "refuted", evidence: evidence(reports), coverage: coverage() }
         : { status: "verified", strength: "scoped", evidence: evidence(reports), coverage: coverage() };
