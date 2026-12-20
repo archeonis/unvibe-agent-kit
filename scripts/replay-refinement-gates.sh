@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# Run from a disposable checkout of 7388e66 on a local replay branch.
+# The target is a main-line implementation commit, not a branch to rewrite.
+set -euo pipefail
+
+final=$(git rev-parse --verify "${1:?expected a final implementation commit}^{commit}")
+test "$(git rev-parse --short HEAD)" = 7388e66
+test -n "$(git branch --show-current)"
+test "$(git branch --show-current)" != main
+test -z "$(git status --porcelain)"
+
+copy() {
+  local source=$1 target=${2:-$1}
+  mkdir -p "$(dirname "$target")"
+  git show "$final:$source" > "$target"
+}
+freeze() {
+  for file in INVENTORY.md deltas.json; do copy "packages/language/tests/fixtures/refinement-migration/$file"; done
+  copy scripts/audit-refinement-baseline.mjs
+}
+bundle_checks() {
+  freeze
+  for file in migration-deltas.test.ts refinement-library.test.ts fixtures/composition-assignment.uv; do copy "packages/language/tests/$file"; done
+}
+termination_checks() {
+  bundle_checks
+  copy packages/language/tests/size-change.test.ts
+}
+checkpoint() {
+  git diff --check
+  git add -A
+  git diff --cached --check
+  git commit -m "$1"
+  printf 'Accepted replay checkpoint: %s %s\n' "$(git rev-parse --short HEAD)" "$1"
+}
+old_package_file() {
+  local file=$1
+  copy "packages/verification/$file" "packages/check/$file"
+  sed -i 's|@archeonis/unvibe-verification|@archeonis/unvibe-check|g' "packages/check/$file"
+}
+registration_engine() {
+  for file in runtime/scalar.ts runtime/model.ts runtime/verify.ts index.ts; do copy "packages/language/src/$file"; done
+  if [[ ! -f packages/language/src/runtime/equivalence.ts ]]; then
+    sed -i '/runtime\/equivalence\.ts/d' packages/language/src/index.ts
+  fi
+  old_package_file src/refinement/registration.ts
+}
+registration_tests() {
+  old_package_file tests/check/refinement-registration.test.ts
+}
+live_engine() {
+  registration_engine
+  for file in src/refinement/node-acquisition.ts src/refinement/node-worker.ts src/refinement/verification.ts \
+    tests/check/node-acquisition.test.ts tests/check/refinement-verification.test.ts; do old_package_file "$file"; done
+  registration_tests
+  # Keep the stage's existing Check exports and expose the refinement API before
+  # the later rename, without adding the project/CLI integration yet.
+  sed -i '/refinement\/registration\.ts/d; /refinement\/node-acquisition\.ts/d; /refinement\/verification\.ts/d' packages/check/src/index.ts
+  cat >> packages/check/src/index.ts <<'EXPORTS'
+export * from "./refinement/registration.ts";
+export * from "./refinement/node-acquisition.ts";
+export * from "./refinement/verification.ts";
+EXPORTS
+}
+
+npm ci --offline --ignore-scripts --no-audit --no-fund
+npm run build -w @archeonis/unvibe-language
+node scripts/audit-refinement-baseline.mjs --before-migration
+git diff --exit-code 23ea1dc -- packages/language/grammar packages/language/stdlib packages/language/examples
+printf 'Accepted replay checkpoint: %s Task 01 exact inventory on unmigrated sources\n' "$(git rev-parse --short HEAD)"
+
+git read-tree --reset -u 9d72b27
+freeze
+npm run check:unvibe-parser -w @archeonis/unvibe-language
+npm run build:libraries
+node --test packages/language/tests/ast.test.ts
+checkpoint 'Task 02: split annotations and preserve constructive syntax'
+
+git read-tree --reset -u f6a1175
+freeze
+npm run build:libraries
+node --test packages/language/tests/annotation-contracts.test.ts packages/check/tests/check/point-oracle.test.ts
+checkpoint 'Task 03: check annotation judgments and recursive prerequisites'
+
+git read-tree --reset -u 5aef55d
+bundle_checks
+npm run build
+node scripts/audit-semantics.mjs --strict > /tmp/uv-ordered-task04-formation.tsv
+node --test packages/language/tests/{link,migration-deltas,refinement-library}.test.ts
+checkpoint 'Task 04: accept candidate bundle with exact deltas and executable behavioral distinctions'
+
+git read-tree --reset -u 07cd3c3
+bundle_checks
+npm run build:libraries
+node --test --test-name-pattern 'contextual|rank-boundaries|static tags' packages/language/tests/semantics.test.ts
+checkpoint 'Task 05: check contextual formation and rank constraints'
+
+git read-tree --reset -u beb3695
+termination_checks
+npm run build:libraries
+node --test packages/language/tests/size-change.test.ts
+checkpoint 'Task 06: check termination against the independent dense oracle'
+
+git read-tree --reset -u ec50f2a
+termination_checks
+npm run build:libraries
+node --test packages/language/tests/model-snapshot.test.ts
+checkpoint 'Task 07: verify immutable model snapshots and explicit resolvers'
+
+git read-tree --reset -u 9a92e6b
+termination_checks
+npm run build:libraries
+node --test packages/language/tests/point-codec.test.ts
+checkpoint 'Task 08: verify canonical point transport and scope identity'
+
+git read-tree --reset -u 6be6e39
+termination_checks
+registration_engine
+registration_tests
+# Model verification first appears at Task 11; run the registration-only cases now.
+sed -i '/^test("refinement cannot discard/,$d' packages/check/tests/check/refinement-registration.test.ts
+registration_only=$(< packages/check/tests/check/refinement-registration.test.ts)
+printf '%s\n' "$registration_only" > packages/check/tests/check/refinement-registration.test.ts
+printf '\nexport { createRegistration as createUnvibe } from "./refinement/registration.ts";\n' >> packages/check/src/index.ts
+npm run build:libraries
+node --test packages/check/tests/check/refinement-registration.test.ts
+node --input-type=module <<'JS'
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createUnvibe } from "@archeonis/unvibe-check";
+import { setPoint } from "@archeonis/unvibe-language";
+const runtime = createUnvibe();
+const result = await runtime.load({ roots: [{ id: "rank.uv", text: `import "./refinement.uv"
+  module Replay requires Refinement.* end requires
+    type A = Int end type
+    type TooHigh(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else U₁ end type
+    type Admissible(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else Int end type
+  end module` }], resolver: { async byPath(_, path) {
+    return { id:path.slice(2), text:await readFile(new URL(import.meta.resolve("@archeonis/unvibe-language/stdlib/"+path.slice(2))),"utf8") };
+  }, async byModule() { return []; } } });
+assert.equal(result.status,"loaded");
+const model = result.model.digest;
+const endpoint = (name, args) => ({kind:"model",descriptor:{model,symbol:{module:"Replay",name},arguments:args}});
+const register = (name) => runtime.refinement({id:name,abstract:endpoint("A",[]),concrete:endpoint(name,[1n]),
+  claim:{model,family:{module:"Refinement",name:"Included"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"}]},evidenceSlots:[]});
+assert.throws(() => register("TooHigh"), {status:"invalid"});
+assert.equal(runtime.instantiate(register("Admissible"),[],{carrier:setPoint([1n])}).args.length,2);
+JS
+checkpoint 'Task 09: reject bad rank and witness orientation before deferred admission'
+
+git read-tree --reset -u 9fe591d
+termination_checks
+registration_engine
+for file in src/refinement/node-acquisition.ts src/refinement/node-worker.ts tests/check/node-acquisition.test.ts; do old_package_file "$file"; done
+npm run build:libraries
+node --test packages/check/tests/check/node-acquisition.test.ts
+checkpoint 'Task 10: verify pinned Node acquisition and receipts'
+
+git read-tree --reset -u b0cdd24
+termination_checks
+live_engine
+npm run build:libraries
+node --experimental-test-module-mocks --test packages/check/tests/check/{refinement-registration,refinement-verification}.test.ts
+checkpoint 'Task 11: verify authorized complete inputs before acquisition and refutation'
+
+git read-tree --reset -u 54f6745
+termination_checks
+live_engine
+copy scripts/audit-acceptance.mjs
+npm run build:libraries
+npm run test:acceptance
+checkpoint 'Task 12: verify scoped equivalence and executable acceptance inventory'
+
+git read-tree --reset -u 57931e0
+termination_checks
+live_engine
+copy scripts/audit-acceptance.mjs
+npm run build:libraries
+node --test packages/check/tests/check/refinement-evidence.test.ts
+checkpoint 'Task 13: evaluate and review artifact evidence after trusted verification passes'
+
+git read-tree --reset -u "$final"
+git clean -fdX -- packages/check
+rmdir packages/check 2>/dev/null || test ! -e packages/check
+npm ci --offline --ignore-scripts --no-audit --no-fund
+npm run build
+npm run validate
+npm run prepare:pack-cache
+npm run test:pack
+checkpoint 'Task 14: accept cutover only after upstream verification and review gates'
+git diff --exit-code "$final" HEAD
+printf 'Replay tree: %s\n' "$(git rev-parse HEAD^{tree})"
