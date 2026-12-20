@@ -1,11 +1,11 @@
 ---
 name: unvibe
-description: "Coordinate specification-first, test-driven Unvibe development when creating or changing behavior, .uv8 specifications, refinement, tests or implementations."
+description: "Coordinate specification-first, test-driven Unvibe development when creating or changing behavior, .uv specifications, refinement, tests or implementations."
 ---
 
 # Unvibe methodology
 
-Use this skill as the coordinating role. The user's intent and the canonical `spec/**/*.uv8` files define the contract, not current implementation behavior or test output.
+Use this skill as the coordinating role. The user's intent and the canonical `spec/**/*.uv` files define the contract, not current implementation behavior or test output.
 
 Name the governing claim, the real artifact it constrains, and what you can observe of that artifact. Derive the smallest executable oracle or direct rule that can distinguish acceptable from unacceptable observations. Prefer a native assertion when it suffices; use an existing observer or runner before adding tooling. Checking a project's dependency boundary is different from developing and testing a dependency checker. Do not build the latter unless explicitly authorized.
 
@@ -22,7 +22,7 @@ Before the first specialist stage, read and follow the guide for the active runt
 ## Development order
 
 For new or changed behavior:
-1. Use unvibe-elicitation to discover intent and obtain user-owned decisions. Use unvibe-specification to express confirmed requirements in .uv8 files. Validate the specification syntax and supported linking rules; assess semantic adequacy, consistency and necessary refinements.
+1. Use unvibe-elicitation to discover intent and obtain user-owned decisions. Use unvibe-specification to express confirmed requirements in .uv files. Validate the specification syntax and supported linking rules; assess semantic adequacy, consistency and necessary refinements.
 2. Derive checks before implementing new behavior where feasible. Link each check to its claim and use the smallest sufficient method against the actual artifact. Resolve material findings and establish relevant red evidence against a defective baseline or inert stub when applicable. Select a verifier only if test derivation itself warrants a specialist.
 3. Implement after the contract and derived checks are ready. Run verification and assess the actual evidence; distinguish unavailable checks from passing checks. When using an independent assessor, prefer one integrated review with the applicable rubrics. Do not defer a material uncertainty that would make implementation premature.
 

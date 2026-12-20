@@ -10,7 +10,7 @@ import { isPercentage } from "../src/percentage.ts";
 
 test("Percentage membership in the observed integer range", async () => {
   await check({
-    specification: "spec/domain.uv8",
+    specification: "spec/domain.uv",
     target: ["Domain", "Percentage"],
     method: "exhaustive",
     oracle: "specification",

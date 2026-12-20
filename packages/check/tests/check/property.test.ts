@@ -18,8 +18,8 @@ async function project(t: TestContext) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-v8-property-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await mkdir(join(projectRoot, "spec"));
-  await writeFile(join(projectRoot, "spec/counter.uv8"), source);
-  return { projectRoot, specification: "spec/counter.uv8", runs: 40, seed: 56 };
+  await writeFile(join(projectRoot, "spec/counter.uv"), source);
+  return { projectRoot, specification: "spec/counter.uv", runs: 40, seed: 56 };
 }
 
 test("fast-check executes v8 point contracts only on admitted dependent tuples", async (t) => {
@@ -51,7 +51,7 @@ test("scaffolded v8 property tests attach artifact evidence via annotations", as
   const options = { projectRoot, declaration: "Counter.Next", implementation: "counter.ts#next", numbers: true } as const;
   const { path, source: generated } = await scaffoldPropertyTest(options);
   assert.match(generated, /@unvibe-verifies Counter.Next/);
-  assert.match(generated, /spec\/counter.uv8/);
+  assert.match(generated, /spec\/counter.uv/);
   await assert.rejects(scaffoldPropertyTest(options), /already exists/);
   await assert.rejects(scaffoldPropertyTest({ ...options, declaration: "Counter.NonScalar" }), /unsupported/);
   const inventory = await (await createAutoWorkflow({ projectRoot })).inventory();

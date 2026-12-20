@@ -7,10 +7,10 @@ Use isomorphic structures for `spec/` and the specification-derived part of `tes
 ```text
 spec/                              tests/
 ├── architecture/                  ├── architecture/
-│   └── dependencies.uv8            │   └── dependencies.test
+│   └── dependencies.uv            │   └── dependencies.test
 └── modules/                       └── modules/
     └── ordering/                      └── ordering/
-        └── fulfillment.uv8                 ├── fulfillment.property.test
+        └── fulfillment.uv                 ├── fulfillment.property.test
                                            └── fulfillment.model.test
 ```
 
@@ -20,7 +20,7 @@ Keep the runner and avoid unrelated moves in existing projects. If existing conv
 
 ## Link to the canonical contract
 
-- Bind each executable claim to the canonical `.uv8` path relative to the owning project root and an unambiguous declaration (qualified name segments or a stable ID). Identify the exact clause or obligation when a declaration has several claims.
+- Bind each executable claim to the canonical `.uv` path relative to the owning project root and an unambiguous declaration (qualified name segments or a stable ID). Identify the exact clause or obligation when a declaration has several claims.
 - Use the project's native binding if available. Otherwise record links in test names, metadata, or a maintained mapping. Make each test case's bindings explicit when a file covers several claims. A mirrored path helps navigation but is not a claim binding or evidence of coverage.
 - Record method, actual scope, independent oracle and observed results. Use stable regression identifiers where useful. Report claims without executable evidence and explain why.
 - Keep independent test models and oracle predicates as derived artifacts; review any manual translation against the canonical contract. Re-evaluate the affected evidence after changes and preserve each baseline's original configuration.

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import * as api from "@archeonis/unvibe-check";
 
-// Contract: spec/check/obligations.uv8.
+// Contract: spec/check/obligations.uv.
 const spec = `module Accounts
   type Balance = Restricted(Int, n => n >= 0) end type
   type Open : Balance = 0 end type
@@ -37,7 +37,7 @@ async function project(t: TestContext) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-auto-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   const files: Record<string, string> = {
-    "spec/accounts.uv8": spec,
+    "spec/accounts.uv": spec,
     "src/deposit.ts": "export const deposit = (n: number): number => n + 1;",
     "src/open.ts": "export const open = 0;",
     "tests/accounts.test.ts": accountTests(),
@@ -104,5 +104,5 @@ test("a failing assertion challenges the obligation and unknown targets are erro
   const predicate = (await (await api.createAutoWorkflow({ projectRoot, truthClaims: ["Accounts.Scaled"] })).inventory())[0].obligations.find(({ id }) => id === 'conformance:["Accounts","Positive"]')!;
   assert.equal(predicate.declaration?.kind, "type");
   assert.match(predicate.correspondence?.comparison ?? "", /descriptor Positive/);
-  await assert.rejects(api.createAutoWorkflow({ projectRoot, specification: ["missing/**/*.uv8"] }), /No specification entries found/);
+  await assert.rejects(api.createAutoWorkflow({ projectRoot, specification: ["missing/**/*.uv"] }), /No specification entries found/);
 });

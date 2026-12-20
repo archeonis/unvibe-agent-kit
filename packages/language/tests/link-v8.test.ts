@@ -7,12 +7,12 @@ import { fileURLToPath } from "node:url";
 import { compileV8Declaration, findDeclaration, loadSpecification } from "@archeonis/unvibe-language";
 
 test("the bundled v8 candidate links all examples and stdlib files while unsupported descriptors remain explicit", async () => {
-  const projectRoot = fileURLToPath(new URL("../v8/", import.meta.url));
+  const projectRoot = fileURLToPath(new URL("../", import.meta.url));
   const specification = (await Promise.all(["examples", "stdlib"].map(async (dir) =>
-    (await readdir(join(projectRoot, dir))).filter((name) => name.endsWith(".uv8")).map((name) => `${dir}/${name}`)))).flat();
+    (await readdir(join(projectRoot, dir))).filter((name) => name.endsWith(".uv")).map((name) => `${dir}/${name}`)))).flat();
   const spec = await loadSpecification({ projectRoot, specification });
   assert.equal(spec.files.length, 19);
-  const target = findDeclaration(spec, ["Behavior", "LTS"], "stdlib/behavior.uv8");
+  const target = findDeclaration(spec, ["Behavior", "LTS"], "stdlib/behavior.uv");
   assert.ok(spec.references.some(({ targetId }) => targetId === target.id));
   assert.equal(compileV8Declaration(spec, target.id).kind, "unsupported");
 });
@@ -20,14 +20,14 @@ test("the bundled v8 candidate links all examples and stdlib files while unsuppo
 test("v8 links qualified names and leaves ordered binders and field projections lexical", async (t) => {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-link-v8-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
-  await writeFile(join(projectRoot, "base.uv8"), `module Base
+  await writeFile(join(projectRoot, "base.uv"), `module Base
   provides Value end provides
   type Value = Int end type
   type Hidden = Unit end type
 end module`);
   const load = async (definition: string, requires = "requires Base.Value end requires") => {
-    await writeFile(join(projectRoot, "main.uv8"), `import "base.uv8"\nmodule Demo\n${requires}\n${definition}\nend module`);
-    return loadSpecification({ projectRoot, specification: "main.uv8" });
+    await writeFile(join(projectRoot, "main.uv"), `import "base.uv"\nmodule Demo\n${requires}\n${definition}\nend module`);
+    return loadSpecification({ projectRoot, specification: "main.uv" });
   };
   const graph = await load(`type F(A:U₀, x:El(A)):Base.Value = let y = x in y end type
   type Box = product y: Restricted(Int, n => n = x), x: Int end product end type
@@ -45,6 +45,6 @@ end module`);
   await assert.rejects(load('type F(p:Int) = match p case X then Unit end case case "X" then Never end case end match end type'), /Duplicate match case/);
   await assert.rejects(load("type F = Missing(1) end type"), /Unknown name/);
   await assert.rejects(load("type Quote = Int end type"), /Reserved Core name/);
-  await writeFile(join(projectRoot, "main.uv8"), 'import "base.uv"\nmodule Demo end module');
-  await assert.rejects(loadSpecification({ projectRoot, specification: "main.uv8" }), /\.uv8 extension/);
+  await writeFile(join(projectRoot, "main.uv"), 'import "base.uv8"\nmodule Demo end module');
+  await assert.rejects(loadSpecification({ projectRoot, specification: "main.uv" }), /\.uv extension/);
 });

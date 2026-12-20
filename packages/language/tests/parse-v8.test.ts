@@ -4,7 +4,7 @@ import { test } from "node:test";
 import fc from "fast-check";
 import { parseSpecification, rules, SpecificationSyntaxError, type Position, type SyntaxNode, type TokenNode } from "@archeonis/unvibe-language";
 
-const file = "generated.uv8";
+const file = "generated.uv";
 const identifier = fc.nat().map((n) => `Symbol${n}₀`);
 const text = fc.array(fc.constantFrom("a", "\"", "\\", "😀", "\uD800", "\r", "\n", "\t", "\u0000", "é"), { maxLength: 12 }).map((xs) => xs.join(""));
 const leaf = fc.oneof(fc.nat().map(String), text.map((value) => JSON.stringify(value)), identifier, fc.constantFrom("true", "false", "null", "unit", "Int", "U₀")).map((s) => [s]);
@@ -87,11 +87,11 @@ test("v8 grammar productions preserve generated tokens and trivia with exact sou
 
 test("v8 module projection retains independent names, import selectors, annotations and decoded texts", () => {
   fc.assert(fc.property(identifier, identifier, identifier, text, text, fc.boolean(), (module, member, imported, description, payload, annotated) => {
-    const words = ["import", JSON.stringify(payload + ".uv8"), "import", imported, ".", "*", "describe", JSON.stringify(description), "module", module,
+    const words = ["import", JSON.stringify(payload + ".uv"), "import", imported, ".", "*", "describe", JSON.stringify(description), "module", module,
       "requires", imported, ".", member, imported, ".", "*", "end", "requires", "provides", member, "end", "provides",
       "describe", JSON.stringify(description), "type", member, "(", "x", ":", "Int", ")", ...(annotated ? [":", "String"] : []), "=", JSON.stringify(payload), "end", "type", "end", "module"];
     const doc = assertTape(words, [" \r\n", "/* 😀 */"]);
-    assert.deepEqual(doc.imports.map((imp) => "path" in imp ? imp.path : imp.module), [payload + ".uv8", imported]);
+    assert.deepEqual(doc.imports.map((imp) => "path" in imp ? imp.path : imp.module), [payload + ".uv", imported]);
     assert.deepEqual(doc.declarations.map(({ segments, description: docText }) => [segments, docText]), [[[module], description], [[module, member], description]]);
     const syntax = doc.declarations[1].syntax;
     assert.equal(rules(syntax, "valueExpression").length, Number(annotated));
@@ -160,10 +160,10 @@ test("empty v8 programs retain trivia and integer tokens never lose precision", 
 
 test("v8 parser accepts every bundled source in arbitrary order", async () => {
   const contents = await Promise.all(["stdlib", "examples"].map(async (dir) => {
-    const files = (await readdir(new URL(`../v8/${dir}/`, import.meta.url))).filter((name) => name.endsWith(".uv8"));
+    const files = (await readdir(new URL(`../${dir}/`, import.meta.url))).filter((name) => name.endsWith(".uv"));
     return Promise.all(files.map(async (name) => {
       const path = `${dir}/${name}`;
-      return { path, source: await readFile(new URL(`../v8/${path}`, import.meta.url), "utf8") };
+      return { path, source: await readFile(new URL(`../${path}`, import.meta.url), "utf8") };
     }));
   }));
   const sources = contents.flat();

@@ -20,7 +20,7 @@
 | contextual Tag(payload) | Variant("Tag",payload) for unambiguous construction |
 | former description alias | describe |
 | chained iff / optional field comma | explicit binary conjunctions / mandatory commas |
-| .uv / .uv7 | .uv8 in supplied sources and imports |
+| .uv / .uv7 | .uv (the extension does not select language semantics) |
 
 Implementation migration must use resolved trees and context, not a broad regex replacement. The migrated sources preserve the v7 public symbol inventory, recursive and dependent model formulas, exact result annotations, and authored dependency references. Important targeted changes include dependent Box fields, Session wire type arguments and members, Role.Projected constructor versus type-family collision, Quality.accepted, Architecture capability contracts, and operation/machine contracts that contain actual records rather than quoted type descriptions. The generic Refinement library adds reusable inclusion and gluing coverage, without altering the semantics of Operation.Refines or Behavior.Refines.
 

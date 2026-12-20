@@ -1,5 +1,5 @@
-import "./collection.uv8"
-import "./graph.uv8"
+import "./collection.uv"
+import "./graph.uv"
 
 module Source
 

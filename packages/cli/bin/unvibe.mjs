@@ -11,7 +11,7 @@ const help = `Usage: unvibe <command>
   obligations review RELATION_ID OBLIGATION_ID [BINDING_ID] [--json]
   obligations scaffold MODULE.TERM --implementation FILE#EXPORT [--numbers] [--out FILE]
 
-Point contracts in spec/**/*.uv8 carry reasoned obligations; review records the reasoning.
+Point contracts in spec/**/*.uv carry reasoned obligations; review records the reasoning.
 A test attaches a verified obligation to a declaration with an @unvibe-verifies annotation. An optional unvibe.json sets specificationRoot, specification, moduleSources and
 verification. Use truthClaims to select truth claims.
 An obligations.config.{mjs,js,mts,ts} module, if present, replaces this derivation.`;
@@ -51,7 +51,7 @@ try {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { help: { type: "boolean", short: "h" } } });
     if (values.help) console.log(help);
     else {
-      if (!positionals.length || positionals.some((file) => !file.endsWith(".uv8"))) throw new Error("parse-v8 requires one or more .uv8 files");
+      if (!positionals.length || positionals.some((file) => !file.endsWith(".uv"))) throw new Error("parse-v8 requires one or more .uv files");
       const { readFile } = await import("node:fs/promises");
       const { parseSpecification } = await import("@archeonis/unvibe-language");
       for (const file of positionals) parseSpecification(await readFile(file, "utf8"), file);

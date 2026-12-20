@@ -1,7 +1,7 @@
 # Completion report
 
 For the requested change, summarize:
-- Confirmed contract and affected .uv8 declarations.
+- Confirmed contract and affected .uv declarations.
 - Relevant checks, actual targets and execution outcomes; note oracle origin, observation mapping, scope and red/baseline evidence when they matter.
 - Specification/refinement review, test correspondence review, and remaining findings.
 - Implementation changes and current verification commands.

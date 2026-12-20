@@ -5,7 +5,7 @@
 **Baseline:** Unvibe Language Specification v7, core revision 0.3.
 **Purpose:** specify arbitrary agent-produced artifacts with the smallest practical number of semantic mechanisms.
 
-This document supersedes the v7 distinction between type, term, predicate and refinement declarations. It is the proposed language specification, not an implementation or a proof that every previous library already executes equivalently. The version number 8 identifies an incompatible **candidate**, not a released version. The canonical source extension of this bundle is .uv8. Language selection belongs to host configuration, not filename inference alone.
+This document supersedes the v7 distinction between type, term, predicate and refinement declarations. It is the proposed language specification, not an implementation or a proof that every previous library already executes equivalently. The version number 8 identifies an incompatible **candidate**, not a released version. The canonical source extension of this bundle is .uv. Language selection belongs to host configuration, not filename inference alone.
 
 ## 1. Design decisions
 
@@ -515,7 +515,7 @@ The language is equally applicable to source, architecture, process, document, U
 A compilation/resolution consists of explicit named modules. Only type declarations are semantic members. A module can expose a symbol list:
 
 ```uv
-import "./collection.uv8"
+import "./collection.uv"
 module Example
     requires
         Collection.*
@@ -528,7 +528,7 @@ module Example
 end module
 ```
 
-- import "path" loads a file via the host resolver; import Module.* loads source files through an explicit module-to-file index. Neither opens lexical scope. The bundle uses .uv8; host configuration explicitly selects semantic revision.
+- import "path" loads a file via the host resolver; import Module.* loads source files through an explicit module-to-file index. Neither opens lexical scope. Source files and literal source import paths use `.uv`. The extension does not identify a language revision.
 - requires Module.Symbol admits access to exactly one provided declaration; requires Module.* expands to all currently provided symbols. provides lists only local names; no assignment/annotation/wildcard/re-export.
 - Unique loaded module ownership, case-sensitive unique declaration names, all provides local, all requires authorized, module dependency graph acyclic. Source file import cycles may be deduped by canonical source ID if module requires graph remains acyclic; no implicit requires loading or filesystem/network fallback.
 - Lexical binders shadow within explicit lexical contexts. Module-local vs imported name ambiguity is not resolved by arbitrary priority; qualified access requires authorization. A syntactic M.x is classified via resolved module/binder identity and static shape; ambiguity rejected. Core constructor/intrinsic and universe names are reserved by semantic registry; no user redefinition. Former term/predicate/refinement words are ordinary identifiers, not declaration keywords. Library-names are not special. Named tag collision uses explicit Variant.

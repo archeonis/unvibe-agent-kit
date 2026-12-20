@@ -1,6 +1,6 @@
 # Executable Unvibe 8 subset
 
-The [candidate semantics](v8/semantics.md) define the language. This implementation executes only its scalar fragment. Parsing and linkage support more constructs than execution; unsupported formation or evaluation never establishes a claim.
+The [candidate semantics](reference/semantics.md) define the language. This implementation executes only its scalar fragment. Parsing and linkage support more constructs than execution; unsupported formation or evaluation never establishes a claim.
 
 ## Formation and judgments
 

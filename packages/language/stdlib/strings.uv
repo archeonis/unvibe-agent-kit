@@ -1,4 +1,4 @@
-import "./collection.uv8"
+import "./collection.uv"
 
 module Strings
     requires

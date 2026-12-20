@@ -103,7 +103,7 @@ current specification, obtain a fingerprint with the same binding the test uses:
 import { readSpecificationFingerprint } from "@archeonis/unvibe-check";
 
 console.log(await readSpecificationFingerprint({
-  specification: "spec/domain.uv8",
+  specification: "spec/domain.uv",
   target: ["Domain", "Percentage"],
 }));
 ```
@@ -200,13 +200,13 @@ An optional `unvibe.json` in the project root adjusts the defaults:
 ```json
 {
   "specificationRoot": "../..",
-  "specification": ["packages/cbd/spec/*.uv8"],
-  "moduleSources": { "Graph": "node_modules/@archeonis/unvibe-language/v8/stdlib/graph.uv8" },
+  "specification": ["packages/cbd/spec/*.uv"],
+  "moduleSources": { "Graph": "node_modules/@archeonis/unvibe-language/stdlib/graph.uv" },
   "verification": ["tests/**/*.test.ts"]
 }
 ```
 
-Specifications default to `spec/**/*.uv8` and test files to `**/*.test.*`; `specificationRoot` and `moduleSources`
+Specifications default to `spec/**/*.uv` and test files to `**/*.test.*`; `specificationRoot` and `moduleSources`
 resolve relative to the directory that holds the specifications.
 
 ### An oracle from the specification
@@ -216,7 +216,7 @@ Use `createV8PointOracle` for a declaration with an explicit scalar point contra
 ```ts
 import { createV8PointOracle } from "@archeonis/unvibe-check";
 
-const oracle = await createV8PointOracle({ specification: "spec/accounts.uv8", declaration: ["Accounts", "Deposit"] });
+const oracle = await createV8PointOracle({ specification: "spec/accounts.uv", declaration: ["Accounts", "Deposit"] });
 oracle.admits([3n, 5n]);
 oracle.expected([3n, 5n]);
 oracle.accepts([3n, 5n], 8n);
@@ -258,7 +258,7 @@ export default createObligationWorkflow({
       obligations: [{
         id: "conforming-source",
         statement: "Oxlint reports no diagnostics on the selected files",
-        declaration: { specification: ["spec/quality.uv8"], target: ["Quality", "ConformingSource"] },
+        declaration: { specification: ["spec/quality.uv"], target: ["Quality", "ConformingSource"] },
         correspondence: { subject: "The Oxlint run over the selected files" },
         bindings: [bindOxlint({ id: "oxlint", executable: process.env.PROJECT_OXLINT, config: "oxlint.config.ts",
           project: true, files: ["src/**/*.ts"], inputs: ["plugins/rules.mjs"] })],

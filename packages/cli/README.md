@@ -15,9 +15,9 @@ npm exec -- unvibe obligations review RELATION_ID OBLIGATION_ID BINDING_ID
 `--entry` and `--module-source MODULE=FILE` options. It replaces the old
 `unvibe-validate` executable.
 
-Use `unvibe parse-v8 FILE.uv8 ...` for syntax only, or `unvibe validate --root DIR --entry FILE.uv8` to load and link `.uv8` source. Add `--semantics` to check supported scalar formation rules. None of these commands verifies selected truth claims or establishes point-contract validity.
+Use `unvibe parse-v8 FILE.uv ...` for syntax only, or `unvibe validate --root DIR --entry FILE.uv` to load and link `.uv` source. Add `--semantics` to check supported scalar formation rules. None of these commands verifies selected truth claims or establishes point-contract validity.
 
-Obligations come in two kinds. Every point contract in `spec/**/*.uv8` carries a *reasoned*
+Obligations come in two kinds. Every point contract in `spec/**/*.uv` carries a *reasoned*
 obligation about the specification itself; `review` records that it was reasoned about and the record reopens when the
 declaration changes. A test attaches a *verified* obligation to a declaration with an `@unvibe-verifies` JSDoc tag,
 and the commands evaluate and track it. See the

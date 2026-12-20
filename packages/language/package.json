@@ -10,9 +10,11 @@
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./Unvibe.g4": "./grammar/Unvibe_v8.g4",
-    "./v8/*": "./v8/*"
+    "./stdlib/*.uv": "./stdlib/*.uv",
+    "./examples/*.uv": "./examples/*.uv",
+    "./reference/*": "./reference/*"
   },
-  "files": ["dist/", "grammar/", "v8/", "SEMANTICS.md"],
+  "files": ["dist/", "grammar/", "stdlib/", "examples/", "reference/", "SEMANTICS.md"],
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
     "pretest": "npm run build",

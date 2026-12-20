@@ -1,25 +1,25 @@
 # Unvibe language
 
-`@archeonis/unvibe-language` implements Unvibe 8 candidate syntax, linking, and a documented scalar execution subset. Canonical sources use `.uv8`. See the [language reference and standard library](v8/README.md), [ANTLR grammar](grammar/Unvibe_v8.g4), and [implemented semantics](SEMANTICS.md).
+`@archeonis/unvibe-language` implements Unvibe 8 candidate syntax, linking, and a documented scalar execution subset. Canonical sources use `.uv`. See the [language reference and standard library](reference/README.md), [ANTLR grammar](grammar/Unvibe_v8.g4), and [implemented semantics](SEMANTICS.md).
 
 ## Parse and link
 
 `parseSpecification(source, file)` preserves declaration annotations, tokens, comments, and whitespace. The tokens and ordered `trivia` array cover the original source with UTF-16 offsets. Invalid syntax throws a located `SpecificationSyntaxError`. Parsing alone does not resolve or validate claims.
 
 ```sh
-npm exec -- unvibe parse-v8 spec/main.uv8
+npm exec -- unvibe parse-v8 spec/main.uv
 npm exec -- unvibe validate --root .
-npm exec -- unvibe validate --root . --entry spec/main.uv8 --module-source Tools=vendor/tools.uv8
+npm exec -- unvibe validate --root . --entry spec/main.uv --module-source Tools=vendor/tools.uv
 ```
 
-`validate` discovers `spec/**/*.uv8` unless explicit entries are supplied. It loads relative imports and links declarations with the `requires`/`provides` contracts. Wildcard imports require an explicit module-source mapping. Each entry retains its own import visibility. The linker rejects duplicate decoded record, product, sum and match labels and cycles in lexical product-field dependencies. It does not infer contextual sum constructors.
+`validate` discovers `spec/**/*.uv` unless explicit entries are supplied. It loads relative imports and links declarations with the `requires`/`provides` contracts. Wildcard imports require an explicit module-source mapping. Each entry retains its own import visibility. The linker rejects duplicate decoded record, product, sum and match labels and cycles in lexical product-field dependencies. It does not infer contextual sum constructors.
 
 ## Execute supported declarations
 
 ```ts
 import { compileV8Declaration, loadSpecification, selectDeclaration } from "@archeonis/unvibe-language";
 
-const spec = await loadSpecification({ projectRoot: process.cwd(), specification: "spec/main.uv8" });
+const spec = await loadSpecification({ projectRoot: process.cwd(), specification: "spec/main.uv" });
 const { target } = selectDeclaration(spec, ["Orders", "Limit"]);
 const oracle = compileV8Declaration(spec, target.id);
 if (oracle.kind !== "formed") throw new Error(oracle.reason);
@@ -30,7 +30,7 @@ const result = oracle.member([], 4n);
 
 ## Standard library
 
-The package includes the `.uv8` standard library and examples under `v8/`. Use `import.meta.resolve("@archeonis/unvibe-language/v8/stdlib/relation.uv8")` to locate a distributed source. Copy any required sources inside the consuming project boundary before importing them, or configure project-local wildcard mappings.
+The package includes the `.uv` standard library and examples under `stdlib/` and `examples/`. Use `import.meta.resolve("@archeonis/unvibe-language/stdlib/relation.uv")` to locate a distributed source. Copy any required sources inside the consuming project boundary before importing them, or configure project-local wildcard mappings.
 
 ## Internal layers
 

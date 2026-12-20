@@ -13,7 +13,7 @@ export type AnnotatedSettings = Pick<ReasonedObligationOptions, "truthClaims"> &
   projectRoot?: string;
   /** Where specifications and module sources resolve from. Defaults to projectRoot. */
   specificationRoot?: string;
-  /** Specification entries, relative to specificationRoot. Default: spec/**\/*.uv8 */
+  /** Specification entries, relative to specificationRoot. Default: spec/**\/*.uv */
   specification?: readonly string[];
   /** Module name to source file, relative to specificationRoot. */
   moduleSources?: Readonly<Record<string, string>>;
@@ -22,7 +22,7 @@ export type AnnotatedSettings = Pick<ReasonedObligationOptions, "truthClaims"> &
 }>;
 
 type Evidence = { names: Set<string>; patterns: Set<string>; subject: Set<string>; observes: Set<string> };
-const defaultSpecification = ["spec/**/*.uv8"];
+const defaultSpecification = ["spec/**/*.uv"];
 const defaultVerification = ["**/*.test.{ts,mts,cts,tsx,js,mjs,cjs,jsx}"];
 
 /**

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import * as check from "@archeonis/unvibe-check";
 import * as lint from "@archeonis/unvibe-check/oxlint";
 
-// Contract: spec/check/obligations.uv8.
+// Contract: spec/check/obligations.uv.
 test("Node binding admits only observed, exact, unskipped tests and classifies their failures", async (t) => {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-bind-node-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));

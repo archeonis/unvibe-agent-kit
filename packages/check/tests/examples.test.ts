@@ -8,7 +8,7 @@ import { admit, baselineAdmit, makeQueue } from "../examples/queue.ts";
 
 const definition = {
   projectRoot: fileURLToPath(new URL("../examples/", import.meta.url)),
-  specification: "spec/queue.uv8",
+  specification: "spec/queue.uv",
   target: "Admit",
   method: "regression",
   scope: { input: 5 },
@@ -79,7 +79,7 @@ test("the source-derived QueueSize oracle checks model witnesses and actual queu
     assertQueueInvariant(oracle, sizes);
   });
   const alternate = await loadSpecification({ ...sizeDefinition, alternate: {
-    replaces: "spec/bounds.uv8", file: "alternates/bounds-tightened.uv8",
+    replaces: "spec/bounds.uv", file: "alternates/bounds-tightened.uv",
   } });
   const target = findDeclaration(alternate, sizeDefinition.target);
   const tightened = deriveSizeOracle(alternate, target.id);

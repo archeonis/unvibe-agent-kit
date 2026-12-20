@@ -1,11 +1,11 @@
-import "./collection.uv8"
-import "./source.uv8"
-import "./graph.uv8"
-import "./operation.uv8"
-import "./behavior.uv8"
-import "./session.uv8"
-import "./role.uv8"
-import "./composition.uv8"
+import "./collection.uv"
+import "./source.uv"
+import "./graph.uv"
+import "./operation.uv"
+import "./behavior.uv"
+import "./session.uv"
+import "./role.uv"
+import "./composition.uv"
 
 module Architecture
 

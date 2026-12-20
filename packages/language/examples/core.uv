@@ -1,4 +1,4 @@
-import "../stdlib/refinement.uv8"
+import "../stdlib/refinement.uv"
 
 module CoreExample
     requires

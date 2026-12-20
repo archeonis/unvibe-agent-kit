@@ -32,7 +32,7 @@ claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.10.0'
 claude plugin install unvibe@archeonis
 ```
 
-For local use, point `pi install` or `claude --plugin-dir` at this package directory. Invoke the Unvibe skill to coordinate requirements elicitation, specification, independent test derivation, implementation, and assessment. For `.uv8` grammar, examples, and parser diagnostics without the development workflow, use [`unvibe-syntax`](skills/unvibe-syntax/SKILL.md): `/skill:unvibe-syntax` in Pi or `/unvibe:unvibe-syntax` with the Claude Code plugin.
+For local use, point `pi install` or `claude --plugin-dir` at this package directory. Invoke the Unvibe skill to coordinate requirements elicitation, specification, independent test derivation, implementation, and assessment. For `.uv` grammar, examples, and parser diagnostics without the development workflow, use [`unvibe-syntax`](skills/unvibe-syntax/SKILL.md): `/skill:unvibe-syntax` in Pi or `/unvibe:unvibe-syntax` with the Claude Code plugin.
 
 If Pi lists the roles from a project-local install (`pi install … -l`) but
 launch fails with `Unknown agent`, use the user-level `pi install` shown above

@@ -1,7 +1,7 @@
-import "./collection.uv8"
-import "./relation.uv8"
-import "./operation.uv8"
-import "./graph.uv8"
+import "./collection.uv"
+import "./relation.uv"
+import "./operation.uv"
+import "./graph.uv"
 
 module Behavior
 

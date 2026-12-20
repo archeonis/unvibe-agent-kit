@@ -1,5 +1,5 @@
-import "../stdlib/source.uv8"
-import "../stdlib/architecture.uv8"
+import "../stdlib/source.uv"
+import "../stdlib/architecture.uv"
 
 module ComponentExample
 
