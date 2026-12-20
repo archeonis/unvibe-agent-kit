@@ -161,6 +161,8 @@ const result = await runtime.load({ roots: [{ id: "rank.uv", text: `import "./re
     type A = Int end type
     type TooHigh(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else U₁ end type
     type NestedHigh(x:Restricted(Int,n=>n in Members(Int))) = List(if x=0 then U₀ else U₁) end type
+    type TaggedHigh(x:Restricted(Int,n=>n in Members(Int))) = Variant("tag", if x=0 then Quote(U₀) else Quote(U₁)) end type
+    type TaggedCarrier(x:Restricted(Int,n=>n in Members(Int))) = Variant("tag", if x in Members(Int) then Quote(U₀) else Quote(U₁)) end type
     type Admissible(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else Int end type
   end module` }], resolver: { async byPath(_, path) {
     return { id:path.slice(2), text:await readFile(new URL(import.meta.resolve("@archeonis/unvibe-language/stdlib/"+path.slice(2))),"utf8") };
@@ -172,9 +174,14 @@ const register = (name) => runtime.refinement({id:name,abstract:endpoint("A",[])
   claim:{model,family:{module:"Refinement",name:"Included"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"}]},evidenceSlots:[]});
 assert.throws(() => register("TooHigh"), {status:"invalid"});
 assert.throws(() => register("NestedHigh"), {status:"invalid"});
-assert.equal(runtime.instantiate(register("Admissible"),[],{carrier:setPoint([1n])}).args.length,2);
+assert.throws(() => register("TaggedHigh"), {status:"invalid"});
+assert.throws(() => register("TaggedCarrier"), {status:"invalid"});
+const deferred = register("Admissible");
+assert.ok(deferred.obligations.some(({kind}) => kind === "endpoint-admission"));
+assert.throws(() => runtime.instantiate(deferred,[],{carrier:setPoint([2n])}), {status:"invalid"});
+assert.equal(runtime.instantiate(deferred,[],{carrier:setPoint([1n])}).args.length,2);
 JS
-checkpoint 'Task 09: reject bad rank and witness orientation before deferred admission'
+checkpoint 'Task 09: reject static binding errors and verify zero acquisition calls'
 
 git read-tree --reset -u 9fe591d
 termination_checks
