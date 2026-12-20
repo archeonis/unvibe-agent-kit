@@ -1,30 +1,28 @@
 {
   "format": "illustrative-unvibe-host-claim-selection",
-  "semanticRevision": "8-candidate-0.2",
-  "status": "Specification example, not executable API or evidence",
+  "semanticRevision": "8-candidate-0.3",
+  "status": "Specification example, not executable configuration or evidence",
   "selection": {
     "formation": "all loaded definitions",
-    "pointContracts": "all annotated declarations; parameterized contracts require admitted valuations or sound proof",
+    "annotationContracts": "all selected inclusion and explicit point annotations; parameterized claims require admitted valuations or sound proof",
     "truthClaims": [
       {
         "symbol": "CoreExample.Narrow",
         "arguments": [],
-        "checks": ["endpoint and pair admission", "membership definedness", "scoped coverage"],
-        "scope": "host-supplied-common-carrier"
+        "scope": "host-supplied-common-carrier",
+        "checks": ["endpoint and pair admission", "membership definedness", "scoped coverage"]
       },
       {
         "symbol": "CoreExample.IdentityRefinement",
         "arguments": "every admitted A in the host-selected U₀ catalog",
-        "checks": ["endpoint and pair admission", "IdentityAbstraction definedness and actual result membership", "scoped coverage"],
-        "scope": "host-supplied-common-carrier"
-      }
-    ],
-    "empiricalClaims": [
+        "scope": "host-supplied-common-carrier",
+        "checks": ["point contract and definedness", "pair admission", "scoped coverage"]
+      },
       {
-        "requirement": "QualityExample.TimingRequirement",
-        "illustrativeObservation": "QualityExample.SampleObservation",
-        "pointContract": "QualityExample.Acceptable",
-        "evidencePolicy": "supplied fictional example only; do not report measured runtime acceptance"
+        "symbol": "CodeRefinementExample.FixtureClaim",
+        "arguments": [],
+        "checks": ["actual point admission", "actual membership"],
+        "evidencePolicy": "fictional supplied record only, not a live implementation observation"
       }
     ]
   },

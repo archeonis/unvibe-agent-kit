@@ -1,11 +1,12 @@
 import "./collection.uv"
 import "./relation.uv"
+import "./refinement.uv"
 
 module Operation
 
     requires
         Collection.FieldSet
-        Relation.*
+        Relation.* Refinement.*
     end requires
 
     provides
@@ -95,9 +96,10 @@ module Operation
                       r:RefinementRecord(AA,AR,CA,CR)) =
         Relation.Domain(AA,CA,r.H)=r.abstract.domain
         and Relation.Range(AA,CA,r.H)=r.concrete.domain
-        and (forall g in r.G where g.first in r.concrete.outcomes
-            and g.second in r.abstract.outcomes
-            and record first:g.second.first,second:g.first.first end record in r.H end forall)
+        and Refinement.CoversActual(Quote(Relation.Pair(AA,AR)),Quote(Relation.Pair(CA,CR)),
+            r.abstract.outcomes,r.concrete.outcomes,r.G)
+        and (forall g in r.G where
+            record first:g.second.first,second:g.first.first end record in r.H end forall)
         and (forall h in r.H where exists c in r.concrete.outcomes where c.first=h.second end exists end forall)
         and (forall h in r.H, c in r.concrete.outcomes where c.first=h.second implies
                 exists a in r.abstract.outcomes where a.first=h.first and record first:c,second:a end record in r.G end exists end forall)

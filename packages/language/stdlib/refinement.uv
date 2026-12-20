@@ -1,16 +1,22 @@
+import "./collection.uv"
+import "./relation.uv"
+
 module Refinement
+    requires
+        Collection.FieldSet Relation.*
+    end requires
     provides
-        Pair FieldSet Included Covers
+        Pair FieldSet Included Covers ActualIncluded Witnesses CoversActual
     end provides
 
     type FieldSet(names:Set(String)) =
-        Restricted(product end product,r=>keys(r)=names)
+        Collection.FieldSet(names)
     end type
 
     type Pair(A:U₀,C:U₀) =
         Intersect(
             product concrete:El(C), abstract:El(A) end product,
-            FieldSet(set["concrete","abstract"]))
+            Refinement.FieldSet(set["concrete","abstract"]))
     end type
 
     // Inclusion over a common admitted finite carrier; nonemptiness is separate.
@@ -19,7 +25,7 @@ module Refinement
     end type
 
     type Covers(A:U₀,C:U₀,G:U₀) =
-        (forall g:El(G) where g belongs to Pair(A,C) end forall)
+        (forall g:El(G) where g belongs to Refinement.Pair(A,C) end forall)
         and
         (forall c:El(C), a:El(A) where
             DefinedTruth((record concrete:c, abstract:a end record) belongs to El(G))
@@ -30,5 +36,22 @@ module Refinement
                 (record concrete:c, abstract:a end record) belongs to El(G)
             end exists
         end forall)
+    end type
+    // Quantification over actual points; no scope truncation.
+    type ActualIncluded(A:U₀,C:U₀,cs:Set(El(C))) =
+        forall c in cs where c belongs to El(A) end forall
+    end type
+
+    // Witnesses may be selected from a larger admitted relation.
+    type Witnesses(A:U₀,C:U₀,aa:Set(El(A)),cc:Set(El(C)),g:Relation.Value(C,A)) =
+        forall c in cc where
+            exists a in aa where record first:c,second:a end record in g end exists
+        end forall
+    end type
+
+    // All actual pairs must stay within the explicitly supplied endpoint sets.
+    type CoversActual(A:U₀,C:U₀,aa:Set(El(A)),cc:Set(El(C)),g:Relation.Value(C,A)) =
+        (forall p in g where p.first in cc and p.second in aa end forall)
+        and Witnesses(A,C,aa,cc,g)
     end type
 end module

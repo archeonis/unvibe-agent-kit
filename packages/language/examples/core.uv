@@ -6,7 +6,7 @@ module CoreExample
     end requires
 
     provides
-        Pair Identity SelectType Box Positive Small PositiveClaim
+        Pair Identity SelectType Box Positive Small PositiveClaim PositiveWithinInt
         Narrow IdentityRefinement Named Aged Person ClosedPerson ExtendedPerson
     end provides
 
@@ -47,6 +47,8 @@ module CoreExample
 
     type Positive = Restricted(Int,x=>x>0)
     end type
+
+    type PositiveWithinInt: Int = Restricted(Int,x=>x>0) end type
 
     type Small = Restricted(Positive,x=>x<=10)
     end type

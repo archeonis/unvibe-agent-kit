@@ -1,6 +1,6 @@
 # Unvibe 8 — Unified type algebra
 
-**Status:** consolidated v8 candidate revision 0.2, 2026-12-20
+**Status:** consolidated v8 candidate revision 0.3, 2026-12-20
 **Companion grammar:** Unvibe.g4 (combined ANTLR4 grammar)
 **Baseline:** Unvibe Language Specification v7, core revision 0.3.
 **Purpose:** specify arbitrary agent-produced artifacts with the smallest practical number of semantic mechanisms.
@@ -16,7 +16,7 @@ There is precisely **one semantic declaration category: type**. A type is a firs
 - A predicate describes an admissible truth domain, not a second declaration category or a callable runtime object.
 - A refinement is expressible using ordinary descriptors, relations and truth claims, not a declaration form or an implicit proof result.
 - A type may be empty; its existence does not imply an artifact exists. A descriptor can be defined without its extension being known or enumerable.
-- All operations and libraries use the same semantics, including architecture, source inventory, behavior, protocol, quality and future artifact domains.
+- All artifact domains use the same semantics. The shipped libraries are general algebra and behavior/protocol models; domain-specific artifact vocabularies are not core semantics.
 - Preserve explicit module ownership, word blocks, symbol-only requires/provides, host resolution, finite scoped analysis, pure computations, generic recursion and independent evidence. No global user declarations, law, constraint/satisfies, external module/adapter, primitive operation/behavior/session/refinement declarations, special library semantics, or source-level check/scope.
 
 Two choices are important for rigorous unification:
@@ -97,18 +97,18 @@ module Families
         product first:El(A), second:El(B) end product
     end type
 
-    type Identity(A:U₀,x:El(A)):El(A) = x
+    type Identity(A:U₀,x:El(A)): point El(A) = x
     end type
 
     type Box =
         product T:U₀, item:El(T) end product
     end type
 
-    type SelectedType(flag:Bool):U₀ =
+    type SelectedType(flag:Bool): point U₀ =
         if flag=true then Quote(Int) else Quote(String)
     end type
 
-    type Example:Box = record T:Quote(Int), item:5 end record
+    type Example: point Box = record T:Quote(Int), item:5 end record
     end type
 
     type Selected = El(SelectedType(true))
@@ -168,10 +168,10 @@ module Measurements
     type GreaterThanZero(n:Int) = n>0
     end type
 
-    type Increment(n:Int):Int = n+1
+    type Increment(n:Int): point Int = n+1
     end type
 
-    type ReadingExample:Reading =
+    type ReadingExample: point Reading =
         record count:4, label:"ready" end record
     end type
 end module
@@ -181,10 +181,17 @@ Syntax summary:
 
     type Name(parameters)? = expression end type
     type Name(parameters)? : domain-expression = expression end type
+    type Name(parameters)? : point domain-expression = expression end type
 
-The colon is an optional **point contract** on the result, not a new declaration kind. It says that for every relevant admitted parameter assignment the body must produce a defined canonical point p with actual Mσ(p,T)=T. This is the natural fully constructive special case of the general type algebra. It preserves the former v7 typed-term contract, including definedness, dependent result annotation and distinction between actual and scoped membership. It does not convert or filter the body. If the body is statically incapable of producing a point (e.g. Int), formation fails. Actual result nonmembership on a well-formed point refutes the contract; an unsatisfied annotation is not a cast. A declared annotation may be used conditionally at callers; acceptance of its obligations is distinct.
+The colon introduces an optional **inclusion contract** on the result, not a new declaration kind. For every admitted parameter valuation ρ, evaluate the annotation A and the body C to defined, formed descriptors in their dependent environments. The intended relation is C ⊆ A: every member of C is a member of A. A carrier-relative check uses a common complete admitted carrier, compares membership on all relevant candidates, and establishes only scoped inclusion. A sound proof may establish a result beyond that scope. A counterexample is an admitted actual member of C that is not a member of A. Undefined relevant membership or an incomplete carrier must not be silently omitted. If C evaluates to a canonical point p, check actual membership Mσ(p,A) directly, even if p lies outside the carrier; do not conclude inclusion from an empty scoped extension of p. Scope-dependent restrictions still use the stated σ. An empty C can satisfy inclusion vacuously; nonemptiness is a separate claim.
 
-Unannotated definitions may evaluate to any formed descriptor, including an exact point (e.g. type Five = 5), an empty type, a truth descriptor or a family returning domains. They establish formation obligations but no automatic domain nonemptiness or universal truth. For a general descriptor constrained to another domain use an explicit scoped inclusion claim or unbounded proof, not a point annotation. The optional annotation is a retained notation for constructive contracts, **not** a distinct Term AST category. Zero-argument declarations can be referenced without (), and definitions with parameters require actual invocation. Type-family arguments are evaluated points, so use Quote(T) to pass a descriptor as data. Earlier parameters may determine later parameter domains or the result.
+The optional modifier `point` adds a constructive guarantee: C must be a defined canonical point p and Mσ(p,A)=T for each selected admitted valuation. A general descriptor cannot satisfy this guarantee merely because it has one member under a scope. If the body is statically incapable of producing a point (e.g. Int), formation fails. A formed point outside A refutes the annotation. This preserves the former v7 typed-term contract without treating terms as a separate entity. In parameter/field/quantifier binder positions the original x:T point-binding rules remain unchanged; `point` is only a declaration result modifier.
+
+Neither annotation is a cast, intersection or executable guard. The body determines the descriptor; the annotation contributes a verification obligation and a conditional static guarantee about the result (including canonical point shape only if established independently or explicitly guaranteed by `: point A`). A caller may use a conditional guarantee only with tracked dependencies on its verified obligations; it must not report a verified result based on an unaccepted guarantee.
+
+Examples: `type Positive: Int = Restricted(Int,x=>x>0) end type` declares a domain inclusion; `type Five: point Int = 5 end type` declares a point guarantee. `type Identity(A:U₀,x:El(A)): point El(A) = x end type` is a dependent constructive contract. `type IntCopy: Int = Int end type` is legal; `type IntCopy: point Int = Int end type` is not.
+
+Unannotated definitions may evaluate to any formed descriptor, including an exact point, an empty type, a truth descriptor or a family returning domains. Formation alone establishes neither nonemptiness nor universal truth. Zero-argument declarations can be referenced without (), and definitions with parameters require actual invocation. Type-family arguments are evaluated points, so use Quote(T) to pass a descriptor as data. Earlier parameters may determine later parameter domains or the result.
 
 Parameterless declaration name denotes its evaluated descriptor. A parameterized definition is a first-order family of descriptors; it is not itself an arbitrary first-class function. Relations/domain families represent higher-order contracts. Calls to named definitions and generic intrinsics are the only applications, apart from contextual sum tag construction. Arrow binder bodies are lexical arguments of Restricted, dependent Map, fold and repeat. No runtime lambda, arbitrary dynamic invocation, effects or source reflection.
 
@@ -200,9 +207,10 @@ The single type declaration mechanism supports several explicit host-selected cl
 | Inhabitation | A point of the selected domain exists, with declared scope or proof |
 | Truth | A truth-domain descriptor admits unit |
 | Inclusion/refinement | Explicitly selected truth family and all linked validity/admission premises |
+| Annotated inclusion contract | Defined descriptors and scoped inclusion or sound stronger proof; actual membership for canonical point results |
 | Annotated point contract | Defined canonical point and actual result membership on all selected admitted parameter assignments |
 
-No separate declaration is needed to define a truth claim. No automatic universal truth follows from the existence of a type declaration, including one named "Refinement", "Invariant" or "IsValid". The default verification selection can derive all annotated point contracts and required formation/admission. All formerly active v7 refinements or attached requirements must be explicitly selected through host manifest data when migrated. Importing ordinary library descriptions alone activates no assertion or experiment.
+No separate declaration is needed to define a truth claim. No automatic universal truth follows from the existence of a type declaration, including one named "Refinement", "Invariant" or "IsValid". The default verification selection can derive all annotated inclusion and point contracts and required formation/admission. All formerly active v7 refinements or attached requirements must be explicitly selected through host manifest data when migrated. Importing ordinary library descriptions alone activates no assertion or experiment.
 
 ## 4. General type algebra and exact construction
 
@@ -242,17 +250,17 @@ module Shapes
     type Person = product name:String, age:Int end product
     end type
 
-    type Ada:Person =
+    type Ada: point Person =
         record name:"Ada", age:36, email:"ada@example.test" end record
     end type
 
-    type People:Set(Person) = set[Ada]
+    type People: point Set(Person) = set[Ada]
     end type
 
     type Choice = sum Found:Person, Missing:Unit end sum
     end type
 
-    type Selected:Choice = Found(Ada)
+    type Selected: point Choice = Found(Ada)
     end type
 
     type ExactPerson =
@@ -302,7 +310,7 @@ module Logic
     type Within(n:Int,limit:Int) = n>=0 and n<=limit
     end type
 
-    type BooleanResult(n:Int):Bool =
+    type BooleanResult(n:Int): point Bool =
         if IsPositive(n) then true else false
     end type
 
@@ -346,7 +354,7 @@ All of these operations return descriptors. A point is directly usable as an arg
 
 | Operation | Formation and result |
 |---|---|
-| Named reference/application | Ordered typed point arguments; returns the family's descriptor, with dependent substitutions and optional point contract |
+| Named reference/application | Ordered typed point arguments; returns the family's descriptor, with dependent substitutions and optional inclusion/point contract |
 | +, -, *, unary - | Exact integer points, exact integer result; no floating point/coercion/division |
 | ++ | Two string points or compatible list points; exact concatenation |
 | union, intersection, difference (infix) | Finite set points; exact extensional set construction; named Union/Intersect/Difference operate on general domains |
@@ -382,11 +390,11 @@ module Computation
 
     type Decremented = let x=5 in x-1 end type
 
-    type Squares(xs:List(Int)):List(Int) =
+    type Squares(xs:List(Int)): point List(Int) =
         collect list n in xs yield n*n end collect
     end type
 
-    type Chars:List(Int) = codeUnits("abc") end type
+    type Chars: point List(Int) = codeUnits("abc") end type
 
     type Keys = keys(record x:5, y:"ready" end record) end type
 end module
@@ -425,7 +433,7 @@ Select Narrow explicitly as a truth claim. An empty concrete domain makes covera
 The following library illustrates the **generic** pattern. The pair domain is exact by explicit FieldSet restriction; no shape keyword. G is a descriptor over concrete/abstract pairs. Check required pair-domain admission independently in the compatible scope; on every relevant pair require a defined interpretation; for every concrete member require an abstract witness in the selected scope. In the definition below the first conjunct prevents a gluing domain with admitted extraneous points from being silently filtered away. These independent root checks matter even if a false conjunct already refutes the combined truth: only a complete admitted result is a conclusive verification verdict.
 
 ```uv
-module Refinement
+module ScopedRefinementExample
     provides
         Pair FieldSet Included Covers
     end provides
@@ -475,7 +483,7 @@ module Mapping
     end provides
 
     type Small = Restricted(Int,x=>x>=0 and x<=10) end type
-    type AbstractOf(c:Small):Int = c end type
+    type AbstractOf(c:Small): point Int = c end type
 
     type Graph =
         Restricted(Refinement.Pair(Quote(Int),Quote(Small)),
@@ -490,11 +498,27 @@ end module
 
 The annotation on AbstractOf yields its independent point contract. A scoped abstract domain might omit the actual value returned by AbstractOf; Claim would then not establish scoped coverage. No unconditional injectivity, surjectivity, behavioral substitutability, implementation totality or nonemptiness follows. A relation with multiple witnesses is legitimate, but is not a constructive unique mapping. Structural narrowing and representation changes are modeled with ordinary type families. No new root symbol magically creates a proof.
 
-### 7.3 Stronger artifact-specific contracts
+### 7.3 Actual finite refinement witnesses
 
-A relation of tuples may remove outcomes for some admitted arguments while remaining a subset. That is not by itself a legal operation refinement. Operation families must specify input and output domains independently, required actual argument totality/definedness, outcome correspondence and satisfaction of any context/behavior conditions. Event/transition systems, roles and session composition require preservation appropriate to their own ordinary library contracts (e.g. initial/terminal states, action mapping, simulation, enabledness and progress); relation coverage does not automatically prove them. Source/Architecture require independent observations and completeness provenance. A model of a connector or external service is ordinary typed data; pure descriptor computation does not invoke that service.
+The shipped Refinement library additionally provides three ordinary type families over actual point collections. These use Relation.Value(C,A), i.e. exact first=concrete, second=abstract pairs. Pair(A,C) in the scoped Covers function instead uses fields concrete and abstract; an explicit record projection converts between the representations.
 
-Preserve each v7 obligation as an explicit selected claim or annotation. This document replaces generic refinement syntax, not the content of all domain libraries. The twelve v7 libraries and six example modules have been migrated in this bundle, with a thirteenth generic Refinement library. Source-level recognition and targeted inventory checks are reported in review/; executable formation, full parity and proof execution remain open.
+- ActualIncluded(A,C,cs): every actual point in cs belongs to El(A); cs is admitted as Set(El(C)).
+- Witnesses(A,C,aa,cc,g): every c in cc has an a in aa paired by g. Entries of g elsewhere are permitted; this is a subset-witness check.
+- CoversActual(A,C,aa,cc,g): Witnesses plus every pair in g belongs to the actual selected endpoint sets cc and aa.
+
+All actual entries are admitted as supplied; no finite carrier truncation of these collections. They represent exactly what was provided, not proof that the supplied set covers the implementation or that its model is complete. A functional abstraction can supply a relation graph, but functionality and totality on the selected domain must be established separately. Compatible finite model relations can be composed using Relation.Compose; witness coverage composes for matching endpoint sets. Evidence from one refinement edge is not automatically reusable for another.
+
+### 7.4 Stronger behavioral refinement
+
+A relation of tuples may remove outcomes for some admitted arguments while remaining a subset. That is not by itself a legal operation refinement. Operation.Refines checks exact coverage of abstract arguments by H (abstract input → concrete input), exact concrete domain coverage, admissible contracts, actual G outcome-pair correspondence (concrete → abstract), consistency of G with H, and coverage of **every** concrete outcome for every H-related abstract input. Generic actual coverage is necessary but not sufficient.
+
+Behavior.Refines adds domain-specific simulation, initial/terminal correspondence, enabledness of abstract inputs and progress/divergence requirements. Role.ValidRefinement and Composition use these ordinary behavioral relations. A participant assignment allocates a machine and its role-refinement witness to a session participant, not a new semantic relation; they confer no special core semantics. See stdlib-reference.md and reference/behavioral-refinement.md.
+
+### 7.5 Refinement to code and other artifacts
+
+There is no second semantic relationship called binding, realization or conformance. The concrete endpoint may be a fully specified model or an independently acquired representation of a real artifact. A technology adapter supplies concrete observations or justifies a complete concrete model; it does not select expected abstract results or declare that refinement holds. The same inclusion, relational witness, operation or behavioral claim family then relates the endpoints. Where the concrete representation differs, provide an explicit abstraction/gluing relation and, for operations, the H input relation. A source transformation or adapter is not by itself a refinement proof.
+
+The claim specification, artifact identity/revision, observation mapping, evidence acquisition, completeness basis, selected scope and trusted verification result are different host objects. They do not imply additional declaration categories or verifier directives in the source language. See typescript-api.md for the proposed registration and verification lifecycle. Qualitative and empirical claims may be ordinary truth families over observed or assessed data; their evidence strength is determined independently by the verification policy, never by choosing a special declaration syntax.
 
 ## 8. Scope, evidence and artifact verification
 
@@ -506,7 +530,7 @@ Complete enumeration requires all relevant candidate judgments to be admitted an
 
 Actual finite point collections contain exactly their computed entries, including points beyond carrier bounds. Do not silently truncate powersets, intermediate collections or models. A computed point may be tested explicitly as a scoped witness; it can fail that query while remaining an actual member of its type. Generic fold/repeat allow exact finite algorithms without special graph or protocol builtins.
 
-A verifier owns scope selection, declaration/claim selection, evidence identity, trusted decisions and admission. Output must distinguish verified (relative to stated assumptions/scope or a genuine unbounded proof), refuted, incomplete, invalid and execution fault. An artifact satisfying a model must be observed through a complete independently justified extraction/interpretation where applicability requires it; a type of observations is not proof of correspondence to the real artifact. A sample violating an applicable requirement falsifies it; a sample with no violation is not-falsified, not proof of universal live behavior. Proof/test cache identity incorporates semantic version, normalized claim, compatible scope, inputs/dependencies, assumptions, trusted verifier/evidence provenance. No v7 cache migration by reinterpretation.
+A verifier owns scope selection, declaration/claim selection, evidence identity, trusted decisions and admission. Output must distinguish verified (relative to stated assumptions/scope or a genuine unbounded proof), refuted, not-falsified, assessed (qualitative judgment only), incomplete, invalid and execution fault. An artifact satisfying a model must be observed through a complete independently justified extraction/interpretation where applicability requires it; a type of observations is not proof of correspondence to the real artifact. A sample violating an applicable requirement falsifies it; a sample with no violation is not-falsified, not proof of universal live behavior. Proof/test cache identity incorporates semantic version, normalized claim, compatible scope, inputs/dependencies, assumptions, trusted verifier/evidence provenance. No v7 cache migration by reinterpretation.
 
 The language is equally applicable to source, architecture, process, document, UI, data, configuration and observed quality artifacts, but observable property coverage and evidence strength are separate from expressiveness.
 
@@ -528,7 +552,7 @@ module Example
 end module
 ```
 
-- import "path" loads a file via the host resolver; import Module.* loads source files through an explicit module-to-file index. Neither opens lexical scope. Source files and literal source import paths use `.uv`. The extension does not identify a language revision.
+- import "path" loads a file via the host resolver; import Module.* loads source files through an explicit module-to-file index. Neither opens lexical scope. The bundle uses `.uv`. The extension does not identify a language revision. Host configuration explicitly selects the semantic revision.
 - requires Module.Symbol admits access to exactly one provided declaration; requires Module.* expands to all currently provided symbols. provides lists only local names; no assignment/annotation/wildcard/re-export.
 - Unique loaded module ownership, case-sensitive unique declaration names, all provides local, all requires authorized, module dependency graph acyclic. Source file import cycles may be deduped by canonical source ID if module requires graph remains acyclic; no implicit requires loading or filesystem/network fallback.
 - Lexical binders shadow within explicit lexical contexts. Module-local vs imported name ambiguity is not resolved by arbitrary priority; qualified access requires authorization. A syntactic M.x is classified via resolved module/binder identity and static shape; ambiguity rejected. Core constructor/intrinsic and universe names are reserved by semantic registry; no user redefinition. Former term/predicate/refinement words are ordinary identifiers, not declaration keywords. Library-names are not special. Named tag collision uses explicit Variant.
@@ -538,7 +562,7 @@ end module
 
 The supplied grammar is the complete candidate source grammar, not semantic admission. ANTLR lexer/parser can recognize calls and fields before resolution; the elaborator assigns descriptor requirements, not Type/Term/Predicate declaration categories.
 
-- Only type ... end type defines a named semantic entity; optional point contract after colon. Explicit module/end module and requires/provides blocks remain.
+- Only type ... end type defines a named semantic entity; optional inclusion contract after colon, optionally strengthened by point. Explicit module/end module and requires/provides blocks remain.
 - Product/sum/record fields are comma-separated; whitespace is permitted anywhere tokens allow but is not itself a field separator. No trailing comma. Close product/sum/record with matching keyword; curly braces absent. Named exact record syntax is new. Product is never a contextual record literal.
 - No separate declaration for term, predicate, refinement, gluing, abstraction, operation, constraint, law, external module or adapter. No satisfies, check/scope or shape modifiers. Existing qualified field names such as abstract, concrete, refinement are ordinary names.
 - describe is the sole metadata spelling (description removed as an alias).
@@ -561,7 +585,7 @@ Core registry (all names case-sensitive; arities and legal binder bodies checked
 | cardinality, keys, entries, Members, codeUnits, fromCodeUnits, defined, DefinedTruth | Unary generic operations defined above |
 | fold, repeat | Three arguments, final lexical binder with two distinct names |
 
-Variant/TagIs do not confer permission to access private source symbols. Quote/El do not execute arbitrary host code. Union/Intersect/Difference are ordinary constructor call syntax, not extra keywords. Point-contract annotation and type family bodies can contain any formed descriptor expression subject to the annotation's point guarantee.
+Variant/TagIs do not confer permission to access private source symbols. Quote/El do not execute arbitrary host code. Union/Intersect/Difference are ordinary constructor call syntax, not extra keywords. Inclusion annotations and type family bodies can contain any formed descriptor expression subject to the declared inclusion and optional point guarantee. The point token is reserved; a field label with that spelling can be quoted.
 
 ## 11. Migration from v7 and implementation boundary
 
@@ -570,7 +594,7 @@ This is an incompatible revision, so migrate mechanically **only where old elabo
 | Old v7 | v8 canonical transformation |
 |---|---|
 | type T = expression | type T = migrated expression; explicit domain vs point constructors |
-| term f(args):T = expression end term | type f(args):T' = expression' end type; preserve actual point contract, dependent capture and definedness |
+| term f(args):T = expression end term | type f(args): point T' = expression' end type; preserve actual point contract, dependent capture and definedness |
 | predicate P(args) = Pbody end predicate | type P(args) = migrated truth-domain expression end type |
 | Predicate literal true / false | Unit / Never in truth-domain context; ordinary Bool literals unchanged |
 | Literal(v) | v' when v is an exact point; Quote(T') for a descriptor formerly stored as a type-valued value |
@@ -584,7 +608,7 @@ This is an incompatible revision, so migrate mechanically **only where old elabo
 | Applicable active empirical requirement | explicit selected subject/requirement/profile association and independently acquired evidence |
 | description metadata, optional comma, iff chains | describe, canonical commas, explicit parentheses/conjunction where semantics was established |
 
-Particularly important v7 examples: Box stores Quote(Int); abstract parameter types use El(A); Collection.FieldSet remains ordinary exact-field restriction on an open product; graph and operation tuple point constructions become record; recursive protocol/role variants still use sum and guarded recursion; fold/repeat seeds and empty sets remain point computations; Session/Role wire type descriptors become explicitly quoted points and Members consumes El(q); Source/Architecture/Quality definitions and observations use the same algebra. Old library field labels and binder identifiers that collide with the new reserved record token must be quoted (fields) or consistently renamed (binders).
+Particularly important v7 examples: Box stores Quote(Int); abstract parameter types use El(A); Collection.FieldSet remains ordinary exact-field restriction on an open product; graph and operation tuple point constructions become record; recursive protocol/role variants still use sum and guarded recursion; fold/repeat seeds and empty sets remain point computations; Session/Role wire type descriptors become explicitly quoted points and Members consumes El(q); Domain-specific Source, Architecture and Quality libraries are excluded from this candidate; migrate their uses into project-specific modules if needed. Old library field labels and binder identifiers that collide with reserved record or point tokens must be quoted (fields) or consistently renamed (binders).
 
 The goal is no loss of the previous modeling capabilities. The v7 core and stdlib semantics beyond these changes must be revalidated rather than claimed equivalent by syntax translation. No compatibility alias for old declaration forms is accepted by the new grammar. The existing v7 parser implementation plan is not automatically valid for v8. The implementation must revise its surface AST (one declaration category, explicit record/product, rank operations, truth-domain judgments), typed object model and obligation derivation. No special cases by module/library name.
 
@@ -592,7 +616,7 @@ Before freezing v8:
 - prototype the single-algebra descriptor representation, scope semantics, exact/static rank formation and Quote/El capture and normalization;
 - define executable, decidable contextual formation/inference and guardedness rules, version the total structural order and encoding;
 - generate and compile actual ANTLR lexer/parser, check ambiguity and all grammar alternatives; test roundtrip spans, malformed syntax and point/domain errors;
-- complete executable formation and independent semantic parity for the migrated twelve reference libraries, new Refinement library, and six examples; validate migration of active refinement/evidence claims against the actual host implementation;
+- complete executable formation and independent semantic parity for the ten retained libraries and five examples; validate migration of active refinement/evidence claims against the actual host implementation;
 - validate the reference evaluator and complete scoped interpreter separately from any solver engine; verify sound correspondence between emitted proof obligations and host verdicts;
 - declare genuine specification gaps as blockers, not silently weaken admission or add domain-specific builtin shortcuts.
 
@@ -608,7 +632,11 @@ The table describes **expected** behavior, not execution results. Small independ
 | Quote(U₀) belongs to U₀ / U₁ | Never / Unit |
 | El(Quote(Int)); El(Int) | Int; invalid |
 | type Five = 5, used in Five+1 | valid, 6 |
-| type P: Int = Int | invalid required point shape |
+| type P: Int = Int | valid reflexive inclusion; no point guarantee |
+| type P: point Int = Int | invalid required point shape |
+| type Positive: Int = Restricted(Int,x=>x>0) | inclusion holds; verification strength depends on the evidence |
+| type P: Int = Never | vacuous inclusion; no inhabitation guarantee |
+| type P: point Int = 5, carrier excluding 5 | actual membership true; no scoped truncation |
 | type Bad: Int = "5" | a formed exact string point with false Int membership; if static operand constraints elsewhere require Int they fail formation; never coerce |
 | type P(n:Int)=n>0 at n=-1 | Never, not an invalid definition or failed unselected assertion |
 | true belongs to Bool; Unit belongs to Bool | Unit; Never |
@@ -635,7 +663,7 @@ The table describes **expected** behavior, not execution results. Small independ
 
 ## 13. Review status and unresolved engineering checks
 
-The proposal preserves the v7 intent while narrowing the source declaration system to one category. It introduces explicit Quote/El rank operations (El retained, Quote replaces ambiguous type-valued literal wrapping), exact record construction, direct singleton literal semantics, truth domains, ordinary Union/Difference constructors and generic Variant/TagIs/DefinedTruth. It retains constructive annotations, explicit host-selected refinement/verification claims, finite scope and pure generic operations.
+The proposal preserves the v7 intent while narrowing the source declaration system to one category. It introduces explicit Quote/El rank operations (El retained, Quote replaces ambiguous type-valued literal wrapping), exact record construction, direct singleton literal semantics, truth domains, ordinary Union/Difference constructors and generic Variant/TagIs/DefinedTruth. It introduces general inclusion annotations and retains explicit constructive point annotations, explicit host-selected refinement/verification claims, finite scope and pure generic operations.
 
 This draft specifies the semantics of these decisions; it does not prove a metatheoretic conservativity theorem or implement a checker. Exact universe bounds, termination and normalization algorithms, typed inference/shape admission and canonical encoding need executable conformance before release. Several previously open v7 implementation tasks therefore remain. The review directory contains repeatable independent syntax recognition of the complete library and example sources, the embedded examples, syntax regression fixtures, qualified-link inventory and direct-call checks. See README.md and review/*.txt for recorded results. The checks are not actual ANTLR generation, full lexical and type/rank elaboration, execution, proof of no ambiguity or evidence of complete stdlib parity. The ANTLR tool was not available locally to run generation.
 

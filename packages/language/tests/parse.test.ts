@@ -167,7 +167,7 @@ test("parser accepts every bundled source in arbitrary order", async () => {
     }));
   }));
   const sources = contents.flat();
-  assert.equal(sources.length, 19);
+  assert.equal(sources.length, 15);
   fc.assert(fc.property(fc.shuffledSubarray(sources, { minLength: sources.length, maxLength: sources.length }), (order) => {
     for (const { path, source } of order) {
       const doc = parseSpecification(source, path);
