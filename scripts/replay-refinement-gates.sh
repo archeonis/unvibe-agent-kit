@@ -168,6 +168,9 @@ const result = await runtime.load({ roots: [{ id: "rank.uv", text: `import "./re
     type DistinctTags(x:Restricted(Int,n=>n in Members(Int))) =
       let t=if x in Members(Int) then Variant("Left",Quote(U₀)) else Variant("Right",Quote(U₁)) in
       match t case Left(q) then q end case case Right(q) then q end case end match end type
+    type QuotedTags(x:Restricted(Int,n=>n in Members(Int))) =
+      let t=El(if x in Members(Int) then Quote(Variant("Left",Quote(U₀))) else Quote(Variant("Right",Quote(U₁)))) in
+      match t case Left(q) then q end case case Right(q) then q end case end match end type
     type Admissible(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else Int end type
   end module` }], resolver: { async byPath(_, path) {
     return { id:path.slice(2), text:await readFile(new URL(import.meta.resolve("@archeonis/unvibe-language/stdlib/"+path.slice(2))),"utf8") };
@@ -184,6 +187,7 @@ assert.throws(() => register("TaggedCarrier"), {status:"invalid"});
 assert.throws(() => register("ProjectedCarrier"), {status:"invalid", code:"shape"});
 assert.throws(() => register("JoinedProjection"), {status:"invalid", code:"shape"});
 assert.throws(() => register("DistinctTags"), {status:"invalid", code:"shape"});
+assert.throws(() => register("QuotedTags"), {status:"invalid", code:"shape"});
 const deferred = register("Admissible");
 assert.ok(deferred.obligations.some(({kind}) => kind === "endpoint-admission"));
 assert.throws(() => runtime.instantiate(deferred,[],{carrier:setPoint([2n])}), {status:"invalid"});
