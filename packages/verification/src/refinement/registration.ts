@@ -247,8 +247,11 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       const admission = formed.admitsKnown(known);
       if (admission.kind !== "partial-admission" || !admission.admitted) rejectJudgment("shape", "Known claim argument admission failed", admission);
       if (admission.deferred) deferClaim();
-      else if (roles === builtinRoles.get("Operation.Refines")) checkOperationOrientation(known[4]!);
+
     }, deferClaim);
+    // H/G direction depends on the known witness and its embedded endpoints,
+    // not on the admission of unrelated quote operands.
+    if (roles === builtinRoles.get("Operation.Refines") && known[4] !== undefined) checkOperationOrientation(known[4]);
     const digest = `unvibe-refinement-v1:${hash(JSON.stringify([id, refKey(abstract.descriptor), refKey(concrete.descriptor),
       concrete.kind === "artifact" ? [concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,
         concrete.adapter.id, concrete.adapter.digest, concrete.adapter.target] : null,
