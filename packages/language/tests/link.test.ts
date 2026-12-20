@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { compileDeclaration, findDeclaration, loadSpecification } from "@archeonis/unvibe-language";
+import fc from "fast-check";
+import { compileDeclaration, findDeclaration, loadSpecification, listPoint, mapPoint, pointsEqual, recordPoint, setPoint, validateFormation, variantPoint } from "@archeonis/unvibe-language";
 
-test("the bundled candidate links all examples and stdlib files and forms the generic LTS descriptor", async () => {
+test("all bundled declarations form; recursive protocol computations agree with independent observations", async () => {
   const projectRoot = fileURLToPath(new URL("../", import.meta.url));
   const specification = (await Promise.all(["examples", "stdlib"].map(async (dir) =>
     (await readdir(join(projectRoot, dir))).filter((name) => name.endsWith(".uv")).map((name) => `${dir}/${name}`)))).flat();
@@ -14,7 +15,25 @@ test("the bundled candidate links all examples and stdlib files and forms the ge
   assert.equal(spec.files.length, 19);
   const target = findDeclaration(spec, ["Behavior", "LTS"], "stdlib/behavior.uv");
   assert.ok(spec.references.some(({ targetId }) => targetId === target.id));
-  assert.equal(compileDeclaration(spec, target.id).kind, "formed");
+  const formation = validateFormation(spec);
+  assert.deepEqual(formation.diagnostics, []);
+  assert.equal(formation.formed, spec.files.flatMap(({ ast }) => ast.modules.flatMap(({ declarations }) => declarations)).length);
+  const tree = compileDeclaration(spec, '["Session","TreeOK"]');
+  const peers = compileDeclaration(spec, '["Role","Peers"]');
+  assert.equal(tree.kind, "formed");
+  assert.equal(peers.kind, "formed");
+  fc.assert(fc.property(fc.array(fc.string(), { maxLength: 10 }), fc.boolean(), (labels, allowed) => {
+    const names = labels.map((label) => `known:${label}`);
+    const leaves = names.map((operation) => variantPoint("Send", recordPoint({ sender: "a", receiver: "b", operation })));
+    const protocol = variantPoint("Branch", recordPoint({ decider: "a", cases: mapPoint([["path", variantPoint("Seq", listPoint(leaves))]]) }));
+    const ops = setPoint(allowed ? names : []);
+    assert.deepEqual(tree.truth([protocol, setPoint(["a", "b"]), ops, false]), { kind: "truth", value: allowed || names.length === 0 });
+    const actions = labels.map((peer) => variantPoint("Send", recordPoint({ peer, operation: "call" })));
+    const local = variantPoint("Offer", mapPoint([["path", variantPoint("Seq", listPoint(actions))]]));
+    const result = peers.point([local]);
+    assert.equal(result.kind, "point");
+    assert.ok(pointsEqual(result.value, setPoint(labels)));
+  }), { numRuns: 20 });
 });
 
 test("links qualified names and leaves ordered binders and field projections lexical", async (t) => {
