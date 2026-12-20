@@ -1,6 +1,6 @@
 # Refinement migration and implementation plan
 
-Status: proposed, based on repository commit `b4865f2` and the candidate 0.3 refinement bundle. This is a task plan, not a normative language specification or a claim that the tasks have been implemented. Use the candidate's `semantics.md`, grammar, library sources, `typescript-api.md`, and `api/index.d.ts` as inputs. The [previous validation plan](packages/language/SEMANTIC-VALIDATION-PLAN.md) and [status report](packages/language/SEMANTIC-VALIDATION-STATUS.md) are the baseline, not evidence for the new revision.
+Status: implemented and verified; see the [acceptance record](REFINEMENT-ACCEPTANCE.md). The plan was based on repository commit `b4865f2` and the candidate 0.3 refinement bundle. This is a task plan, not a normative language specification or a claim that the tasks have been implemented. Use the candidate's `semantics.md`, grammar, library sources, `typescript-api.md`, and `api/index.d.ts` as inputs. The [previous validation plan](packages/language/SEMANTIC-VALIDATION-PLAN.md) and [status report](packages/language/SEMANTIC-VALIDATION-STATUS.md) are the baseline, not evidence for the new revision.
 
 ## Decisions and boundaries
 
