@@ -9,13 +9,10 @@
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./Unvibe.g4": "./grammar/Unvibe.g4",
-    "./Unvibe_v8.g4": "./grammar/Unvibe_v8.g4",
-    "./stdlib/*.uv": "./stdlib/*.uv",
-    "./examples/*.uv": "./examples/*.uv",
+    "./Unvibe.g4": "./grammar/Unvibe_v8.g4",
     "./v8/*": "./v8/*"
   },
-  "files": ["dist/", "grammar/", "stdlib/", "examples/", "v8/", "SEMANTICS.md"],
+  "files": ["dist/", "grammar/", "v8/", "SEMANTICS.md"],
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
     "pretest": "npm run build",

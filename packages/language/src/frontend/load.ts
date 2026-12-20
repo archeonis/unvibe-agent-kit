@@ -2,17 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep, win32 } from "node:path";
 import { atStart, SpecificationError, SpecificationSyntaxError, type LoadedDocument, type Span, type Specification } from "../core/model.ts";
-import { parseLegacySpecification } from "./parse-legacy.ts";
 import { parseSpecification } from "./parse.ts";
 import { resolveDocuments } from "./resolve.ts";
-
-const loadedSnapshots = new WeakMap<Specification, Specification>();
-
-// Keep the bytes' linked interpretation separate from the public object used
-// by integrations. The latter is readonly in TypeScript, not in JavaScript.
-export function loadedSourceSnapshot(spec: Specification): Specification | undefined {
-  return loadedSnapshots.get(spec);
-}
 
 export type LoadOptions = Readonly<{
   projectRoot: string;
@@ -25,31 +16,6 @@ export type LoadOptions = Readonly<{
   onFile?: (path: string) => void | Promise<void>;
 }>;
 
-// The linked model is a graph of plain records and arrays. Copy by identity
-// so shared syntax stays shared, without recursing through grammar wrappers.
-function snapshotSpecification(spec: Specification): Specification {
-  const copies = new WeakMap<object, object>();
-  const pending: [object, object][] = [];
-  function copy(source: object): object {
-    const existing = copies.get(source);
-    if (existing) return existing;
-    const target = Array.isArray(source) ? new Array(source.length) : {};
-    copies.set(source, target);
-    pending.push([source, target]);
-    return target;
-  }
-  const root = copy(spec);
-  while (pending.length) {
-    const [source, target] = pending.pop()!;
-    for (const [name, value] of Object.entries(source)) {
-      Object.defineProperty(target, name, { enumerable: true,
-        value: value !== null && typeof value === "object" ? copy(value) : value });
-    }
-    Object.freeze(target);
-  }
-  return root as Specification;
-}
-
 type LoadFailure = { error: unknown };
 
 // A traced load still fails, but a parse error must not be masked by a missing import.
@@ -58,19 +24,8 @@ function preferSyntaxFailure(first: LoadFailure | undefined, error: unknown): Lo
   return first;
 }
 
-export function loadSpecification(options: LoadOptions): Promise<Specification> {
-  return load(options, "v7");
-}
-
-/** Load a v8 candidate graph and link its visible declarations. Does not elaborate descriptors. */
-export function loadV8Specification(options: LoadOptions): Promise<Specification & { revision: "v8" }>;
-export function loadV8Specification(options: LoadOptions): Promise<Specification> {
-  return load(options, "v8");
-}
-
-async function load({ projectRoot, specification, moduleSources, alternate, onFile }: LoadOptions, revision: "v7" | "v8"): Promise<Specification> {
-  const extension = revision === "v8" ? ".uv8" : ".uv";
-  const parse = revision === "v8" ? parseSpecification : parseLegacySpecification;
+/** Load canonical v8 source and resolve its declarations and module contracts. */
+export async function loadSpecification({ projectRoot, specification, moduleSources, alternate, onFile }: LoadOptions): Promise<Specification> {
   const roots = typeof specification === "string" ? [specification] : specification;
   const entrySpan = atStart(roots[0] ?? ".");
   if (!roots.length) throw new SpecificationError("Expected at least one specification entry", entrySpan);
@@ -93,7 +48,7 @@ async function load({ projectRoot, specification, moduleSources, alternate, onFi
 
   async function canonical(requested: string, span: Span): Promise<{ absolute: string; path: string }> {
     const requestedPath = withinRoot(requested, span);
-    if (!requestedPath.endsWith(extension)) throw new SpecificationError(`Specification paths must use the ${extension} extension`, span);
+    if (!requestedPath.endsWith(".uv8")) throw new SpecificationError("Specification paths must use the .uv8 extension", span);
     let absolute: string;
     try {
       absolute = await realpath(requested);
@@ -122,7 +77,7 @@ async function load({ projectRoot, specification, moduleSources, alternate, onFi
       } catch (error) {
         throw new SpecificationError(`Cannot read specification ${JSON.stringify(path)}`, span, { cause: error });
       }
-      const document = parse(source, path);
+      const document = parseSpecification(source, path);
       const imports: LoadedDocument["imports"][number][] = [];
       // Register before descending so cyclic file discovery is harmless.
       const sourceDigest = createHash("sha256").update(source, "utf8").digest("hex");
@@ -170,7 +125,5 @@ async function load({ projectRoot, specification, moduleSources, alternate, onFi
   if (replacement && !files.has(replacement.replaces)) {
     throw new SpecificationError("Alternate must replace a file in the specification graph", entrySpan);
   }
-  const spec = resolveDocuments([...entries], [...files.values()], revision);
-  loadedSnapshots.set(spec, snapshotSpecification(spec));
-  return spec;
+  return resolveDocuments([...entries], [...files.values()]);
 }

@@ -25,6 +25,7 @@ export type V8FormedDeclaration = Readonly<{
   admits(args: readonly V8ScalarPoint[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly V8ScalarPoint[]): Judgment<{ kind: "point"; value: V8ScalarPoint }>;
   accepts(args: readonly V8ScalarPoint[], value: V8ScalarPoint): Judgment<{ kind: "membership"; member: boolean }>;
+  member(args: readonly V8ScalarPoint[], value: V8ScalarPoint): Judgment<{ kind: "membership"; member: boolean }>;
   truth(args: readonly V8ScalarPoint[]): Judgment<{ kind: "truth"; value: boolean }>;
 }>;
 
@@ -64,7 +65,6 @@ function boundedInteger(node: RuleNode, value: bigint): bigint {
 /** Form one declaration and its transitive dependencies before exposing executable judgments. */
 export function compileV8Declaration(spec: Specification, declarationId: string): V8FormedDeclaration | SemanticDiagnostic {
   const span = atStart(spec.entry);
-  if (spec.revision !== "v8") return { kind: "invalid-model", reason: "Expected a linked v8 specification", span };
   const { declarations, references } = indexSpecification(spec);
   const compiled = new Map<string, Family>();
   const active = new Set<string>();
@@ -308,6 +308,10 @@ export function compileV8Declaration(spec: Specification, declarationId: string)
         if (!result) return invalid(node, "No point contract was declared");
         if (!sortOf(value)) return stop("evaluation-error", "Expected a scalar observation", node.span);
         return { kind: "membership", member: member(value, result.evaluate(admitted(args))) };
+      }),
+      member: (args, value) => attempt(() => {
+        if (!sortOf(value)) return stop("evaluation-error", "Expected a scalar observation", node.span);
+        return { kind: "membership", member: member(value, body.evaluate(admitted(args))) };
       }),
       truth: (args) => attempt(() => {
         requireTruth(node, body);

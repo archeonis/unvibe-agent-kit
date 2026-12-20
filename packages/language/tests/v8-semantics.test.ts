@@ -3,13 +3,13 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { compileV8Declaration, findDeclaration, loadV8Specification, unit } from "@archeonis/unvibe-language";
+import { compileV8Declaration, findDeclaration, loadSpecification, unit } from "@archeonis/unvibe-language";
 
 async function compile(t: TestContext, source: string) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-v8-semantics-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await writeFile(join(projectRoot, "main.uv8"), `module Demo\n${source}\nend module`);
-  const spec = await loadV8Specification({ projectRoot, specification: "main.uv8" });
+  const spec = await loadSpecification({ projectRoot, specification: "main.uv8" });
   return (name: string) => compileV8Declaration(spec, findDeclaration(spec, name).id);
 }
 

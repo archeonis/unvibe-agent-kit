@@ -47,7 +47,7 @@ The root `@archeonis/unvibe-check` export also re-exports the language API, and
 ## Internal layers
 
 - `src/core/` defines observations, the verifier contract, and tracked input selection. It does not import runner implementations or the workflow.
-- `src/specification/` binds evidence to canonical declarations and derives the term oracle. `src/manual/` uses it for declaration-linked checks and alternate challenges.
+- `src/specification/` binds evidence to canonical declarations and derives the point oracle. `src/manual/` uses it for declaration-linked checks and alternate challenges.
 - `src/workflow/` evaluates and reviews explicit obligations and owns the lock format. `src/discovery/` builds inventories from specifications and annotations; `src/bindings/` connects concrete runners to the verifier contract.
 - `src/property/` runs or scaffolds generated tests. Only the property runner imports fast-check.
 
@@ -92,14 +92,7 @@ Neither a no-op callback, a missing specification observation, nor metadata
 such as `method: "exhaustive"`, `scope`, `oracle`, or `obligationId` proves
 any semantic claim.
 
-For supported v7 declarations, the root export re-exports `createSpecificationOracle`
-from the language package. A callback can derive it from `spec` and `target.id`
-and compare its verdict to an actual observation. Check both the compilation
-and evaluation discriminants before using the verdict; an unsupported result
-is not an acceptance, a rejection or an instruction to skip silently. Earlier
-manual bindings do not need to migrate.
-
-For v8 candidate sources, set `revision: "v8"` on the `check` or `challenge` definition or on an explicit obligation's `declaration`. This selects `.uv8` loading and linking; the test callback or binding still supplies the observation and verdict. Fingerprints use separate `uv8-source-v1` and `uv8-declaration-v1` namespaces. `createV8PointOracle` supports annotated v8 declarations in the executable scalar fragment, including scalar-dependent domains. It checks admission, actual output membership and exact point equality. It throws `OracleError` if the reference is unsupported or the specification's own result violates its contract. The older `createTermOracle` and property scaffolding have not been migrated. For automatic v8 obligations, set `"revision": "v8"` in `unvibe.json` (default entries: `spec/**/*.uv8`). Annotated point contracts get reasoned obligations; list qualified names in `"truthClaims"` to select separate truth obligations. The same test annotations attach artifact evidence under either revision. Discovery neither evaluates the claims nor supplies finite scopes.
+For interpreted observations, `compileV8Declaration(spec, target.id)` exposes the language package's supported scalar judgments. `createV8PointOracle` derives an implementation oracle for an annotated scalar contract. An unsupported judgment is not acceptance, rejection, or a skipped check.
 
 ## Guard a manually derived test against specification changes
 
@@ -110,7 +103,7 @@ current specification, obtain a fingerprint with the same binding the test uses:
 import { readSpecificationFingerprint } from "@archeonis/unvibe-check";
 
 console.log(await readSpecificationFingerprint({
-  specification: "spec/domain.uv",
+  specification: "spec/domain.uv8",
   target: ["Domain", "Percentage"],
 }));
 ```
@@ -140,12 +133,7 @@ the oracle or test coverage. Leave the field absent to retain ordinary execution
 An obligation says what must hold, and the lock records whether it does. There are two kinds, because
 establishing them is different work.
 
-**Reasoned obligations concern the specification itself.** The language derives one for every typed `term`
-(its body has the declared result type for every admitted input) and one for every declared `refinement`
-(coverage under its gluing, or a total abstraction term whose result belongs to the abstract type). No tool
-discharges them. The agent or author reasons about the declaration, then records that with `review`. The review
-holds the declaration's fingerprint, so it reopens when the declaration or anything it references changes, and not
-when a comment, the layout or an unrelated declaration does.
+**Reasoned obligations concern the specification itself.** An annotated point contract creates one automatically. Select truth claims separately with `"truthClaims": ["Module.Claim"]` in `unvibe.json`. The author reasons about the contract or claim, then records that with `review`. An annotation, selection, or review is not an executable proof. The review reopens when the declaration or its dependencies change, but not when comments, layout, or unrelated declarations change.
 
 **Verified obligations relate a declaration to code.** They exist only where something is attached: a test
 names the declaration it verifies, which creates `conformance:<declaration>`. A declaration that models something
@@ -197,7 +185,7 @@ test("adds one", () => assert.equal(deposit(1), 2));
 
 | Tag | Meaning |
 | --- | --- |
-| `@unvibe-verifies Module.name` | The test verifies that code corresponds to this declaration (term, type, predicate or refinement). Repeat for several. |
+| `@unvibe-verifies Module.name` | The test verifies that code corresponds to this declaration (a v8 declaration). Repeat for several. |
 | `@unvibe-subject path-or-glob` | The implementation files the test exercises. Without it, the project-local files that the test file imports, transitively. Add it for code a test reaches only through a subprocess. |
 | `@unvibe-observes text` | How the artifact's state is observed. Reviewed text, not checked. |
 
@@ -212,80 +200,34 @@ An optional `unvibe.json` in the project root adjusts the defaults:
 ```json
 {
   "specificationRoot": "../..",
-  "specification": ["packages/cbd/spec/*.uv"],
-  "moduleSources": { "Graph": "node_modules/@archeonis/unvibe-language/stdlib/graph.uv" },
+  "specification": ["packages/cbd/spec/*.uv8"],
+  "moduleSources": { "Graph": "node_modules/@archeonis/unvibe-language/v8/stdlib/graph.uv8" },
   "verification": ["tests/**/*.test.ts"]
 }
 ```
 
-Specifications default to `spec/**/*.uv` and test files to `**/*.test.*`; `specificationRoot` and `moduleSources`
+Specifications default to `spec/**/*.uv8` and test files to `**/*.test.*`; `specificationRoot` and `moduleSources`
 resolve relative to the directory that holds the specifications.
 
 ### An oracle from the specification
 
-`createTermOracle` derives what a test needs to judge a term from the specification alone. It needs no test library:
+Use `createV8PointOracle` for a declaration with an explicit scalar point contract:
 
 ```ts
-import { createTermOracle } from "@archeonis/unvibe-check";
+import { createV8PointOracle } from "@archeonis/unvibe-check";
 
-const oracle = await createTermOracle({ specification: ["spec/accounts.uv"], declaration: ["Accounts", "Deposit"] });
-oracle.parameters;          // [{ name: "balance", type: "Accounts.Balance", sort: "Int" }, { name: "amount", ... }]
-oracle.admits([3n, 5n]);    // the arguments belong to their parameter types
-oracle.accepts(8n);         // a result belongs to the declared result type
-oracle.expected([3n, 5n]);  // the specification's own value; undefined when the body is outside the interpreter's subset
-oracle.judge([3n, 5n], 8n); // { ok: true } or { ok: false, reason }
-const [balances, amounts] = oracle.candidates();  // admitted values per parameter, simplest first, with edges
+const oracle = await createV8PointOracle({ specification: "spec/accounts.uv8", declaration: ["Accounts", "Deposit"] });
+oracle.admits([3n, 5n]);
+oracle.expected([3n, 5n]);
+oracle.accepts([3n, 5n], 8n);
+oracle.judge([3n, 5n], 8n);
 ```
 
-A hand-written or scaffolded test takes its cases from `candidates()` (or its own) and its verdict from `judge`. The
-oracle works in specification values. Scalars are `bigint`, string, boolean and `null`; a set, list, map, product or
-sum is built with `setOf`, `listOf`, `mapOf`, `productOf` and `sumOf` and compared structurally. `toHost` and
-`fromHost` convert between these and the JavaScript values that code uses (a `Set`, a `Map`, a plain object for a
-product, `{ tag, value }` for a sum, with `{ int: "number" }` when `Int` is a JavaScript number). Judging happens in
-specification values, so the conversion is the test's part. What the oracle cannot judge throws an `OracleError`
-instead of returning a verdict: a type outside the interpreter's subset, a type with no sampled member, wrong arity,
-or a host value of the wrong shape. The seed is fixed per declaration and candidates are deterministic for a seed;
-`UNVIBE_PROPERTY_SEED` overrides it.
+The oracle checks dependent parameter domains, exact point computation and actual result membership. A specification that cannot be evaluated or whose own point violates its annotation raises `OracleError`, not an implementation violation.
 
 ### Tests derived from the specification
 
-`@archeonis/unvibe-check/property` drives that oracle with fast-check and verifies an implementation of a term
-(fast-check is an optional peer dependency that you install):
-
-```ts
-import { propertyTest } from "@archeonis/unvibe-check/property";
-
-test("Accounts.Deposit conforms to its specification", () => propertyTest({
-  specification: ["spec/accounts.uv"],
-  declaration: ["Accounts", "Deposit"],
-  implementation: deposit,
-  numbers: true,
-}));
-```
-
-`unvibe obligations scaffold Accounts.Deposit --implementation src/deposit.ts#deposit --numbers` writes this file,
-annotated, to `tests/unvibe/accounts-deposit.test.ts`; it never overwrites a file. The implementation and its
-mapping are the only parts an author supplies. When the test runs:
-
-- Each argument is drawn from its parameter type, and the type's own constraint admits or rejects candidates. The
-  type's literals and the simplest values are drawn more often, so boundaries are exercised.
-- The result must belong to the declared result type, and when the term's body is executable it must equal the
-  specification's own value for the same arguments. Both oracles come from the specification and not from the code.
-- A failing case is reduced to the simplest one in the admitted values and reported as a violation, such as
-  `Accounts.Deposit(balance = 0, amount = 1) does not conform: the result -1 is not in Accounts.Balance`.
-- Anything the tool cannot judge is an error rather than a violation, and so never counts as corroboration: a type
-  outside the interpreter's subset, a result of the wrong shape (for example an array where the specification has a
-  set), a type that no sampled candidate satisfies, and a declaration that is not a term. An implementation that
-  throws on an admitted input is a violation.
-
-Terms over `Int`, `String`, `Bool`, `Null`, `Unit`, `Set`, `List`, `Map`, products and sums, and named types that
-restrict them, are supported; see the language package's [SEMANTICS](../language/SEMANTICS.md#structured-values) for
-the subset. Candidates for structured types are built from the simplest values of their parts and then sampled, so
-the smallest counterexample is usually the simplest value. Unsupported: type-valued parameters, recursive and
-dependent types, sum construction (sum values come from code), and typed quantifiers. The seed is fixed per
-declaration, so an evaluation is reproducible; set `seed` or `UNVIBE_PROPERTY_SEED` to explore other cases. Code
-receives and returns values in the standard encoding; `numbers: true` uses JavaScript numbers for `Int` at any depth
-and fails on unsafe integers and non-integers. `input` and `output` replace the encoding.
+`unvibe obligations scaffold Accounts.Deposit --implementation src/deposit.ts#deposit --numbers` writes an annotated test without overwriting existing files. The generated `propertyTest` uses fast-check to sample admitted argument tuples and shrink counterexamples. By default, `Int` uses `bigint`; `numbers: true` opts into safe JS integers. Custom `input` and `output` mappings can replace the default encoding. A property with no admitted sample, an unsupported descriptor, or an incompatible host representation is inconclusive, never corroborating evidence. The executable subset is [scalar](../language/SEMANTICS.md); general descriptors still need independent handwritten verifiers.
 
 ### The lock
 
@@ -316,7 +258,7 @@ export default createObligationWorkflow({
       obligations: [{
         id: "conforming-source",
         statement: "Oxlint reports no diagnostics on the selected files",
-        declaration: { specification: ["spec/quality.uv"], target: ["Quality", "ConformingSource"] },
+        declaration: { specification: ["spec/quality.uv8"], target: ["Quality", "ConformingSource"] },
         correspondence: { subject: "The Oxlint run over the selected files" },
         bindings: [bindOxlint({ id: "oxlint", executable: process.env.PROJECT_OXLINT, config: "oxlint.config.ts",
           project: true, files: ["src/**/*.ts"], inputs: ["plugins/rules.mjs"] })],

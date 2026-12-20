@@ -10,13 +10,13 @@ async function fixture(t: TestContext, entry: string): Promise<CheckDefinition> 
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-check-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await Promise.all([
-    writeFile(join(projectRoot, "main.uv"), entry),
-    writeFile(join(projectRoot, "amounts.uv"), `module Amounts
+    writeFile(join(projectRoot, "main.uv8"), entry),
+    writeFile(join(projectRoot, "amounts.uv8"), `module Amounts
 type Amount = Restricted(Int, x => (x >= 0 and x <= 4) or (x >= 7 and x < 10)) end type
 provides Amount end provides
 end module`),
   ]);
-  return { projectRoot, specification: "main.uv", target: "Withdraw", method: "consistency", oracle: "specification", scope: { syntax: "two bands" } };
+  return { projectRoot, specification: "main.uv8", target: "Withdraw", method: "consistency", oracle: "specification", scope: { syntax: "two bands" } };
 }
 
 function spelling(node: SyntaxNode): string[] {
@@ -24,7 +24,7 @@ function spelling(node: SyntaxNode): string[] {
 }
 
 test("check delivers an imported predicate as two unchanged branches", async (t) => {
-  const definition = await fixture(t, 'import "./amounts.uv"\nmodule Baseline\nrequires Amounts.Amount end requires\npredicate Withdraw(input:Amounts.Amount) = true end predicate\nend module');
+  const definition = await fixture(t, 'import "./amounts.uv8"\nmodule Baseline\nrequires Amounts.Amount end requires\ntype Withdraw(input:Amounts.Amount) = Unit end type\nend module');
   let calls = 0;
   await check(definition, ({ spec, target }) => {
     calls++;
@@ -40,7 +40,7 @@ test("check delivers an imported predicate as two unchanged branches", async (t)
 });
 
 test("check accepts zero-argument callbacks and preserves predicate failures as causes", async (t) => {
-  const definition = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const definition = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   let called = false;
   await check(definition, () => { called = true; });
   assert.equal(called, true);
@@ -49,7 +49,7 @@ test("check accepts zero-argument callbacks and preserves predicate failures as 
     assert.ok(error instanceof CheckError);
     assert.deepEqual(error.failure, { kind: "execution", stage: "callback" });
     assert.equal(error.cause, reason);
-    assert.match(error.message, /Unvibe check failed: Withdraw; specification=main\.uv; method=consistency; oracle=specification/);
+    assert.match(error.message, /Unvibe check failed: Withdraw; specification=main\.uv8; method=consistency; oracle=specification/);
     return true;
   });
   await assert.rejects(check({ ...definition, method: "regression" }, () => assert.fail("callback ran")), /requires regressionId/);
@@ -58,26 +58,26 @@ test("check accepts zero-argument callbacks and preserves predicate failures as 
 test("check forwards wildcard sources and selects exactly one target from the named root", async (t) => {
   const base = await fixture(t, `import Amounts.*
 module Baseline requires Amounts.* end requires
-predicate Withdraw(input:Amounts.Amount) = true end predicate end module`);
-  await writeFile(join(base.projectRoot!, "other.uv"), `module Other
-predicate Withdraw = true end predicate end module
-module Twin predicate Withdraw = true end predicate end module`);
-  const moduleSources = new Map([["Amounts", "amounts.uv"]]);
-  for (const specification of [["main.uv", "other.uv"], ["other.uv", "main.uv"]]) {
-    const definition = { ...base, specification, moduleSources, entry: "main.uv" };
+type Withdraw(input:Amounts.Amount) = Unit end type end module`);
+  await writeFile(join(base.projectRoot!, "other.uv8"), `module Other
+type Withdraw = Unit end type end module
+module Twin type Withdraw = Unit end type end module`);
+  const moduleSources = new Map([["Amounts", "amounts.uv8"]]);
+  for (const specification of [["main.uv8", "other.uv8"], ["other.uv8", "main.uv8"]]) {
+    const definition = { ...base, specification, moduleSources, entry: "main.uv8" };
     await check(definition, ({ target }) => assert.equal(target.id, '["Baseline","Withdraw"]'));
     await check({ ...definition, target: { module: ["Amounts"] } }, ({ target }) => assert.equal(target.id, '["Amounts"]'));
-    for (const [entry, message] of [[undefined, /explicit entry/], ["amounts.uv", /not a canonical/], ["other.uv", /Ambiguous declaration/]] as const) {
+    for (const [entry, message] of [[undefined, /explicit entry/], ["amounts.uv8", /not a canonical/], ["other.uv8", /Ambiguous declaration/]] as const) {
       await assert.rejects(check({ ...definition, entry }, () => assert.fail("callback ran")), { message });
     }
-    await assert.rejects(check({ ...definition, entry: "other.uv", target: { module: ["Amounts"] } }, () => assert.fail("callback ran")), /import closure/);
+    await assert.rejects(check({ ...definition, entry: "other.uv8", target: { module: ["Amounts"] } }, () => assert.fail("callback ran")), /import closure/);
   }
   await assert.rejects(check(base, () => assert.fail("callback ran")), /Unknown wildcard import module/);
   await assert.rejects(check({ ...base, specification: [] }, () => assert.fail("callback ran")), /setup\/load.*at least one/);
 });
 
 test("check accepts structural definitions supplied as static class members", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   class Definition {
     static projectRoot = base.projectRoot;
     static specification = base.specification;
@@ -90,8 +90,8 @@ test("check accepts structural definitions supplied as static class members", as
 });
 
 test("load errors retain the requested target without masking the load failure", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
-  const missing = { ...base, specification: "missing.uv", target: "Baseline.Withdraw" };
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
+  const missing = { ...base, specification: "missing.uv8", target: "Baseline.Withdraw" };
   await assert.rejects(check(missing, () => assert.fail("callback ran")), (error) => {
     assert.ok(error instanceof CheckError);
     assert.deepEqual(error.failure, { kind: "setup", stage: "load" });
@@ -102,7 +102,7 @@ test("load errors retain the requested target without masking the load failure",
     () => assert.fail("callback ran")), (error) => {
     assert.ok(error instanceof CheckError);
     assert.deepEqual(error.failure, { kind: "setup", stage: "load" });
-    assert.match(String(error.cause), /missing\.uv/);
+    assert.match(String(error.cause), /missing\.uv8/);
     return true;
   });
 });
@@ -110,8 +110,8 @@ test("load errors retain the requested target without masking the load failure",
 test("target and entry are read after loading, before the selected check runs", async (t) => {
   const base = await fixture(t, `import Amounts.*
 module Baseline requires Amounts.* end requires
-predicate Withdraw(input:Amounts.Amount) = true end predicate
-predicate Dispatch = true end predicate end module`);
+type Withdraw(input:Amounts.Amount) = Unit end type
+type Dispatch = Unit end type end module`);
   const events: string[] = [];
   let selected = "Withdraw";
   let scope = "before loading";
@@ -127,9 +127,9 @@ predicate Dispatch = true end predicate end module`);
     }
   }
   const reports: CheckReport[] = [];
-  await check({ ...base, moduleSources: new Sources([["Amounts", "amounts.uv"]]),
+  await check({ ...base, moduleSources: new Sources([["Amounts", "amounts.uv8"]]),
     get target() { events.push("target"); return selected; },
-    get entry() { events.push("entry"); return "main.uv"; },
+    get entry() { events.push("entry"); return "main.uv8"; },
     get scope() { events.push("scope"); return scope; },
     get method() { return loaded ? "model" : "consistency"; },
     get oracle() { return loaded ? "independent-model" : "specification"; },
@@ -150,7 +150,7 @@ predicate Dispatch = true end predicate end module`);
 });
 
 test("checks without a reporter do not read reporting scopes", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   let ran = false;
   await check({ ...base,
     get oracle(): never { return assert.fail("oracle read without a reporter"); },
@@ -162,7 +162,7 @@ test("checks without a reporter do not read reporting scopes", async (t) => {
 });
 
 test("reporting does not re-require a regression ID already checked at setup", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   let reads = 0;
   let calls = 0;
   const reports: CheckReport[] = [];
@@ -175,11 +175,11 @@ test("reporting does not re-require a regression ID already checked at setup", a
 });
 
 test("optional reports attribute only completed linked checks without observation values", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const definition: CheckDefinition = { ...base, method: "regression", regressionId: "boundary", obligationId: "REG-1" };
   const reports: CheckReport[] = [];
   const options = { onReport: async (report: CheckReport) => { reports.push(report); } };
-  const metadata = { entry: "main.uv", targetId: '["Baseline","Withdraw"]', method: "regression", oracle: "specification",
+  const metadata = { entry: "main.uv8", targetId: '["Baseline","Withdraw"]', method: "regression", oracle: "specification",
     scope: base.scope, regressionId: "boundary", obligationId: "REG-1" };
   await check(definition, () => { assert.equal(reports.length, 0); }, options);
   await assert.rejects(check({ ...definition, target: "Absent" }, () => assert.fail("callback ran"), options), /setup\/selection/);
@@ -202,7 +202,7 @@ test("optional reports attribute only completed linked checks without observatio
 });
 
 test("reports keep caller-supplied claim, provenance and observed scope separate from binding", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const reports: CheckReport[] = [];
   const options = { onReport: (report: CheckReport) => { reports.push(report); } };
   const observationScope = { cases: 0, seed: 127 };
@@ -211,7 +211,7 @@ test("reports keep caller-supplied claim, provenance and observed scope separate
   };
   await check(definition, () => { observationScope.cases++; }, options);
   assert.deepEqual(reports, [{
-    entry: "main.uv", targetId: '["Baseline","Withdraw"]', method: base.method,
+    entry: "main.uv8", targetId: '["Baseline","Withdraw"]', method: base.method,
     oracle: "specification", scope: base.scope, oracleOrigin: "manual", claimId: "permitted-payment-method",
     observationScope: { cases: 1, seed: 127 }, outcome: { kind: "passed" },
   }]);
@@ -220,7 +220,7 @@ test("reports keep caller-supplied claim, provenance and observed scope separate
 });
 
 test("native callbacks allow either permitted result and reject forbidden or unsupported outcomes", async (t) => {
-  const definition = await fixture(t, "module Baseline predicate Withdraw(code:Int) = code = 1 or code = 2 end predicate end module");
+  const definition = await fixture(t, "module Baseline type Withdraw(code:Int) = code = 1 or code = 2 end type end module");
   const permitted = new Set([1n, 2n]);
   const run = (observe: () => bigint) => check(definition, () => { assert.ok(permitted.has(observe())); });
   await run(() => 1n);
@@ -232,7 +232,7 @@ test("native callbacks allow either permitted result and reject forbidden or uns
 });
 
 test("malformed JavaScript check configuration is a setup failure without execution or reporting", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   let executions = 0;
   let reports = 0;
   const called = () => { executions++; return null; };
@@ -259,7 +259,7 @@ test("malformed JavaScript check configuration is a setup failure without execut
 });
 
 test("check reports a validated metadata snapshot and does not reread throwing properties", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const cause = new Error("unable to read method");
   let methodReads = 0;
   const broken = { ...base, get method(): never { methodReads++; throw cause; } };
@@ -290,7 +290,7 @@ test("check reports a validated metadata snapshot and does not reread throwing p
 });
 
 test("structured observation getters are read at their original execution stages", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const events: string[] = [];
   let prepared = 0;
   await check(base, {
@@ -302,7 +302,7 @@ test("structured observation getters are read at their original execution stages
 });
 
 test("structured checks compare the second specification getter result when the first is truthy", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const events: string[] = [];
   let reads = 0;
   const reports: CheckReport[] = [];
@@ -320,7 +320,7 @@ test("structured checks compare the second specification getter result when the 
 });
 
 test("invalid specification observation fails at its own stage and cannot pass", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   for (const malformed of [false, null, 0, ""]) {
     const events: string[] = [];
     await assert.rejects(check(base, {
@@ -337,7 +337,7 @@ test("invalid specification observation fails at its own stage and cannot pass",
 });
 
 test("absent specification does not yield before reading the actual observation", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const events: string[] = [];
   const observations = {
     expected: () => 1,
@@ -357,7 +357,7 @@ test("absent specification does not yield before reading the actual observation"
 });
 
 test("source configuration can supply the expected observation before execution", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const events: string[] = [];
   const observations: { expected?: () => number; actual: () => number } = {
     actual() { events.push("actual"); return 2; },
@@ -371,7 +371,7 @@ test("source configuration can supply the expected observation before execution"
 });
 
 test("earlier observations can install later observation methods", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const calls: string[] = [];
   const definition: { expected: () => number; specification?: () => number; actual?: () => number } = {
     expected() {
@@ -394,7 +394,7 @@ test("earlier observations can install later observation methods", async (t) => 
 });
 
 test("structured observation proxies resolve methods at execution time", async (t) => {
-  const base = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const events: string[] = [];
   let prepared = false;
   const observations = new Proxy({} as { expected: () => number; actual: () => number }, {
@@ -410,7 +410,7 @@ test("structured observation proxies resolve methods at execution time", async (
 });
 
 test("check awaits an asynchronous callback through completion", async (t) => {
-  const definition = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const definition = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   function deferred() {
     let release!: () => void;
     const promise = new Promise<void>((resolve) => { release = resolve; });
@@ -435,7 +435,7 @@ test("check awaits an asynchronous callback through completion", async (t) => {
 });
 
 test("structured checks compare the specification and realization separately", async (t) => {
-  const definition = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const definition = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const expected = () => ({ accepted: [0, 4], denied: [5] });
   let actualCalls = 0;
   const actual = async () => { actualCalls++; return expected(); };
@@ -456,7 +456,7 @@ test("structured checks compare the specification and realization separately", a
 });
 
 test("structured checks preserve observation exceptions and reject lossy JSON", async (t) => {
-  const definition = await fixture(t, "module Baseline predicate Withdraw = true end predicate end module");
+  const definition = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const broken = new Error("observation rejected");
   for (const phase of ["expected", "specification", "actual"] as const) {
     await assert.rejects(check(definition, {
@@ -480,10 +480,10 @@ test("structured checks preserve observation exceptions and reject lossy JSON", 
 
 test("load, resolution, and target errors short-circuit the callback", async (t) => {
   for (const [source, expected] of [
-    ['import "./missing.uv"\nmodule Baseline predicate Withdraw = true end predicate end module', /main\.uv:1:8: Cannot locate specification/],
-    ['import "./amounts.uv"\nmodule Baseline\nrequires Amounts.Missing end requires\npredicate Withdraw = true end predicate\nend module', /main\.uv:3:(?:10|18): (?=.*(?:unknown|does not provide|not public))(?=.*Amounts)(?=.*Missing)/i],
-    ['module Baseline\npredicate Withdraw = true end type\nend module', /main\.uv:2:\d+: Syntax error/],
-    ['module Baseline type Another = Int end type end module', /main\.uv:1:1: Declaration "Withdraw" is not visible/],
+    ['import "./missing.uv8"\nmodule Baseline type Withdraw = Unit end type end module', /main\.uv8:1:8: Cannot locate specification/],
+    ['import "./amounts.uv8"\nmodule Baseline\nrequires Amounts.Missing end requires\ntype Withdraw = Unit end type\nend module', /main\.uv8:3:(?:10|18): (?=.*(?:unknown|does not provide|not public))(?=.*Amounts)(?=.*Missing)/i],
+    ['module Baseline\ntype Withdraw = Unit end record\nend module', /main\.uv8:2:\d+: Syntax error/],
+    ['module Baseline type Another = Int end type end module', /main\.uv8:1:1: Declaration "Withdraw" is not visible/],
   ] as const) {
     const definition = await fixture(t, source);
     let called = false;

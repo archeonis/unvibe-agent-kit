@@ -10,7 +10,7 @@ export type TokenNode = Readonly<{
 }>;
 export type RuleNode = Readonly<{ kind: "rule"; rule: string; children: readonly SyntaxNode[]; span: Span }>;
 export type SyntaxNode = RuleNode | TokenNode;
-export type MemberKind = "type" | "term" | "predicate" | "refinement";
+export type MemberKind = "type";
 export type DeclarationKind = MemberKind | "module";
 type NamedDeclaration = Readonly<{ id: string; name: string; description?: string; syntax: RuleNode }>;
 export type MemberDeclaration = NamedDeclaration & Readonly<{
@@ -56,8 +56,6 @@ export type ModuleContract = Readonly<{
   provides: readonly ContractLink[];
 }>;
 export type Specification = Readonly<{
-  /** Absent for the original v7 API. */
-  revision?: "v8";
   entry: string;
   entries: readonly string[];
   files: readonly LoadedDocument[];

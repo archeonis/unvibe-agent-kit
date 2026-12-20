@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 
 const help = `Usage: unvibe <command>
 
-  validate [--language v7|v8] [--semantics] [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
+  validate [--semantics] [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
   parse-v8 FILE ...  (syntax only)
   obligations list [--json] [--details]
   obligations status [--json] [--allow-unbound]
@@ -11,9 +11,9 @@ const help = `Usage: unvibe <command>
   obligations review RELATION_ID OBLIGATION_ID [BINDING_ID] [--json]
   obligations scaffold MODULE.TERM --implementation FILE#EXPORT [--numbers] [--out FILE]
 
-Typed terms and refinements in spec/**/*.uv carry reasoned obligations; review records the reasoning.
+Point contracts in spec/**/*.uv8 carry reasoned obligations; review records the reasoning.
 A test attaches a verified obligation to a declaration with an @unvibe-verifies annotation. An optional unvibe.json sets specificationRoot, specification, moduleSources and
-verification. Set revision to v8 to discover .uv8 point contracts, and truthClaims to select truth claims.
+verification. Use truthClaims to select truth claims.
 An obligations.config.{mjs,js,mts,ts} module, if present, replaces this derivation.`;
 
 const [command, ...args] = process.argv.slice(2);
@@ -21,16 +21,12 @@ try {
   if (command === undefined || command === "--help" || command === "-h") console.log(help);
   else if (command === "validate") {
     const { values } = parseArgs({ args, options: {
-      language: { type: "string" }, semantics: { type: "boolean" }, root: { type: "string" }, entry: { type: "string", multiple: true },
+      semantics: { type: "boolean" }, root: { type: "string" }, entry: { type: "string", multiple: true },
       "module-source": { type: "string", multiple: true }, help: { type: "boolean", short: "h" },
     } });
     if (values.help) console.log(help);
     else {
-      const revision = values.language ?? "v7";
-      if (revision !== "v7" && revision !== "v8") throw new Error("--language must be v7 or v8");
-      if (values.semantics && revision !== "v8") throw new Error("--semantics requires --language v8");
-      const { validateProject, validateV8Project, validateV8Formation } = await import("@archeonis/unvibe-language");
-      const validate = revision === "v8" ? validateV8Project : validateProject;
+      const { validateProject, validateV8Formation } = await import("@archeonis/unvibe-language");
       const moduleSources = new Map();
       for (const mapping of values["module-source"] ?? []) {
         const separator = mapping.indexOf("=");
@@ -38,7 +34,7 @@ try {
         if (separator <= 0 || !mapping.slice(separator + 1) || moduleSources.has(name)) throw new Error(`Invalid or repeated --module-source: ${mapping}`);
         moduleSources.set(name, mapping.slice(separator + 1));
       }
-      const graph = await validate({ projectRoot: values.root, entries: values.entry, moduleSources });
+      const graph = await validateProject({ projectRoot: values.root, entries: values.entry, moduleSources });
       if (values.semantics) {
         const { formed, diagnostics } = validateV8Formation(graph);
         for (const { diagnostic: { kind, reason, span } } of diagnostics) {
@@ -47,7 +43,7 @@ try {
         if (diagnostics.length) throw new Error(`V8 formation incomplete: ${formed} formed, ${diagnostics.length} diagnostic(s).`);
         console.log(`Formed ${formed} v8 declaration(s) in the scalar fragment (contracts and claims not evaluated).`);
       } else {
-        const checks = revision === "v8" ? "v8 candidate syntax, linkage and structural checks only" : "syntax and supported static checks";
+        const checks = "syntax, linkage and structural checks only";
         console.log(`Validated ${graph.entries.length} specification entr${graph.entries.length === 1 ? "y" : "ies"} (${checks}).`);
       }
     }

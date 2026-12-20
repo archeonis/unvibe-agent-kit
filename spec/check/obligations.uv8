@@ -1,33 +1,30 @@
 describe "Obligations relate canonical declarations to the code that implements them. A reasoned obligation concerns the specification itself and is closed by a review that holds the declaration's fingerprint. A verified obligation relates a declaration to code and exists only where a test attaches to it; a binding names the mechanism that collects evidence. Results describe evidence, not proofs."
 module Obligations
-    describe "In v7 only typed terms and declared refinements carry reasoned obligations by default. Reasoned obligations have no verifier and no evaluation. A review closes one while the declaration, its description and the declarations it references are unchanged; comments, layout and unrelated declarations do not reopen it."
-    predicate DerivesReasonedObligation(kind : String) = kind in set["term", "refinement"] end predicate
-
     describe "For v8 candidate entry declarations, derive a reasoned obligation for every explicit point contract and a separate reasoned obligation for each explicitly selected truth claim. An unselected unannotated declaration is not treated as a truth claim. Selection never evaluates the descriptor or establishes truth."
-    predicate DerivesV8ReasonedObligation(pointContract : Bool, selectedTruth : Bool) =
+    type DerivesReasonedObligation(pointContract : Bool, selectedTruth : Bool) =
         pointContract = true or selectedTruth = true
-    end predicate
+    end type
 
     describe "A verified obligation is corroborated only when at least one binding exists, every binding passed, every review matches the current definition, subject, reference and verifier, and the latest evaluation was made against the same inputs. A violation challenges it. A skipped, missing, timed-out or stale result never corroborates, and a changed input is drift, not a violation."
-    predicate AdmitsCurrentEvidence(passed : Bool, reviewed : Bool, current : Bool) =
+    type AdmitsCurrentEvidence(passed : Bool, reviewed : Bool, current : Bool) =
         passed = true and reviewed = true and current = true
-    end predicate
+    end type
 
     describe "A Node test binding requires each selected exact test name to execute once. Assertion failures challenge the obligation; selection gaps, skips, setup failures and process errors do not corroborate it. An Oxlint binding passes only when the effective configuration, the exact processed files and rule counts, and every diagnostic agree with the selection, with no inline override or tool error. A rule contract passes only when each selected fixture has exactly its expected file and rule diagnostics."
-    predicate AdmitsSelectedObservation(validRun : Bool, expectedObservation : Bool) =
+    type AdmitsSelectedObservation(validRun : Bool, expectedObservation : Bool) =
         validRun = true and expectedObservation = true
-    end predicate
+    end type
 
     describe "A test names the declarations it verifies in an annotation directly before its test call. Only comments are read. An unknown tag, a missing value, a misplaced annotation or a name that is no declaration is an error, and removing an annotation removes the obligation it created. An annotation attaches a verifier but never reviews it. A subject is the implementation files named by the annotation, or the project-local files its test file imports."
-    predicate AdmitsAnnotationTag(tag : String) = tag in set["verifies", "subject", "observes"] end predicate
+    type AdmitsAnnotationTag(tag : String) = tag in set["verifies", "subject", "observes"] end type
 
     describe "An oracle describes a term from the specification alone and needs no verification library. It admits only arguments that belong to the parameter types, accepts only results in the declared result type, and supplies the specification's own value when the term's body is within the interpreter's subset. What it cannot judge is an error, never a verdict, and its candidates are deterministic for a seed."
-    predicate ProvidesOracle(admitsArguments : Bool, judgesFromSpecification : Bool) =
+    type ProvidesOracle(admitsArguments : Bool, judgesFromSpecification : Bool) =
         admitsArguments = true and judgesFromSpecification = true
-    end predicate
+    end type
 
-    describe "A property test derives its cases and oracle from the specification when it runs. Arguments are drawn from the parameter types and admitted by their constraints. The result must belong to the declared result type and, when the term's body is executable, equal the specification's value. Structured arguments and results are generated from the shape of their types and compared structurally, and code receives them in the standard host encoding. A violation is an observed counterexample; everything the tool cannot judge, such as an unsupported type, a missing value mapping or a type with no admitted sample, is an error and never corroborates."
-    predicate DerivesPropertyTest(admittedInput : Bool, specificationOracle : Bool) =
+    describe "A property test derives its cases and oracle from the specification when it runs. Arguments are drawn from the parameter types and admitted by their constraints. The result must belong to the declared result type and, when the term's body is executable, equal the specification's value. Scalar argument tuples are generated from parameter bounds and checked for admission before execution. A violation is an observed counterexample; everything the tool cannot judge, such as an unsupported type, a missing value mapping or a type with no admitted sample, is an error and never corroborates."
+    type DerivesPropertyTest(admittedInput : Bool, specificationOracle : Bool) =
         admittedInput = true and specificationOracle = true
-    end predicate
+    end type
 end module

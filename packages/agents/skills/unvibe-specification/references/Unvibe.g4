@@ -1,28 +1,22 @@
-grammar Unvibe;
+grammar Unvibe_v8;
 
-// Unvibe 7: keyword-delimited syntax. This grammar recognizes surface
-// expressions; the elaborator assigns Type / Term / Predicate sorts.
+// Unvibe 8 candidate: one semantic declaration category.
+// All expressions denote descriptors; formation checks point, domain,
+// universe and truth-domain requirements. No term/predicate/refinement rule.
 program : topLevel* EOF ;
 topLevel : importDecl | metadata? moduleDecl ;
-metadata : ('describe' | 'description') STRING ;
+metadata : 'describe' STRING ;
 importDecl : 'import' (STRING | wildcard) ;
 moduleDecl : 'module' IDENT moduleMember* 'end' 'module' ;
-moduleMember : metadata? declaration | requiresBlock | providesBlock ;
+moduleMember : metadata? typeDecl | requiresBlock | providesBlock ;
 requiresBlock : 'requires' (qualifiedSymbol | wildcard)+ 'end' 'requires' ;
 providesBlock : 'provides' IDENT+ 'end' 'provides' ;
 qualifiedSymbol : IDENT '.' IDENT ;
 wildcard : IDENT '.' '*' ;
-declaration : typeDecl | termDecl | predicateDecl | refinementDecl ;
-typeDecl : 'type' IDENT parameters? '=' expression 'end' 'type' ;
-termDecl : 'term' IDENT parameters? ':' valueExpression '=' expression 'end' 'term' ;
-// Separate the result annotation at the declaration =: the expression
-// is a type/term expression, not a top-level logical comparison.
-predicateDecl : 'predicate' IDENT parameters? '=' expression 'end' 'predicate' ;
-refinementDecl : 'refinement' IDENT parameters?
-    'abstract' ':' valueExpression 'concrete' ':' valueExpression
-    ('gluing' expression 'end' 'gluing'
-    | 'abstraction' expression 'end' 'abstraction')
-    'end' 'refinement' ;
+// Optional result annotation constrains the result to an actual point of
+// the annotated domain; unannotated definitions may describe any domain.
+// The annotation excludes top-level comparison to delimit the assignment.
+typeDecl : 'type' IDENT parameters? (':' valueExpression)? '=' expression 'end' 'type' ;
 parameters : '(' (parameter (',' parameter)*)? ')' ;
 parameter : IDENT ':' valueExpression ;
 
@@ -30,10 +24,10 @@ parameter : IDENT ':' valueExpression ;
 // rather than being parsed as a membership predicate. Parentheses, match
 // and conditional expression bodies can contain full expressions.
 expression : letExpression | ifExpression | iffExpression ;
-letExpression : 'let' valueName '=' letValue 'in' expression ;
+letExpression : 'let' name '=' letValue 'in' expression ;
 letValue : valueExpression | 'if' expression 'then' letValue 'else' letValue ;
 ifExpression : 'if' expression 'then' expression 'else' expression ;
-iffExpression : implication ('iff' implication)* ;
+iffExpression : implication ('iff' implication)? ;
 implication : disjunction ('implies' (letExpression | ifExpression | implication))? ;
 disjunction : conjunction ('or' conjunction)* ;
 conjunction : negation ('and' negation)* ;
@@ -50,16 +44,20 @@ postfix : primary postfixSuffix* ;
 postfixSuffix : '(' (argument (',' argument)*)? ')' | '.' fieldName | '[' expression ']' ;
 argument : binderBody | expression ;
 binderBody : (IDENT | '(' IDENT (',' IDENT)+ ')') '=>' expression ;
-primary : valueName | STRING | INTEGER | 'true' | 'false' | 'null' | 'unit'
-        | '(' expression ')' | productBlock | sumBlock | recursiveType
+primary : name | STRING | INTEGER | 'true' | 'false' | 'null' | 'unit'
+        | '(' expression ')' | productBlock | recordBlock | sumBlock | recursiveType
         | setLiteral | listLiteral | mapBlock | collectBlock
         | matchBlock | forallBlock | existsBlock ;
-productBlock : ('exact' | 'open')? 'product' (field (','? field)*)? 'end' 'product' ;
+// All expressions are descriptors. Product is always an open domain;
+// record constructs an exact structural point, never a field-shape domain.
+// Field entries are comma-delimited, in a single canonical notation.
+productBlock : 'product' (field (',' field)*)? 'end' 'product' ;
+recordBlock : 'record' (field (',' field)*)? 'end' 'record' ;
 field : fieldName ':' expression ;
-// Some contextual keyword labels already occur in ordinary data models.
-fieldName : valueName | STRING | 'gluing' | 'refinement' | 'unit' ;
-valueName : IDENT | 'abstract' | 'concrete' ;
-sumBlock : 'sum' field (','? field)* 'end' 'sum' ;
+// Former declaration keywords are ordinary identifiers in v8.
+fieldName : name | STRING | 'unit' ;
+name : IDENT ;
+sumBlock : 'sum' field (',' field)* 'end' 'sum' ;
 recursiveType : 'recursive' IDENT '.' valueExpression ;
 setLiteral : 'set' '[' (expression (',' expression)*)? ']' ;
 listLiteral : '[' (expression (',' expression)*)? ']' ;

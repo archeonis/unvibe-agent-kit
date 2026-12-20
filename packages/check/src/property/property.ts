@@ -1,80 +1,74 @@
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
-import type { Value } from "@archeonis/unvibe-language";
-import { createTermOracle, OracleError, show, type OracleOptions } from "../specification/oracle.ts";
+import { describeValue, unit, type V8ScalarPoint, type V8ScalarSort } from "@archeonis/unvibe-language";
+import { createV8PointOracle, OracleError, type OracleOptions } from "../specification/v8-oracle.ts";
 
 export type PropertyTestOptions = OracleOptions & Readonly<{
-  /** The implementation of the term. It receives the arguments in the JavaScript encoding of specification values. */
   implementation: (...args: never[]) => unknown;
-  /** Use JavaScript numbers for Int in arguments and results, at any depth. Unsafe integers and non-integers are errors. */
   numbers?: boolean;
-  /** Custom mapping of each argument to the implementation's representation, instead of the standard encoding. */
-  input?: (value: Value, index: number) => unknown;
-  /** Custom mapping of the implementation's result to a specification value, instead of the standard encoding. */
-  output?: (observed: unknown) => Value;
-  /** Number of generated cases. Default 200. */
+  input?: (point: V8ScalarPoint, index: number) => unknown;
+  output?: (observed: unknown) => V8ScalarPoint;
   runs?: number;
-  /** Seed. Defaults to the oracle's fixed seed, so that an evaluation is reproducible. */
   seed?: number;
-  /** Range for Int candidates besides the boundary values read from the specification. Default -1000..1000. */
   bounds?: Readonly<{ min: bigint; max: bigint }>;
-  /** Candidates sampled per parameter before filtering by the type's constraints. Default 2000. */
   samples?: number;
 }>;
 
-/**
- * Verify that an implementation of a specification term conforms to it, with cases generated from the specification.
- * Arguments are drawn from the parameter types, the result must belong to the declared result type, and when the
- * term's body is executable it must also equal the specification's own value. The oracle is `createTermOracle`'s,
- * so it comes from the specification and never from the implementation. A violation throws an AssertionError.
- * Everything the oracle cannot judge, such as unsupported types, mapping errors or a domain it could not sample,
- * throws a plain Error.
- */
-export async function propertyTest(options: PropertyTestOptions): Promise<void> {
-  const runs = options.runs ?? 200;
-  if (!Number.isSafeInteger(runs) || runs < 1 || runs > 100_000) throw new TypeError("Invalid runs");
-  if (options.numbers && (options.input || options.output)) throw new TypeError("Use either numbers or custom input and output mappings");
-  const oracle = await createTermOracle(options);
-  const seed = options.seed ?? oracle.defaultSeed;
-  const domains = oracle.candidates({ bounds: options.bounds, samples: options.samples, seed });
-  const pools = domains.map(({ pool }) => pool);
-  const host = { int: options.numbers ? "number" as const : "bigint" as const };
-  const input = options.input ?? ((value: Value) => oracle.toHost(value, host));
-  const output = options.output ?? ((observed: unknown) => oracle.fromHost(observed, host));
-
-  const judge = async (args: readonly Value[]) => {
-    let raw: unknown;
-    try { raw = await Reflect.apply(options.implementation, undefined, args.map((value, index) => input(value, index))); }
-    catch (error) {
-      if (error instanceof OracleError) throw error;
-      return { ok: false as const, reason: `the implementation threw ${error instanceof Error ? error.message : String(error)}` };
-    }
-    return oracle.judge(args, output(raw));
-  };
-
-  const arbitrary = domains.length ? fc.tuple(...domains.map(({ pool, edges }) => fc.oneof(
-    { arbitrary: fc.constantFrom(...edges), weight: 1 }, { arbitrary: fc.constantFrom(...pool), weight: 2 }))) : fc.constant([] as Value[]);
-  const details = await fc.check(fc.asyncProperty(arbitrary, async (args) => (await judge(args)).ok), { numRuns: runs, seed });
-  if (details.failed) {
-    const failure = details as { error?: unknown; counterexample?: readonly (readonly Value[])[] | null };
-    if (failure.error instanceof OracleError) throw failure.error;
-    // The pools are ordered simplest first, so the first candidate that still fails is the simplest one.
-    // This bounded descent reaches a smaller counterexample than bisection, which a non-monotone failure set defeats.
-    let counterexample: readonly Value[] = failure.counterexample?.[0] ?? [];
-    let budget = 20_000;
-    for (let changed = true; changed && budget > 0;) {
-      changed = false;
-      for (let index = 0; index < pools.length && !changed; index++) {
-        for (const candidate of pools[index]) {
-          if (candidate === counterexample[index] || budget-- <= 0) break;
-          const trial = counterexample.map((value, position) => position === index ? candidate : value);
-          if (!(await judge(trial)).ok) { counterexample = trial; changed = true; break; }
-        }
-      }
-    }
-    const verdict = await judge(counterexample);
-    const call = `${oracle.name}(${counterexample.map((value, index) => `${oracle.parameters[index].name} = ${show(value)}`).join(", ")})`;
-    assert.fail(`${call} does not conform: ${verdict.ok ? "the failure did not reproduce, so the implementation is not deterministic" : verdict.reason} (seed ${seed})`);
+function arbitrary(sort: V8ScalarSort, bounds: { min: bigint; max: bigint }): fc.Arbitrary<V8ScalarPoint> {
+  switch (sort) {
+    case "Int": return fc.bigInt(bounds);
+    case "Bool": return fc.boolean();
+    case "String": return fc.string();
+    case "Null": return fc.constant(null);
+    case "Unit": return fc.constant(unit);
   }
-  if (details.interrupted || details.numRuns < runs) throw new OracleError(`Only ${details.numRuns} of ${runs} cases ran`);
+}
+function encode(value: V8ScalarPoint, numbers: boolean): unknown {
+  if (value === unit) return undefined;
+  if (!numbers || typeof value !== "bigint") return value;
+  const converted = Number(value);
+  if (!Number.isSafeInteger(converted)) throw new OracleError(`Cannot map Int to a safe number: ${value}`);
+  return converted;
+}
+function decode(value: unknown, numbers: boolean): V8ScalarPoint {
+  if (value === undefined) return unit;
+  if (value === null || typeof value === "string" || typeof value === "boolean" || (!numbers && typeof value === "bigint")) return value;
+  if (numbers && typeof value === "number" && Number.isSafeInteger(value)) return BigInt(value);
+  throw new OracleError("The result is not a scalar point in the selected host encoding");
+}
+
+/** Test an implementation against the independent v8 point oracle, sampling only admitted argument tuples. */
+export async function propertyTest(options: PropertyTestOptions): Promise<void> {
+  const { runs = 200, samples = 20_000, bounds = { min: -1000n, max: 1000n }, numbers = false } = options;
+  const configuredSeed = Number(process.env.UNVIBE_PROPERTY_SEED);
+  const seed = options.seed ?? (Number.isSafeInteger(configuredSeed) ? configuredSeed : 0x756e7669);
+  if (!Number.isSafeInteger(runs) || runs < 1 || runs > 100_000 || !Number.isSafeInteger(samples) || samples < 1 || samples > 100_000 || bounds.min > bounds.max) {
+    throw new TypeError("Invalid property test runs, samples, or bounds");
+  }
+  if (numbers && (options.input || options.output)) throw new TypeError("Use either numbers or custom input and output mappings");
+  const oracle = await createV8PointOracle(options);
+  const parameters = oracle.parameters.map(({ sort }) => arbitrary(sort, bounds));
+  const tuples = parameters.length ? fc.tuple(...parameters) : fc.constant([] as V8ScalarPoint[]);
+  const mapping = <T>(work: () => T): T => {
+    try { return work(); } catch (error) { throw new OracleError("Could not map a host observation", { cause: error }); }
+  };
+  const result = await fc.check(fc.asyncProperty(tuples, async (args) => {
+    fc.pre(oracle.admits(args));
+    const inputs = mapping(() => args.map((value, index) => options.input ? options.input(value, index) : encode(value, numbers)));
+    // Check the reference independently before invoking the implementation.
+    oracle.expected(args);
+    let raw: unknown;
+    try { raw = await Reflect.apply(options.implementation, undefined, inputs); }
+    catch (error) { assert.fail(`the implementation threw ${String(error)}`); }
+    const observed = mapping(() => options.output ? options.output(raw) : decode(raw, numbers));
+    const verdict = oracle.judge(args, observed);
+    if (!verdict.ok) assert.fail(verdict.reason);
+  }), { seed, numRuns: runs, maxSkipsPerRun: Math.ceil(samples / runs) });
+  if (result.failed || result.interrupted || result.numRuns < runs) {
+    if (result.errorInstance instanceof OracleError) throw result.errorInstance;
+    const counterexample = result.counterexample?.[0];
+    if (!counterexample) throw new OracleError(`Only ${result.numRuns} of ${runs} admitted cases ran for ${oracle.name} (seed ${seed})`);
+    const call = `${oracle.name}(${counterexample.map((value, index) => `${oracle.parameters[index].name} = ${describeValue(value)}`).join(", ")})`;
+    assert.fail(`${call} does not conform: ${result.errorInstance instanceof Error ? result.errorInstance.message : String(result.errorInstance)} (seed ${seed})`);
+  }
 }

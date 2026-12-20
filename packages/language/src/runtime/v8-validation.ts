@@ -7,7 +7,6 @@ export function validateV8Formation(spec: Specification): {
   formed: number;
   diagnostics: readonly Readonly<{ declarationId: string; diagnostic: SemanticDiagnostic }>[];
 } {
-  if (spec.revision !== "v8") throw new TypeError("Expected a linked v8 specification");
   const diagnostics: { declarationId: string; diagnostic: SemanticDiagnostic }[] = [];
   let formed = 0;
   for (const { declarations } of spec.files) {

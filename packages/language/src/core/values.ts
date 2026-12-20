@@ -1,4 +1,4 @@
-/** Structured values of the v7 interpreter. Equality is structural; sets and maps are canonical. */
+/** Structural host values. Equality is structural; sets and maps are canonical. */
 export class UnitValue {
   readonly kind = "unit";
   private constructor() {}
@@ -104,7 +104,7 @@ export type HostOptions = Readonly<{
   check?: boolean;
 }>;
 
-/** The JavaScript encoding `v7-values-js-1`. Host sets and maps are containers; they do not give structural lookup. */
+/** The JavaScript encoding. Host sets and maps are containers; they do not give structural lookup. */
 export function toHost(value: Value, options: HostOptions = {}): unknown {
   if (typeof value === "bigint") {
     if (options.int !== "number") return value;
