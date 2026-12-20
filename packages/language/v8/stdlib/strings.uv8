@@ -1,0 +1,31 @@
+import "./collection.uv8"
+
+module Strings
+    requires
+        Collection.*
+    end requires
+
+    provides
+        CodeUnit Units FromUnits Prefix NonEmpty
+    end provides
+
+    // String length and code units follow Core's exact UTF-16 algebra.
+    type CodeUnit = Restricted(Int,x=>x>=0 and x<=65535)
+    end type
+
+    type Units(s:String):List(CodeUnit) = codeUnits(s)
+    end type
+
+    type FromUnits(xs:List(CodeUnit)):String = fromCodeUnits(xs)
+    end type
+
+    type NonEmpty = Restricted(String,s=>cardinality(Units(s))>0)
+    end type
+
+    type Prefix(prefix:String,s:String) =
+        let p=Units(prefix) in
+        let v=Units(s) in
+        if cardinality(p)>cardinality(v) then Never
+        else forall i in Collection.Indices(Quote(CodeUnit),p) where p[i]=v[i] end forall
+    end type
+end module

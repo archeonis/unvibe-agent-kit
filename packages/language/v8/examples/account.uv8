@@ -1,0 +1,72 @@
+import "../stdlib/collection.uv8"
+import "../stdlib/operation.uv8"
+import "../stdlib/behavior.uv8"
+
+module AccountExample
+
+    requires
+        Collection.FieldSet
+        Operation.* Behavior.*
+    end requires
+
+    provides
+        Balance Amount WithdrawalArguments WithdrawalStep Withdrawal Inc
+        AccountGraph
+    end provides
+
+    type Balance = Restricted(Int,b => b>=0)
+    end type
+
+    type Amount = Restricted(Int,n => n>0)
+    end type
+
+
+    // Genuine dependent product: input is bound by the context value.
+    type WithdrawalArguments = Intersect(product
+        context:Balance,
+        input:Restricted(Amount,n => n<=context)
+        end product, Collection.FieldSet(set["context","input"]))
+    end type
+
+    type WithdrawalStep = Intersect(product
+        context:Balance,
+        input:Restricted(Amount,n => n<=context),
+        next:context-input,
+        output:Unit
+        end product, Collection.FieldSet(set["context","input","next","output"]))
+    end type
+
+
+    // independent scoped enumeration of arguments and allowed outcomes.
+    // The host must enumerate an adequate common carrier for both shapes.
+    type Withdrawal:Operation.Admissible(
+            Quote(Operation.Arguments(Quote(Balance),Quote(Amount))),Quote(Operation.Results(Quote(Balance),Quote(Unit)))) =
+        Operation.FromSteps(Quote(Balance),Quote(Amount),Quote(Balance),Quote(Unit),
+            Members(WithdrawalArguments),Members(WithdrawalStep))
+    end type
+
+
+    // Constructive operation, with dependent result contract. Actual
+    // membership can be established exactly even outside the review scope.
+    type Inc(n:Int):n+1 = n+1
+    end type
+
+
+    // Explicit finite typed graph model and ordinary membership claim.
+    type AccountGraph:Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Unit)) = record
+        nodes:set[0,1,2],
+        initial:set[0],
+        terminal:set[2],
+        labels:set["advance"],
+        inputLabels:set["advance"],
+        edges:set[
+            record source:0,observation:Variant("Visible", record label:"advance",input:unit,output:unit end record),target:1 end record,
+            record source:1,observation:Variant("Tau", unit),target:2 end record
+        ]
+        end record
+    end type
+
+    type ProgressClaim:Restricted(Unit,u =>
+        Behavior.Progress(Quote(Int),Quote(String),Quote(Unit),Quote(Unit),AccountGraph)) = unit
+    end type
+end module

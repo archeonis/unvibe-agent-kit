@@ -90,6 +90,7 @@ export function createInterpreter(spec: Specification, options: EvaluationOption
   const fail = (node: RuleNode, reason: string): never => stop("evaluation-error", reason, node.span);
   const refuse = (node: RuleNode, reason: string): never => stop("unsupported", reason, node.span);
   function attempt<T>(span: Span, work: () => T): T | SemanticDiagnostic {
+    if (spec.revision === "v8") return { kind: "unsupported", reason: "The interpreter does not implement v8 descriptor semantics", span };
     steps = 0;
     depth = 0;
     activeTypes.clear();

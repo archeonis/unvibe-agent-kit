@@ -1,0 +1,34 @@
+module Refinement
+    provides
+        Pair FieldSet Included Covers
+    end provides
+
+    type FieldSet(names:Set(String)) =
+        Restricted(product end product,r=>keys(r)=names)
+    end type
+
+    type Pair(A:U₀,C:U₀) =
+        Intersect(
+            product concrete:El(C), abstract:El(A) end product,
+            FieldSet(set["concrete","abstract"]))
+    end type
+
+    // Inclusion over a common admitted finite carrier; nonemptiness is separate.
+    type Included(A:U₀,C:U₀) =
+        forall c:El(C) where c belongs to El(A) end forall
+    end type
+
+    type Covers(A:U₀,C:U₀,G:U₀) =
+        (forall g:El(G) where g belongs to Pair(A,C) end forall)
+        and
+        (forall c:El(C), a:El(A) where
+            DefinedTruth((record concrete:c, abstract:a end record) belongs to El(G))
+        end forall)
+        and
+        (forall c:El(C) where
+            exists a:El(A) where
+                (record concrete:c, abstract:a end record) belongs to El(G)
+            end exists
+        end forall)
+    end type
+end module

@@ -1,0 +1,76 @@
+import "../stdlib/refinement.uv8"
+
+module CoreExample
+    requires
+        Refinement.*
+    end requires
+
+    provides
+        Pair Identity SelectType Box Positive Small PositiveClaim
+        Narrow IdentityRefinement Named Aged Person ClosedPerson ExtendedPerson
+    end provides
+
+    type Pair(A:U₀,B:U₀) =
+        product first:El(A),second:El(B) end product
+    end type
+
+    type Identity(A:U₀,x:El(A)):El(A) = x
+    end type
+
+    type SelectType(flag:Bool):U₀ =
+        if flag=true then Quote(Int) else Quote(String)
+    end type
+
+    type Box =
+        product
+            T:U₀,
+            value:El(T)
+        end product
+    end type
+
+    // Product types require the listed fields, but admit extra fields.
+    type Named = product name:String end product
+    end type
+
+    type Aged = product age:Int end product
+    end type
+
+    type Person = Intersect(Named,Aged)
+    end type
+
+    type ClosedPerson = Restricted(Person,r=>keys(r)=set["name","age"])
+    end type
+
+    type ExtendedPerson:Person =
+        record name:"Ada",age:36,email:"ada@example.test" end record
+    end type
+
+    type Positive = Restricted(Int,x=>x>0)
+    end type
+
+    type Small = Restricted(Positive,x=>x<=10)
+    end type
+
+    type PositiveClaim:Positive = 3
+    end type
+
+    // Coverage is over the host-selected compatible finite carriers.
+    type NarrowGraph =
+        Restricted(Refinement.Pair(Quote(Positive),Quote(Small)),p=>p.concrete=p.abstract)
+    end type
+
+    type Narrow =
+        Refinement.Covers(Quote(Positive),Quote(Small),Quote(NarrowGraph))
+    end type
+
+    type IdentityAbstraction(A:U₀,c:El(A)):El(A) = c
+    end type
+
+    type IdentityGraph(A:U₀) =
+        Restricted(Refinement.Pair(A,A),p=>p.abstract=IdentityAbstraction(A,p.concrete))
+    end type
+
+    type IdentityRefinement(A:U₀) =
+        Refinement.Covers(A,A,Quote(IdentityGraph(A)))
+    end type
+end module

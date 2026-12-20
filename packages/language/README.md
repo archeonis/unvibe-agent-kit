@@ -129,6 +129,14 @@ convert between them and JavaScript values. See [the executable subset, structur
 for unsupported constructs, limits and provenance. The v7 grammar, validator,
 and manual verification interfaces are unchanged.
 
+## Unvibe 8 candidate: syntax and linkage
+
+The package includes the [Unvibe 8 candidate 0.2 reference](v8/README.md), author-supplied examples and standard library, and the [v8 grammar](grammar/Unvibe_v8.g4). `parseV8Specification(source, file)` parses `.uv8` source and preserves spans, declaration annotations, and comments. The CLI equivalent is `unvibe parse-v8 FILE ...`.
+
+Use `loadV8Specification` or `unvibe validate --language v8 --root DIR --entry FILE.uv8` to load `.uv8` imports and link declaration references with the `requires`/`provides` contracts. With no `--entry`, the command discovers `.uv8` files under `spec/`. The linker handles explicit `Variant` construction syntax, but does not infer contextual tag constructors, complete descriptor formation, evaluate models, or produce evidence. The linker rejects duplicate decoded record, product, sum and match labels and cycles in lexical product-field dependencies. The bundled sources qualify ambiguous local/imported names to comply with v8's linking rules.
+
+`parseSpecification`, `loadSpecification`, and `unvibe validate` without a revision flag still default to v7. The existing evaluators reject a linked v8 graph rather than applying v7 semantics. Check can discover v8 point contracts and explicitly selected truth claims and attach caller-supplied verifiers. It does not evaluate these claims or provide executable v8 oracles. No v7 review or evaluation is promoted to v8 evidence.
+
 ## Internal layers
 
 The package root is the public API. The directories under `src/` are implementation boundaries, not public subpaths.

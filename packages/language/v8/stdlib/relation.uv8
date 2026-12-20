@@ -1,0 +1,57 @@
+import "./collection.uv8"
+module Relation
+
+    requires
+        Collection.FieldSet
+    end requires
+
+    provides
+        Pair Value MakePair Domain Range Converse
+        Compose Image Functional Total FunctionOn
+    end provides
+
+    type Pair(A:U₀, B:U₀) =
+        Intersect(product first:El(A), second:El(B) end product, Collection.FieldSet(set["first","second"]))
+    end type
+
+    type Value(A:U₀, B:U₀) = Set(Pair(A,B))
+    end type
+
+    type MakePair(A:U₀, B:U₀, a:El(A), b:El(B)):Pair(A,B) =
+        record first:a, second:b end record
+    end type
+
+    type Domain(A:U₀, B:U₀, r:Value(A,B)):Set(El(A)) =
+        collect set p in r yield p.first end collect
+    end type
+
+    type Range(A:U₀, B:U₀, r:Value(A,B)):Set(El(B)) =
+        collect set p in r yield p.second end collect
+    end type
+
+    type Converse(A:U₀, B:U₀, r:Value(A,B)):Value(B,A) =
+        collect set p in r yield record first:p.second, second:p.first end record end collect
+    end type
+
+    type Compose(A:U₀, B:U₀, C:U₀,
+                 r:Value(A,B), s:Value(B,C)):Value(A,C) =
+        collect set p in r, q in s where p.second=q.first yield record first:p.first, second:q.second end record end collect
+    end type
+
+    type Image(A:U₀, B:U₀, r:Value(A,B), xs:Set(El(A))):Set(El(B)) =
+        collect set p in r where p.first in xs yield p.second end collect
+    end type
+
+    type Functional(A:U₀, B:U₀, r:Value(A,B)) =
+        forall p in r, q in r where p.first=q.first implies p.second=q.second end forall
+    end type
+
+    type Total(A:U₀, B:U₀, d:Set(El(A)), r:Value(A,B)) =
+        forall a in d where exists p in r where p.first=a end exists end forall
+    end type
+
+    type FunctionOn(A:U₀, B:U₀, d:Set(El(A))) =
+        Restricted(Value(A,B), r =>
+            Domain(A,B,r)=d and Functional(A,B,r))
+    end type
+end module

@@ -1,0 +1,59 @@
+import "./collection.uv8"
+import "./relation.uv8"
+
+module Graph
+
+    requires
+        Collection.FieldSet
+        Relation.*
+    end requires
+
+    provides
+        Value Valid Integrity PositiveClosure Closure Reach
+        PositiveReachable Reachable Acyclic Induced
+    end provides
+
+    type Value(S:U₀) =
+        Intersect(product nodes:Set(El(S)), edges:Relation.Value(S,S) end product, Collection.FieldSet(set["nodes","edges"]))
+    end type
+
+    type Integrity(S:U₀,g:Graph.Value(S)) =
+        forall e in g.edges where e.first in g.nodes and e.second in g.nodes end forall
+    end type
+
+    type Valid(S:U₀) = Restricted(Graph.Value(S),g => Integrity(S,g))
+    end type
+
+
+    // At most |V|² additions; actual collection operations, not Members.
+    type PositiveClosure(S:U₀,g:Valid(S)):Relation.Value(S,S) =
+        repeat(cardinality(g.nodes)*cardinality(g.nodes), g.edges,
+               (index,acc) => acc union Relation.Compose(S,S,S,acc,g.edges))
+    end type
+
+    type Closure(S:U₀,g:Valid(S)):Relation.Value(S,S) =
+        PositiveClosure(S,g) union collect set s in g.nodes yield record first:s,second:s end record end collect
+    end type
+
+    type Reach(S:U₀,g:Valid(S),seeds:Set(El(S))):Set(El(S)) =
+        Relation.Image(S,S,Closure(S,g),seeds)
+    end type
+
+    type PositiveReachable(S:U₀,g:Valid(S),a:El(S),b:El(S)) =
+        record first:a,second:b end record in PositiveClosure(S,g)
+    end type
+
+    type Reachable(S:U₀,g:Valid(S),a:El(S),b:El(S)) =
+        record first:a,second:b end record in Closure(S,g)
+    end type
+
+    type Acyclic(S:U₀,g:Valid(S)) =
+        forall e in PositiveClosure(S,g) where e.first!=e.second end forall
+    end type
+
+    type Induced(S:U₀,g:Valid(S),nodes:Set(El(S))):Valid(S) =
+        record nodes:g.nodes intersection nodes,
+          edges:collect set e in g.edges where e.first in nodes and e.second in nodes yield e end collect
+        end record
+    end type
+end module

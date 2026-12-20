@@ -1,6 +1,6 @@
 import { elaborateMembers } from "./elaborate.ts";
 import { rejectCycles, type Edge } from "./link-graph.ts";
-import { linkMember } from "./link-members.ts";
+import { isV8CoreName, linkMember } from "./link-members.ts";
 import {
   atStart, declarationId, nameOf, rules, tokens, SpecificationError,
   type ContractLink, type Declaration, type LoadedDocument, type MemberDeclaration, type ModuleContract,
@@ -29,7 +29,7 @@ function closureMembership(entries: readonly string[], files: readonly LoadedDoc
   };
 }
 
-export function resolveDocuments(entries: readonly string[], files: readonly LoadedDocument[]): Specification {
+export function resolveDocuments(entries: readonly string[], files: readonly LoadedDocument[], revision: "v7" | "v8"): Specification {
   const declarations = new Map<string, Declaration>();
   const modules = new Map<string, ModuleDeclaration>();
   const members: MemberDeclaration[] = [];
@@ -42,6 +42,7 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
   for (const file of files) {
     for (const declaration of file.declarations) {
       const span = tokens(declaration.syntax)[1].span;
+      if (revision === "v8" && isV8CoreName(declaration.name)) throw new SpecificationError(`Reserved Core name ${declaration.name}`, span);
       if (declarations.has(declaration.id)) {
         const label = declaration.ownerId === null ? "module" : "declaration";
         throw new SpecificationError(`Duplicate ${label} ${declaration.id}`, span);
@@ -142,7 +143,7 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
       }
       const matches = [...required.values()].filter(({ segments }) => segments[1] === head);
       const local = declarations.get(declarationId([source.segments[0], head]));
-      if (matches.length > 1) {
+      if (matches.length > 1 || (revision === "v8" && local && matches.length)) {
         throw new SpecificationError(`Ambiguous name ${JSON.stringify(head)}`, headSpan);
       }
       const id = local?.id ?? matches[0]?.targetId;
@@ -163,10 +164,11 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
       if (matches.length > 1) return undefined;
       const target = declarations.get(declarationId([owner.segments[0], name])) ?? declarations.get(matches[0]?.targetId ?? "");
       return target?.kind === "module" ? undefined : target;
-    });
+    }, revision);
   }
 
-  const elaboratedReferences = elaborateMembers(members, references, inClosure);
+  // v7 formation rules do not apply to v8's descriptor algebra.
+  const elaboratedReferences = revision === "v8" ? references : elaborateMembers(members, references, inClosure);
 
   const linkedContracts: ModuleContract[] = [...contracts].map(([moduleId, { requires, provides }]) => ({
     moduleId, requires: [...requires.values()], provides: [...provides.values()],
@@ -174,7 +176,7 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
   const exports = linkedContracts.flatMap(({ moduleId, provides }) => provides.map(({ targetId, segments }) => ({
     moduleId, targetId, name: segments[1],
   })));
-  return { entry: entries[0], entries, files, symbols, references: elaboratedReferences, contracts: linkedContracts, exports };
+  return { ...(revision === "v8" ? { revision } : {}), entry: entries[0], entries, files, symbols, references: elaboratedReferences, contracts: linkedContracts, exports };
 }
 
 export class DeclarationNotFoundError extends SpecificationError {
