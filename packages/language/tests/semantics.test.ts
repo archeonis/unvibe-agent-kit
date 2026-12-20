@@ -501,7 +501,8 @@ test("descriptor equality normalizes lexical captures, field order and recursive
   type Right = sum Next:Left, End:Unit end sum end type
   type Expanded = sum End:Unit, Next:Single end sum end type
   type GraphEquality = Quote(A) = Quote(C) and Quote(A) != Quote(B)
-    and Quote(Single)=Quote(Left) and Quote(Single)=Quote(Expanded) end type
+    and Quote(Single)=Quote(Left) and Quote(Single)=Quote(Expanded)
+    and Quote(recursive L . List(Union(L,L))) = Quote(recursive R . List(List(R))) end type
   type LocalEquality = (recursive X . sum End:Unit, Next:X end sum) = (recursive Y . sum Next:Y, End:Unit end sum) end type
   type VacuousBinder(T:U₀) = Quote(recursive Unused . List(El(T))) = Quote(List(El(T))) end type
   type IntCode:U₀ = Quote(Int) end type
