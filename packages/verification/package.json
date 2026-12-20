@@ -1,0 +1,28 @@
+{
+  "name": "@archeonis/unvibe-verification",
+  "version": "0.11.0",
+  "license": "Apache-2.0",
+  "description": "Artifact refinement, verification and evidence workflows for Unvibe.",
+  "type": "module",
+  "engines": { "node": ">=26.15.0" },
+  "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/verification" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./oxlint": { "types": "./dist/oxlint.d.ts", "import": "./dist/oxlint.js" },
+    "./model": { "types": "./dist/model.d.ts", "import": "./dist/model.js" },
+    "./property": { "types": "./dist/property.d.ts", "import": "./dist/property.js" },
+    "./Unvibe.g4": "./dist/Unvibe.g4"
+  },
+  "files": ["dist/", "examples/", "tests/examples.test.ts", "tests/challenge.test.ts"],
+  "publishConfig": { "registry": "https://npm.pkg.github.com" },
+  "dependencies": { "@archeonis/unvibe-language": "0.5.0" },
+  "peerDependencies": { "fast-check": ">=4.0.0" },
+  "peerDependenciesMeta": { "fast-check": { "optional": true } },
+  "devDependencies": { "@types/node": "26.6.12", "fast-check": "4.11.0", "typescript": "7.0.2" },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node scripts/copy-grammar.mjs",
+    "pretest": "npm run build",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "prepack": "npm run build"
+  }
+}

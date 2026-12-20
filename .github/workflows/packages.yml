@@ -11,7 +11,7 @@ on:
         description: Package to publish from main
         required: true
         type: choice
-        options: [agents, language, check, cli]
+        options: [agents, language, verification, cli]
 
 permissions: {}
 
@@ -45,7 +45,7 @@ jobs:
             exit 1
           fi
           case "$WORKSPACE" in
-            agents|language|check|cli) ;;
+            agents|language|verification|cli) ;;
             *) echo 'Unknown workspace.' >&2; exit 1 ;;
           esac
           version=$(node -p 'require(process.argv[1]).version' "./packages/$WORKSPACE/package.json")
@@ -55,10 +55,10 @@ jobs:
             exit 1
           fi
           printf 'workspace=%s\n' "$WORKSPACE" >> "$GITHUB_OUTPUT"
-          if [[ "$WORKSPACE" == check ]]; then
-            language_version=$(node -p 'require("./packages/check/package.json").dependencies["@archeonis/unvibe-language"]')
+          if [[ "$WORKSPACE" == verification ]]; then
+            language_version=$(node -p 'require("./packages/verification/package.json").dependencies["@archeonis/unvibe-language"]')
             if [[ ! "$language_version" =~ $stable_version ]]; then
-              echo 'Check must depend on an exact stable language version.' >&2
+              echo 'Verification must depend on an exact stable language version.' >&2
               exit 1
             fi
             printf 'language-version=%s\n' "$language_version" >> "$GITHUB_OUTPUT"
@@ -115,7 +115,7 @@ jobs:
           path: ${{ runner.temp }}/unvibe-package
           digest-mismatch: error
       - name: Verify published language dependency
-        if: needs.verify.outputs.workspace == 'check'
+        if: needs.verify.outputs.workspace == 'verification'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           LANGUAGE_VERSION: ${{ needs.verify.outputs.language-version }}
@@ -124,7 +124,7 @@ jobs:
           if [[ -z "$LANGUAGE_VERSION" ]] ||
             ! published=$(npm view "@archeonis/unvibe-language@$LANGUAGE_VERSION" version --registry https://npm.pkg.github.com) ||
             [[ "$published" != "$LANGUAGE_VERSION" ]]; then
-            echo "Publish @archeonis/unvibe-language@$LANGUAGE_VERSION before publishing check." >&2
+            echo "Publish @archeonis/unvibe-language@$LANGUAGE_VERSION before publishing verification." >&2
             exit 1
           fi
       - name: Verify published CLI dependencies

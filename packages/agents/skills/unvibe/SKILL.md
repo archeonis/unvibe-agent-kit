@@ -9,7 +9,7 @@ Use this skill as the coordinating role. The user's intent and the canonical `sp
 
 Name the governing claim, the real artifact it constrains, and what you can observe of that artifact. Derive the smallest executable oracle or direct rule that can distinguish acceptable from unacceptable observations. Prefer a native assertion when it suffices; use an existing observer or runner before adding tooling. Checking a project's dependency boundary is different from developing and testing a dependency checker. Do not build the latter unless explicitly authorized.
 
-Use [oracle derivation](../unvibe-verification/references/oracle-derivation.md) and [test design](../unvibe-verification/references/test-design.md). The [language tooling](../unvibe-specification/references/tooling.md) and [Node check API](../unvibe-verification/references/check-api.md) are optional. Keep model adequacy and feasibility, refinement preservation, oracle correspondence and implementation conformance separate: a model witness does not exercise the implementation, and a passing test does not validate its oracle.
+Use [oracle derivation](../unvibe-verification/references/oracle-derivation.md) and [test design](../unvibe-verification/references/test-design.md). The [language tooling](../unvibe-specification/references/tooling.md) and [Node check API](../unvibe-verification/references/verification-api.md) are optional. Keep model adequacy and feasibility, refinement preservation, oracle correspondence and implementation conformance separate: a model witness does not exercise the implementation, and a passing test does not validate its oracle.
 
 ## Activate delegation
 

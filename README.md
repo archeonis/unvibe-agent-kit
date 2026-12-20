@@ -33,7 +33,7 @@ explicit; retain manual checks where appropriate.
 
 This repository contains the agent distribution and two independently installable
 npm libraries: [`@archeonis/unvibe-language`](packages/language/README.md) for parsing,
-linking and validation, and [`@archeonis/unvibe-check`](packages/check/README.md) for
+linking and validation, and [`@archeonis/unvibe-verification`](packages/verification/README.md) for
 specification-linked tests. The language package includes the thirteen standard library
 modules as ordinary `.uv` sources. See the [language guide](packages/language/README.md#standard-library)
 for imports and validation.
@@ -43,7 +43,7 @@ unvibe-agent-kit/
 ├── .claude-plugin/marketplace.json
 ├── packages/
 │   ├── language/
-│   ├── check/
+│   ├── verification/
 │   └── agents/
 │       ├── package.json
 │       ├── .claude-plugin/plugin.json
@@ -64,7 +64,7 @@ unvibe-agent-kit/
 and three specialist roles for Pi and Claude Code. Use
 [`unvibe-syntax`](packages/agents/skills/unvibe-syntax/SKILL.md) for `.uv` syntax
 examples and parser errors without starting the development workflow. The skills
-reference check 0.10.0 and language v8, as recorded in
+reference Verification 0.11.0 and Language 0.5.0, as recorded in
 [`compatibility.json`](packages/agents/compatibility.json). See the
 [specification layout](packages/agents/skills/unvibe-specification/references/project-layout.md)
 and [test layout](packages/agents/skills/unvibe-verification/references/test-layout.md)
@@ -126,21 +126,21 @@ project, after the corresponding versions have been published:
 
 ```sh
 # For static validation or direct use of the language API
-npm install --save-dev --save-exact @archeonis/unvibe-cli@0.2.0
+npm install --save-dev --save-exact @archeonis/unvibe-cli@0.3.0
 npm exec -- unvibe validate --root .
 
 # For specification-linked Node tests
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.10.0
+npm install --save-dev --save-exact @archeonis/unvibe-verification@0.11.0
 ```
 
 With npm on Windows, use the same `npm exec` syntax.
-Install both if the project uses both interfaces directly. Check already pulls
-in its exact language dependency; tests that only import check do not need a
+Install both if the project uses both interfaces directly. Verification already pulls
+in its exact language dependency; tests that only import Verification do not need a
 separate language dependency. See the [language guide](packages/language/README.md)
-and [check guide](packages/check/README.md) for CLI options, bindings, and examples.
-Manually derived Node tests can opt into a [specification freshness guard](packages/check/README.md#guard-a-manually-derived-test-against-specification-changes)
+and [verification guide](packages/verification/README.md) for CLI options, bindings, and examples.
+Manually derived Node tests can opt into a [specification freshness guard](packages/verification/README.md#guard-a-manually-derived-test-against-specification-changes)
 that flags changes to the reviewed `.uv` sources in the normal test run.
-[Relation obligation workflows](packages/check/README.md#relation-obligations-with-the-cli)
+[Relation obligation workflows](packages/verification/README.md#relation-obligations-with-the-cli)
 track obligations and their bindings, with a reviewable lock and the latest
 recorded evaluation. The optional Oxlint adapter uses a linter
 installed by the target project.

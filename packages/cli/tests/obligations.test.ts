@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("../bin/unvibe.mjs", import.meta.url));
-const check = fileURLToPath(new URL("../../check", import.meta.url));
+const verification = fileURLToPath(new URL("../../verification", import.meta.url));
 const workflow = `
   const status = { inventoryChanged: false, obligations: [{ relationId: "r", obligationId: "o", kind: "verified", assessment: "corroborated", bindings: [] }] };
   export default { list: () => [], status: async () => status, evaluate: async () => status.obligations, review: async () => status.obligations };
@@ -75,7 +75,7 @@ test("scaffold writes a property test from the specification that the workflow c
   const { cwd, run } = await project("unvibe-cli-scaffold-");
   t.after(() => rm(cwd, { recursive: true, force: true }));
   for (const directory of ["spec", "src", "node_modules/@archeonis"]) await mkdir(join(cwd, directory), { recursive: true });
-  await symlink(check, join(cwd, "node_modules/@archeonis/unvibe-check"), "dir");
+  await symlink(verification, join(cwd, "node_modules/@archeonis/unvibe-verification"), "dir");
   await writeFile(join(cwd, "spec/accounts.uv"), `module Accounts
     type Balance = Restricted(Int, n => n >= 0) end type
     type Amount = Restricted(Int, n => n > 0 and n <= 100) end type

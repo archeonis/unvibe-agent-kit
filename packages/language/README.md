@@ -41,7 +41,7 @@ if (oracle.kind !== "formed") throw new Error(oracle.reason);
 const result = oracle.member([], 4n);
 ```
 
-`validateFormation(spec)` checks supported formation rules across the loaded graph; the CLI equivalent is `unvibe validate --semantics`. Point computation, result membership, and truth are distinct scoped judgments. Unsupported semantics are reported explicitly and do not pass validation. For implementation tests over annotated point contracts, see [`createPointOracle`](../check/README.md#an-oracle-from-the-specification).
+`validateFormation(spec)` checks supported formation rules across the loaded graph; the CLI equivalent is `unvibe validate --semantics`. Point computation, result membership, and truth are distinct scoped judgments. Unsupported semantics are reported explicitly and do not pass validation. For implementation tests over annotated point contracts, see [`createPointOracle`](../verification/README.md#an-oracle-from-the-specification).
 
 ## Standard library
 
@@ -49,7 +49,7 @@ The package includes the `.uv` standard library and examples under `stdlib/` and
 
 ## Internal layers
 
-`src/core/` defines the source model, values and diagnostics. `src/frontend/` parses and links source using `src/generated/`. `src/runtime/` implements formation and executable judgments; sampling and verifier bindings live in `@archeonis/unvibe-check`.
+`src/core/` defines the source model, values and diagnostics. `src/frontend/` parses and links source using `src/generated/`. `src/runtime/` implements formation and executable judgments; sampling and verifier bindings live in `@archeonis/unvibe-verification`.
 
 `loadModel` forms an immutable snapshot from a filesystem entry or explicit source snapshots and a resolver. Its digest identifies source content, resolved imports and the semantic revision. `resolveModelDescriptor` binds a qualified declaration and positional arguments to that snapshot; use `member`, `point`, or `quote` to select an observation. Neither loading nor binding discharges the model's outstanding obligations.
 

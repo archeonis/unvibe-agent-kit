@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 test("install the public packages and validate and check canonical entries in a clean consumer", (t) => {
@@ -13,7 +14,7 @@ test("install the public packages and validate and check canonical entries in a 
   const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd });
   mkdirSync(packs);
   npm(new URL("..", import.meta.url), "pack", "--offline", "--ignore-scripts", "--pack-destination", packs,
-    "-w", "@archeonis/unvibe-language", "-w", "@archeonis/unvibe-check", "-w", "@archeonis/unvibe-agents", "-w", "@archeonis/unvibe-cli");
+    "-w", "@archeonis/unvibe-language", "-w", "@archeonis/unvibe-verification", "-w", "@archeonis/unvibe-agents", "-w", "@archeonis/unvibe-cli");
 
   const archives = readdirSync(packs);
   assert.equal(archives.length, 4);
@@ -24,11 +25,16 @@ test("install the public packages and validate and check canonical entries in a 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
     ...archives.map((name) => join(packs, name)), ...localParser);
   const lock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
-  for (const name of ["@archeonis/unvibe-check", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli"]) {
+  for (const name of ["@archeonis/unvibe-verification", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli"]) {
     const installed = lock.packages[`node_modules/${name}`];
     assert.match(installed.resolved, /^file:.*\.tgz$/);
     assert.ok(installed.integrity);
   }
+
+  assert.ok(!Object.hasOwn(lock.packages, "node_modules/@archeonis/" + "unvibe-check"));
+  const installedLanguage = Object.keys(lock.packages).filter((path) => path.endsWith("node_modules/@archeonis/unvibe-language"));
+  assert.deepEqual(installedLanguage, ["node_modules/@archeonis/unvibe-language"]);
+  assert.ok(archives.every((name) => !name.startsWith("archeonis-unvibe-" + "check-")));
 
   const agentGuide = readFileSync(join(consumer, "node_modules/@archeonis/unvibe-agents/README.md"), "utf8");
   assert.match(agentGuide, /^claude plugin marketplace add 'archeonis\/unvibe-agent-kit#v\d+\.\d+\.\d+'$/m);
@@ -60,7 +66,7 @@ test("install the public packages and validate and check canonical entries in a 
 
   writeFileSync(join(consumer, "claim.uv"), "module Claims type Selected = 1 in Members(Int) end type end module");
   writeFileSync(join(consumer, "claim.json"), JSON.stringify({ target: "Claims.Selected", judgment: "truth",
-    scope: { carrier: [{ int: "1" }], provenance: "clean consumer fixture" } }));
+    scope: { carrier: [["unvibe-point-v1", ["int", "1"]]], provenance: "clean consumer fixture" } }));
   const semantics = cli("--semantics", "--json", "--entry", "claim.uv");
   assert.equal(semantics.status, 0, semantics.stderr);
   assert.equal(JSON.parse(semantics.stdout).phase, "formation");
@@ -73,8 +79,8 @@ test("install the public packages and validate and check canonical entries in a 
     import { readFileSync, writeFileSync } from "node:fs";
     import { fileURLToPath } from "node:url";
     import { test } from "node:test";
-    import { challenge, check, CheckError, createObligationWorkflow, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-check";
-    import { bindOxlint } from "@archeonis/unvibe-check/oxlint";
+    import { challenge, check, CheckError, createObligationWorkflow, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-verification";
+    import { bindOxlint } from "@archeonis/unvibe-verification/oxlint";
     import { compileDeclaration, validateProject, parseSpecification, parseSpecificationFile, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     const specification = "spec/example.uv";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
@@ -101,14 +107,14 @@ test("install the public packages and validate and check canonical entries in a 
     test("public exports, CLI graph, assertion callback and independent oracle", async () => {
       assert.equal(typeof parseSpecification, "function");
       assert.equal(typeof bindOxlint, "function");
-      const modelUrl = new URL(import.meta.resolve("@archeonis/unvibe-check/model"));
+      const modelUrl = new URL(import.meta.resolve("@archeonis/unvibe-verification/model"));
       assert.match(readFileSync(modelUrl, "utf8"), /export async function modelBasedTest/);
-      assert.match(import.meta.resolve("@archeonis/unvibe-check/property"), /dist\\/property\\.js$/);
+      assert.match(import.meta.resolve("@archeonis/unvibe-verification/property"), /dist\\/property\\.js$/);
       const workflow = createObligationWorkflow({ relations: [] });
       assert.deepEqual(workflow.list(), []);
       assert.deepEqual(await workflow.status(), { inventoryChanged: true, obligations: [], uncovered: [] });
       const grammar = (packageName) => readFileSync(new URL(import.meta.resolve(packageName + "/Unvibe.g4")));
-      assert.deepEqual(grammar("@archeonis/unvibe-check"), grammar("@archeonis/unvibe-language"));
+      assert.deepEqual(grammar("@archeonis/unvibe-verification"), grammar("@archeonis/unvibe-language"));
       const grammarFile = new URL(import.meta.resolve("@archeonis/unvibe-language/Unvibe.g4"));
       for (const removed of ["stdlib/source.uv", "stdlib/architecture.uv", "stdlib/quality.uv", "examples/component.uv", "examples/quality.uv"]) {
         const path = new URL(import.meta.resolve("@archeonis/unvibe-language/" + removed));
@@ -204,7 +210,7 @@ test("install the public packages and validate and check canonical entries in a 
   mkdirSync(join(consumer, "tests"));
   writeFileSync(join(consumer, "spec/domain.uv"), "module Domain type Percentage = Restricted(Int, x => x >= 0 and x <= 100) end type end module");
   writeFileSync(join(consumer, "src/percentage.ts"), "export const isPercentage = (x: number) => Number.isInteger(x) && x >= 0 && x <= 100;");
-  writeFileSync(join(consumer, "tests/documentation.test.ts"), extractExample("unvibe-verification/references/check-api.md", "ts"));
+  writeFileSync(join(consumer, "tests/documentation.test.ts"), extractExample("unvibe-verification/references/verification-api.md", "ts"));
   writeFileSync(join(consumer, "documentation.mjs"), extractExample("unvibe-specification/references/tooling.md", "js"));
   for (const [args, expected] of [
     [["documentation.mjs"], null],
@@ -222,7 +228,7 @@ test("install the public packages and validate and check canonical entries in a 
 
   writeFileSync(join(consumer, "spec/observation.test.mjs"), 'import { test } from "node:test"; test("admits value", () => {});');
   writeFileSync(join(consumer, "obligations.config.mjs"), `
-    import { bindNodeTest, createObligationWorkflow } from "@archeonis/unvibe-check";
+    import { bindNodeTest, createObligationWorkflow } from "@archeonis/unvibe-verification";
     export default createObligationWorkflow({ projectRoot: "spec", relations: [{
       id: "example", relation: "Correspondence", subject: ["example.uv"], reference: ["bounds.uv"],
       obligations: [{ id: "admission", statement: "Inputs correspond", bindings: [bindNodeTest({ id: "example-observer", file: "observation.test.mjs", tests: ["admits value"] })] }],
@@ -249,10 +255,79 @@ test("install the public packages and validate and check canonical entries in a 
   assert.equal(reviewed.status, 0, reviewed.stderr);
   assert.equal(obligationCommand("status").status, 0);
 
+  // Type-check and compile a consumer against only the installed declarations.
+  const tsc = new URL("../node_modules/typescript/bin/tsc", import.meta.url);
+  writeFileSync(join(consumer, "withdraw.mts"), `
+    import type { Point } from "@archeonis/unvibe-language";
+    import type { VerificationResult } from "@archeonis/unvibe-verification";
+    import type { modelBasedTest } from "@archeonis/unvibe-verification/model";
+    import type { propertyTest } from "@archeonis/unvibe-verification/property";
+    import type { bindOxlint } from "@archeonis/unvibe-verification/oxlint";
+    export type PublicSurface = [Point, VerificationResult, typeof modelBasedTest, typeof propertyTest, typeof bindOxlint];
+    export async function withdraw(balance: bigint, amount: bigint): Promise<bigint> { return balance - amount; }
+  `);
+  const compiled = spawnSync(process.execPath, [fileURLToPath(tsc), "--module", "nodenext", "--target", "esnext", "--strict", "--skipLibCheck", "--outDir", "build", "withdraw.mts"],
+    { cwd: consumer, encoding: "utf8" });
+  assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
+  writeFileSync(join(consumer, "refinements.config.mjs"), `
+    import assert from "node:assert/strict";
+    import {createHash} from "node:crypto";
+    import {readFile} from "node:fs/promises";
+    import {writeFileSync} from "node:fs";
+    import {join} from "node:path";
+    import {createUnvibe, defineRefinementProject, nodeBuildDigest, recordPoint} from "@archeonis/unvibe-verification";
+    export default defineRefinementProject(async ({projectRoot}) => {
+      const file = async (path) => ({path, digest: createHash("sha256").update(await readFile(join(projectRoot,path))).digest("hex")});
+      const files = { source:[await file("withdraw.mts")], output:[await file("build/withdraw.mjs")], targets:{withdraw:"build/withdraw.mjs"} };
+      const artifact = { locator:"withdraw.mts", revision:"fixture", contentDigest:nodeBuildDigest(files) };
+      const adapter = { id:"fixture", digest:"withdraw-v1", target:"withdraw" };
+      const policy = { digest:"sample-v1", verifierId:"uv", verifierDigest:"fixture", acceptedArtifactAdapters:[adapter], requiredCoverage:"sample", allowScopedProof:false };
+      const runtime = createUnvibe({node:{mode:"trusted-local",builds:[{...files,root:projectRoot,artifact}],adapters:[{
+        ...adapter, arguments: (input) => [input.fields.balance,input.fields.amount], observe(input,outcome) {
+          writeFileSync(join(projectRoot,"adapter-ran"),"observed");
+          assert.equal(outcome.kind,"returned"); return recordPoint({...input.fields,result:outcome.value});
+        },
+      }]},policies:[{policy}]});
+      const loaded = await runtime.load({ roots:[{id:"main.uv",text:'import "./refinement.uv" module Demo requires Refinement.* end requires type Step = product balance:Int,amount:Int,result:balance-amount end product end type type Observation = product balance:Int,amount:Int,result:Int end product end type type Observations=Set(Observation) end type end module'}],
+        resolver:{async byPath(_,path) { return {id:path.slice(2),text:await readFile(new URL(import.meta.resolve("@archeonis/unvibe-language/stdlib/"+path.slice(2))),"utf8")}; }, async byModule() { return []; }} });
+      assert.equal(loaded.status,"loaded");
+      const model=loaded.model.digest, ref=(name)=>({model,symbol:{module:"Demo",name},arguments:[]});
+      return {runtime, refinements:[{declaration:{id:"withdraw",abstract:{kind:"model",descriptor:ref("Step")},concrete:{kind:"artifact",descriptor:ref("Observation"),artifact,adapter},
+        claim:{model,family:{module:"Refinement",name:"ActualIncluded"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"},{kind:"evidence-point",slot:"actual"}]},
+        evidenceSlots:[{name:"actual",origin:"observation",type:ref("Observations")}]},request:{policy,plan:{kind:"sample",inputs:[recordPoint({balance:8n,amount:3n})]}}}]};
+    });
+  `);
+  const refine = (...args) => spawnSync(process.execPath, ["./node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs", "refinement", ...args, "--config", "refinements.config.mjs"], { cwd: consumer, encoding:"utf8" });
+  const inventory = refine("list"), registered = refine("register", "withdraw");
+  for (const result of [inventory,registered]) assert.equal(result.status,0,result.stdout+result.stderr);
+  const [unverified] = JSON.parse(inventory.stdout);
+  assert.equal(unverified.status,"registered");
+  assert.deepEqual(JSON.parse(registered.stdout),unverified);
+  assert.throws(() => readFileSync(join(consumer,"adapter-ran")), {code:"ENOENT"});
+  const verified = refine("verify","withdraw");
+  assert.equal(verified.status,0,verified.stdout+verified.stderr);
+  assert.equal(JSON.parse(verified.stdout).status,"not-falsified");
+  assert.equal(readFileSync(join(consumer,"adapter-ran"),"utf8"),"observed");
+  writeFileSync(join(consumer,"refinement-library.mjs"), `
+    import assert from "node:assert/strict";
+    import factory from "./refinements.config.mjs";
+    import {decodePoint,verificationJSON,RecordPoint} from "@archeonis/unvibe-verification";
+    import {RecordPoint as LanguageRecord} from "@archeonis/unvibe-language";
+    assert.equal(RecordPoint,LanguageRecord);
+    await assert.rejects(import("@archeonis/"+"unvibe-check"), {code:"ERR_MODULE_NOT_FOUND"});
+    const {runtime,refinements:[{declaration,request}]}=await factory({projectRoot:process.cwd()});
+    const result=verificationJSON(await runtime.verify(runtime.refinement(declaration),request));
+    assert.equal(decodePoint(result.evidence.observations[0].concrete).fields.result, 5n);
+    console.log(JSON.stringify(result));
+  `);
+  const throughLibrary=spawnSync(process.execPath,["refinement-library.mjs"],{cwd:consumer,encoding:"utf8"});
+  assert.equal(throughLibrary.status,0,throughLibrary.stdout+throughLibrary.stderr);
+  assert.deepEqual(JSON.parse(verified.stdout),JSON.parse(throughLibrary.stdout));
+
   const demo = join(consumer, "unvibe-demo");
   mkdirSync(demo);
   for (const directory of ["examples", "tests"]) {
-    cpSync(join(consumer, "node_modules/@archeonis/unvibe-check", directory), join(demo, directory), { recursive: true });
+    cpSync(join(consumer, "node_modules/@archeonis/unvibe-verification", directory), join(demo, directory), { recursive: true });
   }
   // The documented demo has an extra development dependency; keep it separate from the tarball install.
   npm(demo, "install", "--prefix", demo, "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "fast-check@4.11.0");
