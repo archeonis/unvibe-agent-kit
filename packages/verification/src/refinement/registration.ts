@@ -213,21 +213,35 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       const result = descriptor(ref, scope)[kind]();
       return result.kind === "point" ? result.value : rejectJudgment("shape", `Cannot resolve ${kind} claim argument`, result);
     }
-    function checkEndpoint(name: "abstract" | "concrete", supplied: ReadonlyMap<string, SlotValue>, scope?: EvaluationScope, observed?: Point, candidate?: Point): boolean {
+    type CorrespondenceCheck = { kind: "preflight"; candidate: Point | undefined }
+      | { kind: "instantiate"; supplied: ReadonlyMap<string, SlotValue>; scope?: EvaluationScope; observed?: Point };
+    function checkEndpoint(name: "abstract" | "concrete", check: CorrespondenceCheck): boolean {
       const endpoint = declaration[name], role = roles[name], arg = claim.arguments[role.index] ?? reject("correspondence", "Missing endpoint operand");
       if (role.kind === "quote" && !role.path?.length) {
         if ((arg.kind === "quote" && arg.endpoint === name) || (arg.kind === "descriptor-quote" && sameReference(arg.descriptor, endpoint.descriptor))) return true;
         return reject("correspondence", `Claim quote is not the registered ${name} endpoint`);
       }
       if (endpoint.kind === "artifact" && arg.kind !== "evidence-point") reject("slot", "Nested artifact endpoint requires a witness assembled from acquired observations");
-      let value = candidate === undefined ? getArgument(role.index, supplied, scope) : candidate;
+      let value = check.kind === "preflight" ? check.candidate : getArgument(role.index, check.supplied, check.scope);
       if (value === undefined) return false;
       for (const label of role.path ?? []) {
         if (!(value instanceof RecordPoint) || !Object.hasOwn(value.fields, label)) return reject("correspondence", `Missing nested ${name} endpoint`);
         value = value.fields[label];
       }
-      if (endpoint.kind === "artifact" && observed === undefined) return false;
-      const expected = endpoint.kind === "artifact" ? observed! : evaluateRef(endpoint.descriptor, role.kind, scope);
+      const scope = check.kind === "instantiate" ? check.scope : undefined;
+      let expected: Point;
+      if (endpoint.kind === "artifact") {
+        if (check.kind !== "instantiate" || check.observed === undefined) return false;
+        expected = check.observed;
+      } else if (check.kind === "preflight") {
+        const handle = descriptor(endpoint.descriptor);
+        if (role.kind === "point" && !handle.descriptorIsPoint) reject("shape", `The ${name} endpoint must produce a canonical point`);
+        const facts = handle.descriptorFacts(role.kind);
+        // A carrier can decide admission without changing the endpoint value.
+        // Conditional facts can rule out equality, never authorize evidence.
+        expected = facts.kind === "descriptor-facts" && facts.candidate !== undefined
+          ? facts.candidate : evaluateRef(endpoint.descriptor, role.kind);
+      } else expected = evaluateRef(endpoint.descriptor, role.kind, scope);
       if (!pointsEqual(value, expected)) reject("correspondence", `Claim operand differs from the registered ${name} endpoint`);
       if (endpoint.kind === "artifact") {
         const accepted = descriptor(endpoint.descriptor, scope).member(value);
@@ -285,7 +299,7 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
     }
     for (const name of ["abstract", "concrete"] as const) {
       const defer = () => { pending.push({ kind: "endpoint-correspondence", endpoint: name }); };
-      preflight(() => { if (!checkEndpoint(name, new Map(), undefined, undefined, candidates[roles[name].index])) defer(); }, defer);
+      preflight(() => { if (!checkEndpoint(name, {kind:"preflight", candidate:candidates[roles[name].index]})) defer(); }, defer);
     }
     if (slots.size) deferClaim();
     preflight(() => {
@@ -315,7 +329,7 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
           supplied.set(slot.name, value);
         }
         if (supplied.size !== slots.size) reject("slot", "Not all evidence slots were filled");
-        for (const name of ["abstract", "concrete"] as const) if (!checkEndpoint(name, supplied, scope, observed)) reject("correspondence", `No actual evidence for ${name} endpoint`);
+        for (const name of ["abstract", "concrete"] as const) if (!checkEndpoint(name, {kind:"instantiate", supplied, scope, observed})) reject("correspondence", `No actual evidence for ${name} endpoint`);
         return Object.freeze({ model, declarationId: selection.target.id, entry: selection.entry, args: validateArguments(supplied, scope), prerequisites: Object.freeze([...accepted.values()]) });
       });
     });
