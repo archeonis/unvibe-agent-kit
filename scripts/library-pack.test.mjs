@@ -65,7 +65,7 @@ test("install the public packages and validate and check canonical entries in a 
     import { test } from "node:test";
     import { challenge, check, CheckError, createObligationWorkflow, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-check";
     import { bindOxlint } from "@archeonis/unvibe-check/oxlint";
-    import { analyzeModel, createSpecificationOracle, evaluateIntegerMembership, validateProject, parseSpecification, parseV8Specification, loadV8Specification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
+    import { analyzeModel, createSpecificationOracle, evaluateIntegerMembership, validateProject, parseSpecification, loadV8Specification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     const specification = "spec/example.uv";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
     const mismatch = (stage) => (error) => {
@@ -96,7 +96,7 @@ test("install the public packages and validate and check canonical entries in a 
       const v8Grammar = new URL(import.meta.resolve("@archeonis/unvibe-language/Unvibe_v8.g4"));
       const v8Example = new URL(import.meta.resolve("@archeonis/unvibe-language/v8/examples/core.uv8"));
       assert.match(readFileSync(v8Grammar, "utf8"), /^grammar Unvibe_v8;/);
-      assert.ok(parseV8Specification(readFileSync(v8Example, "utf8"), "core.uv8").declarations.some(({ kind }) => kind === "type"));
+      assert.ok(parseSpecification(readFileSync(v8Example, "utf8"), "core.uv8").declarations.some(({ kind }) => kind === "type"));
       const v8Graph = await loadV8Specification({ projectRoot: fileURLToPath(new URL("../", v8Example)), specification: "examples/core.uv8" });
       assert.equal(v8Graph.revision, "v8");
       assert.ok(v8Graph.files.some(({ path }) => path === "stdlib/refinement.uv8"));

@@ -26,6 +26,7 @@ export type ModuleDeclaration = NamedDeclaration & Readonly<{
 export type Declaration = ModuleDeclaration | MemberDeclaration;
 export type Import = Readonly<{ path: string; span: Span } | { module: string; span: Span }>;
 export type Comment = Readonly<{ type: "LINE_COMMENT" | "BLOCK_COMMENT"; text: string; span: Span }>;
+export type Trivia = Comment | Readonly<{ type: "WS"; text: string; span: Span }>;
 export type Document = Readonly<{
   path: string;
   syntax: RuleNode;
