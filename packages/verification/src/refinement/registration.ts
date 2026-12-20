@@ -247,8 +247,8 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
     for (const [index, argument] of claim.arguments.entries()) {
       if (known[index] !== undefined || (argument.kind !== "quote" && argument.kind !== "descriptor-quote")) continue;
       const ref = argument.kind === "quote" ? declaration[argument.endpoint].descriptor : argument.descriptor;
-      const rank = descriptor(ref).closedDescriptorRank();
-      if (rank.kind === "rank" && rank.level !== undefined) quoteRanks.set(index, rank.level);
+      const rank = descriptor(ref).descriptorRankFloor();
+      if (rank.kind === "rank") quoteRanks.set(index, rank.minimum);
     }
     preflight(() => {
       const admission = formed.admitsKnown(known, quoteRanks);

@@ -13,7 +13,7 @@ export type PointSort = ScalarSort | "List" | "Set" | "Record" | "Map" | "Sum" |
 type Bound = PointSort | "Never" | "Recursive" | "Dynamic";
 type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bound; restriction?: (value: Point) => boolean; identity?: (key: (descriptor: Descriptor) => string) => string; element?: Descriptor; key?: Descriptor; fields?: ReadonlyMap<string, Descriptor>; valueAt?: (key: Point) => Descriptor; unfold?: (value: Point) => boolean; recursive?: { id: symbol; resolve(): Descriptor }; universe?: bigint; parts?: readonly Descriptor[]; combine?: "union" | "difference"; level?: bigint };
 type Env = ReadonlyMap<string, Descriptor>;
-type Shape = { bound: Bound; sorts?: readonly PointSort[]; staticString?: string; element?: Shape; key?: Shape; fields?: ReadonlyMap<string, Shape>; quoted?: DescriptorShape; universe?: bigint; ceiling?: bigint };
+type Shape = { bound: Bound; sorts?: readonly PointSort[]; staticString?: string; rankFloor?: bigint; element?: Shape; key?: Shape; fields?: ReadonlyMap<string, Shape>; quoted?: DescriptorShape; universe?: bigint; ceiling?: bigint };
 type DescriptorShape = Shape & { point: boolean; comparable: boolean };
 export type PointShape = Readonly<{ sort: Bound; element?: PointShape; key?: PointShape; fields?: readonly Readonly<{ name: string; shape: PointShape }>[] }>;
 type Origin = { family: string; parameter: number; strict: boolean };
@@ -57,7 +57,7 @@ export type FormedDeclaration = Readonly<{
   annotationKind?: "point" | "inclusion";
   truthDomain: boolean;
   verifyAnnotation(args: readonly Point[]): Judgment<{ kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point }>;
-  closedDescriptorRank(): Judgment<{ kind: "rank"; level?: bigint }>;
+  descriptorRankFloor(): Judgment<{ kind: "rank"; minimum: bigint }>;
   admitsKnown(args: readonly (Point | undefined)[], quoteRanks?: ReadonlyMap<number, bigint>): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
@@ -351,6 +351,12 @@ function computeDescriptorKey(value: Descriptor, childKey: (child: Descriptor) =
 }
 function sameDomain(a: Descriptor, b: Descriptor): boolean {
   return descriptorKey(a) === descriptorKey(b);
+}
+function branchRankFloor(branches: readonly Shape[]): bigint {
+  return branches.reduce<bigint | undefined>((lowest, branch) => {
+    const floor = branch.rankFloor ?? 0n;
+    return lowest === undefined || floor < lowest ? floor : lowest;
+  }, undefined) ?? 0n;
 }
 function maximumLevel(shapes: Iterable<Shape>, asMember = false): bigint | undefined {
   let result = 0n;
@@ -868,7 +874,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     const body = form(node.body, extend(scope, name, local), expected);
     const initializer = initial ?? unresolved();
     return { ...plan(node, body.bound, body.point, body.comparable, (env) => body.evaluate(new Map([...env, [name, initializer.evaluate(env)]])),
-      body.element, body.fields, body.key, body.quoted, body.universe, body.ceiling, body.sorts), ...provenance(body), staticString: body.staticString };
+      body.element, body.fields, body.key, body.quoted, body.universe, body.ceiling, body.sorts), ...provenance(body), staticString: body.staticString, rankFloor: body.rankFloor };
   }
   function siblingBranches(yes: Expression, no: Expression, scope: ReadonlyMap<string, Plan>, expected?: Shape): [Plan, Plan] {
     if (expected) return [form(yes, scope, expected), form(no, scope, expected)];
@@ -937,7 +943,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           requireTruth(node.condition, test);
           const shape = alternatives(yes, no);
           return { ...plan(node, shape.bound, yes.point && no.point, yes.comparable && no.comparable,
-            (env) => (member(unit, test.evaluate(env)) ? yes : no).evaluate(env), shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString };
+            (env) => (member(unit, test.evaluate(env)) ? yes : no).evaluate(env), shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rankFloor: branchRankFloor([yes, no]) };
         }
         case "unary": {
           const operand = form(node.operand, scope);
@@ -1101,7 +1107,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const branch = branches.get(value.tag);
       if (!branch) return undefinedAt(node, "No matching variant case");
       return branch.body.evaluate(branch.payload ? new Map([...env, [branch.payload.name, point(value.payload)]]) : env);
-    }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString };
+    }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rankFloor: branchRankFloor(bodies) };
   }
   function completeScope(node: Located): EvaluationScope {
     if (formingConstant) throw notStatic;
@@ -1414,7 +1420,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       return { ...plan(node, callee.body.bound, callee.body.point, callee.body.comparable, (env) => {
         const values = actuals.map((value) => actual(node, value.evaluate(env)));
         return callee.body.evaluate(admit(callee, values) ?? invalid(node, "Inadmissible family argument"));
-      }, callee.body.element, callee.body.fields, callee.body.key, callee.body.quoted, callee.body.universe, callee.body.ceiling, callee.body.sorts), staticString: callee.body.staticString };
+      }, callee.body.element, callee.body.fields, callee.body.key, callee.body.quoted, callee.body.universe, callee.body.ceiling, callee.body.sorts), staticString: callee.body.staticString, rankFloor: callee.body.rankFloor };
     }
     if (primitive.has(name)) {
       if (arguments_) return invalid(node, `${name} is not a family`);
@@ -1426,13 +1432,13 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (name.length > 1235) return stop("exhausted", "Universe level exceeds the integer budget", node.span);
       if (arguments_) return invalid(node, "A universe is not a family");
       const universe = boundedInteger(node, BigInt(Array.from(name.slice(1), (digit) => digit.charCodeAt(0) - 0x2080).join("")));
-      return plan(node, "Quote", false, true, () => ({ kind: "domain", bound: "Quote", universe }), undefined, undefined, undefined, undefined, universe);
+      return { ...plan(node, "Quote", false, true, () => ({ kind: "domain", bound: "Quote", universe }), undefined, undefined, undefined, undefined, universe), rankFloor: universe + 1n };
     }
     if (name === "Quote" || name === "El") {
       if (args.length !== 1) return invalid(node, `${name} requires one argument`);
       const input = argument(args[0]);
-      if (name === "Quote") return plan(node, "Quote", true, input.comparable,
-        (env) => point(quoteDescriptor(input.evaluate(env), input)), undefined, undefined, undefined, input);
+      if (name === "Quote") return { ...plan(node, "Quote", true, input.comparable,
+        (env) => point(quoteDescriptor(input.evaluate(env), input)), undefined, undefined, undefined, input), rankFloor: (input.rankFloor ?? 0n) + 1n };
       requirePoint(args[0], input, "Quote");
       const rankLimit = input.universe ?? (input.ceiling !== undefined && input.ceiling > 0n ? input.ceiling - 1n : undefined);
       const shape = input.quoted ?? (rankLimit !== undefined ? { bound: "Dynamic" as const, point: false, comparable: true, ceiling: rankLimit } : undefined);
@@ -1441,7 +1447,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const value = actual(node, input.evaluate(env));
         const quote = value instanceof QuotedPoint && quotedDescriptors.get(value);
         return quote ? quote.descriptor : invalid(node, "Expected a quoted descriptor");
-      }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString };
+      }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rankFloor: shape.rankFloor };
     }
     if (name === "Intersect" || name === "Union" || name === "Difference") {
       if (!args.length || (name === "Difference" && args.length !== 2)) return invalid(node, `${name} has invalid descriptor arity`);
@@ -1794,13 +1800,16 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         try { return observeAnnotation(args); }
         finally { checkingAnnotation = previous; }
       }),
-      closedDescriptorRank: () => attempt(() => {
-        // Observe rank only if the body can be evaluated without reading any
-        // caller argument or carrier. This does not admit a valuation or create a point.
+      descriptorRankFloor: () => attempt(() => {
+        // Closed evaluation refines the lower bound. If a body depends on a
+        // caller or carrier, its branches still imply a conservative rank floor.
         const previous = formingConstant;
         formingConstant = true;
-        try { return { kind: "rank", level: descriptorLevel(body.evaluate(new Map())) }; }
-        catch (error) { if (error !== notStatic) throw error; return { kind: "rank" }; }
+        try { return { kind: "rank", minimum: descriptorLevel(body.evaluate(new Map())) }; }
+        catch (error) {
+          if (error !== notStatic && !(error instanceof SemanticStop && ["undefined", "incomplete", "unsupported", "exhausted"].includes(error.diagnostic.kind))) throw error;
+          return { kind: "rank", minimum: body.rankFloor ?? 0n };
+        }
         finally { formingConstant = previous; }
       }),
       admitsKnown: (args, quoteRanks = new Map()) => attempt(() => admitKnown(formed, args, quoteRanks)),
