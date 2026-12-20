@@ -253,15 +253,35 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       preflight(() => { value = getArgument(index, new Map()); }, deferClaim);
       return value;
     });
-    const quoteRanks = new Map<number, bigint>();
+    const quoteLevelFloors = new Map<number, bigint>();
     for (const [index, argument] of claim.arguments.entries()) {
-      if (known[index] !== undefined || (argument.kind !== "quote" && argument.kind !== "descriptor-quote")) continue;
-      const ref = argument.kind === "quote" ? declaration[argument.endpoint].descriptor : argument.descriptor;
-      const rank = descriptor(ref).descriptorRankFloor();
-      if (rank.kind === "rank") quoteRanks.set(index, rank.minimum);
+      if (known[index] !== undefined || argument.kind === "point") continue;
+      if (argument.kind === "quote" || argument.kind === "descriptor-quote") {
+        const ref = argument.kind === "quote" ? declaration[argument.endpoint].descriptor : argument.descriptor;
+        const rank = descriptor(ref).descriptorRankFloor();
+        if (rank.kind === "rank") quoteLevelFloors.set(index, rank.minimum);
+        continue;
+      }
+      const pointSource = argument.kind === "model-point" ? descriptor(argument.descriptor)
+        : argument.kind === "evidence-point" ? descriptor(slots.get(argument.slot)!.type) : undefined;
+      if (!pointSource) continue;
+      if (!pointSource.descriptorIsPoint) {
+        if (argument.kind === "model-point") reject("shape", "A model-point claim operand must produce a canonical point");
+        continue; // A domain's rank does not bound the ranks of its admitted members below.
+      }
+      const supplied = pointSource.descriptorSorts, required = formed.parameterSorts(index);
+      if (supplied && (supplied.length === 0 || (required && !supplied.some((sort) => required.includes(sort))))) {
+        reject("shape", "Point source cannot supply the required claim argument sort");
+      }
+      if (supplied?.length === 1 && supplied[0] === "Quote") {
+        const rank = pointSource.descriptorRankFloor();
+        // Both a model-point and a singleton evidence slot supply the code
+        // itself. Its descriptor rank includes one extra universe level.
+        if (rank.kind === "rank" && rank.minimum > 0n) quoteLevelFloors.set(index, rank.minimum - 1n);
+      }
     }
     preflight(() => {
-      const admission = formed.admitsKnown(known, quoteRanks);
+      const admission = formed.admitsKnown(known, quoteLevelFloors);
       if (admission.kind !== "partial-admission" || !admission.admitted) rejectJudgment("shape", "Known claim argument admission failed", admission);
       if (admission.deferred) deferClaim();
     }, deferClaim);

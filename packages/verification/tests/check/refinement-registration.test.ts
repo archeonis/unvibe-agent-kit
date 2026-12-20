@@ -187,6 +187,43 @@ test("variant joins retain rank per reachable tag across quotation and calls", a
   }), {numRuns:16, examples:[[false,1,1],[true,1,2],[false,1,3],[true,1,0]]});
 });
 
+test("deferred model-point operands reject known incompatible shapes and quote levels", async () => {
+  const runtime = createUnvibe();
+  const loaded = await runtime.load({ roots: [{ id:"model-point-ranks.uv",text:`import "./refinement.uv"
+    module M requires Refinement.* end requires
+      type A=Int end type
+      type High(x:Restricted(Int,n=>n in Members(Int))) = Quote(U₁) end type
+      type BranchHigh(x:Restricted(Int,n=>n in Members(Int))) = if x in Members(Int) then Quote(U₀) else Quote(U₁) end type
+      type WrongSort(x:Restricted(Int,n=>n in Members(Int))) = 1 end type
+      type NotPoint(x:Restricted(Int,n=>n in Members(Int))) = U₀ end type
+      type AnyCode=U₂ end type
+      type Low(x:Restricted(Int,n=>n in Members(Int))) = Quote(product abstract:Int,concrete:Int end product) end type
+    end module` }], resolver });
+  assert.equal(loaded.status,"loaded");
+  const model = loaded.model.digest;
+  const ref = (name:string, args:readonly bigint[]) => ({model,symbol:{module:"M",name},arguments:args});
+  const endpoint = {kind:"model" as const,descriptor:ref("A",[])};
+  const register = (name:string) => runtime.refinement({id:name,abstract:endpoint,concrete:endpoint,
+    claim:{model,family:{module:"Refinement",name:"Covers"},arguments:[{kind:"quote",endpoint:"abstract"},
+      {kind:"quote",endpoint:"concrete"},{kind:"model-point",descriptor:ref(name,[1n])}]},evidenceSlots:[]});
+  for (const name of ["High", "BranchHigh", "WrongSort", "NotPoint"]) {
+    assert.throws(() => register(name), { status:"invalid", code:"shape" }, name);
+  }
+  const registerSlot = (name:string, args:readonly bigint[]) => runtime.refinement({id:`slot:${name}`,abstract:endpoint,concrete:endpoint,
+    claim:{model,family:{module:"Refinement",name:"Covers"},arguments:[{kind:"quote",endpoint:"abstract"},
+      {kind:"quote",endpoint:"concrete"},{kind:"evidence-point",slot:"cover"}]},
+    evidenceSlots:[{name:"cover",origin:"witness",type:ref(name,args)}]});
+  assert.throws(() => registerSlot("High",[1n]), {status:"invalid", code:"shape"});
+  const broad = registerSlot("AnyCode",[]); // Universe rank is not a lower bound for its members.
+  assert.ok(broad.obligations.some(({kind})=>kind==="slot-admission"));
+  const deferred = register("Low");
+  assert.ok(deferred.obligations.some(({kind})=>kind==="claim-admission"));
+  assert.throws(() => runtime.instantiate(deferred,[],{carrier:setPoint([2n])}), {status:"invalid"});
+  const selected = runtime.instantiate(deferred,[],{carrier:setPoint([1n])});
+  assert.equal(selected.args.length,3);
+  assert.equal(runtime.instantiate(broad,[{name:"cover",origin:"witness",value:selected.args[2]}]).args.length,3);
+});
+
 test("refinement cannot discard a recursive point premise when quoting an endpoint", async () => {
   const policy = { digest: "recursive-premise", verifierId: "fixture", verifierDigest: "revision", requiredCoverage: "complete", allowScopedProof: true, acceptedArtifactAdapters: [] } as const;
   const runtime = createUnvibe({ policies: [{ policy }] });
