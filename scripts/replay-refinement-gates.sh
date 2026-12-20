@@ -61,14 +61,12 @@ live_engine() {
   for file in src/refinement/node-acquisition.ts src/refinement/node-worker.ts src/refinement/verification.ts \
     tests/check/node-acquisition.test.ts tests/check/refinement-verification.test.ts; do old_package_file "$file"; done
   registration_tests
-  # Keep the stage's existing Check exports and expose the refinement API before
-  # the later rename, without adding the project/CLI integration yet.
-  sed -i '/refinement\/registration\.ts/d; /refinement\/node-acquisition\.ts/d; /refinement\/verification\.ts/d' packages/check/src/index.ts
-  cat >> packages/check/src/index.ts <<'EXPORTS'
-export * from "./refinement/registration.ts";
-export * from "./refinement/node-acquisition.ts";
-export * from "./refinement/verification.ts";
-EXPORTS
+  # Use a complete export block rather than removing individual lines from a multiline export.
+  old_package_file src/index.ts
+  sed -i '/refinement\/project\.ts/d' packages/check/src/index.ts
+  if ! grep -q '^export type ArtifactClaimBinding' packages/check/src/core/obligation.ts; then
+    sed -i 's/SemanticClaimBinding, ArtifactClaimBinding,/SemanticClaimBinding,/' packages/check/src/index.ts
+  fi
 }
 
 if [[ "$resume" != --resume-after-08 ]]; then
