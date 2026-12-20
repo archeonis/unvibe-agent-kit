@@ -298,24 +298,24 @@ test("structured observation getters are read at their original execution stages
     get specification() { events.push("get specification"); return () => { prepared++; return prepared; }; },
     get actual() { events.push("get actual"); const observed = prepared; return () => observed; },
   });
-  assert.deepEqual(events, ["expected", "get specification", "get specification", "get actual"]);
+  assert.deepEqual(events, ["expected", "get specification", "get actual"]);
 });
 
-test("structured checks compare the second specification getter result when the first is truthy", async (t) => {
+test("structured checks read the specification observer once and report its mismatch", async (t) => {
   const base = await fixture(t, "module Baseline type Withdraw = Unit end type end module");
   const events: string[] = [];
   let reads = 0;
   const reports: CheckReport[] = [];
   await assert.rejects(check(base, {
     expected() { events.push("expected"); return 2; },
-    get specification() { const read = ++reads; events.push(`get ${read}`); return () => read === 1 ? 2 : 1; },
+    get specification() { const read = ++reads; events.push(`get ${read}`); return () => 1; },
     actual() { assert.fail("actual must not run after the specification mismatch"); },
   }, { onReport: (report) => { reports.push(report); } }), (error) => {
     assert.ok(error instanceof CheckError);
     assert.deepEqual(error.failure, { kind: "mismatch", stage: "specification", expected: 2, observed: 1 });
     return true;
   });
-  assert.deepEqual(events, ["expected", "get 1", "get 2"]);
+  assert.deepEqual(events, ["expected", "get 1"]);
   assert.deepEqual(reports.map(({ outcome }) => outcome), [{ kind: "mismatch", stage: "specification" }]);
 });
 

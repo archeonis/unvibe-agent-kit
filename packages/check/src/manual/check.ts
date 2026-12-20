@@ -255,14 +255,7 @@ async function execute(
         new Error(`Expected ${JSON.stringify(expected)}, observed ${JSON.stringify(actual)}`));
     }
   };
-  // Preserve both legacy reads for a present observer and do not yield
-  // when it is absent. Undefined is absence; other nonfunctions are errors.
-  const specificationProbe = readObservation("specification");
-  if (specificationProbe !== undefined) {
-    if (typeof specificationProbe !== "function") {
-      throw fail({ kind: "execution", stage: "specification" }, new TypeError("specification must be an observation function"));
-    }
-    await compare("specification", readObservation("specification"));
-  }
+  const specification = readObservation("specification");
+  if (specification !== undefined) await compare("specification", specification);
   await compare("actual", readObservation("actual"));
 }
