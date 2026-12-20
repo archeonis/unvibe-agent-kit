@@ -5,6 +5,9 @@ export class UnitValue {
 }
 export const unit = UnitValue.instance;
 
+/** Semantic identity schema used by structural keys and reviewed evidence. */
+export const semanticIdentityVersion = "unvibe-structural-v1";
+
 export type ScalarPoint = bigint | string | boolean | null | UnitValue;
 
 export class CollectionPoint<K extends "List" | "Set" = "List" | "Set"> {
@@ -82,7 +85,13 @@ export class OpaqueQuoteError extends Error {
 
 /** An exact type code; its descriptor is available only to the evaluator. */
 export class QuotedPoint {
-  constructor(readonly level: bigint, readonly normalizedKey?: string) { Object.freeze(this); }
+  #key: string | undefined;
+  readonly #computeKey?: () => string;
+  constructor(readonly level: bigint, computeKey?: () => string) {
+    this.#computeKey = computeKey;
+    Object.freeze(this);
+  }
+  get normalizedKey(): string | undefined { return this.#key ??= this.#computeKey?.(); }
 }
 
 export const mapPoint = (entries: Iterable<readonly [Point, Point]>) => new MapPoint(entries);
@@ -135,9 +144,10 @@ function keyAt(value: Point, depth: number): string {
       add(keyAt(value.fields[label], depth + 1));
     }
   } else if (value instanceof QuotedPoint) {
-    if (value.normalizedKey === undefined) throw new OpaqueQuoteError();
+    const identity = value.normalizedKey;
+    if (identity === undefined) throw new OpaqueQuoteError();
     tag = "q";
-    add(value.normalizedKey);
+    add(identity);
   } else if (value instanceof MapPoint) {
     tag = "m";
     for (const [key, item] of value.entries) { add(keyAt(key, depth + 1)); add(keyAt(item, depth + 1)); }

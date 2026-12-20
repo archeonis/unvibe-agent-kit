@@ -37,7 +37,7 @@ async function fixture(t: TestContext): Promise<CheckDefinition> {
 test("a changed transitive import blocks stale reviews before observations and reports", async (t) => {
   const definition = await fixture(t);
   const reviewed = await readSpecificationFingerprint(definition);
-  assert.match(reviewed, /^unvibe-source-v1:[0-9a-f]{64}$/);
+  assert.match(reviewed, /^unvibe-source-v2:[0-9a-f]{64}$/);
   let executions = 0;
   const pinned = { ...definition, reviewedSpecificationFingerprint: reviewed };
   await check(pinned, () => { executions++; });

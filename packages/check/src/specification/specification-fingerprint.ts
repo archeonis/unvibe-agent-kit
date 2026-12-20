@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import { loadSpecification, selectDeclaration, type DeclarationSelection, type DeclarationTarget, type Specification } from "@archeonis/unvibe-language";
+import { semanticIdentityVersion, loadSpecification, selectDeclaration, type DeclarationSelection, type DeclarationTarget, type Specification } from "@archeonis/unvibe-language";
 
 export type SpecificationBinding = Readonly<{
   specification: string | readonly string[];
@@ -11,12 +11,12 @@ export type SpecificationBinding = Readonly<{
 }>;
 
 export function isSpecificationFingerprint(value: unknown): value is string {
-  return typeof value === "string" && /^unvibe-source-v1:[0-9a-f]{64}$/.test(value) && value.trim() === value;
+  return typeof value === "string" && /^unvibe-source-v2:[0-9a-f]{64}$/.test(value) && value.trim() === value;
 }
 
 // Use the graph already loaded for this execution, not a second filesystem read.
 export function fingerprintSelection(spec: Specification, { entry, target }: DeclarationSelection): string {
-  const format = "unvibe-source-v1";
+  const format = "unvibe-source-v2";
   const files = new Map(spec.files.map((file) => [file.path, file]));
   const closure = new Map<string, { digest: string; imports: string[] }>();
   const pending = [entry];
@@ -30,7 +30,7 @@ export function fingerprintSelection(spec: Specification, { entry, target }: Dec
     for (const imported of imports) pending.push(imported);
   }
   const snapshot = [...closure.keys()].sort().map((path) => [path, closure.get(path)]);
-  const digest = createHash("sha256").update(JSON.stringify([format, entry, target.id, snapshot])).digest("hex");
+  const digest = createHash("sha256").update(JSON.stringify([format, semanticIdentityVersion, entry, target.id, snapshot])).digest("hex");
   return `${format}:${digest}`;
 }
 

@@ -2,7 +2,7 @@ import type { AstDeclaration, CallArgument, Expression, IterationBinding } from 
 import { SemanticStop, stop, type SemanticDiagnostic } from "../core/diagnostics.ts";
 import { atStart, type Span, type Specification } from "../core/model.ts";
 import { indexSpecification, referenceKey } from "../core/specification-index.ts";
-import { CollectionPoint, DuplicateMapKeyError, MapPoint, OpaqueQuoteError, QuotedPoint, PointKeyBudgetError, RecordPoint, VariantPoint, listPoint, pointKey, pointsEqual, setPoint, unit, type Point } from "../core/values.ts";
+import { CollectionPoint, DuplicateMapKeyError, MapPoint, OpaqueQuoteError, QuotedPoint, PointKeyBudgetError, RecordPoint, VariantPoint, listPoint, pointKey, pointsEqual, semanticIdentityVersion, setPoint, unit, type Point } from "../core/values.ts";
 import { isCoreName } from "../frontend/link-members.ts";
 import { charge, currentLocation, withBudget } from "./budget.ts";
 
@@ -514,30 +514,56 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     return allowed;
   }
   function expressionIdentity(root: CallArgument, env: Env, parameters: readonly string[], key: (value: Descriptor) => string): string {
-    function encode(node: CallArgument, bindings: readonly string[]): string {
-      return charge(node.span, () => encodeNode(node, bindings));
+    const closed = new Map<string, string>();
+    const empty: Env = new Map();
+    function linked(id: string, stack: readonly string[]): string {
+      const current = stack.lastIndexOf(id);
+      if (current >= 0) return `linked-backref:${stack.length - 1 - current}`;
+      const declaration = declarations.get(id);
+      if (!declaration) throw new OpaqueQuoteError();
+      const earlier = stack.length === 0 ? closed.get(id) : undefined;
+      if (earlier !== undefined) return earlier;
+      const nested = [...stack, id];
+      const names: string[] = [];
+      const domains = declaration.parameters.map((parameter) => {
+        const result = visit(parameter.domain, names, empty, nested);
+        names.push(parameter.name.name);
+        return result;
+      });
+      const annotation = declaration.result ? visit(declaration.result, names, empty, nested) : "";
+      const body = visit(declaration.body, names, empty, nested);
+      const cycle = [...(adjacency.get(id) ?? [])].some((target) => reaches(target, id));
+      const result = !cycle && domains.length === 0 && !annotation ? body
+        : frameKey(cycle ? "linked-recursive" : "linked-family", [frameKey("parameters", domains), annotation, body]);
+      if (stack.length === 0) closed.set(id, result);
+      return result;
     }
-    function encodeNode(node: CallArgument, bindings: readonly string[]): string {
+    function visit(node: CallArgument, bindings: readonly string[], captures: Env, stack: readonly string[]): string {
+      return charge(node.span, () => encodeNode(node, bindings, captures, stack));
+    }
+    function encodeNode(node: CallArgument, bindings: readonly string[], captures: Env, stack: readonly string[]): string {
+      const encode = (value: CallArgument, local: readonly string[]) => visit(value, local, captures, stack);
       const child = (value: CallArgument) => encode(value, bindings);
       if (node.kind === "identifier" || node.kind === "projection") {
         const head = node.kind === "identifier" ? node : node.base;
-        if (head.kind === "identifier" && !bindings.includes(head.name) && !env.has(head.name)) {
+        if (head.kind === "identifier" && !bindings.includes(head.name) && !captures.has(head.name)) {
           const ref = references.get(referenceKey(head));
-          if (ref && node.span.end.offset === ref.span.end.offset) throw new OpaqueQuoteError();
+          if (ref && node.span.end.offset === ref.span.end.offset) return linked(ref.targetId, stack);
         }
       }
       switch (node.kind) {
         case "identifier": {
           const index = bindings.lastIndexOf(node.name);
           if (index >= 0) return `#${bindings.length - 1 - index}`;
-          const captured = env.get(node.name);
-          return captured ? frameKey("capture", [key(captured)]) : frameKey("core", [node.name]);
+          const captured = captures.get(node.name);
+          if (captured) return frameKey("capture", [key(captured)]);
+          if (node.name === "Unit" || node.name === "Null") return frameKey("capture", [key(point(node.name === "Unit" ? unit : null))]);
+          return frameKey("core", [node.name]);
         }
         case "group": return child(node.expression);
-        case "integer": return frameKey("integer", [node.digits]);
-        case "string": return frameKey("string", [node.value]);
-        case "boolean": return `boolean:${node.value}`;
-        case "unit": case "null": return node.kind;
+        case "integer": return frameKey("capture", [key(point(boundedInteger(node, BigInt(node.digits))))]);
+        case "string": case "boolean": return frameKey("capture", [key(point(node.value))]);
+        case "unit": case "null": return frameKey("capture", [key(point(node.kind === "unit" ? unit : null))]);
         case "binary": return frameKey("binary", [node.operator, child(node.left), child(node.right)]);
         case "unary": return frameKey("unary", [node.operator, child(node.operand)]);
         case "call": return frameKey("call", [child(node.callee), ...node.arguments.map(child)]);
@@ -551,8 +577,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const local = node.kind === "product" ? [...bindings, ...fields.map(({ label }) => label)] : bindings;
           return frameKey(node.kind, fields.flatMap(({ label, value }) => [label, encode(value, local)]));
         }
-        case "list": case "set": return frameKey(node.kind, node.items.map(child));
-        case "map": return frameKey("map", node.entries.flatMap(({ key, value }) => [child(key), child(value)]));
+        case "list": return frameKey("list", node.items.map(child));
+        case "set": return frameKey("set", [...new Set(node.items.map(child))].sort());
+        case "map": return frameKey("map", node.entries.map(({ key, value }) => frameKey("entry", [child(key), child(value)])).sort());
         case "match": {
           const cases = [...node.cases].sort(({ pattern: { tag: a } }, { pattern: { tag: b } }) => a < b ? -1 : a > b ? 1 : 0);
           return frameKey("match", [child(node.subject), ...cases.flatMap(({ pattern, body }) => [pattern.tag,
@@ -577,7 +604,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         case "recursive": return frameKey("recursive", [encode(node.body, [...bindings, node.name.name])]);
       }
     }
-    return encode(root, parameters);
+    return visit(root, parameters, env, []);
   }
   const strict = (origin: Origin | undefined): Origin | undefined => origin && { ...origin, strict: true };
   function descendant(plan: Plan, parent: Plan, label?: string): Plan {
@@ -1147,9 +1174,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const input = argument(args[0]);
       if (name === "Quote") return plan(node, "Quote", true, input.comparable, (env) => {
         const descriptor = input.evaluate(env);
-        let identity: string | undefined;
-        if (input.comparable) try { identity = descriptorKey(descriptor); }
-        catch (error) { if (!(error instanceof OpaqueQuoteError)) throw error; }
+        const identity = input.comparable ? () => frameKey(semanticIdentityVersion, [descriptorKey(descriptor)]) : undefined;
         const value = new QuotedPoint(descriptorLevel(descriptor), identity);
         quotedDescriptors.set(value, { descriptor, shape: input });
         return point(value);
