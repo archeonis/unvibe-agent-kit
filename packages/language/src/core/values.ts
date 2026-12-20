@@ -25,11 +25,36 @@ export class CollectionPoint<K extends "List" | "Set" = "List" | "Set"> {
   }
 }
 
-export type Point = ScalarPoint | CollectionPoint;
+export type Point = ScalarPoint | CollectionPoint | RecordPoint;
+
+/** An exact record point. Field labels are ordinary data, including prototype names. */
+export class RecordPoint {
+  readonly fields: Readonly<Record<string, Point>>;
+
+  constructor(entries: Iterable<readonly [string, Point]>) {
+    const fields: Record<string, Point> = Object.create(null);
+    for (const [label, value] of entries) {
+      if (Object.hasOwn(fields, label)) throw new TypeError(`Duplicate record field ${JSON.stringify(label)}`);
+      if (value !== null && value !== unit && typeof value !== "boolean" && typeof value !== "bigint" && typeof value !== "string" &&
+        !(value instanceof CollectionPoint) && !(value instanceof RecordPoint)) throw new TypeError("Expected a record field point");
+      fields[label] = value;
+    }
+    this.fields = Object.freeze(fields);
+    Object.freeze(this);
+  }
+}
+
+export const recordPoint = (fields: Readonly<Record<string, Point>>) => new RecordPoint(Object.entries(fields));
 export const listPoint = (items: Iterable<ScalarPoint>) => new CollectionPoint("List", items);
 export const setPoint = (items: Iterable<ScalarPoint>) => new CollectionPoint("Set", items);
 
 export function pointsEqual(left: Point, right: Point): boolean {
+  if (left === right) return true;
+  if (left instanceof RecordPoint && right instanceof RecordPoint) {
+    const labels = Object.keys(left.fields);
+    return labels.length === Object.keys(right.fields).length &&
+      labels.every((label) => Object.hasOwn(right.fields, label) && pointsEqual(left.fields[label], right.fields[label]));
+  }
   if (!(left instanceof CollectionPoint) || !(right instanceof CollectionPoint)) return left === right;
   if (left.sort !== right.sort || left.items.length !== right.items.length) return false;
   if (left.sort === "List") return left.items.every((item, index) => item === right.items[index]);
@@ -38,6 +63,7 @@ export function pointsEqual(left: Point, right: Point): boolean {
 }
 
 export function describeValue(value: Point): string {
+  if (value instanceof RecordPoint) return `record ${Object.keys(value.fields).sort().map((label) => `${JSON.stringify(label)}: ${describeValue(value.fields[label])}`).join(", ")} end record`;
   if (value instanceof CollectionPoint) return `${value.sort === "Set" ? "set" : ""}[${value.items.map(describeValue).join(", ")}]`;
   if (value === unit) return "unit";
   return typeof value === "string" ? JSON.stringify(value) : String(value);
