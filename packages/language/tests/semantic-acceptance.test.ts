@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -34,11 +34,23 @@ const rows: readonly [name: string, verify: () => void | Promise<void>][] = [
   ["cumulative universe classification", () => { truth("LowUniverse", false); truth("HigherUniverse", true); }],
   ["El requires a quoted point", () => { member("Unquote", 3n, true); member("Unquote", "3", false); assert.equal(compile("UnquoteDomain").kind, "invalid-model"); }],
   ["exact alias as operand", () => assert.deepEqual(formed("AddAlias").point([]), { kind: "point", value: 6n })],
+  ["plain result annotation permits a domain", () => { const result = formed("DomainInclusion", scoped); assert.equal(result.resultSort, undefined); assert.deepEqual(result.verifyAnnotation([]), {kind: "contract", satisfied: true}); }],
   ["result annotation requires point formation", () => assert.equal(compile("DomainBody").kind, "invalid-model")],
+  ["narrowing domain verifies only against supplied scope", () => {
+    assert.deepEqual(formed("PositiveInclusion", scoped).verifyAnnotation([]), {kind: "contract", satisfied: true});
+    assert.equal(formed("PositiveInclusion").verifyAnnotation([]).kind, "incomplete");
+  }],
+  ["vacuous inclusion does not establish inhabitation", () => {
+    assert.deepEqual(formed("VacuousInclusion", scoped).verifyAnnotation([]), {kind: "contract", satisfied: true});
+    assert.equal(formed("VacuousInclusion", scoped).inhabits([]).inhabited, false);
+  }],
+  ["actual point contract can verify outside its carrier", () => {
+    assert.deepEqual(formed("ExactOutside", scoped).verifyAnnotation([]), {kind: "contract", satisfied: true, observation: 5n});
+  }],
   ["formed exact result need not satisfy its annotation", () => {
     const result = formed("WrongResult");
     assert.deepEqual(result.point([]), { kind: "point", value: "5" });
-    assert.deepEqual(result.accepts([], "5"), { kind: "membership", member: false });
+    assert.deepEqual(result.verifyAnnotation([]), {kind: "contract", satisfied: false, observation: "5", witness: "5"});
   }],
   ["unselected false claim still forms", () => truth("Positive", false, [-1n])],
   ["Boolean point versus truth domain", () => { truth("BooleanMember", true); truth("TruthIsNotBoolean", false); }],
@@ -100,4 +112,7 @@ const rows: readonly [name: string, verify: () => void | Promise<void>][] = [
   }],
   ["scoped inclusion does not imply operation totality", () => { truth("Inclusion", true, [], scoped); truth("MissingTotality", false); }],
 ];
+const reference = await readFile(new URL("../reference/semantics.md", import.meta.url), "utf8");
+const table = reference.split("## 12. Minimum semantic acceptance cases")[1]?.split("## 13.")[0];
+assert.equal(rows.length, [...table!.matchAll(/^\|.+\|$/gm)].length - 2, "All normative minimum cases require a fixture");
 for (const [index, [name, verify]] of rows.entries()) test(`semantics §12/${index + 1}: ${name}`, verify);

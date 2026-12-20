@@ -5,7 +5,7 @@ import { CollectionPoint, MapPoint, RecordPoint, VariantPoint, semanticIdentityV
 import { loadSpecification, loadSpecificationFromSources, SourceUnavailableError, type LoadOptions, type SourceResolver, type SourceSnapshot } from "../frontend/load.ts";
 import { selectDeclaration } from "../frontend/resolve.ts";
 import { validateFormation } from "./formation.ts";
-import { compileDeclaration, type EvaluationScope, type FormedDeclaration } from "./scalar.ts";
+import { compileDeclaration, type EvaluationOptions, type EvaluationScope, type FormedDeclaration } from "./scalar.ts";
 import { semanticEvaluatorRevision } from "./verify.ts";
 
 export const languageRevision = "8-candidate-0.3";
@@ -39,6 +39,7 @@ export type DescriptorHandle = Readonly<{
   args: readonly Point[];
   admits(): ReturnType<FormedDeclaration["admits"]>;
   point(): ReturnType<FormedDeclaration["point"]>;
+  defines(): ReturnType<FormedDeclaration["defines"]>;
   quote(): ReturnType<FormedDeclaration["quote"]>;
   member(point: Point): ReturnType<FormedDeclaration["member"]>;
 }>;
@@ -127,15 +128,16 @@ export async function loadModel(request: ModelLoadRequest): Promise<ModelLoadRes
 }
 
 /** Resolve a descriptor under the designated immutable model, without choosing one of its members. */
-export function resolveModelDescriptor(model: ResolvedModel, reference: DescriptorRef, scope?: EvaluationScope): DescriptorHandle {
+export function resolveModelDescriptor(model: ResolvedModel, reference: DescriptorRef, scope?: EvaluationScope, options?: EvaluationOptions): DescriptorHandle {
   if (!loaded.has(model) || reference.model !== model.digest) throw new TypeError("Descriptor reference does not match the loaded model digest");
   const { target } = selectDeclaration(model.specification, [reference.symbol.module, reference.symbol.name], reference.entry);
-  const formed = compileDeclaration(model.specification, target.id, undefined, scope && Object.freeze({ ...scope }));
+  const formed = compileDeclaration(model.specification, target.id, undefined, scope && Object.freeze({ ...scope }), options);
   if (formed.kind !== "formed") throw new SpecificationError(formed.reason, formed.span);
   if (!Array.isArray(reference.arguments) || reference.arguments.length !== formed.parameters.length) throw new TypeError("Incorrect descriptor argument count");
   const args = Object.freeze([...reference.arguments]);
   const origin = Object.freeze({ model: model.digest, symbol: Object.freeze({ ...reference.symbol }), entry: reference.entry, arguments: args });
   return Object.freeze({ model: model.digest, declarationId: target.id, args,
+    defines: () => formed.defines(args),
     admits: () => formed.admits(args), point: () => {
       const result = formed.point(args);
       if (!scope && result.kind === "point" && result.value instanceof QuotedPoint && !quoteReferences.has(result.value) && !containsQuote(args, result.value)) {

@@ -53,6 +53,7 @@ export type FormedDeclaration = Readonly<{
   admitsPrefix(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
+  defines(args: readonly Point[]): Judgment<{ kind: "defined" }>;
   quote(args: readonly Point[]): Judgment<{ kind: "point"; value: QuotedPoint }>;
   accepts(args: readonly Point[], value: Point): Judgment<{ kind: "membership"; member: boolean }>;
   member(args: readonly Point[], value: Point): Judgment<{ kind: "membership"; member: boolean }>;
@@ -1485,6 +1486,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       } else { requireCollection(args[0], source); item = source.element; }
       if (!item) return unsupported(node, "Fold requires a known item shape");
       const [entry, accumulator] = binder.parameters;
+      if (entry.name === accumulator.name) return invalid(accumulator, "Iteration binder names must be distinct");
       const local = extend(scope, entry.name, { ...slot(entry, entry.name, item.bound, true, true, item.element, item.fields, item.key, item.quoted, item.universe, item.ceiling, item.sorts),
         ...(name === "fold" ? iterationOrigin(source, source.bound === "Map") : {}) });
       const formBody = (shape: Shape) => form(binder.body, extend(local, accumulator.name,
@@ -1752,6 +1754,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         requirePoint(node, body);
         return { kind: "point", value: actual(node, body.evaluate(admitted(args))) };
       }),
+      defines: (args) => attempt(() => { body.evaluate(admitted(args)); return { kind: "defined" }; }),
       quote: (args) => attempt(() => ({ kind: "point", value: quoteDescriptor(body.evaluate(admitted(args)), body) })),
       accepts: (args, value) => attempt(() => {
         if (!result || annotationKind !== "point") return invalid(node, "No point contract was declared");

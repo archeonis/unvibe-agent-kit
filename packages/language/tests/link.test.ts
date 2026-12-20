@@ -36,31 +36,48 @@ test("all bundled declarations form; recursive protocol computations agree with 
   }), { numRuns: 20 });
 });
 
-test("named example claims are verified only for an explicitly selected valuation", async () => {
+test("bundle-selections", async (t) => {
   const projectRoot = fileURLToPath(new URL("../", import.meta.url));
-  const spec = await loadSpecification({ projectRoot, specification: ["examples/core.uv", "examples/code-refinement.uv"] });
-  const carrier = setPoint([1n, 2n, 11n, ...[1n, 2n, 11n].map((n) => recordPoint({ concrete: n, abstract: n }))]);
-  const scope = { carrier, provenance: "finite fixture: three integers and their diagonal pairs" };
-  const narrow = verifySelection(spec, { target: "CoreExample.Narrow", entry: "examples/core.uv", judgment: "truth", scope });
-  assert.equal(narrow.status, "verified");
-  assert.equal(narrow.scope?.candidates, 6);
-  assert.equal(verifySelection(spec, { target: "CoreExample.Narrow", entry: "examples/core.uv", judgment: "truth" }).status, "incomplete");
-  const chooser = compileDeclaration(spec, findDeclaration(spec, "CoreExample.SelectType", "examples/core.uv").id);
-  assert.equal(chooser.kind, "formed");
-  for (const useInt of [true, false]) {
-    const code = chooser.point([useInt]);
-    assert.equal(code.kind, "point");
-    const selected = verifySelection(spec, { target: "CoreExample.IdentityRefinement", entry: "examples/core.uv", judgment: "truth", args: [code.value], scope });
-    assert.equal(selected.status, "verified");
-  }
-  const selectedExample = "examples/code-refinement.uv";
-  const fixture = verifySelection(spec, { target: "CodeRefinementExample.FixtureClaim", entry: selectedExample, judgment: "truth" });
-  assert.equal(fixture.status, "verified");
-  assert.equal(fixture.basis, "selected-valuation");
-  const step = compileDeclaration(spec, '["CodeRefinementExample","Step"]');
-  assert.equal(step.kind, "formed");
-  assert.deepEqual(step.member([], recordPoint({ balance: 10n, amount: 3n, result: 8n })), { kind: "membership", member: false });
-  assert.equal(verifySelection(spec, { target: "CoreExample.PositiveWithinInt", entry: "examples/core.uv", judgment: "inclusion-contract", scope }).status, "verified");
+  const core = "examples/core.uv", example = "examples/code-refinement.uv";
+  const spec = await loadSpecification({ projectRoot, specification: [core, example] });
+  const carrierFor = (points: readonly (bigint | string)[]) => setPoint([...points, ...points.map((n) => recordPoint({ concrete: n, abstract: n }))]);
+  const scope = { carrier: carrierFor([1n,2n,11n]), provenance: "finite fixture: three integers and their diagonal pairs" };
+  await t.test("selection/CoreExample.Narrow", () => {
+    const narrow = verifySelection(spec, { target: "CoreExample.Narrow", entry: core, judgment: "truth", scope });
+    assert.equal(narrow.status, "verified");
+    assert.equal(narrow.scope?.candidates, 6);
+    assert.equal(verifySelection(spec, { target: "CoreExample.Narrow", entry: core, judgment: "truth" }).status, "incomplete");
+  });
+  await t.test("selection/CoreExample.IdentityRefinement", () => {
+    const chooser = compileDeclaration(spec, findDeclaration(spec, "CoreExample.SelectType", core).id);
+    assert.equal(chooser.kind, "formed");
+    for (const useInt of [true, false]) {
+      const code = chooser.point([useInt]);
+      assert.equal(code.kind, "point");
+      const carrier = useInt ? scope.carrier : carrierFor(["alpha", "beta"]);
+      const selected = verifySelection(spec, { target: "CoreExample.IdentityRefinement", entry: core, judgment: "truth", args: [code.value], scope: {...scope, carrier} });
+      assert.equal(selected.status, "verified");
+    }
+  });
+  await t.test("selection/CoreExample.PositiveWithinInt", () => {
+    assert.equal(verifySelection(spec, {target: "CoreExample.PositiveWithinInt", entry: core, judgment: "inclusion-contract", scope}).status, "verified");
+    assert.equal(verifySelection(spec, {target: "CoreExample.PositiveWithinInt", entry: core, judgment: "inclusion-contract"}).status, "incomplete");
+  });
+  await t.test("selection/CodeRefinementExample.FixtureClaim", () => {
+    const fixture = verifySelection(spec, { target: "CodeRefinementExample.FixtureClaim", entry: example, judgment: "truth" });
+    assert.equal(fixture.status, "verified");
+    assert.equal(fixture.basis, "selected-valuation");
+  });
+  await t.test("selection/CodeRefinementExample.Step", () => {
+    const step = compileDeclaration(spec, '["CodeRefinementExample","Step"]');
+    const good = recordPoint({ balance: 10n, amount: 3n, result: 7n });
+    const wrong = recordPoint({ balance: 10n, amount: 3n, result: 8n });
+    assert.equal(step.kind, "formed");
+    assert.deepEqual(step.member([], good), { kind: "membership", member: true });
+    assert.deepEqual(step.member([], wrong), { kind: "membership", member: false });
+    assert.equal(verifySelection(spec, {target: "CodeRefinementExample.Step", entry: example, judgment: "inclusion-contract",
+      scope: {carrier: setPoint([good, wrong]), provenance: "standalone illustrative Step carrier"}}).status, "verified");
+  });
 });
 
 test("links qualified names and leaves ordered binders and field projections lexical", async (t) => {

@@ -23,7 +23,11 @@ module Acceptance
     type Five = 5 end type
     type AddAlias = Five+1 end type
     type DomainBody: point Int = Int end type
-    type WrongResult: point Int = "5" end type
+    type WrongResult: Int = "5" end type
+    type DomainInclusion: Int = Int end type
+    type PositiveInclusion: Int = Restricted(Int,x=>x>0) end type
+    type VacuousInclusion: Int = Never end type
+    type ExactOutside: point Int = 5 end type
     type Positive(n:Int) = n>0 end type
     type BooleanMember = true belongs to Bool end type
     type TruthIsNotBoolean = Unit belongs to Bool end type

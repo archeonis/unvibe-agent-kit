@@ -542,7 +542,7 @@ test("fold infers the element shape of an empty accumulator and retains order", 
 });
 
 
-test("nested membership shares its budget and resets between judgments", async (t) => {
+test("registry/budget-and-host-fault", async (t) => {
   const prepare = await compile(t, `type Matrix = List(List(Int)) end type
   type Sized(xs:Matrix): point Int = cardinality(xs) end type
   type Safe(xs:Matrix) = Never and 0=cardinality(xs) end type`);

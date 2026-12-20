@@ -80,3 +80,64 @@ test("core registry: valid expressions, rejected formation, and applicable parti
       else assert.deepEqual(actual, { kind: "point", value: expected });
     }));
 });
+
+const overloads: readonly Case[] = [
+  { name: "map-explicit", valid: "map 1->\"x\" end map belongs to Map(Int,String)", invalid: "Map(Int)", expected: true },
+  { name: "map-dependent", valid: "map 2->2 end map belongs to Map(Int,k=>k)", invalid: "Map(Int,(k,x)=>x)", expected: true },
+  { name: "map-dependent-mismatch", valid: "map 2->3 end map belongs to Map(Int,k=>k)", invalid: "Map(Int,k=>k,Int)", expected: false },
+  { name: "map-index", valid: "(map 1->2 end map)[1]", invalid: '(map 1->2 end map)["1"]', expected: 2n, partial: { source: "(map 1->2 end map)[2]", kind: "undefined" } },
+  { name: "list-index", valid: "[4,5][1]", invalid: '[4,5]["1"]', expected: 5n, partial: { source: "[4,5][-1]", kind: "undefined" } },
+  { name: "cardinality-string", valid: 'cardinality("a\\ud800")', invalid: "cardinality(true)", expected: 2n },
+  { name: "cardinality-list", valid: "cardinality([1,1])", invalid: "cardinality(List(Int))", expected: 2n },
+  { name: "cardinality-set", valid: "cardinality(set[1,1])", invalid: "cardinality(Set(Int))", expected: 1n },
+  { name: "cardinality-map", valid: "cardinality(map 1->1,2->1 end map)", invalid: "cardinality(Map(Int,Int))", expected: 2n },
+  { name: "keys-map", valid: "keys(map 1->2,3->4 end map)", invalid: "keys(Map(Int,Int))", expected: setPoint([1n,3n]) },
+  { name: "keys-record", valid: 'keys(record "__proto__":1,x:2 end record)', invalid: "keys(product a:Int end product)", expected: setPoint(["__proto__","x"]) },
+  { name: "entries-map", valid: "entries(map end map)", invalid: "entries(Map(Int,Int))", expected: setPoint([]) },
+  { name: "concat-strings", valid: '"abc"++"d"', invalid: '"abc"++[1]', expected: "abcd" },
+  { name: "concat-lists", valid: "[1,2]++[2]", invalid: "[1]++set[2]", expected: listPoint([1n,2n,2n]) },
+  { name: "set-union", valid: "set[1,2] union set[2,3]", invalid: "[1] union set[3]", expected: setPoint([1n,2n,3n]) },
+  { name: "set-intersection", valid: "set[1,2] intersection set[2,3]", invalid: "set[1] intersection [3]", expected: setPoint([2n]) },
+  { name: "set-difference", valid: "set[1,2] difference set[2,3]", invalid: "set[1] difference Set(Int)", expected: setPoint([1n]) },
+  { name: "union-unary", valid: "1 belongs to Union(Int)", invalid: "Union()", expected: true },
+  { name: "union-variadic", valid: '"x" belongs to Union(Int,Bool,String)', invalid: "Union(Int,x=>x)", expected: true },
+  { name: "intersect-unary", valid: "1 belongs to Intersect(Int)", invalid: "Intersect()", expected: true },
+  { name: "intersect-variadic", valid: "1 belongs to Intersect(Int,1,1)", invalid: "Intersect(Int,x=>x)", expected: true },
+  { name: "difference-binary", valid: "2 belongs to Difference(Int,1)", invalid: "Difference(Int,1,2)", expected: true },
+  { name: "fold-list", valid: "fold([2,1],0,(x,a)=>10*a+x)", invalid: "fold(List(Int),0,(x,a)=>a)", expected: 21n },
+  { name: "fold-set", valid: "fold(set[2,1],0,(x,a)=>10*a+x)", invalid: "fold(Set(Int),0,(x,a)=>a)", expected: 12n },
+  { name: "fold-map", valid: "fold(map 2->2,1->1 end map,0,(x,a)=>10*a+x.value)", invalid: "fold(Map(Int,Int),0,(x,a)=>a)", expected: 12n },
+  { name: "fold-binder", valid: "fold([],1,(x,a)=>a)", invalid: "fold([1],0,(a,a)=>a)", expected: 1n },
+  { name: "repeat-zero", valid: "repeat(0,7,(i,a)=>a+i)", invalid: "repeat(1,7,i=>i)", expected: 7n, partial: { source: "repeat(-1,0,(i,a)=>a)", kind: "undefined" } },
+  { name: "variant-static", valid: 'Variant("x",1)', invalid: 'Variant("x",Int)', expected: variantPoint("x",1n) },
+  { name: "tagis-false", valid: 'TagIs(if 1=1 then Variant("x",1) else Variant("Y",2),"Y")', invalid: 'TagIs(1,"x")', expected: false },
+  { name: "utf16-boundary", valid: 'fromCodeUnits([0,65535])', invalid: "fromCodeUnits(1)", expected: "\0\uffff", partial: { source: "fromCodeUnits([-1])", kind: "invalid-model" } },
+  { name: "undefined-scope", valid: "Members(Never)", invalid: "Members(1,2)", expected: setPoint([]), partial: { source: "Members(Never)", kind: "incomplete" } },
+];
+
+test("registry-boundaries", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "unvibe-registry-overloads-"));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const specification = "overloads.uv";
+  const declarations = overloads.flatMap(({valid, invalid, expected, partial}, index) => [
+    `type Pass${index} = ${typeof expected === "boolean" ? `if (${valid}) then true else false` : valid} end type`,
+    `type Fail${index} = ${invalid} end type`,
+    ...(partial ? [`type Partial${index} = ${partial.source} end type`] : []),
+  ]);
+  await writeFile(join(root, specification), `module Registry\n${declarations.join("\n")}\nend module`);
+  const spec = await loadSpecification({projectRoot: root, specification});
+  const evalDecl = (name: string, scope?: EvaluationScope) => compileDeclaration(spec, findDeclaration(spec, name).id, undefined, scope);
+  for (const [index, fixture] of overloads.entries()) await t.test(`registry/${fixture.name}`, () => {
+    const formed = evalDecl(`Pass${index}`, {carrier: setPoint([])});
+    assert.equal(formed.kind, "formed");
+    const result = formed.point([]);
+    assert.equal(result.kind, "point");
+    assert.ok(pointsEqual(result.value, fixture.expected));
+    assert.equal(evalDecl(`Fail${index}`).kind, "invalid-model");
+    if (fixture.partial) {
+      const partial = evalDecl(`Partial${index}`);
+      assert.equal(partial.kind, "formed");
+      assert.equal(partial.point([]).kind, fixture.partial.kind);
+    }
+  });
+});
