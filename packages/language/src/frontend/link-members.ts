@@ -9,7 +9,7 @@ const coreNames = new Set([
 export const isCoreName = (name: string): boolean => coreNames.has(name) || /^U[₀-₉]+$/u.test(name);
 
 type Scope = ReadonlyMap<string, ((span: Span) => void) | null>;
-type Reference = { segments: readonly string[]; span: Span; headSpan: Span };
+type Reference = { segments: readonly string[]; span: Span; headSpan: Span; bareCall?: true };
 const extend = (scope: Scope, names: readonly string[]): Scope => new Map([...scope, ...names.map((name) => [name, null] as const)]);
 function distinctLabels(nodes: readonly { label: string; span: Span }[], description: string): string[] {
   const seen = new Set<string>();
@@ -21,7 +21,7 @@ function distinctLabels(nodes: readonly { label: string; span: Span }[], descrip
 }
 
 /** Resolve surface references directly from the typed AST, without assigning descriptor shapes. */
-export function linkMember(declaration: AstDeclaration, link: (reference: Reference) => void): void {
+export function linkMember(declaration: AstDeclaration, link: (reference: Reference) => void, noteCall?: (name: string, span: Span) => void): void {
   function bindings(nodes: readonly IterationBinding[], scope: Scope): Scope {
     for (const binding of nodes) {
       walk(binding.source, scope);
@@ -50,7 +50,15 @@ export function linkMember(declaration: AstDeclaration, link: (reference: Refere
         case "unary": push(node.operand); break;
         case "binary": push(node.left, node.right); break;
         case "if": push(node.condition, node.consequent, node.alternative); break;
-        case "call": push(node.callee, ...node.arguments); break;
+        case "call": {
+          const { callee } = node;
+          if (callee.kind === "identifier") noteCall?.(callee.name, callee.span);
+          if (callee.kind === "identifier" && !scope.has(callee.name) && !isCoreName(callee.name)) {
+            link({ segments: [callee.name], span: callee.span, headSpan: callee.span, bareCall: true });
+            push(...node.arguments);
+          } else push(callee, ...node.arguments);
+          break;
+        }
         case "index": push(node.base, node.index); break;
         case "binder": pending.push([node.body, extend(scope, node.parameters.map(({ name }) => name))]); break;
         case "let":

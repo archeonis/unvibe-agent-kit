@@ -518,3 +518,39 @@ test("nested membership shares its budget and resets between judgments", async (
   assert.equal(sized.point([true]).kind, "evaluation-error");
   assert.deepEqual(sized.point([listPoint([])]), { kind: "point", value: 0n });
 });
+
+
+test("contextual constructors use proven sum labels without inferring free names", async (t) => {
+  const prepare = await compile(t, `type Move = sum Keep:Unit, Replace:Int end sum end type
+  type Other = sum Ignore:Unit end sum end type
+  type Build(n:Int):Move = if n<0 then Keep(unit) else Replace(n) end type
+  type Inner = product move:Move end product end type
+  type Nested(n:Int):Inner = record move:Replace(n) end record end type
+  type Run(m:Move):Int = match m case Keep then 0 end case case Replace(x) then x end case end match end type
+  type Pass(n:Int):Int = Run(Replace(n)) end type
+  type Echo(T:U₀,x:El(T)):El(T) = x end type
+  type Generic(n:Int):Move = Echo(Quote(Move),Replace(n)) end type
+  type Unexpected = Replace(5) end type
+  type BadLabel:Move = Ignore(unit) end type
+  type BadPayload:Move = Replace("5") end type
+  type Collision(n:Int):Move = NestedTag(n) end type
+  type NestedTag(n:Int):Move = Variant("Replace",n) end type
+  type CollisionShape = sum NestedTag:Int end sum end type
+  type Ambiguous:CollisionShape = NestedTag(5) end type
+  type Consume(s:CollisionShape):Unit = unit end type
+  type AmbiguousArgument:Unit = Consume(NestedTag(5)) end type
+  type Empty(n:Never):Int = n+1 end type
+  type UnionOperand(n:Union(Int,String)):Int = n+1 end type`);
+  const build = prepare("Build"), nested = prepare("Nested"), pass = prepare("Pass"), empty = prepare("Empty"), generic = prepare("Generic");
+  assert.equal(build.kind, "formed"); assert.equal(nested.kind, "formed"); assert.equal(pass.kind, "formed");
+  assert.equal(empty.kind, "formed");
+  assert.equal(generic.kind, "formed");
+  assert.deepEqual(empty.admits([0n]), { kind: "admission", admitted: false });
+  for (const name of ["Unexpected", "BadLabel", "BadPayload", "Ambiguous", "AmbiguousArgument", "UnionOperand"]) assert.equal(prepare(name).kind, "invalid-model");
+  fc.assert(fc.property(fc.bigInt({ min: -50n, max: 50n }), (n) => {
+    assert.deepEqual(build.point([n]), { kind: "point", value: n < 0n ? variantPoint("Keep", unit) : variantPoint("Replace", n) });
+    assert.deepEqual(pass.point([n]), { kind: "point", value: n });
+    assert.deepEqual(generic.point([n]), { kind: "point", value: variantPoint("Replace", n) });
+    assert.deepEqual(nested.point([n]), { kind: "point", value: recordPoint({ move: variantPoint("Replace", n) }) });
+  }));
+});

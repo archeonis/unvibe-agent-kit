@@ -1,4 +1,4 @@
-import type { AstDeclaration, AstModule, ModuleClause } from "../core/ast.ts";
+import type { AstDeclaration, AstModule, Expression, ModuleClause } from "../core/ast.ts";
 import { rejectCycles, type Edge } from "./link-graph.ts";
 import { isCoreName, linkMember } from "./link-members.ts";
 import {
@@ -124,9 +124,23 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
   }
   rejectCycles(moduleEdges, "Module dependency cycle");
 
+  const contextualCalls = new Map<string, { tag: string; span: Span; unresolved: boolean }>();
+  const noteCall = (tag: string, span: Span, unresolved = false) => {
+    if (sumLabels.has(tag)) contextualCalls.set(`${span.file}\0${span.start.offset}`, { tag, span, unresolved });
+  };
+  const sumLabels = new Set<string>();
+  const pending: unknown[] = files.map(({ ast }) => ast);
+  while (pending.length) {
+    const value = pending.pop();
+    if (!value || typeof value !== "object") continue;
+    if ("kind" in value && value.kind === "sum") {
+      for (const field of (value as Extract<Expression, { kind: "sum" }>).fields) sumLabels.add(field.label);
+    }
+    for (const [key, child] of Object.entries(value)) if (key !== "span" && key !== "labelSpan") pending.push(child);
+  }
   for (const source of declarations.values()) {
     const required = contracts.get(source.ownerId)!.requires;
-    linkMember(source.ast, ({ segments, span, headSpan }) => {
+    linkMember(source.ast, ({ segments, span, headSpan, bareCall }) => {
       const [head, tail] = segments;
       if (tail !== undefined && modules.has(declarationId([head]))) {
         const target = member([head, tail], span);
@@ -145,8 +159,9 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
       const id = local?.id ?? matches[0]?.targetId;
       if (id) {
         record(headSpan, [head], id);
-      } else throw new SpecificationError(`Unknown name ${JSON.stringify(head)}`, headSpan);
-    });
+      } else if (bareCall && sumLabels.has(head)) noteCall(head, headSpan, true);
+      else throw new SpecificationError(`Unknown name ${JSON.stringify(head)}`, headSpan);
+    }, noteCall);
   }
 
   const linkedContracts: ModuleContract[] = [...contracts].map(([moduleId, { requires, provides }]) => ({
@@ -155,7 +170,7 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
   const exports = linkedContracts.flatMap(({ moduleId, provides }) => provides.map(({ targetId, segments }) => ({
     moduleId, targetId, name: segments[1],
   })));
-  return { entry: entries[0], entries, files, symbols, references, contracts: linkedContracts, exports };
+  return { entry: entries[0], entries, files, symbols, references, contextualCalls: [...contextualCalls.values()], contracts: linkedContracts, exports };
 }
 
 export class DeclarationNotFoundError extends SpecificationError {

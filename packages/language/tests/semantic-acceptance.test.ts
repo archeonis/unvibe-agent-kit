@@ -77,11 +77,9 @@ const rows: readonly [name: string, verify: () => void | Promise<void>][] = [
       await assert.rejects(loadSpecification({ projectRoot: root, specification: "main.uv" }), /Duplicate record field/);
     } finally { await rm(root, { force: true, recursive: true }); }
   }],
-  ["heterogeneous union distinct from sum (tracked gap: task 3)", () => {
+  ["heterogeneous union distinct from sum", () => {
     member("Tagged", variantPoint("I", 3n), true); member("Tagged", 3n, false);
-    const mixed = compile("Mixed");
-    assert.equal(mixed.kind, "unsupported", "When implemented, replace the gap assertion with untagged Int/String membership and variant rejection");
-    assert.match(mixed.reason, /common shape/);
+    member("Mixed", 3n, true); member("Mixed", "3", true); member("Mixed", variantPoint("I", 3n), false);
   }],
   ["actual member outside scope is not a scoped member", () => {
     assert.deepEqual(formed("Unquote", scoped).member([], 3n), { kind: "membership", member: true });
