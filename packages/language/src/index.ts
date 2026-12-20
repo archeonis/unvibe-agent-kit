@@ -20,3 +20,5 @@ export type {
   Comment, ContractLink, Declaration, DeclarationKind, Document, Import, LoadedDocument, MemberDeclaration, MemberKind, ModuleContract, ModuleDeclaration, ModuleExport,
   Position, ResolvedReference, RuleNode, Span, Specification, Symbol, SyntaxNode, TokenNode, Trivia,
 } from "./core/model.ts";
+
+export { compareScopedDescriptors, type ScopedComparison, type ScopedComparisonResult } from "./runtime/equivalence.ts";

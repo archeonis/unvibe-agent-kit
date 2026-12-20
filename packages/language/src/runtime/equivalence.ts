@@ -1,0 +1,61 @@
+import { SpecificationError } from "../core/model.ts";
+import type { Point } from "../core/values.ts";
+import { resolveModelDescriptor, type DescriptorRef, type ResolvedModel } from "./model.ts";
+import { identifyScope, type AnnotationPrerequisite, type EvaluationScope, type ScopeEvidence } from "./scalar.ts";
+
+export type ScopedComparison = Readonly<{
+  judgment: "inclusion" | "equivalence";
+  left: Readonly<{ model: ResolvedModel; descriptor: DescriptorRef }>;
+  right: Readonly<{ model: ResolvedModel; descriptor: DescriptorRef }>;
+  scope?: EvaluationScope;
+}>;
+export type ScopedComparisonResult =
+  | Readonly<{ status: "verified"; scope: ScopeEvidence; prerequisites: readonly AnnotationPrerequisite[] }>
+  | Readonly<{ status: "refuted"; scope: ScopeEvidence; witness: Point; direction: "left-only" | "right-only"; prerequisites: readonly AnnotationPrerequisite[] }>
+  | Readonly<{ status: "incomplete" | "invalid" | "execution-fault"; reason: string }>;
+
+/** Compare extensions in an explicit carrier. This does not change structural equality or singleton annotation checks. */
+export function compareScopedDescriptors(request: ScopedComparison): ScopedComparisonResult {
+  const { scope, judgment } = request;
+  if (judgment !== "inclusion" && judgment !== "equivalence") return { status: "invalid", reason: "Unknown comparison judgment" };
+  if (!scope || scope.completeness === "incomplete") return { status: "incomplete", reason: "Descriptor comparison requires an explicit complete carrier" };
+  let evidence: ScopeEvidence;
+  try { evidence = identifyScope(scope); }
+  catch { return { status: "invalid", reason: "Invalid comparison scope" }; }
+  if (scope.carrier.items.length > 10_000) return { status: "incomplete", reason: "Descriptor comparison carrier exceeds its work budget" };
+  const prerequisites = new Map<string, AnnotationPrerequisite>();
+  const options = { onAcceptedPrerequisite: (premise: AnnotationPrerequisite) => prerequisites.set(JSON.stringify(premise), premise) };
+  try {
+    const left = resolveModelDescriptor(request.left.model, request.left.descriptor, scope, options);
+    const right = resolveModelDescriptor(request.right.model, request.right.descriptor, scope, options);
+    for (const handle of [left, right]) {
+      const admission = handle.admits();
+      if (admission.kind === "execution-fault") return {status: "execution-fault", reason: admission.reason};
+      if (admission.kind === "incomplete" || admission.kind === "unsupported" || admission.kind === "exhausted" || admission.kind === "undefined") return {status: "incomplete", reason: admission.reason};
+      if (admission.kind !== "admission" || !admission.admitted) return {status: "invalid", reason: "Inadmissible descriptor comparison arguments"};
+      const formation = handle.defines();
+      if (formation.kind !== "defined") return { status: formation.kind === "execution-fault" ? "execution-fault" :
+        formation.kind === "invalid-model" || formation.kind === "evaluation-error" ? "invalid" : "incomplete", reason: formation.reason };
+    }
+    let undecided = false;
+    for (const witness of scope.carrier.items) {
+      const a = left.member(witness);
+      if (request.judgment === "inclusion" && a.kind === "membership" && !a.member) continue;
+      const b = right.member(witness);
+      for (const value of [a, b]) {
+        if (value.kind === "execution-fault") return {status: "execution-fault", reason: value.reason};
+        if (value.kind === "invalid-model" || value.kind === "evaluation-error") return {status: "invalid", reason: value.reason};
+      }
+      if (a.kind !== "membership" || b.kind !== "membership") {
+        if (request.judgment !== "inclusion" || b.kind !== "membership" || !b.member) undecided = true;
+      } else if (a.member !== b.member && (a.member || request.judgment === "equivalence")) {
+        return { status: "refuted", scope: evidence, witness, direction: a.member ? "left-only" : "right-only", prerequisites: [...prerequisites.values()] };
+      }
+    }
+    return undecided ? { status: "incomplete", reason: "At least one relevant membership judgment was inconclusive" }
+      : { status: "verified", scope: evidence, prerequisites: [...prerequisites.values()] };
+  } catch (error) {
+    if (error instanceof SpecificationError || error instanceof TypeError) return { status: "invalid", reason: error.message };
+    return { status: "execution-fault", reason: "Descriptor comparison failed" };
+  }
+}
