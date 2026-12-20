@@ -8,19 +8,17 @@ export const unit = UnitValue.instance;
 export type ScalarPoint = bigint | string | boolean | null | UnitValue;
 
 export class CollectionPoint<K extends "List" | "Set" = "List" | "Set"> {
-  readonly items: readonly ScalarPoint[];
+  readonly items: readonly Point[];
 
-  constructor(readonly sort: K, items: Iterable<ScalarPoint>) {
+  constructor(readonly sort: K, items: Iterable<Point>) {
     if (sort !== "List" && sort !== "Set") throw new TypeError("Expected a list or set point");
-    const values: ScalarPoint[] = [];
+    const values: Point[] = [];
     for (const item of items) {
-      if (item !== null && item !== unit && typeof item !== "boolean" && typeof item !== "bigint" && typeof item !== "string") {
-        throw new TypeError("Expected a scalar collection element");
-      }
+      if (!isPoint(item)) throw new TypeError("Expected a collection element point");
       if (values.length >= 100_000) throw new RangeError("Collection point size budget exhausted");
       values.push(item);
     }
-    this.items = Object.freeze(sort === "Set" ? [...new Set(values)] : values);
+    this.items = Object.freeze(sort === "Set" ? [...new Map(values.map((value) => [pointKey(value), value])).values()].sort(comparePoints) : values);
     Object.freeze(this);
   }
 }
@@ -35,8 +33,7 @@ export class RecordPoint {
     const fields: Record<string, Point> = Object.create(null);
     for (const [label, value] of entries) {
       if (Object.hasOwn(fields, label)) throw new TypeError(`Duplicate record field ${JSON.stringify(label)}`);
-      if (value !== null && value !== unit && typeof value !== "boolean" && typeof value !== "bigint" && typeof value !== "string" &&
-        !(value instanceof CollectionPoint) && !(value instanceof RecordPoint)) throw new TypeError("Expected a record field point");
+      if (!isPoint(value)) throw new TypeError("Expected a record field point");
       fields[label] = value;
     }
     this.fields = Object.freeze(fields);
@@ -45,21 +42,85 @@ export class RecordPoint {
 }
 
 export const recordPoint = (fields: Readonly<Record<string, Point>>) => new RecordPoint(Object.entries(fields));
-export const listPoint = (items: Iterable<ScalarPoint>) => new CollectionPoint("List", items);
-export const setPoint = (items: Iterable<ScalarPoint>) => new CollectionPoint("Set", items);
+export const listPoint = (items: Iterable<Point>) => new CollectionPoint("List", items);
+export const setPoint = (items: Iterable<Point>) => new CollectionPoint("Set", items);
 
-export function pointsEqual(left: Point, right: Point): boolean {
-  if (left === right) return true;
-  if (left instanceof RecordPoint && right instanceof RecordPoint) {
-    const labels = Object.keys(left.fields);
-    return labels.length === Object.keys(right.fields).length &&
-      labels.every((label) => Object.hasOwn(right.fields, label) && pointsEqual(left.fields[label], right.fields[label]));
+function isPoint(value: unknown): value is Point {
+  return value === null || value === unit || typeof value === "boolean" || typeof value === "string" || typeof value === "bigint" ||
+    value instanceof CollectionPoint || value instanceof RecordPoint;
+}
+
+export class PointKeyBudgetError extends RangeError {
+  constructor() { super("Structural point key budget exhausted"); }
+}
+const keys = new WeakMap<object, string>();
+const frame = (part: string) => `${part.length}:${part}`;
+
+/** A structural key with disjoint tags and length-delimited fields. */
+export function pointKey(value: Point): string {
+  return keyAt(value, 0);
+}
+function keyAt(value: Point, depth: number): string {
+  if (depth > 192) throw new PointKeyBudgetError();
+  if (value === unit) return "u";
+  if (value === null) return "n";
+  if (typeof value === "bigint") return `i${value}`;
+  if (typeof value === "boolean") return value ? "t" : "f";
+  if (typeof value === "string") {
+    if (value.length >= 1_000_000) throw new PointKeyBudgetError();
+    return `s${value}`;
   }
-  if (!(left instanceof CollectionPoint) || !(right instanceof CollectionPoint)) return left === right;
-  if (left.sort !== right.sort || left.items.length !== right.items.length) return false;
-  if (left.sort === "List") return left.items.every((item, index) => item === right.items[index]);
-  const members = new Set(right.items);
-  return left.items.every((item) => members.has(item));
+  const known = keys.get(value);
+  if (known !== undefined) return known;
+  const parts: string[] = [];
+  let length = 1;
+  const add = (part: string) => {
+    const encoded = frame(part);
+    length += encoded.length;
+    if (length > 1_000_000) throw new PointKeyBudgetError();
+    parts.push(encoded);
+  };
+  let tag = "u";
+  if (value instanceof RecordPoint) {
+    tag = "r";
+    for (const label of Object.keys(value.fields).sort()) {
+      add(label);
+      add(keyAt(value.fields[label], depth + 1));
+    }
+  } else if (value instanceof CollectionPoint) {
+    tag = value.sort === "List" ? "l" : "e";
+    for (const item of value.items) add(keyAt(item, depth + 1));
+  }
+  const key = tag + parts.join("");
+  keys.set(value, key);
+  return key;
+}
+
+export const pointsEqual = (left: Point, right: Point): boolean => left === right || pointKey(left) === pointKey(right);
+
+const order = (value: Point): number => value === unit ? 0 : value === null ? 1 : typeof value === "boolean" ? 2
+  : typeof value === "bigint" ? 3 : typeof value === "string" ? 4 : value instanceof RecordPoint ? 5 : value instanceof CollectionPoint && value.sort === "List" ? 6 : 7;
+const compare = <T extends number | bigint | string>(a: T, b: T) => a < b ? -1 : a > b ? 1 : 0;
+function compareSequence<T>(a: readonly T[], b: readonly T[], compareItem: (x: T, y: T) => number): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const result = compareItem(a[i], b[i]);
+    if (result) return result;
+  }
+  return compare(a.length, b.length);
+}
+function comparePoints(a: Point, b: Point): number {
+  if (a === b) return 0;
+  const tag = compare(order(a), order(b));
+  if (tag) return tag;
+  if (typeof a === "bigint" && typeof b === "bigint") return compare(a, b);
+  if (typeof a === "string" && typeof b === "string") return compare(a, b);
+  if (typeof a === "boolean" && typeof b === "boolean") return compare(Number(a), Number(b));
+  if (a instanceof RecordPoint && b instanceof RecordPoint) {
+    return compareSequence(Object.keys(a.fields).sort(), Object.keys(b.fields).sort(), (x, y) =>
+      compare(x, y) || comparePoints(a.fields[x], b.fields[y]));
+  }
+  if (a instanceof CollectionPoint && b instanceof CollectionPoint) return compareSequence(a.items, b.items, comparePoints);
+  return 0;
 }
 
 export function describeValue(value: Point): string {
