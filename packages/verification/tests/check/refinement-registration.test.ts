@@ -137,6 +137,8 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
       type High = U₀ end type
       type Scoped(x:Restricted(Int,n=>n in Members(Int))) = x end type
       type ScopedHigh(x:Restricted(Int,n=>n in Members(Int))) = U₀ end type
+      type BranchHigh(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else U₁ end type
+      type BranchMixed(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else Int end type
       type Strict(x:Restricted(Int,n=>n>1)) = x end type
     end module` }], resolver });
   assert.equal(loaded.status, "loaded");
@@ -146,6 +148,10 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
     claim: {model,family:{module:"Refinement",name:"Included"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"}]}, evidenceSlots:[] });
   assert.throws(() => register("Strict"), {status:"invalid"});
   assert.throws(() => register("ScopedHigh"), {status:"invalid", code:"shape"});
+  assert.throws(() => register("BranchHigh"), {status:"invalid", code:"shape"});
+  const mixed = register("BranchMixed");
+  assert.ok(mixed.obligations.some(({kind}) => kind === "claim-admission"));
+  assert.equal((await runtime.verify(mixed,{policy,plan:{kind:"complete-finite",inputs:[],scope:{carrier:setPoint([1n])}}})).status,"verified");
   const refinement = register("Scoped");
   const high = {...abstract, descriptor:{...abstract.descriptor,symbol:{module:"M",name:"High"}}};
   for (const [left, right] of [[high, refinement.declaration.concrete], [refinement.declaration.concrete, high]]) {
