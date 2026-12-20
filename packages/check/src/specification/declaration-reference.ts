@@ -7,8 +7,10 @@ import type { SpecificationBinding } from "./specification-fingerprint.ts";
 /** A selected canonical declaration that an obligation refers to. */
 export type DeclarationReference = SpecificationBinding;
 export type ResolvedDeclaration = Readonly<{
+  specification: Specification;
   entry: string;
   id: string;
+  segments: readonly [string, string];
   name: string;
   kind: Declaration["kind"];
   /** Covers the declaration, its description and the declarations it transitively references; not comments or layout. */
@@ -59,7 +61,7 @@ export function createDeclarationResolver() {
     const declaration = findAstDeclaration(spec, target.id);
     if (!declaration) throw new TypeError(`Missing AST declaration ${target.id}`);
     const comparison = describeComparison(declaration);
-    return { entry, id: target.id, name: target.segments.join("."), kind: target.kind,
+    return { specification: spec, entry, id: target.id, segments: target.segments, name: target.segments.join("."), kind: target.kind,
       fingerprint: fingerprintDeclaration(spec, declaration), comparison };
   };
 }

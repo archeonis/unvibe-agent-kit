@@ -4,6 +4,9 @@ import { compileDeclaration, identifyScope, type EvaluationScope, type ScopeEvid
 import { describeValue, type Point } from "../core/values.ts";
 import type { SemanticDiagnostic } from "../core/diagnostics.ts";
 
+/** Bump when selected-judgment behavior changes, independent of point encoding. */
+export const semanticEvaluatorRevision = "unvibe-evaluator-v1";
+
 export type VerificationSelection = Readonly<{
   target: DeclarationTarget;
   entry?: string;

@@ -10,6 +10,11 @@ module Obligations
         passed = true and reviewed = true and current = true
     end type
 
+    describe "A selected semantic judgment is executed by the canonical evaluator and has no implementation subject. Its review depends on the selected declaration and transitive definitions, judgment, positional arguments, explicit scope and its provenance, evaluator revision and tracked observer inputs. The result only concerns that selection; it is not artifact conformance. Undefined, incomplete, invalid and fault outcomes are inconclusive. A changed input invalidates both the review and the evaluation."
+    type AdmitsSemanticSelection(verified : Bool, reviewed : Bool, sameSelection : Bool) =
+        verified = true and reviewed = true and sameSelection = true
+    end type
+
     describe "A Node test binding requires each selected exact test name to execute once. Assertion failures challenge the obligation; selection gaps, skips, setup failures and process errors do not corroborate it. An Oxlint binding passes only when the effective configuration, the exact processed files and rule counts, and every diagnostic agree with the selection, with no inline override or tool error. A rule contract passes only when each selected fixture has exactly its expected file and rule diagnostics."
     type AdmitsSelectedObservation(validRun : Bool, expectedObservation : Bool) =
         validRun = true and expectedObservation = true

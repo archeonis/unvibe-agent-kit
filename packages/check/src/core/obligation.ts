@@ -1,16 +1,29 @@
+import type { VerificationSelection } from "@archeonis/unvibe-language";
 import type { DeclarationReference } from "../specification/declaration-reference.ts";
 import type { CheckObservation } from "./observation.ts";
 
 export type ObligationOutcome = "passed" | "violation" | "inconclusive" | "not-run";
+export type SemanticClaimBinding = Readonly<{
+  judgment: VerificationSelection["judgment"];
+  args?: VerificationSelection["args"];
+  scope?: VerificationSelection["scope"];
+}>;
 export type ObligationBinding = Readonly<{
   id: string;
   /** Tracked verifier inputs, such as the test file, harness and configuration. */
   files: readonly string[];
+} & ({
   /** Implementation files this verifier exercises; defaults to the relation's subject. */
   subject?: readonly string[];
   selection?: CheckObservation;
   run: (context: Readonly<{ projectRoot: string }>) => ObligationOutcome | Promise<ObligationOutcome>;
-}>;
+  semantic?: never;
+} | {
+  semantic: SemanticClaimBinding;
+  subject?: never;
+  selection?: never;
+  run?: never;
+})>;
 /**
  * `subject` states how the artifact's state is observed. `reference` and `comparison` are derived from the
  * declaration when an obligation has one; otherwise both must be given.
@@ -20,7 +33,7 @@ export type ObligationCorrespondence = Readonly<{
   reference?: string;
   comparison?: string;
 }>;
-export type ObligationKind = "verified" | "reasoned";
+export type ObligationKind = "verified" | "reasoned" | "semantic";
 export type ObligationDefinition = Readonly<{
   id: string;
   statement: string;

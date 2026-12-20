@@ -237,6 +237,10 @@ The runner retains all states consistent with observations, follows silent closu
 
 Use `checkModelProgress(lts, claim)` to decide `deadlock-free`, `no-silent-divergence`, or `no-preterminal-cycles` for a finite model. It considers every edge without fairness assumptions; the latter two claims stop at terminal states. Refutations include a path and, when applicable, a cycle. These are properties of the model, not of its live implementation. For a single named implementation observation, `observeBoundedProgress` gives the adapter an abortable observation window. The adapter may corroborate or explicitly refute the bounded claim; an absent observation, deadline or adapter failure is incomplete.
 
+### Reviewed semantic selections
+
+For a specification-only result, configure an obligation with `kind: "semantic"`, a declaration binding, and one or more bindings with `semantic: { judgment, args?, scope? }` instead of `run`. List the observer setup files under `files`. The workflow runs the canonical evaluator against the same loaded declaration graph it fingerprints. It binds the evaluation and review to the evaluator revision, argument identity, explicit carrier and its provenance, and tracked files. A current passing result is `verified-selection`, not implementation corroboration. A change to any input reopens the selection; an incomplete, undefined, invalid or faulted judgment cannot close it.
+
 ### The lock
 
 Declaration references fingerprint the typed AST; manual `readSpecificationFingerprint()` markers also track source bytes. Both include the language's semantic identity schema and now use version-2 format tags. Existing markers and declaration-bound review records must be reviewed again against the current binding. Do not copy or reinterpret a previously reviewed digest.

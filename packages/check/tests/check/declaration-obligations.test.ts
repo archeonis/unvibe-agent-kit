@@ -119,3 +119,35 @@ test("typed terms and refinements carry reasoned obligations that a review close
   assert.deepEqual(deposit.bindings[0].reviewDrift, ["reference"]);
   assert.match(api.formatObligationStatus(await make().status()), /reasoning:\["Accounts","Deposit"\]: reasoning outdated \(reference changed\)/);
 });
+
+test("reviewed semantic selections drift with scope, valuation and observer inputs", async (t) => {
+  const { setPoint } = await import("@archeonis/unvibe-language");
+  const projectRoot = await project(t);
+  await writeFile(join(projectRoot, "accounts.uv"), `module Accounts type Claim(n:Int) = n in Members(Int) end type end module`);
+  const make = (values: bigint[], provenance: string, n = 1n, completeness?: "incomplete") => api.createObligationWorkflow({ projectRoot, relations: [{
+    id: "model", relation: "finite model", obligations: [{ id: "claim", statement: "Selected membership", kind: "semantic",
+      declaration: { specification: "accounts.uv", target: ["Accounts", "Claim"] }, bindings: [{ id: "chosen", files: ["verify.ts"],
+        semantic: { judgment: "truth", args: [n], scope: { carrier: setPoint(values), provenance, completeness } },
+      }],
+    }],
+  }] });
+  const original = make([1n, 2n], "explicit test profile");
+  const state = async (workflow: ReturnType<typeof make>) => (await workflow.status()).obligations[0];
+  assert.equal((await original.evaluate())[0].assessment, "unknown");
+  await original.review([{ relationId: "model", obligationId: "claim", bindingId: "chosen" }]);
+  assert.equal((await state(original)).assessment, "verified-selection");
+  assert.equal((await state(make([2n, 1n], "explicit test profile"))).assessment, "verified-selection");
+  for (const changed of [make([1n], "explicit test profile"), make([1n, 2n], "new provenance"), make([1n, 2n], "explicit test profile", 2n)]) {
+    const result = await state(changed);
+    assert.equal(result.assessment, "unknown");
+    assert.deepEqual(result.bindings[0].reviewDrift, ["verifier"]);
+    assert.deepEqual(result.bindings[0].evaluationDrift, ["verifier"]);
+  }
+  await writeFile(join(projectRoot, "verify.ts"), "changed observation setup");
+  assert.deepEqual((await state(original)).bindings[0].reviewDrift, ["verifier"]);
+  const incomplete = make([1n, 2n], "explicit test profile", 1n, "incomplete");
+  await incomplete.review([{ relationId: "model", obligationId: "claim", bindingId: "chosen" }]);
+  const result = (await incomplete.evaluate())[0];
+  assert.equal(result.assessment, "unknown");
+  assert.equal(result.bindings[0].outcome, "inconclusive");
+});

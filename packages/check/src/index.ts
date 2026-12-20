@@ -7,7 +7,7 @@ export type {
 export { readSpecificationFingerprint, type SpecificationBinding } from "./specification/specification-fingerprint.ts";
 export { createObligationWorkflow } from "./workflow/obligations.ts";
 export { expandTrackedPaths } from "./core/tracked-paths.ts";
-export type { ObligationBinding, ObligationCorrespondence, ObligationDefinition,
+export type { SemanticClaimBinding, ObligationBinding, ObligationCorrespondence, ObligationDefinition,
   ObligationKind, ObligationOutcome, ObligationRelation, ObligationReview } from "./core/obligation.ts";
 export { createPointOracle, OracleError, type OracleOptions, type OracleDiagnostic, type OracleJudgment, type PointOracle, type Verdict } from "./specification/point-oracle.ts";
 export { deriveReasonedObligations, type ReasonedObligationOptions } from "./discovery/reasoned-obligations.ts";
