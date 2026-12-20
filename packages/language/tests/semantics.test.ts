@@ -743,14 +743,22 @@ test("static tags flow through exact string computations and admitted fields", a
     type Choose(s:Selector) = match s case Left(k) then k ++ "tem" end case case Right(k) then k ++ "tem" end case end match end type
     type FromMatch(s:Selector,n:Int) = TagIs(Build(n),Choose(s)) end type
     type FromSet(n:Int) = forall label in set["Item"] where TagIs(Build(n),label) end forall end type
-    type NotStatic(s:String,n:Int) = TagIs(Build(n),s) end type`);
+    type Closed = if 2+3=5 then fromCodeUnits([73,116,101,109]) else "Other" end type
+    type FromClosed(n:Int) = TagIs(Build(n),Closed) end type
+    type Dependent(n:Int) = TagIs(Build(n),if n=0 then "Item" else "Other") end type
+    type ScopeDependent = Variant(if cardinality(Members(Int))=0 then "Item" else "Other",1) end type
+    type NotStatic(s:String,n:Int) = TagIs(Build(n),s) end type`, setPoint([]));
   const build = prepare("Build"), inspect = prepare("Test"), match = prepare("FromMatch"), quantified = prepare("FromSet");
   assert.equal(build.kind, "formed"); assert.equal(inspect.kind, "formed");
   assert.equal(prepare("NotStatic").kind, "invalid-model");
-  assert.equal(match.kind, "formed"); assert.equal(quantified.kind, "formed");
+  const closed = prepare("FromClosed");
+  assert.equal(match.kind, "formed"); assert.equal(quantified.kind, "formed"); assert.equal(closed.kind, "formed");
+  assert.equal(prepare("Dependent").kind, "invalid-model");
+  assert.equal(prepare("ScopeDependent").kind, "invalid-model");
   fc.assert(fc.property(fc.bigInt({ min: -99n, max: 99n }), fc.constantFrom("Left", "Right"), (n, tag) => {
     assert.deepEqual(match.truth([variantPoint(tag, "I"), n]), { kind: "truth", value: true });
     assert.deepEqual(quantified.truth([n]), { kind: "truth", value: true });
+    assert.deepEqual(closed.truth([n]), { kind: "truth", value: true });
     assert.deepEqual(build.point([n]), { kind: "point", value: variantPoint("Item", n) });
     assert.deepEqual(inspect.truth([recordPoint({ label: "Item" }), n]), { kind: "truth", value: true });
     assert.deepEqual(inspect.admits([recordPoint({ label: "Other" }), n]), { kind: "admission", admitted: false });
