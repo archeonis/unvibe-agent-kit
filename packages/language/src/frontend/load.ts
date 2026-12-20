@@ -5,6 +5,18 @@ import { atStart, SpecificationError, SpecificationSyntaxError, type LoadedDocum
 import { parseSpecification } from "./parse.ts";
 import { resolveDocuments } from "./resolve.ts";
 
+export type ParseFileOptions = Omit<LoadOptions, "projectRoot" | "specification" | "alternate"> & Readonly<{
+  /** Import containment boundary; defaults to the entry file's directory. */
+  projectRoot?: string;
+}>;
+
+/** Parse one entry and follow only its transitive imports. The file is relative to projectRoot, or to the working directory when omitted. */
+export function parseSpecificationFile(file: string, options: ParseFileOptions = {}): Promise<Specification> {
+  const { projectRoot, ...loadOptions } = options;
+  const entry = resolve(projectRoot ?? process.cwd(), file);
+  return loadSpecification({ ...loadOptions, projectRoot: projectRoot ?? dirname(entry), specification: entry });
+}
+
 export type LoadOptions = Readonly<{
   projectRoot: string;
   /** Multiple entries share an identity index, but each retains its own import closure. */

@@ -65,7 +65,7 @@ test("install the public packages and validate and check canonical entries in a 
     import { test } from "node:test";
     import { challenge, check, CheckError, createObligationWorkflow, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-check";
     import { bindOxlint } from "@archeonis/unvibe-check/oxlint";
-    import { compileV8Declaration, validateProject, parseSpecification, loadSpecification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
+    import { compileV8Declaration, validateProject, parseSpecification, parseSpecificationFile, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     const specification = "spec/example.uv";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
     const mismatch = (stage) => (error) => {
@@ -102,8 +102,8 @@ test("install the public packages and validate and check canonical entries in a 
       assert.ok(readFileSync(semantics, "utf8").includes("The extension does not identify a language revision."));
       assert.match(readFileSync(v8Grammar, "utf8"), /^grammar Unvibe_v8;/);
       assert.ok(parseSpecification(readFileSync(v8Example, "utf8"), "core.uv").declarations.some(({ kind }) => kind === "type"));
-      const v8Graph = await loadSpecification({ projectRoot: fileURLToPath(new URL("../", v8Example)), specification: "examples/core.uv" });
-      assert.ok(v8Graph.files.some(({ path }) => path === "stdlib/refinement.uv"));
+      const v8Graph = await parseSpecificationFile(fileURLToPath(v8Example), { projectRoot: fileURLToPath(new URL("../", v8Example)) });
+      assert.ok(v8Graph.files.some(({ path, ast }) => path === "stdlib/refinement.uv" && ast.modules.some(({ name }) => name.name === "Refinement")));
       assert.deepEqual(readFileSync("node_modules/@archeonis/unvibe-agents/skills/unvibe-specification/references/Unvibe.g4"), grammar("@archeonis/unvibe-language"));
       const example = new URL(import.meta.resolve("@archeonis/unvibe-language/examples/handshake.uv"));
       const library = new URL(import.meta.resolve("@archeonis/unvibe-language/stdlib/session.uv"));

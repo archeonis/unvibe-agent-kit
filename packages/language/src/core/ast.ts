@@ -1,0 +1,56 @@
+import type { Import, Span } from "./model.ts";
+
+export type AstNode<K extends string, Fields extends object = object> = K extends string ? Readonly<{ kind: K; span: Span } & Fields> : never;
+export type Identifier = AstNode<"identifier", { name: string }>;
+export type AstModule = AstNode<"module", {
+  id: string;
+  name: Identifier;
+  description?: string;
+  declarations: readonly AstDeclaration[];
+  clauses: readonly ModuleClause[];
+}>;
+export type ModuleClause =
+  | AstNode<"requires", { selectors: readonly (AstNode<"qualified", { module: Identifier; member: Identifier }> | AstNode<"wildcard", { module: Identifier }>)[] }>
+  | AstNode<"provides", { names: readonly Identifier[] }>;
+export type AstDeclaration = AstNode<"type", {
+  id: string;
+  name: Identifier;
+  description?: string;
+  parameters: readonly AstNode<"parameter", { name: Identifier; domain: Expression }>[];
+  result?: Expression;
+  body: Expression;
+}>;
+export type SourceAst = AstNode<"source", { imports: readonly Import[]; modules: readonly AstModule[] }>;
+
+export type Literal =
+  | AstNode<"integer", { digits: string }>
+  | AstNode<"string", { value: string }>
+  | AstNode<"boolean", { value: boolean }>
+  | AstNode<"null"> | AstNode<"unit">;
+export type BinaryOperator = "+" | "-" | "*" | "++" | "union" | "intersection" | "difference" |
+  "=" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "not in" | "belongs to" | "not belongs to" |
+  "and" | "or" | "implies" | "iff";
+export type Field = AstNode<"field", { label: string; labelSpan: Span; value: Expression }>;
+export type MapEntry = AstNode<"entry", { key: Expression; value: Expression }>;
+export type Pattern = AstNode<"variant-pattern", { tag: string; payload?: Identifier }>;
+export type CallArgument = Expression | AstNode<"binder", { parameters: readonly Identifier[]; body: Expression }>;
+export type IterationBinding =
+  | AstNode<"domain-binding" | "collection-binding", { name: Identifier; source: Expression }>
+  | AstNode<"pattern-binding", { pattern: Pattern; source: Expression }>;
+export type Expression = Literal | Identifier
+  | AstNode<"group", { expression: Expression }>
+  | AstNode<"unary", { operator: "-" | "not"; operand: Expression }>
+  | AstNode<"binary", { operator: BinaryOperator; left: Expression; right: Expression }>
+  | AstNode<"call", { callee: Expression; arguments: readonly CallArgument[] }>
+  | AstNode<"projection", { base: Expression; label: string; labelSpan: Span }>
+  | AstNode<"index", { base: Expression; index: Expression }>
+  | AstNode<"let", { name: Identifier; value: Expression; body: Expression }>
+  | AstNode<"if", { condition: Expression; consequent: Expression; alternative: Expression }>
+  | AstNode<"recursive", { name: Identifier; body: Expression }>
+  | AstNode<"product" | "record" | "sum", { fields: readonly Field[] }>
+  | AstNode<"list" | "set", { items: readonly Expression[] }>
+  | AstNode<"map", { entries: readonly MapEntry[] }>
+  | AstNode<"forall" | "exists", { bindings: readonly IterationBinding[]; body: Expression }>
+  | AstNode<"collect", { bindings: readonly IterationBinding[]; where?: Expression; yield:
+    Readonly<{ kind: "list" | "set"; value: Expression }> | Readonly<{ kind: "map"; key: Expression; value: Expression }> }>
+  | AstNode<"match", { subject: Expression; cases: readonly AstNode<"case", { pattern: Pattern; body: Expression }>[] }>;

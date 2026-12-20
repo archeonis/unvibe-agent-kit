@@ -1,3 +1,5 @@
+import type { SourceAst } from "./ast.ts";
+
 export type Position = Readonly<{ offset: number; line: number; column: number }>;
 export type Span = Readonly<{ file: string; start: Position; end: Position }>;
 export type TokenNode = Readonly<{
@@ -42,6 +44,8 @@ export function declarationId(segments: Declaration["segments"]): string {
 }
 
 export type LoadedDocument = Omit<Document, "imports"> & Readonly<{
+  ast: SourceAst;
+  trivia: readonly Trivia[];
   imports: readonly (Import & { file: string })[];
   /** SHA-256 of the UTF-8 source text used for this parse, including alternate content. */
   sourceDigest?: string;
