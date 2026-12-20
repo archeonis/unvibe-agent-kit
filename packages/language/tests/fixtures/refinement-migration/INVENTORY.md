@@ -2,6 +2,8 @@
 
 Inputs: repository `23ea1dc`; candidate bundle `Unvibe_v8_Refinement_Specification`, revision `8-candidate-0.3` (2026-12-20), specifically grammar, semantics §§3, 7–12, standard library and examples, TypeScript API sketch, and host selection example. Preserve `../bundled-formation-baseline.tsv` as historical evidence only. `bundle.json` is the independently read candidate inventory expressed with repository `.uv` paths (15 sources, 240 declarations, 10 library modules and 165 library exports). `constructive-baseline.json` was produced with the old parser over all 29 tracked `.uv` files and lists all 112 explicit constructive annotations, including those in modules that will be removed. Convert every old annotation still present in task 02 before removing sources in task 04.
 
+The [delta ledger](deltas.json) pins the supplied bundle's checksum manifest and records exact old → new symbol and field mappings, added exports and examples, and removed files. Each row has a unique executable case and a task owner. [The delta tests](../../migration-deltas.test.ts) check export and declaration names and both the declared and exact field sets. Field renames are also checked in the corresponding HandshakeExample record constructors.
+
 ## Required host selections and decisions
 
 - Evaluate `CoreExample.Narrow` on the explicit finite carrier `{1,2,11,(1,1),(2,2),(11,11)}` using the example's `concrete`/`abstract` record representation for the pairs; expect verified. No carrier is incomplete. Evaluate `CoreExample.IdentityRefinement` for the supplied Int and String quote catalog, with the corresponding point and diagonal-record candidates; expect verified for each selected valuation only.
@@ -15,9 +17,9 @@ Inputs: repository `23ea1dc`; candidate bundle `Unvibe_v8_Refinement_Specificati
 | --- | --- | --- |
 | Canonical extension/ANTLR grammar, AST result discriminants/spans, reserved `point`, tracked and inline fixtures | 02 | `annotation-syntax`, `constructive-migration`, `extension-rejection` |
 | Inclusion, point contracts, scopes, actual singletons and accepted conditional prerequisites; recursive annotations are not execution guards | 03 | `annotation-judgments`, `prerequisite-drift`, `point-only-tools` |
-| New coverage families, retained stronger Operation/Behavior obligations, Role/Composition assignment names/fields, qualified collisions, dropped modules | 04 | `candidate-bundle`, `actual-witnesses`, `operation-coverage`, `behavior-coverage`, `assignment-labels` |
+| New coverage families, retained stronger Operation/Behavior obligations, Role/Composition assignment names/fields, qualified collisions, dropped modules | 04 | `candidate-bundle`, `actual-witnesses`, `operation-coverage`, `behavior-coverage`, and all IDs in `deltas.json` |
 | Contextual tags, expected shapes and empty collections, dependent projections, heterogeneous keys, rank diagnostics | 05 | `contextual-constraints`, `rank-boundaries`, `scope-independent-formation` |
-| Multi-position structural decrease, result shape/specialization, guarded recursive graph identity and budget failures | 06 | `size-change`, `recursive-identity`, `recursion-budgets` |
+| Multi-position structural decrease, result shape/specialization, guarded recursive graph identity and budget failures | 06 | `size-change`, `recursion/dense-matrix-oracle`, `recursive-identity`, `recursion-budgets` |
 | Canonical model/resolver, immutable graph digest, source spans/lexical identities and unresolved obligations | 07 | `resolver-parity`, `snapshot-immutability`, `formation-only-load` |
 | Point codec and quote handles, canonical key/label/admission, scope and catalog identity | 08 | `point-roundtrip`, `point-invalid`, `scope-identity` |
 | Model/artifact endpoints, roles of generic and project-specific claims, slot identities and no execution at registration | 09 | `registration`, `claim-correspondence`, `slot-admission` |

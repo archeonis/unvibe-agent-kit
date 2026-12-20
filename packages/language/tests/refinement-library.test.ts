@@ -67,17 +67,3 @@ test("behavior-coverage: initial witness directions and assignment exports", () 
     assert.deepEqual(external.truth([...args, empty]), truth(false));
   }));
 });
-
-test("assignment-labels: exact record fields distinguish assignments from role refinements", () => {
-  const composition = spec.files.find(({ path }) => path === "stdlib/composition.uv")!.ast.modules[0];
-  const names = new Set(spec.exports.filter(({ moduleId }) => moduleId === composition.id).map(({ name }) => name));
-  for (const name of ["ParticipantAssignment", "AssignmentsOK", "AssignedPlan"]) assert.ok(names.has(name));
-  for (const name of ["Binding", "BindingsOK", "BoundPlan"]) assert.ok(!names.has(name));
-  for (const [name, expected] of [["Plan", ["assignments", "session"]], ["ParticipantAssignment", ["machine", "machineId", "refinementId", "roleRefinement"]]] as const) {
-    const declaration = composition.declarations.find((entry) => entry.name.name === name)!;
-    assert.equal(declaration.body.kind, "call");
-    const shape = declaration.body.arguments[0];
-    assert.equal(shape.kind, "product");
-    assert.deepEqual(shape.fields.map(({ label }) => label).sort(), [...expected].sort());
-  }
-});
