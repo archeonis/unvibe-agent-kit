@@ -37,6 +37,7 @@ export type DescriptorHandle = Readonly<{
   model: string;
   declarationId: string;
   args: readonly Point[];
+  closedDescriptorRank(): ReturnType<FormedDeclaration["closedDescriptorRank"]>;
   admits(): ReturnType<FormedDeclaration["admits"]>;
   point(): ReturnType<FormedDeclaration["point"]>;
   defines(): ReturnType<FormedDeclaration["defines"]>;
@@ -137,6 +138,7 @@ export function resolveModelDescriptor(model: ResolvedModel, reference: Descript
   const args = Object.freeze([...reference.arguments]);
   const origin = Object.freeze({ model: model.digest, symbol: Object.freeze({ ...reference.symbol }), entry: reference.entry, arguments: args });
   return Object.freeze({ model: model.digest, declarationId: target.id, args,
+    closedDescriptorRank: formed.closedDescriptorRank,
     defines: () => formed.defines(args),
     admits: () => formed.admits(args), point: () => {
       const result = formed.point(args);
