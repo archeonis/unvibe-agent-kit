@@ -10,6 +10,7 @@ module M requires Refinement.* Operation.* end requires
   type C = Int end type
   type High = U₀ end type
   type Observation = Set(Int) end type
+  type Scoped(n:Restricted(Int,x=>x in Members(Int))) = Int end type
   type Decoy(a:U₀,c:U₀) = Unit end type
   type Left = record domain:set[1],outcomes:set[record first:1,second:2 end record] end record end type
   type WrongLeft = record domain:set[9],outcomes:set[record first:9,second:2 end record] end record end type
@@ -30,7 +31,7 @@ test("registration and slot-admission: validate claims, endpoints and evidence s
   const loaded = await uv.load({ roots: [source], resolver });
   assert.equal(loaded.status, "loaded");
   const model = loaded.model.digest;
-  const ref = (name: string) => ({ model, symbol: { module: "M", name }, arguments: [] });
+  const ref = (name: string, args: readonly bigint[] = []) => ({ model, symbol: { module: "M", name }, arguments: args });
   const abstract = { kind: "model", descriptor: ref("A") } as const;
   const artifact = { kind: "artifact", descriptor: ref("C"), artifact: { locator: "src/never-executed.ts", revision: "fixture", contentDigest: "build" },
     adapter: { id: "fixture", digest: "adapter", target: "withdraw" } } as const;
@@ -66,7 +67,7 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   const loaded = await uv.load({ roots: [source], resolver });
   assert.equal(loaded.status, "loaded");
   const model = loaded.model.digest;
-  const ref = (name: string) => ({ model, symbol: { module: "M", name }, arguments: [] });
+  const ref = (name: string, args: readonly bigint[] = []) => ({ model, symbol: { module: "M", name }, arguments: args });
   const concrete = { kind: "model", descriptor: ref("Right") } as const;
   const claim = { model, family: { module: "Operation", name: "Refines" }, arguments: [
     ...Array.from({ length: 4 }, () => ({ kind: "descriptor-quote", descriptor: ref("A") } as const)),
@@ -86,7 +87,16 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   const swapped = recordPoint({ ...record.fields, H: setPoint([recordPoint({ first: 3n, second: 1n })]) });
   // H's endpoints have the same Int type, so the direction is a claim-level requirement, not just argument admission.
   const bad = { ...claim, arguments: [...claim.arguments.slice(0, 4), { kind: "point", value: swapped } as const] };
-  assert.throws(() => uv.refinement({ id: "orientation", abstract: { kind: "model", descriptor: ref("Left") }, concrete, claim: bad, evidenceSlots: [] }), { code: "correspondence" });
+  const declaration = { id: "orientation", abstract: { kind: "model" as const, descriptor: ref("Left") }, concrete, claim: bad, evidenceSlots: [] };
+  assert.throws(() => uv.refinement(declaration), { code: "correspondence" });
+  const scopeDependent = {kind: "descriptor-quote" as const, descriptor: ref("Scoped", [1n])};
+  const withDeferred = (witness: typeof swapped) => ({ ...claim, arguments: [scopeDependent, ...claim.arguments.slice(1,4), {kind: "point" as const,value:witness}] });
+  assert.throws(() => uv.refinement({...declaration, id: "orientation-deferred", claim: withDeferred(swapped)}), {code:"correspondence"});
+  const reversedG = recordPoint({...record.fields, G: setPoint([recordPoint({first: recordPoint({first:1n,second:2n}),second: recordPoint({first:3n,second:4n})})])});
+  assert.throws(() => uv.refinement({...declaration, id: "g-deferred", claim: withDeferred(reversedG)}), {code:"correspondence"});
+  const proper = uv.refinement({...declaration,id:"proper-deferred",claim:withDeferred(recordPoint(record.fields))});
+  assert.ok(proper.obligations.some(({kind})=>kind==="claim-admission"));
+  assert.equal(uv.instantiate(proper,[],{carrier:setPoint([1n])}).args.length,5);
 });
 
 test("refinement cannot discard a recursive point premise when quoting an endpoint", async () => {
