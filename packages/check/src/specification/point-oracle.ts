@@ -58,7 +58,10 @@ export async function createPointOracle(options: OracleOptions): Promise<PointOr
     judge(args, observation) {
       const point = expected(args);
       if (!accepts(args, observation)) return { ok: false, reason: `the result ${describeValue(observation)} does not belong to the result domain` };
-      if (!pointsEqual(point, observation)) return { ok: false, reason: `the result ${describeValue(observation)} differs from the specification's ${describeValue(point)}` };
+      let equal: boolean;
+      try { equal = pointsEqual(point, observation); }
+      catch (error) { throw new OracleError(`${name}: point comparison unavailable`, { cause: error }); }
+      if (!equal) return { ok: false, reason: `the result ${describeValue(observation)} differs from the specification's ${describeValue(point)}` };
       return { ok: true };
     },
   };

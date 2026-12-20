@@ -23,7 +23,7 @@ module Obligations
         admitsArguments = true and judgesFromSpecification = true
     end type
 
-    describe "A property test derives its cases and oracle from the specification when it runs. Arguments are drawn from the parameter types and admitted by their constraints. The result must belong to the declared result type and, when the term's body is executable, equal the specification's value. Scalar and flat collection argument tuples are generated from parameter bounds and checked for admission before execution. A violation is an observed counterexample; everything the tool cannot judge, such as an unsupported type, a missing value mapping or a type with no admitted sample, is an error and never corroborates."
+    describe "A property test derives its cases and oracle from the specification when it runs. Arguments are drawn from the parameter types and admitted by their constraints. The result must belong to the declared result type and, when the term's body is executable, equal the specification's value. Supported argument tuples are generated from parameter bounds and checked for admission before execution. A violation is an observed counterexample; everything the tool cannot judge, such as an unsupported type, a missing value mapping or a type with no admitted sample, is an error and never corroborates."
     type DerivesPropertyTest(admittedInput : Bool, specificationOracle : Bool) =
         admittedInput = true and specificationOracle = true
     end type

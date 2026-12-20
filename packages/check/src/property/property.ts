@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
-import { CollectionPoint, RecordPoint, describeValue, listPoint, setPoint, unit, type Point, type PointShape, type ScalarSort, type ScalarPoint } from "@archeonis/unvibe-language";
+import { CollectionPoint, RecordPoint, describeValue, pointsEqual, listPoint, setPoint, unit, type Point, type PointShape, type ScalarSort, type ScalarPoint } from "@archeonis/unvibe-language";
 import { createPointOracle, OracleError, type OracleOptions } from "../specification/point-oracle.ts";
 
 export type PropertyTestOptions = OracleOptions & Readonly<{
@@ -24,7 +24,7 @@ function scalarArbitrary(sort: ScalarSort, bounds: { min: bigint; max: bigint })
   }
 }
 function arbitrary(parameter: PointShape, bounds: { min: bigint; max: bigint }): fc.Arbitrary<Point> {
-  const { sort, elementSort } = parameter;
+  const { sort, element } = parameter;
   if (sort === "Never") throw new OracleError("Cannot sample a point from Never");
   if (sort === "Record") {
     if (!parameter.fields) throw new OracleError("Cannot sample a record without a field shape");
@@ -35,10 +35,10 @@ function arbitrary(parameter: PointShape, bounds: { min: bigint; max: bigint }):
   }
   if (sort !== "List" && sort !== "Set") return scalarArbitrary(sort, bounds);
   const construct = sort === "Set" ? setPoint : listPoint;
-  if (elementSort === "Never") return fc.constant(construct([]));
-  if (!elementSort) throw new OracleError(`Cannot sample ${sort} without a scalar element sort`);
-  const elements = scalarArbitrary(elementSort, bounds);
-  return (sort === "Set" ? fc.uniqueArray(elements, { maxLength: 8 }) : fc.array(elements, { maxLength: 8 })).map<Point>((items) => construct(items));
+  if (element?.sort === "Never") return fc.constant(construct([]));
+  if (!element) throw new OracleError(`Cannot sample ${sort} without an element shape`);
+  const elements = arbitrary(element, bounds);
+  return (sort === "Set" ? fc.uniqueArray(elements, { maxLength: 8, comparator: pointsEqual }) : fc.array(elements, { maxLength: 8 })).map<Point>((items) => construct(items));
 }
 function encode(value: Point, numbers: boolean): unknown {
   if (value instanceof RecordPoint) return Object.fromEntries(Object.entries(value.fields).map(([name, point]) => [name, encode(point, numbers)]));
@@ -60,9 +60,9 @@ function decodeScalar(value: unknown, numbers: boolean): ScalarPoint {
 }
 
 function decode(value: unknown, numbers: boolean, depth = 0): Point {
-  if (depth > 100) throw new OracleError("Record observation depth budget exhausted");
-  if (Array.isArray(value)) return listPoint([...value].map((item) => decodeScalar(item, numbers)));
-  if (value instanceof Set) return setPoint([...value].map((item) => decodeScalar(item, numbers)));
+  if (depth > 100) throw new OracleError("Observation depth budget exhausted");
+  if (Array.isArray(value)) return listPoint([...value].map((item) => decode(item, numbers, depth + 1)));
+  if (value instanceof Set) return setPoint([...value].map((item) => decode(item, numbers, depth + 1)));
   if (value !== null && typeof value === "object" && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
     return new RecordPoint(Reflect.ownKeys(value).map((name) => {
       const property = Object.getOwnPropertyDescriptor(value, name);

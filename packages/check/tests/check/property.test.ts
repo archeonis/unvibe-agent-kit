@@ -14,7 +14,9 @@ const source = `module Counter
   type Add(a:Set(Int), x:Int):Set(Int) = a union set[x] end type
   type State = product n:Int, meta:product ready:Bool end product end product end type
   type Move(x:State):State = record n:x.n + 1, meta:x.meta end record end type
-  type NonScalar(x:List(List(Int))):Int = cardinality(x) end type
+  type Edge = product source:Int, target:Int end product end type
+  type Reverse(xs:Set(Edge)):Set(Edge) = collect set e in xs yield record source:e.target, target:e.source end record end collect end type
+  type NonScalar(x:Map(Int,Int)):Int = cardinality(x) end type
 end module`;
 
 async function project(t: TestContext) {
@@ -78,4 +80,15 @@ test("record properties generate plain nested objects and compare exact points",
   await propertyTest({ ...config, declaration: "Counter.Move", numbers: true, implementation: (state: State) => ({ meta: state.meta, n: state.n + 1 }) });
   await assert.rejects(propertyTest({ ...config, declaration: "Counter.Move", numbers: true,
     implementation: (state: State) => ({ ...state, n: state.n + 1, extra: true }) }), assert.AssertionError);
+});
+
+
+test("property tests generate and decode sets of records by structural identity", async (t) => {
+  const config = await project(t);
+  type Edge = { source: bigint; target: bigint };
+  await propertyTest({ ...config, declaration: "Counter.Reverse", implementation: (edges: Set<Edge>) => {
+    const pairs = [...edges].map(({ source, target }) => ({ source: target, target: source }));
+    return new Set([...pairs, ...pairs.map((edge) => ({ ...edge }))]);
+  } });
+  await assert.rejects(propertyTest({ ...config, declaration: "Counter.Reverse", implementation: (edges: Set<Edge>) => edges }), assert.AssertionError);
 });
