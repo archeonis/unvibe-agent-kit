@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import fc from "fast-check";
 import { compileV8Declaration, findDeclaration, loadSpecification, unit } from "@archeonis/unvibe-language";
 
 async function compile(t: TestContext, source: string) {
@@ -57,4 +58,31 @@ test("v8 logic observes Unit-bounded restrictions, never Boolean data", async (t
   const data = prepare("Data");
   assert.equal(data.kind, "formed");
   assert.equal(data.truth([]).kind, "invalid-model");
+});
+
+
+test("scalar formation and evaluation use the AST and linked identities without concrete syntax", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-ast-evaluate-"));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  await writeFile(join(projectRoot, "base.uv"), `module Base
+    provides Twice end provides
+    type Twice(x:Int):Int = x * 2 end type
+  end module`);
+  await writeFile(join(projectRoot, "main.uv"), `import "base.uv"
+  module Demo requires Base.Twice end requires
+    type Compute(x:Int, y:Int):Int = let tmp = Base.Twice(x) in tmp - y - x * 3 end type
+    type Test(x:Int, y:Int) = x > y and not (x = 0) implies y <= 10 end type
+  end module`);
+  const spec = await loadSpecification({ projectRoot, specification: "main.uv" });
+  const astOnly = { ...spec, files: spec.files.map((file) => ({ ...file, declarations: [],
+    get syntax(): never { throw new Error("runtime must not inspect concrete syntax"); },
+  })) };
+  const compute = compileV8Declaration(astOnly, findDeclaration(spec, "Compute").id);
+  const checkTruth = compileV8Declaration(astOnly, findDeclaration(spec, "Test").id);
+  assert.equal(compute.kind, "formed");
+  assert.equal(checkTruth.kind, "formed");
+  fc.assert(fc.property(fc.bigInt({ min: -100n, max: 100n }), fc.bigInt({ min: -100n, max: 100n }), (x, y) => {
+    assert.deepEqual(compute.point([x, y]), { kind: "point", value: -x - y });
+    assert.deepEqual(checkTruth.truth([x, y]), { kind: "truth", value: !(x > y && x !== 0n) || y <= 10n });
+  }));
 });

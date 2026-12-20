@@ -4,7 +4,7 @@ The [candidate semantics](reference/semantics.md) define the language. This impl
 
 ## Formation and judgments
 
-`compileV8Declaration(spec, id)` checks the selected declaration and its resolved dependencies before admitting execution. It supports exact scalar points (`Int`, `String`, `Bool`, `Null`, and `Unit`), scalar primitive domains and `Never`, scalar `Restricted` domains, `let`, conditionals, arithmetic, concatenation, comparisons, lexical bindings and calls. Earlier scalar arguments can determine later domains and the result annotation. `Unit` and `unit` denote the same point; `Null` and `null` likewise. Boolean data are not truth domains. Formation checks both branches of a conditional without executing them.
+`compileV8Declaration(spec, id)` reads the typed AST and resolved references, checking the selected declaration and its dependencies before admitting execution. It does not interpret the concrete syntax tree. It supports exact scalar points (`Int`, `String`, `Bool`, `Null`, and `Unit`), scalar primitive domains and `Never`, scalar `Restricted` domains, `let`, conditionals, arithmetic, concatenation, comparisons, lexical bindings and calls. Earlier scalar arguments can determine later domains and the result annotation. `Unit` and `unit` denote the same point; `Null` and `null` likewise. Boolean data are not truth domains. Formation checks both branches of a conditional without executing them.
 
 A formed declaration exposes independent, argument-scoped judgments:
 
