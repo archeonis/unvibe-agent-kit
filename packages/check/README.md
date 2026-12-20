@@ -210,10 +210,32 @@ An optional `unvibe.json` in the project root adjusts the defaults:
 Specifications default to `spec/**/*.uv` and test files to `**/*.test.*`; `specificationRoot` and `moduleSources`
 resolve relative to the directory that holds the specifications.
 
+### An oracle from the specification
+
+`createTermOracle` derives what a test needs to judge a term from the specification alone. It needs no test library:
+
+```ts
+import { createTermOracle } from "@archeonis/unvibe-check";
+
+const oracle = await createTermOracle({ specification: ["spec/accounts.uv"], declaration: ["Accounts", "Deposit"] });
+oracle.parameters;          // [{ name: "balance", type: "Balance", sort: "Int" }, { name: "amount", ... }]
+oracle.admits([3n, 5n]);    // the arguments belong to their parameter types
+oracle.accepts(8n);         // a result belongs to the declared result type
+oracle.expected([3n, 5n]);  // the specification's own value; undefined when the body is not executable
+oracle.judge([3n, 5n], 8n); // { ok: true } or { ok: false, reason }
+const [balances, amounts] = oracle.candidates();  // admitted values per parameter, simplest first, with edges
+```
+
+A hand-written or scaffolded test takes its cases from `candidates()` (or its own) and its verdict from `judge`. The
+oracle works in specification values (`bigint` for `Int`, string, boolean, `null`); mapping them to the code's
+representation is the test's part. What the oracle cannot judge throws an `OracleError` instead of returning a
+verdict: a type outside the executable subset, a type with no sampled member, wrong arity or a wrong sort. The seed is
+fixed per declaration and candidates are deterministic for a seed; `UNVIBE_PROPERTY_SEED` overrides it.
+
 ### Tests derived from the specification
 
-`@archeonis/unvibe-check/property` verifies an implementation of a term with cases that come from the
-specification (fast-check is an optional peer dependency that you install):
+`@archeonis/unvibe-check/property` drives that oracle with fast-check and verifies an implementation of a term
+(fast-check is an optional peer dependency that you install):
 
 ```ts
 import { propertyTest } from "@archeonis/unvibe-check/property";

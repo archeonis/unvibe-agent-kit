@@ -16,6 +16,11 @@ module Obligations
     describe "A test names the declarations it verifies in an annotation directly before its test call. Only comments are read. An unknown tag, a missing value, a misplaced annotation or a name that is no declaration is an error, and removing an annotation removes the obligation it created. An annotation attaches a verifier but never reviews it. A subject is the implementation files named by the annotation, or the project-local files its test file imports."
     predicate AdmitsAnnotationTag(tag : String) = tag in set["verifies", "subject", "observes"] end predicate
 
+    describe "An oracle describes a term from the specification alone and needs no verification library. It admits only arguments that belong to the parameter types, accepts only results in the declared result type, and supplies the specification's own value when the body is executable. What it cannot judge is an error, never a verdict, and its candidates are deterministic for a seed."
+    predicate ProvidesOracle(admitsArguments : Bool, judgesFromSpecification : Bool) =
+        admitsArguments = true and judgesFromSpecification = true
+    end predicate
+
     describe "A property test derives its cases and oracle from the specification when it runs. Arguments are drawn from the parameter types and admitted by their constraints. The result must belong to the declared result type and, when the term's body is executable, equal the specification's value. A violation is an observed counterexample; everything the tool cannot judge, such as an unsupported type, a missing value mapping or a type with no admitted sample, is an error and never corroborates."
     predicate DerivesPropertyTest(admittedInput : Bool, specificationOracle : Bool) =
         admittedInput = true and specificationOracle = true
