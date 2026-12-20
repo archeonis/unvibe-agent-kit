@@ -16,6 +16,8 @@ A formed declaration exposes independent, argument-scoped judgments:
 
 No finite sample implies universal point-contract validity. `validateFormation` checks formation of loaded definitions, not their contract or truth obligations. The CLI enables it with `unvibe validate --semantics`.
 
+Result annotations have separate meanings. `: T` claims inclusion; `: point T` additionally requires point formation. Selecting `inclusion-contract` checks actual membership for an exact result, even outside the carrier; a general result instead needs a complete finite carrier. Neither annotation filters the body during plain evaluation. When verification relies on an annotated recursive result shape, it checks that smaller call's annotation for the actual valuation and records the admitted premise. An unaccepted premise prevents verification; it is not a refutation of the caller.
+
 ## Finite collections
 
 `List(T)` and `Set(T)` admit collections whose elements belong to `T`, including nested lists, sets, records and restrictions. Use `listPoint` and `setPoint` to supply collection arguments from TypeScript. Lists preserve order and duplicates; sets deduplicate and compare independently of order. Lists concatenate with `++`; sets support `union`, `intersection`, and `difference`. `cardinality` counts actual members (or UTF-16 code units for strings). `in` tests containment in an actual collection point, whereas `belongs to` checks descriptor membership.

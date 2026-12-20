@@ -33,7 +33,9 @@ export function reasonedObligationsFor(model: Specification, options: ReasonedOb
       const segments = [module.name.name, declaration.name.name] as const;
       const reference = { projectRoot, specification: model.entries, moduleSources, entry: file.path, target: segments };
       if (declaration.result) result.push({ id: `reasoning:${declaration.id}`, kind: "reasoned", declaration: reference,
-        statement: "For every admitted argument assignment, the body denotes a defined point that belongs to the annotated result domain." });
+        statement: declaration.result.kind === "point"
+          ? "For every admitted argument assignment, the body denotes a defined point that belongs to the annotated result domain."
+          : "For every admitted argument assignment, the body descriptor is included in the annotated result domain." });
       if (pending.delete(segments.join("."))) result.push({ id: `truth:${declaration.id}`, kind: "reasoned", declaration: reference,
         statement: "Review that the selected declaration denotes a true truth domain for the intended arguments and scope." });
     }

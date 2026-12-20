@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import { semanticIdentityVersion, loadSpecification, selectDeclaration, findAstDeclaration, type AstDeclaration, type Declaration, type Specification } from "@archeonis/unvibe-language";
+import { semanticEvaluatorRevision, semanticIdentityVersion, loadSpecification, selectDeclaration, findAstDeclaration, type AstDeclaration, type Declaration, type Specification } from "@archeonis/unvibe-language";
 import { renderExpression } from "./render-expression.ts";
 import type { SpecificationBinding } from "./specification-fingerprint.ts";
 
@@ -42,7 +42,7 @@ function fingerprintDeclaration(spec: Specification, target: AstDeclaration): st
     }
   }
   const entries = [...closure.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  const canonical = JSON.stringify([format, semanticIdentityVersion, target.id, entries], (key, value) => key === "span" || key === "labelSpan" ? undefined : value);
+  const canonical = JSON.stringify([format, semanticEvaluatorRevision, semanticIdentityVersion, target.id, entries], (key, value) => key === "span" || key === "labelSpan" ? undefined : value);
   return `${format}:${createHash("sha256").update(canonical).digest("hex")}`;
 }
 

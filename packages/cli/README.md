@@ -17,7 +17,7 @@ npm exec -- unvibe obligations review RELATION_ID OBLIGATION_ID BINDING_ID
 
 Use `unvibe parse FILE.uv ...` for syntax only, or `unvibe validate --root DIR --entry FILE.uv` to load and link `.uv` source. Add `--semantics` to check supported formation rules. With `--json`, validation reports its phase and status with source-located diagnostics; formation diagnostics include the selected declaration ID. None of these commands verifies selected truth claims or establishes point-contract validity.
 
-Use `unvibe verify --entry FILE.uv --request request.json` to select one declaration and judgment (`truth`, `inhabitation`, or `point-contract`). For scoped inclusion and gluing, select the corresponding formed `.uv` truth claim, not a second CLI-specific evaluator. Example request:
+Use `unvibe verify --entry FILE.uv --request request.json` to select one declaration and judgment (`truth`, `inhabitation`, `inclusion-contract`, or `point-contract`). For scoped inclusion and gluing, select the corresponding formed `.uv` truth claim, not a second CLI-specific evaluator. Example request:
 
 ```json
 {"target":"Model.Covers","judgment":"truth","args":[],"scope":{"carrier":[{"int":"1"}],"provenance":"Explicit finite fixture"}}
@@ -25,7 +25,7 @@ Use `unvibe verify --entry FILE.uv --request request.json` to select one declara
 
 JSON `null`, booleans and strings are primitive points. Tag integers as `{"int":"123"}`, unit as `{"unit":true}`, and structures as `{"list":[…]}`, `{"set":[…]}`, `{"record":{…}}`, `{"map":[[key,value],…]}`, or `{"variant":["label",payload]}`. `{"code":"Module.Constant"}` selects a nullary declaration that returns a quoted descriptor. The host supplies the complete finite carrier and its provenance; pass `"completeness":"incomplete"` to record an unfinished scope. Exit status zero means the selected valuation was verified. JSON distinguishes refutation, semantic undefinedness, incomplete evaluation, invalid input and faults; none of these are a successful verification. This command does not establish artifact conformance or universal validity.
 
-Obligations come in two kinds. Every point contract in `spec/**/*.uv` carries a *reasoned*
+Obligations come in two kinds. Every annotated result contract in `spec/**/*.uv` carries a *reasoned*
 obligation about the specification itself; `review` records that it was reasoned about and the record reopens when the
 declaration changes. A test attaches a *verified* obligation to a declaration with an `@unvibe-verifies` JSDoc tag,
 and the commands evaluate and track it. See the

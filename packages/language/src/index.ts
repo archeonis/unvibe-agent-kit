@@ -3,7 +3,7 @@ export { validateProject, type ValidationOptions } from "./frontend/validate.ts"
 export { findAstDeclaration, findAstTarget } from "./core/specification-index.ts";
 export { semanticEvaluatorRevision, verifySelection, type VerificationSelection, type VerificationReport } from "./runtime/verify.ts";
 export { validateFormation } from "./runtime/formation.ts";
-export { compileDeclaration, identifyScope, type FormedDeclaration, type ScalarPoint, type ScalarSort, type PointSort, type PointShape, type EvaluationScope, type ScopeEvidence } from "./runtime/scalar.ts";
+export { compileDeclaration, identifyScope, type FormedDeclaration, type ScalarPoint, type ScalarSort, type PointSort, type PointShape, type EvaluationScope, type EvaluationOptions, type AnnotationPrerequisite, type ScopeEvidence } from "./runtime/scalar.ts";
 export { CollectionPoint, type QuotedPoint, MapPoint, VariantPoint, mapPoint, variantPoint, RecordPoint, recordPoint, describeValue, isPoint, listPoint, pointKey, pointsEqual, semanticIdentityVersion, setPoint, unit, UnitValue, type Point } from "./core/values.ts";
 export { loadSpecification, parseSpecificationFile } from "./frontend/load.ts";
 export type { LoadOptions, ParseFileOptions } from "./frontend/load.ts";

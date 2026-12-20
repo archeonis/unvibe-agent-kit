@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import { semanticIdentityVersion, loadSpecification, selectDeclaration, type DeclarationSelection, type DeclarationTarget, type Specification } from "@archeonis/unvibe-language";
+import { semanticEvaluatorRevision, semanticIdentityVersion, loadSpecification, selectDeclaration, type DeclarationSelection, type DeclarationTarget, type Specification } from "@archeonis/unvibe-language";
 
 export type SpecificationBinding = Readonly<{
   specification: string | readonly string[];
@@ -30,7 +30,7 @@ export function fingerprintSelection(spec: Specification, { entry, target }: Dec
     for (const imported of imports) pending.push(imported);
   }
   const snapshot = [...closure.keys()].sort().map((path) => [path, closure.get(path)]);
-  const digest = createHash("sha256").update(JSON.stringify([format, semanticIdentityVersion, entry, target.id, snapshot])).digest("hex");
+  const digest = createHash("sha256").update(JSON.stringify([format, semanticEvaluatorRevision, semanticIdentityVersion, entry, target.id, snapshot])).digest("hex");
   return `${format}:${digest}`;
 }
 
