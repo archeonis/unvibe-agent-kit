@@ -55,7 +55,7 @@ test("invalid candidates and observation failures cannot become discrimination e
   assert.deepEqual(diagnostic(await noAlternate), ["setup-error", "alternate"]);
   await write("alternate.uv", "module Limits type Size:Int = 4 end type end module");
   assert.deepEqual(diagnostic(await challenge(definition, neverProject)), ["setup-error", "comparability"]);
-  await write("alternate.uv", source("Map(Int,Int)"));
+  await write("alternate.uv", source("Map(Int, k => Int)"));
   assert.deepEqual(diagnostic(await challenge(definition, options)), ["observation-error", "alternate"]);
   const cause = new Error("cannot derive expected");
   assert.deepEqual(await challenge(definition, { ...options, expected: () => { throw cause; } }), { kind: "observation-error", stage: "expected", cause });

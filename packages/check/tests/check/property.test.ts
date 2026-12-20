@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { test, type TestContext } from "node:test";
-import { createAutoWorkflow, OracleError, scaffoldPropertyTest } from "@archeonis/unvibe-check";
+import { createAutoWorkflow, OracleError, scaffoldPropertyTest, variantPoint, type VariantPoint } from "@archeonis/unvibe-check";
 import { propertyTest } from "@archeonis/unvibe-check/property";
 
 const source = `module Counter
@@ -16,7 +16,10 @@ const source = `module Counter
   type Move(x:State):State = record n:x.n + 1, meta:x.meta end record end type
   type Edge = product source:Int, target:Int end product end type
   type Reverse(xs:Set(Edge)):Set(Edge) = collect set e in xs yield record source:e.target, target:e.source end record end collect end type
-  type NonScalar(x:Map(Int,Int)):Int = cardinality(x) end type
+  type Updated(xs:Map(Int,Int)):Map(Int,Int) = collect map e in entries(xs) yield e.key -> e.value+1 end collect end type
+  type MoveKind = sum Keep:Unit, Replace:Int end sum end type
+  type Advance(move:MoveKind):MoveKind = match move case Keep(x) then Variant("Keep",x) end case case Replace(n) then Variant("Replace",n+1) end case end match end type
+  type NonScalar(x:Map(Int, k => Int)):Int = cardinality(x) end type
 end module`;
 
 async function project(t: TestContext) {
@@ -91,4 +94,14 @@ test("property tests generate and decode sets of records by structural identity"
     return new Set([...pairs, ...pairs.map((edge) => ({ ...edge }))]);
   } });
   await assert.rejects(propertyTest({ ...config, declaration: "Counter.Reverse", implementation: (edges: Set<Edge>) => edges }), assert.AssertionError);
+});
+
+
+test("property cases cross the host boundary as maps and explicit variant points", async (t) => {
+  const config = await project(t);
+  await propertyTest({ ...config, declaration: "Counter.Updated", numbers: true, implementation: (source: Map<number, number>) =>
+    new Map([...source].reverse().map(([key, value]) => [key, value + 1])) });
+  await propertyTest({ ...config, declaration: "Counter.Advance", implementation: (move: VariantPoint) =>
+    move.tag === "Keep" ? move : variantPoint("Replace", (move.payload as bigint) + 1n) });
+  await assert.rejects(propertyTest({ ...config, declaration: "Counter.Advance", implementation: (move: VariantPoint) => move }), assert.AssertionError);
 });

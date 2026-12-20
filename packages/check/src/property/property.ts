@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
-import { CollectionPoint, RecordPoint, describeValue, pointsEqual, listPoint, setPoint, unit, type Point, type PointShape, type ScalarSort, type ScalarPoint } from "@archeonis/unvibe-language";
+import { CollectionPoint, MapPoint, RecordPoint, VariantPoint, describeValue, pointsEqual, listPoint, setPoint, unit, type Point, type PointShape, type ScalarSort, type ScalarPoint } from "@archeonis/unvibe-language";
 import { createPointOracle, OracleError, type OracleOptions } from "../specification/point-oracle.ts";
 
 export type PropertyTestOptions = OracleOptions & Readonly<{
@@ -24,8 +24,19 @@ function scalarArbitrary(sort: ScalarSort, bounds: { min: bigint; max: bigint })
   }
 }
 function arbitrary(parameter: PointShape, bounds: { min: bigint; max: bigint }): fc.Arbitrary<Point> {
-  const { sort, element } = parameter;
+  const { sort, element, key } = parameter;
   if (sort === "Never") throw new OracleError("Cannot sample a point from Never");
+  if (sort === "Map") {
+    if (key?.sort === "Never" || element?.sort === "Never") return fc.constant(new MapPoint([]));
+    if (!key || !element) throw new OracleError("Cannot sample a map without key and value shapes");
+    return fc.uniqueArray(fc.tuple(arbitrary(key, bounds), arbitrary(element, bounds)),
+      { maxLength: 8, selector: ([k]) => k, comparator: pointsEqual }).map((entries) => new MapPoint(entries));
+  }
+  if (sort === "Sum") {
+    const cases = parameter.fields?.filter(({ shape }) => shape.sort !== "Never");
+    if (!cases?.length) throw new OracleError("Cannot sample a sum without a variant payload shape");
+    return fc.oneof(...cases.map(({ name, shape }) => arbitrary(shape, bounds).map((payload) => new VariantPoint(name, payload))));
+  }
   if (sort === "Record") {
     if (!parameter.fields) throw new OracleError("Cannot sample a record without a field shape");
     const fields = parameter.fields;
@@ -41,6 +52,11 @@ function arbitrary(parameter: PointShape, bounds: { min: bigint; max: bigint }):
   return (sort === "Set" ? fc.uniqueArray(elements, { maxLength: 8, comparator: pointsEqual }) : fc.array(elements, { maxLength: 8 })).map<Point>((items) => construct(items));
 }
 function encode(value: Point, numbers: boolean): unknown {
+  if (value instanceof MapPoint) return new Map(value.entries.map(([key, item]) => [encode(key, numbers), encode(item, numbers)]));
+  if (value instanceof VariantPoint) {
+    if (numbers) throw new OracleError("Use custom mappings to encode variant payloads as numbers");
+    return value;
+  }
   if (value instanceof RecordPoint) return Object.fromEntries(Object.entries(value.fields).map(([name, point]) => [name, encode(point, numbers)]));
   if (value instanceof CollectionPoint) {
     const items = value.items.map((item) => encode(item, numbers));
@@ -61,6 +77,11 @@ function decodeScalar(value: unknown, numbers: boolean): ScalarPoint {
 
 function decode(value: unknown, numbers: boolean, depth = 0): Point {
   if (depth > 100) throw new OracleError("Observation depth budget exhausted");
+  if (value instanceof VariantPoint) {
+    if (numbers) throw new OracleError("Use custom mappings to decode variant payloads as numbers");
+    return value;
+  }
+  if (value instanceof Map) return new MapPoint([...value].map(([key, item]) => [decode(key, numbers, depth + 1), decode(item, numbers, depth + 1)]));
   if (Array.isArray(value)) return listPoint([...value].map((item) => decode(item, numbers, depth + 1)));
   if (value instanceof Set) return setPoint([...value].map((item) => decode(item, numbers, depth + 1)));
   if (value !== null && typeof value === "object" && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
