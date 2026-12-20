@@ -17,3 +17,5 @@ export { createAutoWorkflow, deriveAnnotatedRelations, type AnnotatedSettings } 
 export { scaffoldPropertyTest, type PropertyScaffoldOptions } from "./property/property-scaffold.ts";
 export { scanVerificationAnnotations, type VerificationAnnotation } from "./discovery/annotation-scanner.ts";
 export * from "@archeonis/unvibe-language";
+
+export * from "./refinement/registration.ts";

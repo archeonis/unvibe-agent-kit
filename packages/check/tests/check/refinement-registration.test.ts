@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { createUnvibe, RefinementError, type RefinementDeclaration } from "@archeonis/unvibe-check";
+import { recordPoint, setPoint } from "@archeonis/unvibe-language";
+
+const source = { id: "main.uv", text: `import "./refinement.uv" import "./operation.uv"
+module M requires Refinement.* Operation.* end requires
+  type A = Int end type
+  type C = Int end type
+  type High = U₀ end type
+  type Observation = Set(Int) end type
+  type Decoy(a:U₀,c:U₀) = Unit end type
+  type Left = record domain:set[1],outcomes:set[record first:1,second:2 end record] end record end type
+  type WrongLeft = record domain:set[9],outcomes:set[record first:9,second:2 end record] end record end type
+  type Right = record domain:set[3],outcomes:set[record first:3,second:4 end record] end record end type
+  type Record = record abstract:Left,concrete:Right,H:set[record first:1,second:3 end record],
+    G:set[record first:record first:3,second:4 end record,second:record first:1,second:2 end record end record] end record end type
+end module` };
+const resolver = {
+  async byPath(_: string, path: string) {
+    const id = path.slice(2);
+    return { id, text: await readFile(new URL(import.meta.resolve(`@archeonis/unvibe-language/stdlib/${id}`)), "utf8") };
+  },
+  async byModule() { return []; },
+};
+
+test("registration and slot-admission: bindings register without acquiring executable evidence", async () => {
+  const uv = createUnvibe();
+  const loaded = await uv.load({ roots: [source], resolver });
+  assert.equal(loaded.status, "loaded");
+  const model = loaded.model.digest;
+  const ref = (name: string) => ({ model, symbol: { module: "M", name }, arguments: [] });
+  const abstract = { kind: "model", descriptor: ref("A") } as const;
+  const artifact = { kind: "artifact", descriptor: ref("C"), artifact: { locator: "src/never-executed.ts", revision: "fixture", contentDigest: "build" },
+    adapter: { id: "fixture", digest: "adapter", target: "withdraw" } } as const;
+  let adapterAccess = 0;
+  const register = (overrides: Partial<RefinementDeclaration> = {}) => uv.refinement({ id: "artifact", abstract,
+    concrete: new Proxy(artifact, { get(target, key, receiver) { if (key === "acquire") adapterAccess++; return Reflect.get(target, key, receiver); } }),
+    claim: { model, family: { module: "Refinement", name: "ActualIncluded" }, arguments: [
+      { kind: "quote", endpoint: "abstract" }, { kind: "quote", endpoint: "concrete" }, { kind: "evidence-point", slot: "samples" },
+    ] }, evidenceSlots: [{ name: "samples", type: ref("Observation"), origin: "observation" }], ...overrides });
+  const base = register({ id: "first" });
+  assert.equal(adapterAccess, 0);
+  assert.equal(uv.list()[0].declaration.concrete.kind, "artifact");
+  assert.deepEqual(base.obligations.map(({ kind }) => kind), ["slot-admission", "claim-admission"]);
+  assert.throws(() => uv.instantiate(base), { code: "slot" });
+  assert.throws(() => uv.instantiate(base, [{ name: "samples", value: setPoint(["not Int"]), origin: "observation" }]), { code: "slot" });
+  assert.equal(uv.instantiate(base, [{ name: "samples", value: setPoint([4n]), origin: "observation" }]).args.length, 3);
+  const modelOnly = uv.refinement({ id: "both-models", abstract, concrete: { kind: "model", descriptor: ref("C") },
+    claim: { model, family: { module: "Refinement", name: "Included" }, arguments: base.declaration.claim.arguments.slice(0, 2) }, evidenceSlots: [] });
+  assert.equal(uv.instantiate(modelOnly).args.length, 2);
+  const claim = base.declaration.claim;
+  for (const [overrides, code] of [
+    [{ claim: { ...claim, arguments: claim.arguments.slice(0, 2) } }, "claim"],
+    [{ claim: { ...claim, model: "wrong" } }, "model"],
+    [{ abstract: { ...abstract, descriptor: ref("High") } }, "shape"],
+    [{ evidenceSlots: [] }, "slot"],
+    [{ evidenceSlots: [...base.declaration.evidenceSlots, ...base.declaration.evidenceSlots] }, "slot"],
+    [{ evidenceSlots: [{ ...base.declaration.evidenceSlots[0], origin: "witness" }] }, "slot"],
+    [{ claim: { ...claim, arguments: [claim.arguments[1], claim.arguments[0], claim.arguments[2]] } }, "correspondence"],
+    [{ concrete: modelOnly.declaration.concrete, claim: { ...claim, family: { module: "M", name: "Decoy" }, arguments: claim.arguments.slice(0, 2) }, evidenceSlots: [] }, "claim"],
+  ] as const) assert.throws(() => register(overrides), (error) => error instanceof RefinementError && error.code === code);
+  assert.equal(adapterAccess, 0);
+});
+
+test("claim-correspondence: nested operation witnesses must use the registered endpoints", async () => {
+  const uv = createUnvibe();
+  const loaded = await uv.load({ roots: [source], resolver });
+  assert.equal(loaded.status, "loaded");
+  const model = loaded.model.digest;
+  const ref = (name: string) => ({ model, symbol: { module: "M", name }, arguments: [] });
+  const concrete = { kind: "model", descriptor: ref("Right") } as const;
+  const claim = { model, family: { module: "Operation", name: "Refines" }, arguments: [
+    ...Array.from({ length: 4 }, () => ({ kind: "descriptor-quote", descriptor: ref("A") } as const)),
+    { kind: "model-point", descriptor: ref("Record") },
+  ] } as const;
+  const build = (id: string, name: string) => uv.refinement({ id, abstract: { kind: "model", descriptor: ref(name) }, concrete, claim, evidenceSlots: [] });
+  assert.equal(uv.instantiate(build("matching", "Left")).args.length, 5);
+  assert.throws(() => build("wrong", "WrongLeft"), { code: "correspondence" });
+  const deferred = uv.refinement({ id: "deferred", abstract: {kind: "model", descriptor: ref("WrongLeft")}, concrete,
+    claim: { ...claim, arguments: [...claim.arguments.slice(0, 4), {kind: "evidence-point", slot: "w"}] },
+    evidenceSlots: [{name: "w", origin: "witness", type: ref("Record")}] });
+  assert.ok(deferred.obligations.some(({kind}) => kind === "endpoint-correspondence"));
+  const witness = uv.instantiate(build("witness", "Left")).args[4];
+  assert.throws(() => uv.instantiate(deferred, [{name: "w", origin: "witness", value: witness}]), {code: "correspondence"});
+  const record = uv.instantiate(build("another", "Left")).args[4];
+  assert.ok(typeof record === "object" && record !== null && "fields" in record);
+  const swapped = recordPoint({ ...record.fields, H: setPoint([recordPoint({ first: 3n, second: 1n })]) });
+  // H's endpoints have the same Int type, so the direction is a claim-level requirement, not just argument admission.
+  const bad = { ...claim, arguments: [...claim.arguments.slice(0, 4), { kind: "point", value: swapped } as const] };
+  assert.throws(() => uv.refinement({ id: "orientation", abstract: { kind: "model", descriptor: ref("Left") }, concrete, claim: bad, evidenceSlots: [] }), { code: "correspondence" });
+});

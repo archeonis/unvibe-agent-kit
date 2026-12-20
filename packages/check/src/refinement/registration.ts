@@ -1,0 +1,268 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import {
+  compileDeclaration, isPoint, loadModel, pointKey, pointsEqual, CollectionPoint, RecordPoint, resolveModelDescriptor, selectDeclaration,
+  type DescriptorRef, type EvaluationScope, type ModelLoadRequest, type Point, type ResolvedModel,
+} from "@archeonis/unvibe-language";
+
+export type ArtifactRef = Readonly<{ locator: string; revision: string; contentDigest: string }>;
+export type AdapterRef = Readonly<{ id: string; digest: string; target: string }>;
+export type Endpoint = Readonly<{ kind: "model"; descriptor: DescriptorRef }> |
+  Readonly<{ kind: "artifact"; descriptor: DescriptorRef; artifact: ArtifactRef; adapter: AdapterRef }>;
+export type ClaimArgument = Readonly<{ kind: "quote"; endpoint: "abstract" | "concrete" }> |
+  Readonly<{ kind: "descriptor-quote" | "model-point"; descriptor: DescriptorRef }> |
+  Readonly<{ kind: "point"; value: Point }> | Readonly<{ kind: "evidence-point"; slot: string }>;
+export type EvidenceSlot = Readonly<{ name: string; type: DescriptorRef; origin: "observation" | "witness" }>;
+export type ClaimTemplate = Readonly<{ model: string; family: DescriptorRef["symbol"]; entry?: string; arguments: readonly ClaimArgument[] }>;
+export type RefinementDeclaration = Readonly<{
+  id: string; abstract: Extract<Endpoint, { kind: "model" }>; concrete: Endpoint; claim: ClaimTemplate;
+  evidenceSlots: readonly EvidenceSlot[];
+}>;
+export type EndpointOperand = Readonly<{ index: number; path?: readonly string[]; kind: "quote" | "point" }>;
+export type ClaimRoles = Readonly<{
+  abstract: EndpointOperand; concrete: EndpointOperand;
+  /** Indices whose evidence must derive from observation or from a separately justified witness. */
+  slotOrigins?: Readonly<Record<number, EvidenceSlot["origin"]>>;
+}>;
+export type TrustedClaim = Readonly<{ model: string; family: DescriptorRef["symbol"]; roles: ClaimRoles; justification: string }>;
+export type Refinement = Readonly<{
+  digest: string; declaration: RefinementDeclaration;
+  obligations: readonly Readonly<{ kind: "slot-admission" | "claim-admission" | "endpoint-correspondence"; slot?: string }>[];
+}>;
+export type RefinementErrorCode = "model" | "artifact" | "shape" | "claim" | "slot" | "correspondence";
+export class RefinementError extends TypeError {
+  constructor(readonly code: RefinementErrorCode, message: string) { super(message); }
+}
+const reject = (code: RefinementErrorCode, message: string): never => { throw new RefinementError(code, message); };
+const hash = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
+const nonempty = (value: unknown) => typeof value === "string" && !!value.trim();
+const sameReference = (a: DescriptorRef, b: DescriptorRef) => refKey(a) === refKey(b);
+const refKey = (ref: DescriptorRef) => JSON.stringify([ref.model, ref.entry, ref.symbol.module, ref.symbol.name, ref.arguments.map(pointKey)]);
+const symbolKey = (model: string, family: DescriptorRef["symbol"]) => JSON.stringify([model, family.module, family.name]);
+
+const direct = (abstract: number, concrete: number, slotOrigins?: ClaimRoles["slotOrigins"]): ClaimRoles => ({
+  abstract: { index: abstract, kind: "quote" }, concrete: { index: concrete, kind: "quote" }, slotOrigins,
+});
+const nested = (index: number): ClaimRoles => ({
+  abstract: { index, kind: "point", path: ["abstract"] }, concrete: { index, kind: "point", path: ["concrete"] },
+  slotOrigins: { [index]: "witness" },
+});
+const builtinRoles = new Map<string, ClaimRoles>([
+  ["Refinement.Included", direct(0, 1)], ["Refinement.Covers", direct(0, 1, { 2: "witness" })],
+  ["Refinement.ActualIncluded", direct(0, 1, { 2: "observation" })],
+  ["Refinement.Witnesses", direct(0, 1, { 2: "witness", 3: "observation", 4: "witness" })],
+  ["Refinement.CoversActual", direct(0, 1, { 2: "witness", 3: "observation", 4: "witness" })],
+  ["Operation.Refines", nested(4)], ["Behavior.Refines", nested(8)],
+]);
+const standardDigests = new Map<string, string>();
+function isBundledClaim(model: ResolvedModel, name: string, path: string): boolean {
+  const byPath = new Map(model.specification.files.map((file) => [file.path, file]));
+  const pending = [path], seen = new Set<string>();
+  if (basename(path) !== `${name.toLowerCase()}.uv`) return false;
+  while (pending.length) {
+    const path = pending.pop()!;
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path)!;
+    const candidate = basename(path);
+    if (!/^[a-z]+\.uv$/.test(candidate)) return false;
+    let digest = standardDigests.get(candidate);
+    if (!digest) {
+      try { digest = hash(readFileSync(new URL(import.meta.resolve(`@archeonis/unvibe-language/stdlib/${candidate}`)), "utf8")); }
+      catch { return false; }
+      standardDigests.set(candidate, digest);
+    }
+    if (file.sourceDigest !== digest || file.imports.some((imp) => "module" in imp || imp.path !== `./${basename(imp.file)}`)) return false;
+    pending.push(...file.imports.map(({ file }) => file));
+  }
+  return true;
+}
+function checkOperationOrientation(value: Point): void {
+  const field = (value: Point, key: string): Point => value instanceof RecordPoint && Object.hasOwn(value.fields, key)
+    ? value.fields[key] : reject("correspondence", `Missing operation witness field ${key}`);
+  const keys = (value: Point) => {
+    if (!(value instanceof CollectionPoint) || value.sort !== "Set") return reject("correspondence", "Expected a set in the operation witness");
+    return new Set(value.items.map(pointKey));
+  };
+  const abstract = field(value, "abstract"), concrete = field(value, "concrete");
+  for (const [label, left, right, members] of [["H", abstract, concrete, "domain"], ["G", concrete, abstract, "outcomes"]] as const) {
+    const relation = field(value, label);
+    if (!(relation instanceof CollectionPoint) || relation.sort !== "Set") return reject("correspondence", `Expected a set for ${label}`);
+    const from = keys(field(left, members)), to = keys(field(right, members));
+    for (const pair of relation.items) {
+      if (!from.has(pointKey(field(pair, "first"))) || !to.has(pointKey(field(pair, "second")))) {
+        reject("correspondence", `Operation witness ${label} has points outside its oriented endpoints`);
+      }
+    }
+  }
+}
+function snapshot<T>(value: T): T {
+  if (value === null || typeof value !== "object" || isPoint(value)) return value;
+  if (Array.isArray(value)) return Object.freeze(value.map(snapshot)) as T;
+  return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, child]) => [key, snapshot(child)]))) as T;
+}
+
+export function createUnvibe(config: Readonly<{ trustedClaims?: readonly TrustedClaim[] }> = {}) {
+  const models = new Map<string, ResolvedModel>();
+  const registry = new WeakMap<Refinement, (supplied?: readonly SlotValue[], scope?: EvaluationScope, concreteObservation?: Point) => InstantiatedClaim>();
+  const refinements = new Map<string, Refinement>();
+  const mappings = new Map<string, TrustedClaim>();
+  for (const claim of config.trustedClaims ?? []) {
+    const key = symbolKey(claim.model, claim.family);
+    if (!nonempty(claim.justification) || mappings.has(key)) reject("claim", "Trusted claim mappings need a unique identity and justification");
+    mappings.set(key, snapshot(claim));
+  }
+  function modelFor(digest: string): ResolvedModel {
+    return models.get(digest) ?? reject("model", "Reference requires an explicitly loaded model digest");
+  }
+  function descriptor(ref: DescriptorRef, scope?: EvaluationScope) {
+    try { return resolveModelDescriptor(modelFor(ref.model), ref, scope); }
+    catch (error) { return reject("model", error instanceof Error ? error.message : "Invalid descriptor reference"); }
+  }
+  function refinement(input: RefinementDeclaration): Refinement {
+    const declaration = snapshot(input);
+    const { id, abstract, concrete, claim } = declaration;
+    if (!nonempty(id) || abstract.kind !== "model" || (concrete.kind !== "model" && concrete.kind !== "artifact")) reject("shape", "Invalid refinement identity or endpoints");
+    if (refinements.has(id)) reject("claim", `Duplicate refinement ID ${id}`);
+    if (concrete.kind === "artifact" && ![concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,
+      concrete.adapter.id, concrete.adapter.digest, concrete.adapter.target].every(nonempty)) reject("artifact", "Artifact and adapter require pinned identities and an export target");
+    for (const end of [abstract, concrete]) if (!admitted(end.descriptor)) reject("shape", "Inadmissible endpoint valuation");
+    function admitted(ref: DescriptorRef): boolean {
+      const checked = descriptor(ref).admits();
+      return checked.kind === "admission" && checked.admitted;
+    }
+    const model = modelFor(claim.model);
+    const selection = selectDeclaration(model.specification, [claim.family.module, claim.family.name], claim.entry);
+    const formed = compileDeclaration(model.specification, selection.target.id);
+    if (formed.kind !== "formed" || !formed.truthDomain || formed.parameters.length !== claim.arguments.length) {
+      return reject("claim", "Refinement must select a formed truth family with the correct arity");
+    }
+    const builtin = builtinRoles.get(`${claim.family.module}.${claim.family.name}`);
+    const roles = (builtin && isBundledClaim(model, claim.family.module, selection.target.syntax.span.file) && builtin) ||
+      mappings.get(symbolKey(claim.model, claim.family))?.roles || reject("claim", "No trusted refinement role mapping for the chosen truth family");
+    if (JSON.stringify(roles.abstract) === JSON.stringify(roles.concrete)) reject("claim", "Refinement endpoints must occupy distinct operand positions");
+    const slots = new Map<string, EvidenceSlot>();
+    for (const slot of declaration.evidenceSlots) {
+      if (!nonempty(slot.name) || slots.has(slot.name) || !["witness", "observation"].includes(slot.origin)) reject("slot", "Invalid or duplicate evidence slot");
+      if (!admitted(slot.type)) reject("slot", "Inadmissible slot descriptor valuation");
+      slots.set(slot.name, slot);
+    }
+    const used = new Set<string>();
+    const argumentKeys = claim.arguments.map((argument, index) => {
+      if (argument.kind === "evidence-point") {
+        const slot = slots.get(argument.slot) ?? reject("slot", "Unknown evidence slot");
+        if (used.has(slot.name) || slot.origin !== roles.slotOrigins?.[index]) reject("slot", "Duplicate or wrong-origin evidence slot");
+        used.add(slot.name);
+        return [argument.kind, slot.name, slot.origin, refKey(slot.type)];
+      }
+      if (concrete.kind === "artifact" && roles.slotOrigins?.[index] === "observation") reject("slot", "Artifact observations must come from an observation slot");
+      if (argument.kind === "quote") return [argument.kind, argument.endpoint];
+      if (argument.kind === "point") {
+        if (!isPoint(argument.value)) reject("shape", "Expected a canonical claim point");
+        return [argument.kind, pointKey(argument.value)];
+      }
+      if (!admitted(argument.descriptor)) reject("shape", "Inadmissible argument descriptor valuation");
+      return [argument.kind, refKey(argument.descriptor)];
+    });
+    if (used.size !== slots.size) reject("slot", "Declared evidence slots must occur exactly once");
+    if (concrete.kind === "artifact" && !roles.concrete.path?.length && !claim.arguments.some((arg, index) => arg.kind === "evidence-point" && roles.slotOrigins?.[index] === "observation")) {
+      reject("slot", "An artifact cannot refine a model without actual observation operands");
+    }
+    function getArgument(index: number, supplied: ReadonlyMap<string, SlotValue>, scope?: EvaluationScope): Point | undefined {
+      const arg = claim.arguments[index] ?? reject("correspondence", "Endpoint operand is outside the claim arity");
+      switch (arg.kind) {
+        case "point": return arg.value;
+        case "evidence-point": return supplied.get(arg.slot)?.value;
+        case "quote": return evaluateRef(declaration[arg.endpoint].descriptor, "quote", scope);
+        case "descriptor-quote": return evaluateRef(arg.descriptor, "quote", scope);
+        case "model-point": return evaluateRef(arg.descriptor, "point", scope);
+      }
+    }
+    function evaluateRef(ref: DescriptorRef, kind: "point" | "quote", scope?: EvaluationScope): Point {
+      const result = descriptor(ref, scope)[kind]();
+      return result.kind === "point" ? result.value : reject("shape", `Cannot resolve ${kind} claim argument: ${result.reason}`);
+    }
+    function checkEndpoint(name: "abstract" | "concrete", supplied: ReadonlyMap<string, SlotValue>, scope?: EvaluationScope, observed?: Point): boolean {
+      const endpoint = declaration[name], role = roles[name], arg = claim.arguments[role.index] ?? reject("correspondence", "Missing endpoint operand");
+      if (role.kind === "quote" && !role.path?.length) {
+        if ((arg.kind === "quote" && arg.endpoint === name) || (arg.kind === "descriptor-quote" && sameReference(arg.descriptor, endpoint.descriptor))) return true;
+        return reject("correspondence", `Claim quote is not the registered ${name} endpoint`);
+      }
+      if (endpoint.kind === "artifact" && arg.kind !== "evidence-point") reject("slot", "Nested artifact endpoint requires a witness assembled from acquired observations");
+      let value = getArgument(role.index, supplied, scope);
+      if (value === undefined) return false;
+      for (const label of role.path ?? []) {
+        if (!(value instanceof RecordPoint) || !Object.hasOwn(value.fields, label)) return reject("correspondence", `Missing nested ${name} endpoint`);
+        value = value.fields[label];
+      }
+      if (endpoint.kind === "artifact" && observed === undefined) return false;
+      const expected = endpoint.kind === "artifact" ? observed! : evaluateRef(endpoint.descriptor, role.kind, scope);
+      if (!pointsEqual(value, expected)) reject("correspondence", `Claim operand differs from the registered ${name} endpoint`);
+      if (endpoint.kind === "artifact") {
+        const accepted = descriptor(endpoint.descriptor, scope).member(value);
+        if (accepted.kind !== "membership" || !accepted.member) reject("correspondence", "Concrete observation is outside the registered descriptor");
+      }
+      return true;
+    }
+    const pending: Refinement["obligations"][number][] = [...slots].map(([slot]) => ({ kind: "slot-admission", slot }));
+    for (const name of ["abstract", "concrete"] as const) if (!checkEndpoint(name, new Map())) pending.push({ kind: "endpoint-correspondence" });
+    const validateArguments = (supplied: ReadonlyMap<string, SlotValue>, scope?: EvaluationScope) => {
+      const args = claim.arguments.map((_, index) => getArgument(index, supplied, scope));
+      if (args.some((arg) => arg === undefined)) reject("slot", "Unfilled claim evidence slot");
+      const selected = resolveModelDescriptor(model, { model: model.digest, symbol: claim.family, entry: claim.entry, arguments: args as Point[] }, scope);
+      const result = selected.admits();
+      if (result.kind !== "admission" || !result.admitted) reject("shape", "Claim argument admission failed");
+      if (roles === builtinRoles.get("Operation.Refines")) checkOperationOrientation(selected.args[4]);
+      return selected.args;
+    };
+    if (slots.size) {
+      const prefix: Point[] = [];
+      for (let index = 0; index < claim.arguments.length; index++) {
+        const value = getArgument(index, new Map());
+        if (value === undefined) break;
+        prefix.push(value);
+      }
+      const admission = formed.admitsPrefix(prefix);
+      if (admission.kind !== "admission" || !admission.admitted) reject("shape", "Known claim argument admission failed");
+      pending.push({ kind: "claim-admission" });
+    }
+    else validateArguments(new Map());
+    const digest = `unvibe-refinement-v1:${hash(JSON.stringify([id, refKey(abstract.descriptor), refKey(concrete.descriptor),
+      concrete.kind === "artifact" ? [concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,
+        concrete.adapter.id, concrete.adapter.digest, concrete.adapter.target] : null,
+      symbolKey(claim.model, claim.family), selection.entry, argumentKeys, roles]))}`;
+    const result = snapshot({ digest, declaration, obligations: pending }) satisfies Refinement;
+    registry.set(result, (values = [], scope, observed) => {
+      const supplied = new Map<string, SlotValue>();
+      for (const value of values) {
+        const slot = slots.get(value.name) ?? reject("slot", "Unexpected supplied evidence slot");
+        if (supplied.has(slot.name) || slot.origin !== value.origin || !isPoint(value.value)) reject("slot", "Invalid supplied evidence slot");
+        const result = descriptor(slot.type, scope).member(value.value);
+        if (result.kind !== "membership" || !result.member) reject("slot", "Evidence did not belong to its slot descriptor");
+        supplied.set(slot.name, value);
+      }
+      if (supplied.size !== slots.size) reject("slot", "Not all evidence slots were filled");
+      for (const name of ["abstract", "concrete"] as const) if (!checkEndpoint(name, supplied, scope, observed)) reject("correspondence", `No actual evidence for ${name} endpoint`);
+      return Object.freeze({ model, declarationId: selection.target.id, entry: selection.entry, args: validateArguments(supplied, scope) });
+    });
+    refinements.set(id, result);
+    return result;
+  }
+  return Object.freeze({
+    async load(request: ModelLoadRequest) {
+      const result = await loadModel(request);
+      if (result.status === "loaded") models.set(result.model.digest, result.model);
+      return result;
+    },
+    refinement,
+    list: () => Object.freeze([...refinements.values()]),
+    instantiate(refinement: Refinement, values?: readonly SlotValue[], scope?: EvaluationScope, observed?: Point): InstantiatedClaim {
+      const registered = registry.get(refinement) ?? reject("claim", "Refinement was not registered by this instance");
+      return registered(values, scope, observed);
+    },
+  });
+}
+
+export type SlotValue = Readonly<{ name: string; origin: EvidenceSlot["origin"]; value: Point }>;
+export type InstantiatedClaim = Readonly<{ model: ResolvedModel; declarationId: string; entry: string; args: readonly Point[] }>;
