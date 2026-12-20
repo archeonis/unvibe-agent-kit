@@ -8,13 +8,15 @@
   "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/check" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./legacy": { "types": "./dist/legacy.d.ts", "import": "./dist/legacy.js" },
     "./oxlint": { "types": "./dist/oxlint.d.ts", "import": "./dist/oxlint.js" },
+    "./property": { "types": "./dist/property.d.ts", "import": "./dist/property.js" },
     "./Unvibe.g4": "./dist/Unvibe.g4"
   },
   "files": ["dist/", "examples/", "tests/examples.test.ts", "tests/challenge.test.ts"],
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
   "dependencies": { "@archeonis/unvibe-language": "0.4.0" },
+  "peerDependencies": { "fast-check": ">=4.0.0" },
+  "peerDependenciesMeta": { "fast-check": { "optional": true } },
   "devDependencies": { "@types/node": "26.6.12", "fast-check": "4.11.0", "typescript": "7.0.2" },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/copy-grammar.mjs",

@@ -15,15 +15,28 @@ npm exec -- unvibe obligations review RELATION_ID OBLIGATION_ID BINDING_ID
 `--entry` and `--module-source MODULE=FILE` options. It replaces the old
 `unvibe-validate` executable.
 
-The obligations commands load exactly one of `obligations.config.mjs`, `.js`,
-`.mts` or `.ts` in the current working directory. TypeScript configuration uses
-Node's native type stripping, so keep it to erasable syntax. Default-export the result of `createObligationWorkflow()` from
-`@archeonis/unvibe-check`. Declare that package as a direct dependency if your
-project imports it. See the [relation workflow example](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/check/README.md#relation-obligations-with-the-cli).
+Obligations come in two kinds. Every typed term and refinement in `spec/**/*.uv` carries a *reasoned*
+obligation about the specification itself; `review` records that it was reasoned about and the record reopens when the
+declaration changes. A test attaches a *verified* obligation to a declaration with an `@unvibe-verifies` JSDoc tag,
+and the commands evaluate and track it. See the
+[reference](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/check/README.md#obligations-reasoning-and-verifiers).
+No configuration is needed.
 
-List and status do not write to disk. Status exits with 1 if the inventory has
-changed or an obligation lacks current corroboration. Evaluate and review
-update `proof-obligations.lock`; evaluation does not approve a review.
-Use `--json` for machine-readable output, or `list --details` to include
-statements and artifact paths. Usage or configuration errors in obligations
-commands exit with 2.
+```sh
+npm exec -- unvibe obligations scaffold Accounts.Deposit --implementation src/deposit.ts#deposit --numbers
+```
+
+`scaffold` writes a test, `tests/unvibe/accounts-deposit.test.ts`, that derives its cases and oracle from the
+specification (it needs `fast-check` installed). It never overwrites a file, and the implementation mapping it
+contains is for you to review.
+
+An optional `unvibe.json` sets `specificationRoot`, `specification`, `moduleSources` and `verification`. If exactly one
+of `obligations.config.mjs`, `.js`, `.mts` or `.ts` exists in the working directory, its default-exported
+`createObligationWorkflow()` replaces the derivation. TypeScript configuration uses Node's native type stripping, so
+keep it to erasable syntax.
+
+List and status do not write to disk. Status exits with 1 if the inventory changed or an obligation is neither
+corroborated nor reasoned; verified obligations without a verifier are open unless `--allow-unbound` is given, and
+missing reasoning is always open. Evaluate and review update `proof-obligations.lock`; evaluation never reviews. A
+reasoned obligation needs no binding id when reviewed. Use `--json` for machine-readable output, or `list --details`
+to include statements and comparisons. Usage or configuration errors in obligations commands exit with 2.

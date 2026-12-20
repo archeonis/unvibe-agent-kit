@@ -5,12 +5,12 @@ export type {
   CheckOptions, CheckReport, OracleOrigin, VerificationMethod, VerificationOracle,
 } from "./check.ts";
 export { readSpecificationFingerprint, type SpecificationBinding } from "./specification-fingerprint.ts";
-export { runVerificationPlan, type AdapterObservation, type BindingResult, type ObligationResult,
-  type VerificationAdapter, type VerificationBinding, type VerificationObligation } from "./verification-plan.ts";
-export { checkVerificationLock, runLockedVerificationPlan, writeVerificationLock,
-  type VerificationFileOptions, type VerificationLockCheck, type VerificationLockWriteOptions } from "./verification-files.ts";
-export { deriveResultMembershipObligations, deriveResultMembershipPlan, type ResultMembershipObligation, type ResultMembershipObligationOptions, type ResultMembershipPlanOptions } from "./result-membership.ts";
-export { createObligationWorkflow, type ObligationBinding, type ObligationCorrespondence, type ObligationOutcome, type ObligationRelation, type ObligationReview } from "./obligations.ts";
+export { createObligationWorkflow, expandTrackedPaths, type ObligationBinding, type ObligationCorrespondence, type ObligationDefinition,
+  type ObligationKind, type ObligationOutcome, type ObligationRelation, type ObligationReview } from "./obligations.ts";
+export { deriveReasonedObligations, type ReasonedObligationOptions } from "./reasoned-obligations.ts";
 export { formatObligationList, formatObligationStatus } from "./obligation-format.ts";
 export { bindNodeTest, type NodeTestBindingOptions } from "./node-test-binding.ts";
+export { createAutoWorkflow, deriveAnnotatedRelations, type AnnotatedSettings } from "./annotated-obligations.ts";
+export { scaffoldPropertyTest, type PropertyScaffoldOptions } from "./property-scaffold.ts";
+export { scanVerificationAnnotations, type VerificationAnnotation } from "./annotation-scanner.ts";
 export * from "@archeonis/unvibe-language";

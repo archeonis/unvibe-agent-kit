@@ -1,0 +1,23 @@
+describe "Obligations relate canonical declarations to the code that implements them. A reasoned obligation concerns the specification itself and is closed by a review that holds the declaration's fingerprint. A verified obligation relates a declaration to code and exists only where a test attaches to it; a binding names the mechanism that collects evidence. Results describe evidence, not proofs."
+module Obligations
+    describe "Only typed terms and declared refinements carry reasoned obligations, the language's default obligations. Reasoned obligations have no verifier and no evaluation. A review closes one while the declaration, its description and the declarations it references are unchanged; comments, layout and unrelated declarations do not reopen it."
+    predicate DerivesReasonedObligation(kind : String) = kind in set["term", "refinement"] end predicate
+
+    describe "A verified obligation is corroborated only when at least one binding exists, every binding passed, every review matches the current definition, subject, reference and verifier, and the latest evaluation was made against the same inputs. A violation challenges it. A skipped, missing, timed-out or stale result never corroborates, and a changed input is drift, not a violation."
+    predicate AdmitsCurrentEvidence(passed : Bool, reviewed : Bool, current : Bool) =
+        passed = true and reviewed = true and current = true
+    end predicate
+
+    describe "A Node test binding requires each selected exact test name to execute once. Assertion failures challenge the obligation; selection gaps, skips, setup failures and process errors do not corroborate it. An Oxlint binding passes only when the effective configuration, the exact processed files and rule counts, and every diagnostic agree with the selection, with no inline override or tool error. A rule contract passes only when each selected fixture has exactly its expected file and rule diagnostics."
+    predicate AdmitsSelectedObservation(validRun : Bool, expectedObservation : Bool) =
+        validRun = true and expectedObservation = true
+    end predicate
+
+    describe "A test names the declarations it verifies in an annotation directly before its test call. Only comments are read. An unknown tag, a missing value, a misplaced annotation or a name that is no declaration is an error, and removing an annotation removes the obligation it created. An annotation attaches a verifier but never reviews it. A subject is the implementation files named by the annotation, or the project-local files its test file imports."
+    predicate AdmitsAnnotationTag(tag : String) = tag in set["verifies", "subject", "observes"] end predicate
+
+    describe "A property test derives its cases and oracle from the specification when it runs. Arguments are drawn from the parameter types and admitted by their constraints. The result must belong to the declared result type and, when the term's body is executable, equal the specification's value. A violation is an observed counterexample; everything the tool cannot judge, such as an unsupported type, a missing value mapping or a type with no admitted sample, is an error and never corroborates."
+    predicate DerivesPropertyTest(admittedInput : Bool, specificationOracle : Bool) =
+        admittedInput = true and specificationOracle = true
+    end predicate
+end module
