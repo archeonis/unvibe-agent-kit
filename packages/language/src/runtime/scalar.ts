@@ -1,8 +1,8 @@
-import type { AstDeclaration, CallArgument, Expression } from "../core/ast.ts";
+import type { AstDeclaration, CallArgument, Expression, IterationBinding } from "../core/ast.ts";
 import { SemanticStop, stop, type SemanticDiagnostic } from "../core/diagnostics.ts";
 import { atStart, type Span, type Specification } from "../core/model.ts";
 import { indexSpecification, referenceKey } from "../core/specification-index.ts";
-import { CollectionPoint, RecordPoint, listPoint, pointsEqual, setPoint, unit, type Point, type ScalarPoint } from "../core/values.ts";
+import { CollectionPoint, PointKeyBudgetError, RecordPoint, listPoint, pointKey, pointsEqual, setPoint, unit, type Point } from "../core/values.ts";
 
 export type { ScalarPoint } from "../core/values.ts";
 export type ScalarSort = "Int" | "String" | "Bool" | "Null" | "Unit";
@@ -10,8 +10,8 @@ export type PointSort = ScalarSort | "List" | "Set" | "Record";
 type Bound = PointSort | "Never";
 type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bound; restriction?: (value: Point) => boolean; element?: Descriptor; fields?: ReadonlyMap<string, Descriptor> };
 type Env = ReadonlyMap<string, Descriptor>;
-type Shape = { bound: Bound; elementBound?: ScalarSort | "Never"; fields?: ReadonlyMap<string, Shape> };
-export type PointShape = Readonly<{ sort: Bound; elementSort?: ScalarSort | "Never"; fields?: readonly Readonly<{ name: string; shape: PointShape }>[] }>;
+type Shape = { bound: Bound; element?: Shape; fields?: ReadonlyMap<string, Shape> };
+export type PointShape = Readonly<{ sort: Bound; element?: PointShape; fields?: readonly Readonly<{ name: string; shape: PointShape }>[] }>;
 type Plan = Shape & {
   fieldDependency?: true;
   point: boolean;
@@ -74,10 +74,11 @@ function commonShape(a: Shape, b: Shape): Shape | undefined {
     const shared = other && commonShape(shape, other);
     return shared ? [[label, shared] as const] : [];
   })) : undefined;
-  const elementBound = a.elementBound === "Never" ? b.elementBound : b.elementBound === "Never" || a.elementBound === b.elementBound ? a.elementBound : undefined;
-  return { bound: a.bound, fields, elementBound };
+  const element = a.element && b.element ? commonShape(a.element, b.element) : undefined;
+  return { bound: a.bound, fields, element };
 }
-function collectionPoint(node: Located, sort: "Set" | "List", items: readonly ScalarPoint[]): CollectionPoint {
+const joinElements = (a: Shape, b: Shape) => a.element && b.element ? commonShape(a.element, b.element) : undefined;
+function collectionPoint(node: Located, sort: "Set" | "List", items: readonly Point[]): CollectionPoint {
   if (items.length > 100_000) return stop("exhausted", "Collection point size budget exhausted", node.span);
   return sort === "Set" ? setPoint(items) : listPoint(items);
 }
@@ -116,11 +117,12 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
     steps = 0;
     try { return work(); } catch (error) {
       if (error instanceof SemanticStop) return error.diagnostic;
+      if (error instanceof PointKeyBudgetError) return { kind: "exhausted", reason: error.message, span };
       throw error;
     }
   }
-  function plan(node: Located, bound: Bound, isPoint: boolean, comparable: boolean, run: Plan["evaluate"], elementBound?: Shape["elementBound"], fields?: Shape["fields"]): Plan {
-    return { bound, point: isPoint, comparable, elementBound, fields, evaluate: (env) => budget(node, () => run(env)) };
+  function plan(node: Located, bound: Bound, isPoint: boolean, comparable: boolean, run: Plan["evaluate"], element?: Shape["element"], fields?: Shape["fields"]): Plan {
+    return { bound, point: isPoint, comparable, element, fields, evaluate: (env) => budget(node, () => run(env)) };
   }
   const literal = (node: Located, value: Point) => plan(node, sortOf(value)!, true, true, () => point(value));
   function requirePoint(node: Located, part: Plan, sort?: PointSort): void {
@@ -132,8 +134,8 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
   function extend(scope: ReadonlyMap<string, Plan>, name: string, value: Plan): ReadonlyMap<string, Plan> {
     return new Map([...scope, [name, value]]);
   }
-  function slot(node: Located, name: string, bound: Bound, isPoint = true, comparable = true, elementBound?: Shape["elementBound"], fields?: Shape["fields"]): Plan {
-    return plan(node, bound, isPoint, comparable, (env) => env.get(name)!, elementBound, fields);
+  function slot(node: Located, name: string, bound: Bound, isPoint = true, comparable = true, element?: Shape["element"], fields?: Shape["fields"]): Plan {
+    return plan(node, bound, isPoint, comparable, (env) => env.get(name)!, element, fields);
   }
   function form(node: Expression, scope: ReadonlyMap<string, Plan>): Plan {
     return budget(node, () => {
@@ -151,7 +153,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
             const value = actual(node.base, base.evaluate(env));
             if (!(value instanceof RecordPoint) || !Object.hasOwn(value.fields, node.label)) return invalid(node, "Expected the projected record field");
             return point(value.fields[node.label]);
-          }, field.elementBound, field.fields);
+          }, field.element, field.fields);
         }
         case "call": return application(node, node.callee, node.arguments, scope);
         case "group": return form(node.expression, scope);
@@ -164,8 +166,8 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
         case "let": {
           const { name } = node.name;
           const initial = form(node.value, scope);
-          const body = form(node.body, extend(scope, name, slot(node, name, initial.bound, initial.point, initial.comparable, initial.elementBound, initial.fields)));
-          return plan(node, body.bound, body.point, body.comparable, (env) => body.evaluate(new Map([...env, [name, initial.evaluate(env)]])), body.elementBound, body.fields);
+          const body = form(node.body, extend(scope, name, slot(node, name, initial.bound, initial.point, initial.comparable, initial.element, initial.fields)));
+          return plan(node, body.bound, body.point, body.comparable, (env) => body.evaluate(new Map([...env, [name, initial.evaluate(env)]])), body.element, body.fields);
         }
         case "if": {
           const test = form(node.condition, scope), yes = form(node.consequent, scope), no = form(node.alternative, scope);
@@ -173,7 +175,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
           const shape = commonShape(yes, no);
           if (!shape) return unsupported(node, "Formation needs a common branch bound");
           return plan(node, shape.bound, yes.point && no.point, yes.comparable && no.comparable,
-            (env) => (member(unit, test.evaluate(env)) ? yes : no).evaluate(env), shape.elementBound, shape.fields);
+            (env) => (member(unit, test.evaluate(env)) ? yes : no).evaluate(env), shape.element, shape.fields);
         }
         case "unary": {
           const operand = form(node.operand, scope);
@@ -204,51 +206,64 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
         }
         case "list": case "set": {
           const items = node.items.map((item) => form(item, scope));
-          for (const [index, item] of items.entries()) {
-            requirePoint(node.items[index], item);
-            if (item.bound === "List" || item.bound === "Set" || item.bound === "Record") return unsupported(node.items[index], "Nested collection points are not implemented");
-          }
-          const first = items[0]?.bound;
-          const elementBound = items.length === 0 ? "Never" : items.every((item) => item.bound === first) ? first as Plan["elementBound"] : undefined;
-          return plan(node, node.kind === "set" ? "Set" : "List", true, true, (env) => {
-            const values = items.map((item) => {
-              const value = actual(node, item.evaluate(env));
-              return value instanceof CollectionPoint || value instanceof RecordPoint ? invalid(node, "Expected a scalar collection element") : value;
-            });
-            return point(collectionPoint(node, node.kind === "set" ? "Set" : "List", values));
-          }, elementBound);
+          for (const [index, item] of items.entries()) requirePoint(node.items[index], item);
+          const element = items.reduce<Shape | undefined>((shape, item) => shape && commonShape(shape, item), { bound: "Never" });
+          const sort = node.kind === "set" ? "Set" : "List";
+          return plan(node, sort, true, true, (env) => point(collectionPoint(node, sort,
+            items.map((item) => actual(node, item.evaluate(env))))), element);
         }
-        case "forall": case "exists": return quantified(node, scope);
+        case "forall": case "exists": case "collect": return iterate(node, scope);
         case "binary": return binary(node, scope);
         default: return unsupported(node, `Executable semantics do not cover ${node.kind}`);
       }
     });
   }
-  function quantified(node: Extract<Expression, { kind: "forall" | "exists" }>, scope: ReadonlyMap<string, Plan>): Plan {
-    const binders = node.bindings.map((binding) => {
+  function iterate(node: Extract<Expression, { kind: "forall" | "exists" | "collect" }>, scope: ReadonlyMap<string, Plan>): Plan {
+    const binders = node.bindings.map((binding: IterationBinding) => {
       if (binding.kind !== "collection-binding") return unsupported(binding, "Typed and pattern binders are not implemented");
       const source = form(binding.source, scope);
       requireCollection(binding.source, source);
-      if (!source.elementBound) return unsupported(binding, "The collection needs a common scalar element bound");
+      if (!source.element) return unsupported(binding, "The collection needs a common element shape");
       const { name } = binding.name;
-      scope = extend(scope, name, slot(binding, name, source.elementBound));
+      scope = extend(scope, name, slot(binding, name, source.element.bound, true, true, source.element.element, source.element.fields));
       return { source, name };
     });
+    const traverse = (initial: Env, leaf: (local: Env) => void) => {
+      const visit = (index: number, local: Env): void => budget(node, () => {
+        if (index === binders.length) return leaf(local);
+        const { source, name } = binders[index];
+        for (const value of collection(node, source.evaluate(local)).items) visit(index + 1, new Map([...local, [name, point(value)]]));
+      });
+      visit(0, initial);
+    };
+    if (node.kind === "collect") {
+      if (node.yield.kind === "map") return unsupported(node, "Map comprehensions are not implemented");
+      const filter = node.where && form(node.where, scope);
+      if (filter) requireTruth(node.where!, filter);
+      const item = form(node.yield.value, scope);
+      requirePoint(node.yield.value, item);
+      const sort = node.yield.kind === "set" ? "Set" : "List";
+      return plan(node, sort, true, true, (env) => {
+        const items: Point[] = [];
+        traverse(env, (local) => {
+          if (!filter || member(unit, filter.evaluate(local))) {
+            if (items.length >= 100_000) return stop("exhausted", "Collection point size budget exhausted", node.span);
+            items.push(actual(node, item.evaluate(local)));
+          }
+        });
+        return point(collectionPoint(node, sort, items));
+      }, item);
+    }
     const body = form(node.body, scope);
     requireTruth(node.body, body);
     return plan(node, "Unit", false, true, (env) => {
       const all = node.kind === "forall";
-      const visit = (index: number, local: Env): boolean => budget(node, () => {
-        if (index === binders.length) return member(unit, body.evaluate(local));
-        const { source, name } = binders[index];
-        let verdict = all;
-        for (const value of collection(node, source.evaluate(local)).items) {
-          const matches = visit(index + 1, new Map([...local, [name, point(value)]]));
-          verdict = all ? verdict && matches : verdict || matches;
-        }
-        return verdict;
+      let verdict = all;
+      traverse(env, (local) => {
+        const holds = member(unit, body.evaluate(local));
+        verdict = all ? verdict && holds : verdict || holds;
       });
-      return truth(visit(0, env));
+      return truth(verdict);
     });
   }
   function requireCollection(node: Located, part: Plan): void {
@@ -279,23 +294,21 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
       case "union": case "intersection": case "difference": {
         requirePoint(node.left, left, "Set");
         requirePoint(node.right, right, "Set");
-        const elementBound = op !== "union" || right.elementBound === "Never" || left.elementBound === right.elementBound ? left.elementBound
-          : left.elementBound === "Never" ? right.elementBound : undefined;
+        const element = op === "union" ? joinElements(left, right) : left.element;
         return plan(node, "Set", true, true, (env) => {
           const a = collection(node, left.evaluate(env)).items, b = collection(node, right.evaluate(env)).items;
-          const keys = new Set(b);
-          return point(collectionPoint(node, "Set", op === "union" ? [...a, ...b] : a.filter((item) => keys.has(item) === (op === "intersection"))));
-        }, elementBound);
+          const keys = new Set(b.map(pointKey));
+          return point(collectionPoint(node, "Set", op === "union" ? [...a, ...b] : a.filter((item) => keys.has(pointKey(item)) === (op === "intersection"))));
+        }, element);
       }
       case "++":
         if (left.bound === "List" && right.bound === "List") {
           requirePoint(node.left, left, "List");
           requirePoint(node.right, right, "List");
-          const elementBound = left.elementBound === "Never" ? right.elementBound
-            : right.elementBound === "Never" || left.elementBound === right.elementBound ? left.elementBound : undefined;
+          const element = joinElements(left, right);
           return plan(node, "List", true, true, (env) => point(collectionPoint(node, "List", [
             ...collection(node, left.evaluate(env)).items, ...collection(node, right.evaluate(env)).items,
-          ])), elementBound);
+          ])), element);
         }
         requirePoint(node.left, left, "String");
         requirePoint(node.right, right, "String");
@@ -352,7 +365,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
       return plan(node, callee.body.bound, callee.body.point, callee.body.comparable, (env) => {
         const values = actuals.map((value) => actual(node, value.evaluate(env)));
         return callee.body.evaluate(admit(callee, values) ?? invalid(node, "Inadmissible family argument"));
-      }, callee.body.elementBound, callee.body.fields);
+      }, callee.body.element, callee.body.fields);
     }
     if (primitive.has(name)) {
       if (arguments_) return invalid(node, `${name} is not a family`);
@@ -362,8 +375,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
     if (name === "List" || name === "Set") {
       if (args.length !== 1) return invalid(node, `${name} requires one element descriptor`);
       const element = argument(args[0]);
-      if (element.bound === "Set" || element.bound === "List" || element.bound === "Record") return unsupported(node, "Nested collection domains are not implemented");
-      return plan(node, name, false, element.comparable, (env) => ({ kind: "domain", bound: name, element: element.evaluate(env) }), element.bound);
+      return plan(node, name, false, element.comparable, (env) => ({ kind: "domain", bound: name, element: element.evaluate(env) }), element);
     }
     if (name === "keys" && args.length === 1) {
       const source = argument(args[0]);
@@ -372,7 +384,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
         const value = actual(node, source.evaluate(env));
         if (!(value instanceof RecordPoint)) return invalid(node, "Expected a record point");
         return point(collectionPoint(node, "Set", Object.keys(value.fields)));
-      }, "String");
+      }, { bound: "String" });
     }
     if (name === "cardinality") {
       if (args.length !== 1) return invalid(node, "cardinality requires one collection point");
@@ -390,12 +402,12 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
       const base = argument(args[0]);
       const variable = binder.parameters[0].name;
       const predicateNode = binder.body;
-      const predicate = form(predicateNode, extend(scope, variable, slot(binder, variable, base.bound, true, true, base.elementBound, base.fields)));
+      const predicate = form(predicateNode, extend(scope, variable, slot(binder, variable, base.bound, true, true, base.element, base.fields)));
       requireTruth(predicateNode, predicate);
       return plan(node, base.bound, false, false, (env) => {
         const descriptor = base.evaluate(env);
         return { kind: "domain", bound: base.bound, restriction: (value) => member(value, descriptor) && member(unit, predicate.evaluate(new Map([...env, [variable, point(value)]]))) };
-      }, base.elementBound, base.fields);
+      }, base.element, base.fields);
     }
     return unsupported(node, `Executable semantics do not cover ${name}`);
   }
@@ -414,7 +426,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
           if (scope.has(name)) return invalid(parameter, `Duplicate parameter ${name}`);
           const domain = form(parameter.domain, scope);
           if (domain.bound === "Never") return unsupported(parameter.domain, "An empty parameter bound has no scalar sort");
-          scope = extend(scope, name, slot(parameter, name, domain.bound, true, true, domain.elementBound, domain.fields));
+          scope = extend(scope, name, slot(parameter, name, domain.bound, true, true, domain.element, domain.fields));
           formals.push({ name, domain, node: parameter });
         }
         const result = node.result && form(node.result, scope);
@@ -441,7 +453,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
   }
 
   function publicShape(shape: Shape): PointShape {
-    return { sort: shape.bound, ...(shape.elementBound ? { elementSort: shape.elementBound } : {}),
+    return { sort: shape.bound, ...(shape.element ? { element: publicShape(shape.element) } : {}),
       ...(shape.fields ? { fields: [...shape.fields].map(([name, field]) => ({ name, shape: publicShape(field) })) } : {}) };
   }
   const target = declarations.get(declarationId);

@@ -100,7 +100,7 @@ test("finite collection expressions agree with independent set and list models",
   type Same(a:Set(Int), b:Set(Int)) = a = b end type
   type Literal = set[1, 1, 2] end type
   type Empty = forall x in [] where x >= 0 end forall end type
-  type Unsupported = Set(List(Int)) end type`);
+  type Unsupported = Map(Int,Int) end type`);
   const formed = (name: string) => {
     const result = prepare(name);
     assert.equal(result.kind, "formed");
@@ -163,4 +163,34 @@ test("record points are exact, product domains are open, and projections use gua
   assert.equal(prepare("Extra").kind, "invalid-model");
   assert.equal(prepare("BadPoint").kind, "invalid-model");
   assert.equal(prepare("Dependent").kind, "unsupported");
+});
+
+
+test("structured comprehensions, set operations and nested membership use point identity", async (t) => {
+  const prepare = await compile(t, `type Edge = product source:Int, target:Int end product end type
+  type Edges(xs:List(Int)):Set(Edge) = collect set x in xs where x >= 0 yield record source:x, target:x+1 end record end collect end type
+  type Existing(a:Set(Edge), b:Set(Edge)):Set(Edge) = a intersection b end type
+  type Ordered(xs:Set(Int)):List(Int) = collect list x in xs yield x end collect end type
+  type Forward(xs:Set(Edge)) = forall e in xs where e.source < e.target end forall end type
+  type Matrix = List(List(Int)) end type`);
+  const formed = (name: string) => {
+    const result = prepare(name);
+    assert.equal(result.kind, "formed");
+    return result;
+  };
+  const edges = formed("Edges"), existing = formed("Existing"), ordered = formed("Ordered"), forward = formed("Forward"), matrix = formed("Matrix");
+  fc.assert(fc.property(fc.array(fc.bigInt({ min: -20n, max: 20n })), (ns) => {
+    const expected = [...new Set(ns.filter((n) => n >= 0n))];
+    const actual = edges.point([listPoint(ns)]);
+    assert.equal(actual.kind, "point");
+    const independentlyBuilt = setPoint(expected.map((n) => recordPoint({ target: n + 1n, source: n })));
+    assert.ok(pointsEqual(actual.value, independentlyBuilt));
+    const shared = existing.point([actual.value, independentlyBuilt]);
+    assert.equal(shared.kind, "point");
+    assert.ok(pointsEqual(shared.value, actual.value));
+    assert.deepEqual(forward.truth([actual.value]), { kind: "truth", value: true });
+    assert.deepEqual(ordered.point([setPoint(ns)]), { kind: "point", value: listPoint([...new Set(ns)].sort((a, b) => a < b ? -1 : a > b ? 1 : 0)) });
+    assert.deepEqual(matrix.member([], listPoint([listPoint(ns)])), { kind: "membership", member: true });
+    assert.deepEqual(matrix.member([], listPoint([setPoint(ns)])), { kind: "membership", member: false });
+  }));
 });
