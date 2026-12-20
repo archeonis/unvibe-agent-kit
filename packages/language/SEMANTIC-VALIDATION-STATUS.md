@@ -1,4 +1,6 @@
-# Semantic validation: verification and boundaries
+# Historical semantic validation: pre-refinement migration
+
+This record covers the previous bundle and validation work. It is superseded by the [refinement migration acceptance record](../../REFINEMENT-ACCEPTANCE.md), which records the candidate 0.3 bundle, installed artifact verification, and current evidence boundaries.
 
 This record evaluates the [completion plan](SEMANTIC-VALIDATION-PLAN.md) against the implementation. It distinguishes implemented, tested judgments from obligations that have not been independently established. The [baseline inventory](tests/fixtures/SEMANTIC-INVENTORY.md) remains available for comparison.
 
