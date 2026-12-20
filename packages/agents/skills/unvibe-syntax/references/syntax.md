@@ -32,4 +32,4 @@ end module
 - Calls, field projection and indexing bind tighter than unary minus, then `*`, then `+`, `-`, and `++`, then infix set operations. Comparisons sit below these. `not`, `and`, `or`, `implies`, and `iff` bind in that order. `iff` and comparisons do not chain without grouping. When a top-level `in` would terminate a `let` initializer, parenthesize the initializer.
 - `true` and `false` are Boolean literals. Use `Unit` and `Never` in truth-domain contexts. Strings use JSON escapes; standalone integers have no leading zeroes, and a negative integer is unary minus applied to a literal.
 
-`parseSpecification(source, file)` retains tokens and ordered trivia with UTF-16 offsets. `unvibe parse-v8 FILE.uv8` checks syntax only; use `unvibe validate --language v8` for linkage and supported structural checks.
+`parseSpecification(source, file)` retains tokens and ordered trivia with UTF-16 offsets. `unvibe parse-v8 FILE.uv8` checks syntax only; use `unvibe validate` for linkage and supported structural checks.

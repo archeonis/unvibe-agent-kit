@@ -1,6 +1,6 @@
 ---
 name: unvibe-syntax
-description: "Explain, write, and repair Unvibe .uv syntax. Use for grammar, spelling, declaration and expression forms, operator precedence, syntax examples, and lexer or parser errors; not for model design or semantic validation."
+description: "Explain, write, and repair Unvibe .uv8 syntax. Use for grammar, spelling, declaration and expression forms, operator precedence, syntax examples, and lexer or parser errors; not for model design or semantic validation."
 ---
 
 # Unvibe syntax

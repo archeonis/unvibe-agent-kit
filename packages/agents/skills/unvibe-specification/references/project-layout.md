@@ -6,35 +6,35 @@ Use this convention when creating, naming, moving or linking canonical specifica
 
 The project root is the root of the application, library or workspace package being specified, not necessarily the Git repository root. Discover it from the existing package configuration, specifications and tests; ask the user if semantic ownership is materially unclear. A nested package ordinarily owns its own spec/ and tests/ directories. A deliberately shared system-level specification may have its own explicit owner.
 
-Place canonical source files under the owning project's spec/ directory, with the .uv extension. Keep tests, fixtures, alternative test-only specifications and implementation outside that canonical specification tree. For applicable tests, [mirror its semantic grouping in the test tree](../../unvibe-verification/references/test-layout.md), not the implementation, dependency or standard-library tree. Do not create empty mirrors. Treat the canonical specification as the source of requirements. The physical directory layout does not determine module visibility or dependency semantics.
+Place canonical source files under the owning project's spec/ directory, with the .uv8 extension. Keep tests, fixtures, alternative test-only specifications and implementation outside that canonical specification tree. For applicable tests, [mirror its semantic grouping in the test tree](../../unvibe-verification/references/test-layout.md), not the implementation, dependency or standard-library tree. Do not create empty mirrors. Treat the canonical specification as the source of requirements. The physical directory layout does not determine module visibility or dependency semantics.
 
 ## Suggested layout
 
-A small library may have a single spec/library.uv. Introduce folders only when they help semantic navigation or distinct ownership. Example for a larger application:
+A small library may have a single spec/library.uv8. Introduce folders only when they help semantic navigation or distinct ownership. Example for a larger application:
 
 ```text
 project/
 ├── spec/
-│   ├── system.uv
+│   ├── system.uv8
 │   ├── architecture/
-│   │   ├── components.uv
-│   │   └── dependencies.uv
+│   │   ├── components.uv8
+│   │   └── dependencies.uv8
 │   ├── constraints/
-│   │   ├── performance.uv
-│   │   └── availability.uv
+│   │   ├── performance.uv8
+│   │   └── availability.uv8
 │   └── modules/
 │       ├── ordering/
-│       │   ├── ordering.uv
-│       │   └── fulfillment.uv
+│       │   ├── ordering.uv8
+│       │   └── fulfillment.uv8
 │       └── payments/
-│           ├── payments.uv
-│           ├── payment-storage.uv
-│           └── payment-provider.uv
+│           ├── payments.uv8
+│           ├── payment-storage.uv8
+│           └── payment-provider.uv8
 ├── tests/
 └── src/
 ```
 
-- system.uv, when useful, describes system-level intent, contracts and composition, not a duplicate inventory of all member declarations.
+- system.uv8, when useful, describes system-level intent, contracts and composition, not a duplicate inventory of all member declarations.
 - architecture/ contains shared architecture contracts, structural constraints and component/connector relationships.
 - constraints/ contains cross-cutting quality or environment constraints that genuinely have shared semantic ownership. Keep local constraints with the declarations they govern when clearer.
 - modules/ groups application specifications by semantic responsibility, not source directory mirroring or a fixed technical layering.
@@ -44,12 +44,12 @@ Each file should hold a coherent group of declarations. Multiple explicit, uniqu
 
 ## Naming conventions
 
-For new files, use descriptive lower-kebab-case names and directories. Prefer ordering.uv, payment-storage.uv and response-time.uv over generic module1.uv, level-2.uv, misc.uv or version-numbered filenames.
+For new files, use descriptive lower-kebab-case names and directories. Prefer ordering.uv8, payment-storage.uv8 and response-time.uv8 over generic module1.uv8, level-2.uv8, misc.uv8 or version-numbered filenames.
 
 | Artifact | Default convention | Example |
 |---|---|---|
 | Directory | lower-kebab-case | payment-processing/ |
-| Specification file | lower-kebab-case.uv | payment-processing.uv |
+| Specification file | lower-kebab-case.uv8 | payment-processing.uv8 |
 | Module | PascalCase | PaymentProcessing |
 | Type | PascalCase | Payment |
 | Term | Descriptive name for a value or model | PaymentLifecycle |
@@ -65,4 +65,4 @@ Use explicit imports and the actual language version's requires/provides visibil
 
 A refinement declares a meaningful relationship between abstract and concrete contracts via the language's explicit refinement mechanism. Do not introduce fixed level numbers or mirror every implementation detail in the DSL. Modeling depth may differ by component. Keep the abstract and concrete declarations distinguishable, using separate modules/files when their ownership or lifecycle warrants it, not to satisfy a fixed folder pattern.
 
-When relocating a specification, preserve its qualified identities, update imports, check targets and documented traceability, and rerun affected validation/tests. All .uv files constituting the canonical specification should be discoverable under spec/; test-only alternate models belong in test support/fixtures, not in this tree.
+When relocating a specification, preserve its qualified identities, update imports, check targets and documented traceability, and rerun affected validation/tests. All .uv8 files constituting the canonical specification should be discoverable under spec/; test-only alternate models belong in test support/fixtures, not in this tree.

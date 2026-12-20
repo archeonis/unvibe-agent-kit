@@ -1,11 +1,11 @@
 ---
 name: unvibe-verification
-description: "Derive and maintain executable checks from canonical .uv contracts before implementing behavior; use independent oracles, explicit claim bindings, scope and appropriate test methods."
+description: "Derive and maintain executable checks from canonical .uv8 contracts before implementing behavior; use independent oracles, explicit claim bindings, scope and appropriate test methods."
 ---
 
 # Specification-derived verification
 
-Work from valid, confirmed canonical .uv contracts and the necessary public test interfaces. Do not infer the expected result from production logic. If the contract is ambiguous or incomplete, return a question to the main agent. Do not change production behavior or canonical requirements.
+Work from valid, confirmed canonical .uv8 contracts and the necessary public test interfaces. Do not infer the expected result from production logic. If the contract is ambiguous or incomplete, return a question to the main agent. Do not change production behavior or canonical requirements.
 
 - Name the exact governing claim, actual target and observation boundary. Map observed values, traces or structure to the contract before evaluating them. A binding alone is not semantic coverage; a synthetic observer test cannot substitute for a check of the governed artifact.
 - Derive the smallest independent oracle or direct rule that preserves preconditions, bounds, allowed outcomes and assumptions. Use an inline predicate when clear. Review both false acceptance and false rejection against the canonical claim. Do not copy production logic or create a project-local DSL evaluator. See [oracle derivation](references/oracle-derivation.md).
