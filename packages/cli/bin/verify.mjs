@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { compileDeclaration, listPoint, mapPoint, recordPoint, selectDeclaration, setPoint, unit, validateProject, variantPoint, verifySelection } from "@archeonis/unvibe-language";
+import { decodePoint, loadModel, setPoint, verifySelection } from "@archeonis/unvibe-language";
 
 export async function verify(args) {
   const { values } = parseArgs({ args, options: {
@@ -18,31 +18,14 @@ export async function verify(args) {
     if (split <= 0 || !mapping.slice(split + 1) || moduleSources.has(mapping.slice(0, split))) throw new Error(`Invalid module source: ${mapping}`);
     moduleSources.set(mapping.slice(0, split), mapping.slice(split + 1));
   }
-  const spec = await validateProject({ projectRoot: values.root, entries: [values.entry], moduleSources });
-  const point = (raw, depth = 0) => {
-    if (depth >= 96) throw new Error("Verification point depth budget exhausted");
-    const child = (value) => point(value, depth + 1);
-    if (raw === null || typeof raw === "string" || typeof raw === "boolean") return raw;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).length !== 1) throw new Error("Expected a canonical tagged verification point");
-    if (typeof raw.int === "string" && /^-?(?:0|[1-9][0-9]*)$/.test(raw.int) && raw.int.length <= 1235) return BigInt(raw.int);
-    if (raw.unit === true) return unit;
-    if (Array.isArray(raw.list)) return listPoint(raw.list.map(child));
-    if (Array.isArray(raw.set)) return setPoint(raw.set.map(child));
-    if (raw.record && typeof raw.record === "object" && !Array.isArray(raw.record)) return recordPoint(Object.entries(raw.record).map(([name, value]) => [name, child(value)]));
-    if (Array.isArray(raw.map)) return mapPoint(raw.map.map((entry) => {
-      if (!Array.isArray(entry) || entry.length !== 2) throw new Error("Expected a two-element map entry");
-      return [child(entry[0]), child(entry[1])];
-    }));
-    if (Array.isArray(raw.variant) && raw.variant.length === 2 && typeof raw.variant[0] === "string") return variantPoint(raw.variant[0], child(raw.variant[1]));
-    if (typeof raw.code === "string") {
-      const { target } = selectDeclaration(spec, raw.code);
-      const declaration = compileDeclaration(spec, target.id);
-      const result = declaration.kind === "formed" ? declaration.point([]) : declaration;
-      if (result.kind !== "point" || !Object.hasOwn(result.value ?? {}, "level")) throw new Error(`${raw.code} did not return a quoted descriptor`);
-      return result.value;
-    }
-    throw new Error("Invalid verification point encoding");
-  };
+  const loaded = await loadModel({ projectRoot: values.root ?? process.cwd(), specification: values.entry, moduleSources });
+  if (loaded.status !== "loaded") {
+    console.log(JSON.stringify(loaded));
+    process.exitCode = 1;
+    return;
+  }
+  const spec = loaded.model.specification;
+  const point = (raw) => decodePoint(JSON.stringify(raw), { models: [loaded.model] });
   if (request.args !== undefined && !Array.isArray(request.args)) throw new Error("Verification arguments must be an array");
   let scope;
   if (request.scope !== undefined) {

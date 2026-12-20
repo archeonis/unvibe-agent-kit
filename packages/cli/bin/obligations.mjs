@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { formatObligationList, formatObligationStatus } from "@archeonis/unvibe-check";
+import { formatObligationList, formatObligationStatus } from "@archeonis/unvibe-verification";
 
 const settingsKeys = new Set(["specificationRoot", "specification", "moduleSources", "verification", "truthClaims"]);
 const methods = ["list", "status", "evaluate", "review"];
@@ -23,7 +23,7 @@ async function loadWorkflow() {
   const candidates = ["mjs", "js", "mts", "ts"].map((extension) => resolve(`obligations.config.${extension}`)).filter(existsSync);
   if (candidates.length > 1) throw new Error(`Ambiguous obligations configuration: ${candidates.join(", ")}`);
   if (!candidates.length) {
-    const { createAutoWorkflow } = await import("@archeonis/unvibe-check");
+    const { createAutoWorkflow } = await import("@archeonis/unvibe-verification");
     return createAutoWorkflow({ projectRoot: process.cwd(), ...readSettings() });
   }
   const [config] = candidates;
@@ -46,7 +46,7 @@ export async function run([command, ...args], help) {
     if (values.help) return console.log(help);
     if (command === "scaffold") {
       if (positionals.length !== 1 || !values.implementation) throw new Error("Expected MODULE.TERM --implementation path/to/file.ts#exportName [--numbers] [--out FILE]");
-      const { scaffoldPropertyTest } = await import("@archeonis/unvibe-check");
+      const { scaffoldPropertyTest } = await import("@archeonis/unvibe-verification");
       const { path } = await scaffoldPropertyTest({ projectRoot: process.cwd(), ...readSettings(), declaration: positionals[0],
         implementation: values.implementation, numbers: values.numbers, output: values.out });
       console.log(`Wrote ${path}. Review the implementation mapping, then run: unvibe obligations evaluate`);

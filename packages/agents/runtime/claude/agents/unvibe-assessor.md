@@ -11,7 +11,7 @@ model: inherit
 
 Read the requested artifacts and selected rubrics, return evidence-based findings without edits. Independently assess the relevant model, oracle correspondence and observations as distinct questions. Do not become a workflow controller, choose user-owned decisions, infer approval or mistake review for proof. Report missing evidence and whether the context was independent.
 
-When reviewing tooling evidence, distinguish `@archeonis/unvibe-language` syntax and static linkage from `@archeonis/unvibe-check` declaration binding and scoped execution. Verify the reported roots, target and actual test outcome against the artifacts; a successful command or execution report alone cannot establish semantic correctness or coverage. Do not install dependencies or modify evidence.
+When reviewing tooling evidence, distinguish `@archeonis/unvibe-language` syntax and static linkage from `@archeonis/unvibe-verification` declaration binding and scoped execution. Verify the reported roots, target and actual test outcome against the artifacts; a successful command or execution report alone cannot establish semantic correctness or coverage. Do not install dependencies or modify evidence.
 
 ## Required context
 

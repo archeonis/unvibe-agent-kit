@@ -8,7 +8,7 @@ Run from this repository's root after installing the workspace dependencies:
 set -eu
 files=$(npm exec --offline -- tsc --project packages/language/tsconfig.build.json --listFilesOnly)
 lang_root=$(cd packages/language/src && pwd -P)
-check_root=$(cd packages/check && pwd -P)
+check_root=$(cd packages/verification && pwd -P)
 printf '%s\n' "$files" | grep -q -F "$lang_root/" || {
   printf '%s\n' 'No language source was observed' >&2
   exit 1

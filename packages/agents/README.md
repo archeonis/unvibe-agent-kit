@@ -45,12 +45,12 @@ with Node.js 26.15.0 or later and GitHub Packages configured as above, add the
 published packages that the project uses directly:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.4.0
-npm install --save-dev --save-exact @archeonis/unvibe-check@0.10.0
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.5.0
+npm install --save-dev --save-exact @archeonis/unvibe-verification@0.11.0
 ```
 
 Use `@archeonis/unvibe-cli` for `unvibe validate`, language for the parser/linker API, and check for
-specification-linked Node tests. Check brings in its pinned language dependency;
+specification-linked Node tests. Verification brings in its pinned language dependency;
 install language directly if the project invokes the validator or imports its API
 by name. See `compatibility.json` for the reference revisions.
 
