@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { posix, resolve } from "node:path";
-import { expandTrackedPaths } from "./obligations.ts";
+import { expandTrackedPaths } from "../core/tracked-paths.ts";
 
 /** A `@unvibe-*` JSDoc annotation attached to one test call. */
 export type VerificationAnnotation = Readonly<{

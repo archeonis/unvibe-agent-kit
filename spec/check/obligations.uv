@@ -1,7 +1,12 @@
 describe "Obligations relate canonical declarations to the code that implements them. A reasoned obligation concerns the specification itself and is closed by a review that holds the declaration's fingerprint. A verified obligation relates a declaration to code and exists only where a test attaches to it; a binding names the mechanism that collects evidence. Results describe evidence, not proofs."
 module Obligations
-    describe "Only typed terms and declared refinements carry reasoned obligations, the language's default obligations. Reasoned obligations have no verifier and no evaluation. A review closes one while the declaration, its description and the declarations it references are unchanged; comments, layout and unrelated declarations do not reopen it."
+    describe "In v7 only typed terms and declared refinements carry reasoned obligations by default. Reasoned obligations have no verifier and no evaluation. A review closes one while the declaration, its description and the declarations it references are unchanged; comments, layout and unrelated declarations do not reopen it."
     predicate DerivesReasonedObligation(kind : String) = kind in set["term", "refinement"] end predicate
+
+    describe "For v8 candidate entry declarations, derive a reasoned obligation for every explicit point contract and a separate reasoned obligation for each explicitly selected truth claim. An unselected unannotated declaration is not treated as a truth claim. Selection never evaluates the descriptor or establishes truth."
+    predicate DerivesV8ReasonedObligation(pointContract : Bool, selectedTruth : Bool) =
+        pointContract = true or selectedTruth = true
+    end predicate
 
     describe "A verified obligation is corroborated only when at least one binding exists, every binding passed, every review matches the current definition, subject, reference and verifier, and the latest evaluation was made against the same inputs. A violation challenges it. A skipped, missing, timed-out or stale result never corroborates, and a changed input is drift, not a violation."
     predicate AdmitsCurrentEvidence(passed : Bool, reviewed : Bool, current : Bool) =

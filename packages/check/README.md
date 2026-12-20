@@ -44,6 +44,15 @@ npm test -w @archeonis/unvibe-check
 The root `@archeonis/unvibe-check` export also re-exports the language API, and
 `@archeonis/unvibe-check/Unvibe.g4` exports the grammar.
 
+## Internal layers
+
+- `src/core/` defines observations, the verifier contract, and tracked input selection. It does not import runner implementations or the workflow.
+- `src/specification/` binds evidence to canonical declarations and derives the term oracle. `src/manual/` uses it for declaration-linked checks and alternate challenges.
+- `src/workflow/` evaluates and reviews explicit obligations and owns the lock format. `src/discovery/` builds inventories from specifications and annotations; `src/bindings/` connects concrete runners to the verifier contract.
+- `src/property/` runs or scaffolds generated tests. Only the property runner imports fast-check.
+
+The package root, `./oxlint`, and `./property` remain the public entry points.
+
 ## Link and execute a check
 
 Import `check` from `@archeonis/unvibe-check`. Supply a project-relative
@@ -89,6 +98,8 @@ and compare its verdict to an actual observation. Check both the compilation
 and evaluation discriminants before using the verdict; an unsupported result
 is not an acceptance, a rejection or an instruction to skip silently. Earlier
 manual bindings do not need to migrate.
+
+For v8 candidate sources, set `revision: "v8"` on the `check` or `challenge` definition or on an explicit obligation's `declaration`. This selects `.uv8` loading and linking; the test callback or binding still supplies the observation and verdict. Fingerprints use separate `uv8-source-v1` and `uv8-declaration-v1` namespaces. Term oracles and property tests remain on v7. For automatic v8 obligations, set `"revision": "v8"` in `unvibe.json` (default entries: `spec/**/*.uv8`). Annotated point contracts get reasoned obligations; list qualified names in `"truthClaims"` to select separate truth obligations. The same test annotations attach artifact evidence under either revision. Discovery neither evaluates the claims nor supplies finite scopes.
 
 ## Guard a manually derived test against specification changes
 

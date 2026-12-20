@@ -2,8 +2,8 @@ import { existsSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { loadSpecification } from "@archeonis/unvibe-language";
-import { expandTrackedPaths } from "./obligations.ts";
-import type { AnnotatedSettings } from "./annotated-obligations.ts";
+import { expandTrackedPaths } from "../core/tracked-paths.ts";
+import type { AnnotatedSettings } from "../discovery/annotated-obligations.ts";
 
 export type PropertyScaffoldOptions = AnnotatedSettings & Readonly<{
   /** The term to verify, as `Module.name`. */
@@ -24,6 +24,7 @@ const portable = (path: string) => path.split(sep).join("/");
  * it verifies and the implementation it exercises; reviewing the implementation mapping is the author's job.
  */
 export async function scaffoldPropertyTest(options: PropertyScaffoldOptions): Promise<Readonly<{ path: string; source: string }>> {
+  if (options.revision === "v8") throw new Error("Property scaffolding requires an executable term oracle; v8 is not supported yet");
   const root = resolve(options.projectRoot ?? process.cwd());
   const specificationRoot = resolve(options.specificationRoot ?? root);
   if (specificationRoot !== root) throw new Error("Generated property tests resolve specifications from the project root; move the specifications or run from their root");

@@ -1,12 +1,15 @@
 import { resolve } from "node:path";
-import { loadSpecification, type Declaration } from "@archeonis/unvibe-language";
+import { type Declaration } from "@archeonis/unvibe-language";
 import { scanVerificationAnnotations, type VerificationAnnotation } from "./annotation-scanner.ts";
-import { describeComparison } from "./declaration-reference.ts";
-import { bindNodeTest } from "./node-test-binding.ts";
-import { createObligationWorkflow, expandTrackedPaths, type ObligationDefinition, type ObligationRelation } from "./obligations.ts";
-import { deriveReasonedObligations } from "./reasoned-obligations.ts";
+import { describeComparison } from "../specification/declaration-reference.ts";
+import { bindNodeTest } from "../bindings/node/node-test-binding.ts";
+import { createObligationWorkflow } from "../workflow/obligations.ts";
+import { expandTrackedPaths } from "../core/tracked-paths.ts";
+import type { ObligationDefinition, ObligationRelation } from "../core/obligation.ts";
+import { specificationLoader } from "../specification/specification-fingerprint.ts";
+import { reasonedObligationsFor, type ReasonedObligationOptions } from "./reasoned-obligations.ts";
 
-export type AnnotatedSettings = Readonly<{
+export type AnnotatedSettings = Pick<ReasonedObligationOptions, "revision" | "truthClaims"> & Readonly<{
   /** Holds proof-obligations.lock and the verification files. Defaults to the working directory. */
   projectRoot?: string;
   /** Where specifications and module sources resolve from. Defaults to projectRoot. */
@@ -24,18 +27,20 @@ const defaultSpecification = ["spec/**/*.uv"];
 const defaultVerification = ["**/*.test.{ts,mts,cts,tsx,js,mjs,cjs,jsx}"];
 
 /**
- * Two kinds of obligation, by module. Every typed term and refinement carries a reasoned obligation about
- * the specification itself. A verified obligation relating a declaration to code exists only where a test
+ * Derive reasoned obligations according to the selected language revision. A verified obligation relating
+ * a declaration to code exists only where a test
  * names it with @unvibe-verifies, so code is never owed a check for model-only declarations.
  */
 export async function deriveAnnotatedRelations(settings: AnnotatedSettings = {}): Promise<readonly ObligationRelation[]> {
   const root = resolve(settings.projectRoot ?? process.cwd());
   const specificationRoot = resolve(settings.specificationRoot ?? root);
+  const load = specificationLoader(settings.revision);
+  const patterns = settings.specification ?? (settings.revision === "v8" ? ["spec/**/*.uv8"] : defaultSpecification);
   let entries: string[];
-  try { entries = expandTrackedPaths(specificationRoot, settings.specification ?? defaultSpecification); }
-  catch (cause) { throw new Error(`No specification entries found for ${(settings.specification ?? defaultSpecification).join(", ")} under ${specificationRoot}`, { cause }); }
-  const specification = { projectRoot: specificationRoot, specification: entries, moduleSources: new Map(Object.entries(settings.moduleSources ?? {})) };
-  const model = await loadSpecification(specification);
+  try { entries = expandTrackedPaths(specificationRoot, patterns); }
+  catch (cause) { throw new Error(`No specification entries found for ${(patterns).join(", ")} under ${specificationRoot}`, { cause }); }
+  const specification = { revision: settings.revision, projectRoot: specificationRoot, specification: entries, moduleSources: new Map(Object.entries(settings.moduleSources ?? {})) };
+  const model = await load(specification);
   const entryFiles = new Set(model.entries);
   const declarations = new Map<string, { declaration: Declaration; entry: string }>();
   for (const file of model.files) {
@@ -50,7 +55,7 @@ export async function deriveAnnotatedRelations(settings: AnnotatedSettings = {})
     byModule.set(module, found);
     return found;
   };
-  for (const obligation of await deriveReasonedObligations(specification)) group(String((obligation.declaration!.target as readonly string[])[0])).obligations.push(obligation);
+  for (const obligation of reasonedObligationsFor(model, { ...specification, truthClaims: settings.truthClaims })) group(String((obligation.declaration!.target as readonly string[])[0])).obligations.push(obligation);
 
   const evidence = new Map<string, Map<string, Evidence>>();
   const conformance = new Map<string, { module: string; definition: ObligationDefinition }>();
@@ -70,7 +75,7 @@ export async function deriveAnnotatedRelations(settings: AnnotatedSettings = {})
       if (!found) throw new Error(`${annotation.file}:${annotation.line}: @unvibe-verifies ${target} names no declaration in the specification entries`);
       const id = `conformance:${found.declaration.id}`;
       if (!conformance.has(id)) {
-        conformance.set(id, { module: found.declaration.segments[0], definition: { id, statement: `Observed behavior corresponds to ${target}: ${describeComparison(found.declaration)}`,
+        conformance.set(id, { module: found.declaration.segments[0], definition: { id, statement: `Observed behavior corresponds to ${target}: ${describeComparison(found.declaration, model.revision)}`,
           declaration: { ...specification, specification: entries, entry: found.entry, target: found.declaration.segments as [string, string] } } });
       }
       collect(id, annotation);

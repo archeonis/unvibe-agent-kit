@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import { loadSpecification, rules, selectDeclaration, tokens, type Declaration, type RuleNode, type Specification, type SyntaxNode } from "@archeonis/unvibe-language";
-import type { SpecificationBinding } from "./specification-fingerprint.ts";
+import { rules, selectDeclaration, tokens, type Declaration, type RuleNode, type Specification, type SyntaxNode } from "@archeonis/unvibe-language";
+import { specificationLoader, type SpecificationBinding } from "./specification-fingerprint.ts";
 
 /** A selected canonical declaration that an obligation refers to. */
 export type DeclarationReference = SpecificationBinding;
 export type ResolvedDeclaration = Readonly<{
   entry: string;
+  revision?: "v8";
   id: string;
   name: string;
   kind: Declaration["kind"];
@@ -16,7 +17,6 @@ export type ResolvedDeclaration = Readonly<{
   comparison: string;
 }>;
 
-const format = "uv-declaration-v1";
 const render = (node: SyntaxNode): string => node.kind === "token" ? node.text : node.children.map(render).join(" ");
 const flatten = (node: SyntaxNode): string[] => node.kind === "token" ? [node.text] : node.children.flatMap(flatten);
 
@@ -26,7 +26,8 @@ function body(declaration: Declaration, rule: string): string {
 }
 
 /** Describe what comparing an artifact with this declaration means, using only the declaration's own source. */
-export function describeComparison(declaration: Declaration): string {
+export function describeComparison(declaration: Declaration, revision?: Specification["revision"]): string {
+  if (revision === "v8") return `Compare the observation against the v8 descriptor ${declaration.name} = ${body(declaration, "expression")} using the supplied verifier.`;
   const syntax: RuleNode = declaration.syntax;
   switch (declaration.kind) {
     case "term": return `For inputs admitted by the term parameters, the result belongs to ${body(declaration, "valueExpression")}.`;
@@ -44,6 +45,7 @@ export function describeComparison(declaration: Declaration): string {
 }
 
 function fingerprintDeclaration(spec: Specification, target: Declaration): string {
+  const format = spec.revision === "v8" ? "uv8-declaration-v1" : "uv-declaration-v1";
   const declarations = new Map(spec.files.flatMap((file) => file.declarations).map((declaration) => [declaration.id, declaration]));
   const closure = new Map<string, Declaration>();
   const pending = [target];
@@ -68,14 +70,15 @@ export function createDeclarationResolver() {
   const loaded = new Map<string, Promise<Specification>>();
   return async (reference: DeclarationReference): Promise<ResolvedDeclaration> => {
     const projectRoot = resolve(reference.projectRoot ?? process.cwd());
-    const key = JSON.stringify([projectRoot, reference.specification, [...(reference.moduleSources ?? [])].sort()]);
+    const key = JSON.stringify([projectRoot, reference.revision ?? "v7", reference.specification, [...(reference.moduleSources ?? [])].sort()]);
     if (!loaded.has(key)) {
-      loaded.set(key, loadSpecification({ projectRoot, specification: reference.specification, moduleSources: reference.moduleSources }));
+      loaded.set(key, specificationLoader(reference.revision)({ projectRoot, specification: reference.specification, moduleSources: reference.moduleSources }));
     }
     const spec = await loaded.get(key)!;
     const { entry, target } = selectDeclaration(spec, reference.target, reference.entry);
     if (target.kind === "module") throw new TypeError(`Obligations cannot target module ${target.id}`);
-    return { entry, id: target.id, name: target.segments.join("."), kind: target.kind,
-      fingerprint: fingerprintDeclaration(spec, target), comparison: describeComparison(target) };
+    const comparison = describeComparison(target, spec.revision);
+    return { entry, ...(spec.revision ? { revision: spec.revision } : {}), id: target.id, name: target.segments.join("."), kind: target.kind,
+      fingerprint: fingerprintDeclaration(spec, target), comparison };
   };
 }

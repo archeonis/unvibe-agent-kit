@@ -1,10 +1,10 @@
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { loadSpecification, selectDeclaration, type Declaration, type DeclarationSelection, type Specification } from "@archeonis/unvibe-language";
-import { observed, type CheckObservation } from "./observation.ts";
-import { fingerprintSelection, isSpecificationFingerprint, type SpecificationBinding } from "./specification-fingerprint.ts";
+import { selectDeclaration, type Declaration, type DeclarationSelection, type Specification } from "@archeonis/unvibe-language";
+import { observed, type CheckObservation } from "../core/observation.ts";
+import { fingerprintSelection, isSpecificationFingerprint, specificationLoader, type SpecificationBinding } from "../specification/specification-fingerprint.ts";
 
-export type { CheckObservation } from "./observation.ts";
+export type { CheckObservation } from "../core/observation.ts";
 const methods = ["consistency", "exhaustive", "property", "model", "refinement", "architecture", "metric", "regression"] as const;
 const oracles = ["specification", "independent-model", "structural-rule"] as const;
 const origins = ["manual", "interpreted", "generated", "unknown"] as const;
@@ -119,7 +119,7 @@ export async function check(definition: CheckDefinition, predicate: CheckCallbac
     }
     reviewedFingerprint = definition.reviewedSpecificationFingerprint;
     if (reviewedFingerprint !== undefined && !isSpecificationFingerprint(reviewedFingerprint)) {
-      throw new TypeError("reviewedSpecificationFingerprint must be a uv-source-v1 fingerprint from readSpecificationFingerprint()");
+      throw new TypeError("reviewedSpecificationFingerprint must be a fingerprint from readSpecificationFingerprint()");
     }
     if (typeof predicate === "function") validated = predicate;
     else {
@@ -138,7 +138,7 @@ export async function check(definition: CheckDefinition, predicate: CheckCallbac
     const projectRoot = resolve(definition.projectRoot ?? process.cwd());
     const specification = definition.specification;
     details = { ...details, specification };
-    spec = await loadSpecification({ projectRoot, specification, moduleSources: definition.moduleSources });
+    spec = await specificationLoader(definition.revision)({ projectRoot, specification, moduleSources: definition.moduleSources });
   } catch (error) {
     throw fail({ kind: "setup", stage: "load" }, error);
   }
