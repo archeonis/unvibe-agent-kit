@@ -49,6 +49,7 @@ export type LoadedDocument = Omit<Document, "imports"> & Readonly<{
   imports: readonly (Import & { file: string })[];
   /** SHA-256 of the UTF-8 source text used for this parse, including alternate content. */
   sourceDigest?: string;
+  sourceText?: string;
 }>;
 export type Symbol = Readonly<{ id: string; name: string; kind: DeclarationKind | "binding"; span: Span }>;
 export type ResolvedReference = Readonly<{ segments: readonly string[]; targetId: string; span: Span }>;
@@ -65,6 +66,7 @@ export type Specification = Readonly<{
   files: readonly LoadedDocument[];
   symbols: readonly Symbol[];
   references: readonly ResolvedReference[];
+  lexicalReferences: readonly Readonly<{ bindingId: string; span: Span }>[];
   /** Bare calls with plausible sum labels, to be admitted or rejected during formation. */
   contextualCalls?: readonly Readonly<{ tag: string; span: Span; unresolved: boolean }>[];
   contracts: readonly ModuleContract[];

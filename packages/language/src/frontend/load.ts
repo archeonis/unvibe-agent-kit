@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve, sep, win32 } from "node:path";
-import { atStart, SpecificationError, SpecificationSyntaxError, type LoadedDocument, type Span, type Specification } from "../core/model.ts";
+import { dirname, isAbsolute, relative, resolve, sep, posix, win32 } from "node:path";
+import { atStart, SpecificationError, SpecificationSyntaxError, type Import, type LoadedDocument, type Span, type Specification } from "../core/model.ts";
 import { parseSpecification } from "./parse.ts";
 import { resolveDocuments } from "./resolve.ts";
+
+const { normalize, dirname: posixDirname, join: posixJoin } = posix;
 
 export type ParseFileOptions = Omit<LoadOptions, "projectRoot" | "specification" | "alternate"> & Readonly<{
   /** Import containment boundary; defaults to the entry file's directory. */
@@ -47,9 +49,6 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
   } catch (error) {
     throw new SpecificationError(`Cannot locate project root ${JSON.stringify(projectRoot)}`, entrySpan, { cause: error });
   }
-  const files = new Map<string, LoadedDocument>();
-  const rejected = new Map<string, unknown>();
-
   function withinRoot(absolute: string, span: Span): string {
     const path = relative(root, absolute);
     if (path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) {
@@ -75,43 +74,102 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
     file: (await canonical(resolve(root, alternate.file), entrySpan)).absolute,
   };
 
-  async function visit(requested: string, span: Span): Promise<string> {
+  async function requestedSource(requested: string, span: Span): Promise<SourceInput> {
     const requestedPath = withinRoot(requested, span);
     await onFile?.(requestedPath);
     const { absolute, path } = await canonical(requested, span);
     if (path !== requestedPath) await onFile?.(path);
+    return { id: path, async text() {
+      try { return await readFile(replacement?.replaces === path ? replacement.file : absolute, "utf8"); }
+      catch (error) { throw new SpecificationError(`Cannot read specification ${JSON.stringify(path)}`, span, { cause: error }); }
+    } };
+  }
+  const graph = await loadGraph(roots, (entry) => requestedSource(resolve(root, entry), atStart(entry)), async (id, imported) => {
+    const mapped = "module" in imported;
+    const path = mapped ? moduleSources?.get(imported.module) : imported.path;
+    if (path === undefined) throw new SpecificationError(`Unknown wildcard import module ${JSON.stringify(mapped && imported.module)}; add an explicit module-source mapping`, imported.span);
+    requireRelativeImport(path, imported.span);
+    return requestedSource(resolve(mapped ? root : dirname(resolve(root, id)), path), imported.span);
+  }, !!onFile);
+  if (replacement && !graph.files.some(({ path }) => path === replacement.replaces)) {
+    throw new SpecificationError("Alternate must replace a file in the specification graph", entrySpan);
+  }
+  return graph;
+}
+
+export type SourceSnapshot = Readonly<{ id: string; text: string; digest?: string }>;
+export type SourceResolver = Readonly<{
+  byPath(from: string, path: string): Promise<SourceSnapshot | undefined>;
+  byModule(module: string): Promise<readonly SourceSnapshot[]>;
+}>;
+export class SourceUnavailableError extends SpecificationError {}
+
+type SourceInput = SourceSnapshot | { id: string; text: () => Promise<string> };
+function requireRelativeImport(path: string, span: Span): void {
+  if (!path || isAbsolute(path) || win32.isAbsolute(path) || /^[a-z][a-z\d+.-]*:/i.test(path)) throw new SpecificationError("Import must be a relative file path", span);
+}
+function snapshot(source: SourceSnapshot, span: Span): SourceSnapshot {
+  requireRelativeImport(source.id, span);
+  if (!source.id.endsWith(".uv")) throw new SpecificationError("Specification paths must use the .uv extension", span);
+  if (normalize(source.id) !== source.id || source.id.startsWith("../") || source.id.includes("\\") || source.id.includes("\0")) {
+    throw new SpecificationError("Source identity must be a canonical project-relative .uv path", span);
+  }
+  if (typeof source.text !== "string") throw new SpecificationError("Source snapshot text must be a string", span);
+  return { id: source.id, text: source.text, digest: source.digest };
+}
+
+/** Resolve snapshots through the same parser and linker as the filesystem loader. */
+export async function loadSpecificationFromSources(roots: readonly SourceSnapshot[], resolver: SourceResolver): Promise<Specification> {
+  return loadGraph(roots.map((root) => snapshot(root, atStart(root.id))), async (root) => root, async (id, imported) => {
+    if ("module" in imported) {
+      const sources = await resolver.byModule(imported.module);
+      if (!sources.length) throw new SourceUnavailableError(`No source for module ${JSON.stringify(imported.module)}`, imported.span);
+      if (sources.length !== 1) throw new SpecificationError(`Ambiguous sources for module ${JSON.stringify(imported.module)}`, imported.span);
+      return snapshot(sources[0], imported.span);
+    }
+    requireRelativeImport(imported.path, imported.span);
+    const normalized = normalize(posixJoin(posixDirname(id), imported.path));
+    if (normalized === ".." || normalized.startsWith("../") || imported.path.includes("\\") || imported.path.includes("\0")) {
+      throw new SpecificationError("Specification path escapes project root", imported.span);
+    }
+    if (!normalized.endsWith(".uv")) throw new SpecificationError("Specification paths must use the .uv extension", imported.span);
+    const source = await resolver.byPath(id, imported.path);
+    if (!source) throw new SourceUnavailableError(`No source for ${JSON.stringify(imported.path)}`, imported.span);
+    return snapshot(source, imported.span);
+  });
+}
+
+async function loadGraph<T extends string | SourceSnapshot>(roots: readonly T[], rootSource: (root: T) => Promise<SourceInput>,
+  importSource: (id: string, imported: Import) => Promise<SourceInput>, tracing = false): Promise<Specification> {
+  const start = (root: T | undefined) => atStart(typeof root === "string" ? root : root?.id ?? ".");
+  if (!roots.length) throw new SpecificationError("Expected at least one specification entry", start(undefined));
+  const files = new Map<string, LoadedDocument>();
+  const rejected = new Map<string, unknown>();
+  async function visit(source: SourceInput, span: Span): Promise<string> {
+    const path = source.id;
     if (rejected.has(path)) throw rejected.get(path);
-    if (files.has(path)) return path;
+    const existing = files.get(path);
+    if (existing && typeof source.text !== "string") return path;
     try {
-      let source: string;
-      try {
-        source = await readFile(replacement?.replaces === path ? replacement.file : absolute, "utf8");
-      } catch (error) {
-        throw new SpecificationError(`Cannot read specification ${JSON.stringify(path)}`, span, { cause: error });
+      const text = typeof source.text === "string" ? source.text : await source.text();
+      const sourceDigest = createHash("sha256").update(text, "utf8").digest("hex");
+      if (("digest" in source && source.digest !== undefined && source.digest !== sourceDigest) || (existing && existing.sourceDigest !== sourceDigest)) {
+        throw new SpecificationError(`Conflicting content for source ${JSON.stringify(path)}`, span);
       }
-      const document = parseSpecification(source, path);
+      if (existing) return path;
+      const document = parseSpecification(text, path);
       const imports: LoadedDocument["imports"][number][] = [];
-      // Register before descending so cyclic file discovery is harmless.
-      const sourceDigest = createHash("sha256").update(source, "utf8").digest("hex");
-      files.set(path, { ...document, imports, sourceDigest });
+      files.set(path, { ...document, imports, sourceDigest, sourceText: text });
       let failure: LoadFailure | undefined;
       for (const imported of document.imports) {
         try {
-          const mapped = "module" in imported;
-          const sourcePath = mapped ? moduleSources?.get(imported.module) : imported.path;
-          if (mapped && sourcePath === undefined) {
-            throw new SpecificationError(`Unknown wildcard import module ${JSON.stringify(imported.module)}; add an explicit module-source mapping`, imported.span);
-          }
-          if (!sourcePath || isAbsolute(sourcePath) || win32.isAbsolute(sourcePath) || /^[a-z][a-z\d+.-]*:/i.test(sourcePath)) {
-            throw new SpecificationError("Import must be a relative file path", imported.span);
-          }
-          const file = await visit(resolve(mapped ? root : dirname(absolute), sourcePath), imported.span);
-          if (mapped && !files.get(file)!.declarations.some(({ ownerId, name }) => ownerId === null && name === imported.module)) {
+          const file = await visit(await importSource(path, imported), imported.span);
+          if ("module" in imported && !files.get(file)!.declarations.some(({ ownerId, name }) => ownerId === null && name === imported.module)) {
             throw new SpecificationError(`Mapped source ${JSON.stringify(file)} does not declare module ${JSON.stringify(imported.module)}`, imported.span);
           }
           imports.push({ ...imported, file });
         } catch (error) {
-          if (!onFile) throw error;
+          if (!tracing) throw error;
           failure = preferSyntaxFailure(failure, error);
         }
       }
@@ -122,20 +180,15 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
       throw error;
     }
   }
-
   const entries = new Set<string>();
   let failure: LoadFailure | undefined;
-  for (const entry of roots) {
-    try {
-      entries.add(await visit(resolve(root, entry), atStart(entry)));
-    } catch (error) {
-      if (!onFile) throw error;
+  for (const root of roots) {
+    try { entries.add(await visit(await rootSource(root), start(root))); }
+    catch (error) {
+      if (!tracing) throw error;
       failure = preferSyntaxFailure(failure, error);
     }
   }
   if (failure) throw failure.error;
-  if (replacement && !files.has(replacement.replaces)) {
-    throw new SpecificationError("Alternate must replace a file in the specification graph", entrySpan);
-  }
   return resolveDocuments([...entries], [...files.values()]);
 }

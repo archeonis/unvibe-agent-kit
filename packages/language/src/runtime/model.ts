@@ -1,0 +1,120 @@
+import { createHash } from "node:crypto";
+import { atStart, SpecificationError, type Specification } from "../core/model.ts";
+import type { SemanticDiagnostic } from "../core/diagnostics.ts";
+import { semanticIdentityVersion, type Point } from "../core/values.ts";
+import { loadSpecification, loadSpecificationFromSources, SourceUnavailableError, type LoadOptions, type SourceResolver, type SourceSnapshot } from "../frontend/load.ts";
+import { selectDeclaration } from "../frontend/resolve.ts";
+import { validateFormation } from "./formation.ts";
+import { compileDeclaration, type EvaluationScope, type FormedDeclaration } from "./scalar.ts";
+import { semanticEvaluatorRevision } from "./verify.ts";
+
+export const languageRevision = "8-candidate-0.3";
+export type ModelObligation = Readonly<{
+  id: string;
+  declarationId: string;
+  kind: "admission" | "inclusion" | "point";
+  /** Other obligations potentially needed by a selected valuation. Not a proof. */
+  dependencies: readonly string[];
+}>;
+export type ResolvedModel = Readonly<{
+  semanticRevision: typeof languageRevision;
+  digest: string;
+  specification: Specification;
+  sources: readonly Readonly<{ id: string; text: string; digest: string }>[];
+  obligations: readonly ModelObligation[];
+}>;
+export type ModelLoadRequest = LoadOptions | Readonly<{ roots: readonly SourceSnapshot[]; resolver: SourceResolver }>;
+export type ModelLoadResult =
+  | Readonly<{ status: "loaded"; model: ResolvedModel; obligations: readonly ModelObligation[] }>
+  | Readonly<{ status: "invalid" | "incomplete" | "execution-fault"; diagnostics: readonly SemanticDiagnostic[] }>;
+export type DescriptorRef = Readonly<{
+  model: string;
+  symbol: Readonly<{ module: string; name: string }>;
+  arguments: readonly Point[];
+  entry?: string;
+}>;
+export type DescriptorHandle = Readonly<{
+  model: string;
+  declarationId: string;
+  args: readonly Point[];
+  admits(): ReturnType<FormedDeclaration["admits"]>;
+  point(): ReturnType<FormedDeclaration["point"]>;
+  quote(): ReturnType<FormedDeclaration["quote"]>;
+  member(point: Point): ReturnType<FormedDeclaration["member"]>;
+}>;
+
+const loaded = new WeakSet<ResolvedModel>();
+function freeze<T extends object>(root: T): Readonly<T> {
+  const pending: object[] = [root];
+  const seen = new WeakSet<object>();
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (seen.has(node)) continue;
+    seen.add(node);
+    Object.freeze(node);
+    for (const value of Object.values(node)) if (value && typeof value === "object") pending.push(value);
+  }
+  return root;
+}
+function obligationsFor(spec: Specification): ModelObligation[] {
+  const checks: ModelObligation[] = [];
+  const annotations = new Map(spec.files.flatMap(({ ast }) => ast.modules.flatMap(({ declarations }) => declarations
+    .flatMap((node) => node.result ? [[node.id, JSON.stringify([node.id, node.result.kind])] as const] : []))));
+  const references = new Map<string, Specification["references"][number][]>();
+  for (const reference of spec.references) {
+    const list = references.get(reference.span.file) ?? [];
+    list.push(reference);
+    references.set(reference.span.file, list);
+  }
+  for (const { ast } of spec.files) for (const { declarations } of ast.modules) for (const declaration of declarations) {
+    const admission = declaration.parameters.map((_, index) => JSON.stringify([declaration.id, "admission", index]));
+    admission.forEach((id, index) => checks.push({ id, declarationId: declaration.id, kind: "admission", dependencies: admission.slice(0, index) }));
+    if (declaration.result) {
+      const span = declaration.span;
+      const related = (references.get(span.file) ?? []).filter(({ targetId, span: used }) => targetId !== declaration.id &&
+        used.start.offset >= span.start.offset && used.end.offset <= span.end.offset).flatMap(({ targetId }) => {
+          const annotated = annotations.get(targetId);
+          return annotated ? [annotated] : [];
+        });
+      checks.push({ id: annotations.get(declaration.id)!, declarationId: declaration.id, kind: declaration.result.kind,
+        dependencies: [...admission, ...new Set(related.sort())] });
+    }
+  }
+  return checks.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** Form an immutable source snapshot. Contract obligations remain unproved. */
+export async function loadModel(request: ModelLoadRequest): Promise<ModelLoadResult> {
+  let specification: Specification;
+  try { specification = "resolver" in request ? await loadSpecificationFromSources(request.roots, request.resolver) : await loadSpecification(request); }
+  catch (error) {
+    if (error instanceof SpecificationError) return { status: error instanceof SourceUnavailableError ? "incomplete" : "invalid",
+      diagnostics: [{ kind: error instanceof SourceUnavailableError ? "incomplete" : "invalid-model", reason: error.message, span: error.span }] };
+    return { status: "execution-fault", diagnostics: [{ kind: "execution-fault", reason: "Source resolver failed", span: atStart("<resolver>") }] };
+  }
+  const { diagnostics } = validateFormation(specification);
+  if (diagnostics.length) return { status: diagnostics.some(({ diagnostic }) => diagnostic.kind === "execution-fault") ? "execution-fault"
+    : diagnostics.some(({ diagnostic }) => diagnostic.kind === "invalid-model") ? "invalid" : "incomplete",
+    diagnostics: diagnostics.map(({ diagnostic }) => diagnostic) };
+  const files = [...specification.files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  const sources = files.map(({ path, sourceText, sourceDigest }) => ({ id: path, text: sourceText!, digest: sourceDigest! }));
+  const hash = createHash("sha256").update(JSON.stringify([languageRevision, semanticIdentityVersion, semanticEvaluatorRevision,
+    specification.entries, files.map(({ path, sourceDigest, imports }) => [path, sourceDigest, imports.map(({ file }) => file)])])).digest("hex");
+  const obligations = obligationsFor(specification);
+  const model = freeze<ResolvedModel>({ semanticRevision: languageRevision, digest: `unvibe-model-v1:${hash}`, specification, sources, obligations });
+  loaded.add(model);
+  return { status: "loaded", model, obligations: model.obligations };
+}
+
+/** Resolve a descriptor under the designated immutable model, without choosing one of its members. */
+export function resolveModelDescriptor(model: ResolvedModel, reference: DescriptorRef, scope?: EvaluationScope): DescriptorHandle {
+  if (!loaded.has(model) || reference.model !== model.digest) throw new TypeError("Descriptor reference does not match the loaded model digest");
+  const { target } = selectDeclaration(model.specification, [reference.symbol.module, reference.symbol.name], reference.entry);
+  const formed = compileDeclaration(model.specification, target.id, undefined, scope && Object.freeze({ ...scope }));
+  if (formed.kind !== "formed") throw new SpecificationError(formed.reason, formed.span);
+  if (!Array.isArray(reference.arguments) || reference.arguments.length !== formed.parameters.length) throw new TypeError("Incorrect descriptor argument count");
+  const args = Object.freeze([...reference.arguments]);
+  return Object.freeze({ model: model.digest, declarationId: target.id, args,
+    admits: () => formed.admits(args), point: () => formed.point(args), quote: () => formed.quote(args),
+    member: (point: Point) => formed.member(args, point) });
+}

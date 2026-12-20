@@ -35,6 +35,8 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
   const modules = new Map<string, AstModule>();
   const symbols: Symbol[] = [];
   const references: ResolvedReference[] = [];
+  const lexicalReferences: Specification["lexicalReferences"][number][] = [];
+  const bindings = new Map<string, Symbol>();
   const inClosure = closureMembership(entries, files);
   function record(span: Span, segments: readonly string[], targetId: string): void {
     references.push({ span, segments, targetId });
@@ -161,7 +163,10 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
         record(headSpan, [head], id);
       } else if (bareCall && sumLabels.has(head)) noteCall(head, headSpan, true);
       else throw new SpecificationError(`Unknown name ${JSON.stringify(head)}`, headSpan);
-    }, noteCall);
+    }, noteCall, {
+      define: (binding) => { bindings.set(binding.id, binding); },
+      use: (bindingId, span) => { lexicalReferences.push({ bindingId, span }); },
+    });
   }
 
   const linkedContracts: ModuleContract[] = [...contracts].map(([moduleId, { requires, provides }]) => ({
@@ -170,7 +175,7 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
   const exports = linkedContracts.flatMap(({ moduleId, provides }) => provides.map(({ targetId, segments }) => ({
     moduleId, targetId, name: segments[1],
   })));
-  return { entry: entries[0], entries, files, symbols, references, contextualCalls: [...contextualCalls.values()], contracts: linkedContracts, exports };
+  return { entry: entries[0], entries, files, symbols: [...symbols, ...bindings.values()], references, lexicalReferences, contextualCalls: [...contextualCalls.values()], contracts: linkedContracts, exports };
 }
 
 export class DeclarationNotFoundError extends SpecificationError {
