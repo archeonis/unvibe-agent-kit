@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
-import { describeValue, unit, type V8ScalarPoint, type V8ScalarSort } from "@archeonis/unvibe-language";
-import { createV8PointOracle, OracleError, type OracleOptions } from "../specification/v8-oracle.ts";
+import { describeValue, unit, type ScalarPoint, type ScalarSort } from "@archeonis/unvibe-language";
+import { createPointOracle, OracleError, type OracleOptions } from "../specification/point-oracle.ts";
 
 export type PropertyTestOptions = OracleOptions & Readonly<{
   implementation: (...args: never[]) => unknown;
   numbers?: boolean;
-  input?: (point: V8ScalarPoint, index: number) => unknown;
-  output?: (observed: unknown) => V8ScalarPoint;
+  input?: (point: ScalarPoint, index: number) => unknown;
+  output?: (observed: unknown) => ScalarPoint;
   runs?: number;
   seed?: number;
   bounds?: Readonly<{ min: bigint; max: bigint }>;
   samples?: number;
 }>;
 
-function arbitrary(sort: V8ScalarSort, bounds: { min: bigint; max: bigint }): fc.Arbitrary<V8ScalarPoint> {
+function arbitrary(sort: ScalarSort, bounds: { min: bigint; max: bigint }): fc.Arbitrary<ScalarPoint> {
   switch (sort) {
     case "Int": return fc.bigInt(bounds);
     case "Bool": return fc.boolean();
@@ -23,21 +23,21 @@ function arbitrary(sort: V8ScalarSort, bounds: { min: bigint; max: bigint }): fc
     case "Unit": return fc.constant(unit);
   }
 }
-function encode(value: V8ScalarPoint, numbers: boolean): unknown {
+function encode(value: ScalarPoint, numbers: boolean): unknown {
   if (value === unit) return undefined;
   if (!numbers || typeof value !== "bigint") return value;
   const converted = Number(value);
   if (!Number.isSafeInteger(converted)) throw new OracleError(`Cannot map Int to a safe number: ${value}`);
   return converted;
 }
-function decode(value: unknown, numbers: boolean): V8ScalarPoint {
+function decode(value: unknown, numbers: boolean): ScalarPoint {
   if (value === undefined) return unit;
   if (value === null || typeof value === "string" || typeof value === "boolean" || (!numbers && typeof value === "bigint")) return value;
   if (numbers && typeof value === "number" && Number.isSafeInteger(value)) return BigInt(value);
   throw new OracleError("The result is not a scalar point in the selected host encoding");
 }
 
-/** Test an implementation against the independent v8 point oracle, sampling only admitted argument tuples. */
+/** Test an implementation against the independent point oracle, sampling only admitted argument tuples. */
 export async function propertyTest(options: PropertyTestOptions): Promise<void> {
   const { runs = 200, samples = 20_000, bounds = { min: -1000n, max: 1000n }, numbers = false } = options;
   const configuredSeed = Number(process.env.UNVIBE_PROPERTY_SEED);
@@ -46,9 +46,9 @@ export async function propertyTest(options: PropertyTestOptions): Promise<void> 
     throw new TypeError("Invalid property test runs, samples, or bounds");
   }
   if (numbers && (options.input || options.output)) throw new TypeError("Use either numbers or custom input and output mappings");
-  const oracle = await createV8PointOracle(options);
+  const oracle = await createPointOracle(options);
   const parameters = oracle.parameters.map(({ sort }) => arbitrary(sort, bounds));
-  const tuples = parameters.length ? fc.tuple(...parameters) : fc.constant([] as V8ScalarPoint[]);
+  const tuples = parameters.length ? fc.tuple(...parameters) : fc.constant([] as ScalarPoint[]);
   const mapping = <T>(work: () => T): T => {
     try { return work(); } catch (error) { throw new OracleError("Could not map a host observation", { cause: error }); }
   };

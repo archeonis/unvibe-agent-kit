@@ -4,7 +4,7 @@ export type Edge = Readonly<{ targetId: string; span: Span }>;
 
 // Iterative DFS keeps long chains of declaration or module references off the call stack.
 export function rejectCycles(
-  graph: ReadonlyMap<string, readonly Edge[]>, label: string, relevant: (id: string) => boolean = () => true,
+  graph: ReadonlyMap<string, readonly Edge[]>, label: string,
 ): void {
   const seen = new Set<string>();
   const finished: string[] = [];
@@ -48,7 +48,6 @@ export function rejectCycles(
       }
     }
     for (const id of component) {
-      if (!relevant(id)) continue;
       const edge = graph.get(id)?.find(({ targetId }) => component.has(targetId));
       if (edge) throw new SpecificationError(`${label} involving ${id}`, edge.span);
     }

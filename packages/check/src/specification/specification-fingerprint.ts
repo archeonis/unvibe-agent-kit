@@ -11,12 +11,12 @@ export type SpecificationBinding = Readonly<{
 }>;
 
 export function isSpecificationFingerprint(value: unknown): value is string {
-  return typeof value === "string" && /^uv8-source-v1:[0-9a-f]{64}$/.test(value) && value.trim() === value;
+  return typeof value === "string" && /^unvibe-source-v1:[0-9a-f]{64}$/.test(value) && value.trim() === value;
 }
 
 // Use the graph already loaded for this execution, not a second filesystem read.
 export function fingerprintSelection(spec: Specification, { entry, target }: DeclarationSelection): string {
-  const format = "uv8-source-v1";
+  const format = "unvibe-source-v1";
   const files = new Map(spec.files.map((file) => [file.path, file]));
   const closure = new Map<string, { digest: string; imports: string[] }>();
   const pending = [entry];

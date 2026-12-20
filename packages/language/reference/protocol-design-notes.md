@@ -12,7 +12,7 @@ There is no new declaration category, source-specific AST primitive, session int
 
 ### Source notation
 
-Concrete syntax is governed by ../semantics.md and ../grammar/Unvibe_v8.g4. In addition:
+Concrete syntax is governed by ../semantics.md and ../grammar/Unvibe.g4. In addition:
 
 - recursive P . sum ... end sum denotes a guarded inductive recursive type, not a new domain constructor. Recursion of TreeOK, Expand, Erase, Conjugate, Peers and Lift is exclusively over proper source-tree children. The checker must recognize list-indexed and map-entry children under fold/comprehension as strict structural subvalues; otherwise elaborate them into a traversal with explicit child binders. Never admit recursion by an unchecked decreasing-measure assertion.
 - map key -> value, ... end map builds an immutable finite map; duplicate keys are invalid. keys/entries and map construction are Core forms. Put removes the old entry before constructing the replacement. No unspecified overwrite or collision semantics.

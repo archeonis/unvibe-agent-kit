@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 const help = `Usage: unvibe <command>
 
   validate [--semantics] [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
-  parse-v8 FILE ...  (syntax only)
+  parse FILE ...  (syntax only)
   obligations list [--json] [--details]
   obligations status [--json] [--allow-unbound]
   obligations evaluate [--json]
@@ -26,7 +26,7 @@ try {
     } });
     if (values.help) console.log(help);
     else {
-      const { validateProject, validateV8Formation } = await import("@archeonis/unvibe-language");
+      const { validateProject, validateFormation } = await import("@archeonis/unvibe-language");
       const moduleSources = new Map();
       for (const mapping of values["module-source"] ?? []) {
         const separator = mapping.indexOf("=");
@@ -36,26 +36,26 @@ try {
       }
       const graph = await validateProject({ projectRoot: values.root, entries: values.entry, moduleSources });
       if (values.semantics) {
-        const { formed, diagnostics } = validateV8Formation(graph);
+        const { formed, diagnostics } = validateFormation(graph);
         for (const { diagnostic: { kind, reason, span } } of diagnostics) {
           console.error(`${span.file}:${span.start.line}:${span.start.column}: ${kind}: ${reason}`);
         }
-        if (diagnostics.length) throw new Error(`V8 formation incomplete: ${formed} formed, ${diagnostics.length} diagnostic(s).`);
-        console.log(`Formed ${formed} v8 declaration(s) in the scalar fragment (contracts and claims not evaluated).`);
+        if (diagnostics.length) throw new Error(`formation incomplete: ${formed} formed, ${diagnostics.length} diagnostic(s).`);
+        console.log(`Formed ${formed} declaration(s) in the scalar fragment (contracts and claims not evaluated).`);
       } else {
         const checks = "syntax, linkage and structural checks only";
         console.log(`Validated ${graph.entries.length} specification entr${graph.entries.length === 1 ? "y" : "ies"} (${checks}).`);
       }
     }
-  } else if (command === "parse-v8") {
+  } else if (command === "parse") {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { help: { type: "boolean", short: "h" } } });
     if (values.help) console.log(help);
     else {
-      if (!positionals.length || positionals.some((file) => !file.endsWith(".uv"))) throw new Error("parse-v8 requires one or more .uv files");
+      if (!positionals.length || positionals.some((file) => !file.endsWith(".uv"))) throw new Error("parse requires one or more .uv files");
       const { readFile } = await import("node:fs/promises");
       const { parseSpecification } = await import("@archeonis/unvibe-language");
       for (const file of positionals) parseSpecification(await readFile(file, "utf8"), file);
-      console.log(`Parsed ${positionals.length} Unvibe 8 candidate file(s) (syntax only).`);
+      console.log(`Parsed ${positionals.length} Unvibe candidate file(s) (syntax only).`);
     }
   } else if (command === "obligations") {
     if (!args.length || args[0] === "--help" || args[0] === "-h") console.log(help);

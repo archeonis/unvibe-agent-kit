@@ -12,7 +12,7 @@ npm exec -- unvibe validate --root . --entry spec/domain.uv --module-source Tool
 
 The first command discovers `spec/**/*.uv`; repeat `--entry` to name multiple roots, and repeat `--module-source` for additional wildcard import mappings. Paths are relative to the project root. A wildcard import requires an explicit module-source mapping. Selected entries do not grant each other visibility. Use the same roots and mappings as the project.
 
-This validates v8 syntax, linkage and supported structural rules. Add `--semantics` to check supported scalar formation rules. It does not evaluate contracts or selected truth claims and cannot form every v8 descriptor.
+This validates syntax, linkage and supported structural rules. Add `--semantics` to check supported scalar formation rules. It does not evaluate contracts or selected truth claims and cannot form every descriptor.
 
 For a project-local Node script, use the same public operation as the CLI:
 

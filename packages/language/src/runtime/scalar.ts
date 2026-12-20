@@ -2,12 +2,12 @@ import type { AstDeclaration, CallArgument, Expression } from "../core/ast.ts";
 import { SemanticStop, stop, type SemanticDiagnostic } from "../core/diagnostics.ts";
 import { atStart, type Span, type Specification } from "../core/model.ts";
 import { indexSpecification, referenceKey } from "../core/specification-index.ts";
-import { unit, type UnitValue } from "../core/values.ts";
+import { unit, type ScalarPoint } from "../core/values.ts";
 
-export type V8ScalarPoint = bigint | string | boolean | null | UnitValue;
-export type V8ScalarSort = "Int" | "String" | "Bool" | "Null" | "Unit";
-type Bound = V8ScalarSort | "Never";
-type Descriptor = { kind: "point"; value: V8ScalarPoint } | { kind: "domain"; bound: Bound; restriction?: (value: V8ScalarPoint) => boolean };
+export type { ScalarPoint } from "../core/values.ts";
+export type ScalarSort = "Int" | "String" | "Bool" | "Null" | "Unit";
+type Bound = ScalarSort | "Never";
+type Descriptor = { kind: "point"; value: ScalarPoint } | { kind: "domain"; bound: Bound; restriction?: (value: ScalarPoint) => boolean };
 type Env = ReadonlyMap<string, Descriptor>;
 type Plan = {
   bound: Bound;
@@ -18,24 +18,24 @@ type Plan = {
 type Formal = { name: string; domain: Plan; node: Located };
 type Family = { formals: Formal[]; body: Plan; result?: Plan; node: Located };
 type Judgment<T> = T | SemanticDiagnostic;
-export type V8FormedDeclaration = Readonly<{
+export type FormedDeclaration = Readonly<{
   kind: "formed";
-  parameters: readonly Readonly<{ name: string; sort: V8ScalarSort }>[];
+  parameters: readonly Readonly<{ name: string; sort: ScalarSort }>[];
   /** The result domain's scalar bound, if this declaration has a point contract. */
   resultSort?: Bound;
-  admits(args: readonly V8ScalarPoint[]): Judgment<{ kind: "admission"; admitted: boolean }>;
-  point(args: readonly V8ScalarPoint[]): Judgment<{ kind: "point"; value: V8ScalarPoint }>;
-  accepts(args: readonly V8ScalarPoint[], value: V8ScalarPoint): Judgment<{ kind: "membership"; member: boolean }>;
-  member(args: readonly V8ScalarPoint[], value: V8ScalarPoint): Judgment<{ kind: "membership"; member: boolean }>;
-  truth(args: readonly V8ScalarPoint[]): Judgment<{ kind: "truth"; value: boolean }>;
+  admits(args: readonly ScalarPoint[]): Judgment<{ kind: "admission"; admitted: boolean }>;
+  point(args: readonly ScalarPoint[]): Judgment<{ kind: "point"; value: ScalarPoint }>;
+  accepts(args: readonly ScalarPoint[], value: ScalarPoint): Judgment<{ kind: "membership"; member: boolean }>;
+  member(args: readonly ScalarPoint[], value: ScalarPoint): Judgment<{ kind: "membership"; member: boolean }>;
+  truth(args: readonly ScalarPoint[]): Judgment<{ kind: "truth"; value: boolean }>;
 }>;
 
 const primitive = new Set(["Int", "String", "Bool", "Null", "Unit", "Never"]);
 type Located = { span: Span };
-const point = (value: V8ScalarPoint): Descriptor => ({ kind: "point", value });
+const point = (value: ScalarPoint): Descriptor => ({ kind: "point", value });
 const domain = (bound: Bound): Descriptor => ({ kind: "domain", bound });
 const truth = (value: boolean): Descriptor => value ? point(unit) : domain("Never");
-function sortOf(value: unknown): V8ScalarSort | undefined {
+function sortOf(value: unknown): ScalarSort | undefined {
   if (value === unit) return "Unit";
   if (value === null) return "Null";
   switch (typeof value) {
@@ -44,13 +44,13 @@ function sortOf(value: unknown): V8ScalarSort | undefined {
     case "string": return "String";
   }
 }
-function member(value: V8ScalarPoint, descriptor: Descriptor): boolean {
+function member(value: ScalarPoint, descriptor: Descriptor): boolean {
   return descriptor.kind === "point" ? value === descriptor.value
     : sortOf(value) === descriptor.bound && (descriptor.restriction?.(value) ?? true);
 }
 const invalid = (node: Located, message: string): never => stop("invalid-model", message, node.span);
 const unsupported = (node: Located, message: string): never => stop("unsupported", message, node.span);
-function actual(node: Located, descriptor: Descriptor): V8ScalarPoint {
+function actual(node: Located, descriptor: Descriptor): ScalarPoint {
   return descriptor.kind === "point" ? descriptor.value : invalid(node, "Expected a scalar point");
 }
 function integer(node: Located, descriptor: Descriptor): bigint {
@@ -63,7 +63,7 @@ function boundedInteger(node: Located, value: bigint): bigint {
 }
 
 /** Form one declaration and its transitive dependencies before exposing executable judgments. */
-export function compileV8Declaration(spec: Specification, declarationId: string): V8FormedDeclaration | SemanticDiagnostic {
+export function compileDeclaration(spec: Specification, declarationId: string): FormedDeclaration | SemanticDiagnostic {
   const span = atStart(spec.entry);
   const { declarations, references } = indexSpecification(spec);
   const compiled = new Map<string, Family>();
@@ -85,8 +85,8 @@ export function compileV8Declaration(spec: Specification, declarationId: string)
   function plan(node: Located, bound: Bound, isPoint: boolean, comparable: boolean, run: Plan["evaluate"]): Plan {
     return { bound, point: isPoint, comparable, evaluate: (env) => budget(node, () => run(env)) };
   }
-  const literal = (node: Located, value: V8ScalarPoint) => plan(node, sortOf(value)!, true, true, () => point(value));
-  function requirePoint(node: Located, part: Plan, sort?: V8ScalarSort): void {
+  const literal = (node: Located, value: ScalarPoint) => plan(node, sortOf(value)!, true, true, () => point(value));
+  function requirePoint(node: Located, part: Plan, sort?: ScalarSort): void {
     if (!part.point || (sort && part.bound !== sort)) invalid(node, `Expected ${sort ? `an ${sort}` : "a scalar"} point`);
   }
   function requireTruth(node: Located, part: Plan): void {
@@ -256,13 +256,13 @@ export function compileV8Declaration(spec: Specification, declarationId: string)
       } finally { active.delete(target.id); }
     });
   }
-  function admit(target: Family, args: readonly V8ScalarPoint[]): Env | undefined {
+  function admit(target: Family, args: readonly ScalarPoint[]): Env | undefined {
     if (!Array.isArray(args) || args.length !== target.formals.length) return stop("evaluation-error", `Expected ${target.formals.length} positional arguments`, target.node.span);
     const env = new Map<string, Descriptor>();
     for (const [index, { name, domain, node }] of target.formals.entries()) {
       const property = Object.getOwnPropertyDescriptor(args, index);
       if (!property || !("value" in property) || sortOf(property.value) === undefined) return stop("evaluation-error", "Expected a scalar point argument", node.span);
-      const value = property.value as V8ScalarPoint;
+      const value = property.value as ScalarPoint;
       if (typeof value === "bigint") boundedInteger(node, value);
       if (!member(value, domain.evaluate(env))) return undefined;
       env.set(name, point(value));
@@ -272,13 +272,13 @@ export function compileV8Declaration(spec: Specification, declarationId: string)
 
   const target = declarations.get(declarationId);
   if (!target) return { kind: "invalid-model", reason: `Unknown declaration ${declarationId}`, span };
-  return attempt<V8FormedDeclaration>(() => {
+  return attempt<FormedDeclaration>(() => {
     const formed = family(target);
     const { node, body, result, formals } = formed;
-    const admitted = (args: readonly V8ScalarPoint[]): Env => admit(formed, args) ?? stop("evaluation-error", "Arguments do not belong to their parameter domains", node.span);
+    const admitted = (args: readonly ScalarPoint[]): Env => admit(formed, args) ?? stop("evaluation-error", "Arguments do not belong to their parameter domains", node.span);
     return {
       kind: "formed" as const,
-      parameters: formals.map(({ name, domain }) => ({ name, sort: domain.bound as V8ScalarSort })),
+      parameters: formals.map(({ name, domain }) => ({ name, sort: domain.bound as ScalarSort })),
       ...(result ? { resultSort: result.bound } : {}),
       admits: (args) => attempt(() => ({ kind: "admission", admitted: admit(formed, args) !== undefined })),
       point: (args) => attempt(() => {
@@ -298,6 +298,6 @@ export function compileV8Declaration(spec: Specification, declarationId: string)
         requireTruth(node, body);
         return { kind: "truth", value: member(unit, body.evaluate(admitted(args))) };
       }),
-    } satisfies V8FormedDeclaration;
+    } satisfies FormedDeclaration;
   });
 }

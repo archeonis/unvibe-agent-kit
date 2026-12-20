@@ -31,7 +31,7 @@ for (const file of skillFiles.filter(x=>x.endsWith(".md"))) {
     const dest = resolve(dirname(file),m[1]);
     assert.ok((await stat(dest)).isFile(),"Missing reference: "+dest);
   }
-  assert.ok(!body.includes("transition implementation"),"Legacy workflow instruction: "+file);
+  assert.ok(!body.includes("transition implementation"),"Obsolete workflow instruction: "+file);
 }
 for (const [skill,guide] of [["unvibe-specification","project-layout.md"],["unvibe-syntax","syntax.md"],["unvibe-verification","test-layout.md"]]) {
   const body = await readFile(join(skillRoot,skill,"SKILL.md"),"utf8");
@@ -70,10 +70,11 @@ assert.deepEqual(marketplace.plugins,[{name:claude.name,source:{
   source:"npm",package:metadata.name,version:metadata.version,registry:metadata.publishConfig.registry,
 }}]);
 const compatibility = await readJson(join(pkg,"compatibility.json"));
-assert.equal(compatibility.languageReferenceVersion,"8");
 assert.equal(compatibility.checkApiReferenceVersion,(await readJson(join(root,"packages/check/package.json"))).version);
 assert.deepEqual(await readFile(join(skillRoot,"unvibe-specification/references/Unvibe.g4")),
-  await readFile(join(root,"packages/language/grammar/Unvibe_v8.g4")),"Packaged grammar diverges from the parser source; run npm run build:agents");
-assert.deepEqual(await readFile(join(skillRoot,"unvibe-syntax/references/Unvibe_v8.g4")),
-  await readFile(join(root,"packages/language/grammar/Unvibe_v8.g4")),"Packaged v8 grammar diverges from the parser source; run npm run build:agents");
+  await readFile(join(root,"packages/language/grammar/Unvibe.g4")),"Packaged grammar diverges from the parser source; run npm run build:agents");
+for (const [source, target] of [["language.md", "language-reference.md"], ["semantics.md", "semantics.md"]]) {
+  assert.deepEqual(await readFile(join(skillRoot,"unvibe-specification/references",target)),
+    await readFile(join(root,"packages/language/reference",source)), "Packaged language reference diverges; run npm run build:agents");
+}
 console.log("Validated shared skills, layout references, canonical agent bodies, native profiles, npm manifest, plugin and marketplace version alignment.");

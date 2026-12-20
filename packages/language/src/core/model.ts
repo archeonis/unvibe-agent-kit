@@ -30,6 +30,8 @@ export type Import = Readonly<{ path: string; span: Span } | { module: string; s
 export type Comment = Readonly<{ type: "LINE_COMMENT" | "BLOCK_COMMENT"; text: string; span: Span }>;
 export type Trivia = Comment | Readonly<{ type: "WS"; text: string; span: Span }>;
 export type Document = Readonly<{
+  ast: SourceAst;
+  trivia: readonly Trivia[];
   path: string;
   syntax: RuleNode;
   imports: readonly Import[];
@@ -44,8 +46,6 @@ export function declarationId(segments: Declaration["segments"]): string {
 }
 
 export type LoadedDocument = Omit<Document, "imports"> & Readonly<{
-  ast: SourceAst;
-  trivia: readonly Trivia[];
   imports: readonly (Import & { file: string })[];
   /** SHA-256 of the UTF-8 source text used for this parse, including alternate content. */
   sourceDigest?: string;
@@ -96,10 +96,6 @@ export function rules(node: RuleNode, rule: string): RuleNode[] {
 
 export function tokens(node: RuleNode): TokenNode[] {
   return node.children.filter((child): child is TokenNode => child.kind === "token");
-}
-
-export function has(node: RuleNode, type: string): boolean {
-  return tokens(node).some((token) => token.type === type);
 }
 
 export function tokenValue(token: TokenNode): string {

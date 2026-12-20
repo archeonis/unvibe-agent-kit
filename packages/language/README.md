@@ -1,13 +1,13 @@
 # Unvibe language
 
-`@archeonis/unvibe-language` implements Unvibe 8 candidate syntax, linking, and a documented scalar execution subset. Canonical sources use `.uv`. See the [language reference and standard library](reference/README.md), [ANTLR grammar](grammar/Unvibe_v8.g4), and [implemented semantics](SEMANTICS.md).
+`@archeonis/unvibe-language` implements Unvibe candidate syntax, linking, and a documented scalar execution subset. Canonical sources use `.uv`. See the [language reference and standard library](reference/README.md), [ANTLR grammar](grammar/Unvibe.g4), and [implemented semantics](SEMANTICS.md).
 
 ## Parse and link
 
 `parseSpecification(source, file)` returns a typed `ast` and separately preserves the concrete syntax tree, comments, and whitespace. The AST has named fields for modules, declarations, parameters, result annotations, and expressions. Expressions are discriminated by `kind`; integer literals keep exact digit strings. AST nodes carry source spans and declarations share IDs with the linker. The tokens and ordered `trivia` array cover the original source with UTF-16 offsets. Invalid syntax throws a located `SpecificationSyntaxError`. Parsing alone does not resolve or validate claims.
 
 ```sh
-npm exec -- unvibe parse-v8 spec/main.uv
+npm exec -- unvibe parse spec/main.uv
 npm exec -- unvibe validate --root .
 npm exec -- unvibe validate --root . --entry spec/main.uv --module-source Tools=vendor/tools.uv
 ```
@@ -32,16 +32,16 @@ Without `projectRoot`, the import boundary is the entry file's directory. Pass a
 ## Execute supported declarations
 
 ```ts
-import { compileV8Declaration, loadSpecification, selectDeclaration } from "@archeonis/unvibe-language";
+import { compileDeclaration, loadSpecification, selectDeclaration } from "@archeonis/unvibe-language";
 
 const spec = await loadSpecification({ projectRoot: process.cwd(), specification: "spec/main.uv" });
 const { target } = selectDeclaration(spec, ["Orders", "Limit"]);
-const oracle = compileV8Declaration(spec, target.id);
+const oracle = compileDeclaration(spec, target.id);
 if (oracle.kind !== "formed") throw new Error(oracle.reason);
 const result = oracle.member([], 4n);
 ```
 
-`validateV8Formation(spec)` checks supported formation rules across the loaded graph; the CLI equivalent is `unvibe validate --semantics`. Point computation, result membership, and truth are distinct scoped judgments. Unsupported semantics are reported explicitly and do not pass validation. For implementation tests over annotated scalar point contracts, see [`createV8PointOracle`](../check/README.md#an-oracle-from-the-specification).
+`validateFormation(spec)` checks supported formation rules across the loaded graph; the CLI equivalent is `unvibe validate --semantics`. Point computation, result membership, and truth are distinct scoped judgments. Unsupported semantics are reported explicitly and do not pass validation. For implementation tests over annotated scalar point contracts, see [`createPointOracle`](../check/README.md#an-oracle-from-the-specification).
 
 ## Standard library
 

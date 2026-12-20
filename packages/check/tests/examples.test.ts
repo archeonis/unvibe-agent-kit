@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { check, CheckError, compileV8Declaration, findDeclaration, loadSpecification, type CheckCallback, type CheckDefinition, type CheckObservations } from "@archeonis/unvibe-check";
+import { check, CheckError, compileDeclaration, findDeclaration, loadSpecification, type CheckCallback, type CheckDefinition, type CheckObservations } from "@archeonis/unvibe-check";
 import fc from "fast-check";
 import { admit, baselineAdmit, makeQueue } from "../examples/queue.ts";
 
@@ -42,7 +42,7 @@ test("regression: the off-by-one baseline fails at the actual comparison, then t
 });
 
 function deriveSizeOracle(spec: Awaited<ReturnType<typeof loadSpecification>>, targetId: string) {
-  const oracle = compileV8Declaration(spec, targetId);
+  const oracle = compileDeclaration(spec, targetId);
   assert.equal(oracle.kind, "formed");
   return oracle;
 }

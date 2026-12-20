@@ -15,14 +15,14 @@ const source = `module Counter
 end module`;
 
 async function project(t: TestContext) {
-  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-v8-property-"));
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-property-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await mkdir(join(projectRoot, "spec"));
   await writeFile(join(projectRoot, "spec/counter.uv"), source);
   return { projectRoot, specification: "spec/counter.uv", runs: 40, seed: 56 };
 }
 
-test("fast-check executes v8 point contracts only on admitted dependent tuples", async (t) => {
+test("fast-check executes point contracts only on admitted dependent tuples", async (t) => {
   const config = await project(t);
   let calls = 0;
   await propertyTest({ ...config, declaration: "Counter.Dependent", numbers: true, implementation(lo: number, x: number) {
@@ -35,7 +35,7 @@ test("fast-check executes v8 point contracts only on admitted dependent tuples",
     (error) => error instanceof assert.AssertionError && /n = 0.*differs.*specification/.test(error.message));
 });
 
-test("unavailable v8 oracle judgments never count as a conformance violation or success", async (t) => {
+test("unavailable oracle judgments never count as a conformance violation or success", async (t) => {
   const config = await project(t);
   for (const [declaration, implementation] of [
     ["Counter.Broken", () => assert.fail("must not execute an implementation for an inconsistent specification")],
@@ -45,7 +45,7 @@ test("unavailable v8 oracle judgments never count as a conformance violation or 
   ] as const) await assert.rejects(propertyTest({ ...config, declaration, implementation }), OracleError);
 });
 
-test("scaffolded v8 property tests attach artifact evidence via annotations", async (t) => {
+test("scaffolded property tests attach artifact evidence via annotations", async (t) => {
   const { projectRoot } = await project(t);
   await writeFile(join(projectRoot, "counter.ts"), "export const next = (n: number) => n + 1;");
   const options = { projectRoot, declaration: "Counter.Next", implementation: "counter.ts#next", numbers: true } as const;

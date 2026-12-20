@@ -76,7 +76,7 @@ function containsRule(node: SyntaxNode, name: string): boolean {
   return node.kind === "rule" && (node.rule === name || node.children.some((child) => containsRule(child, name)));
 }
 
-test("v8 grammar productions preserve generated tokens and trivia with exact source positions", () => {
+test("grammar productions preserve generated tokens and trivia with exact source positions", () => {
   fc.assert(fc.property(nested, leaf, fc.array(separators, { minLength: 1, maxLength: 16 }), (a, b, gaps) => {
     for (const [rule, expr] of productions(a, b)) {
       const doc = assertTape(around(expr), gaps);
@@ -85,7 +85,7 @@ test("v8 grammar productions preserve generated tokens and trivia with exact sou
   }), { numRuns: 35 });
 });
 
-test("v8 module projection retains independent names, import selectors, annotations and decoded texts", () => {
+test("module projection retains independent names, import selectors, annotations and decoded texts", () => {
   fc.assert(fc.property(identifier, identifier, identifier, text, text, fc.boolean(), (module, member, imported, description, payload, annotated) => {
     const words = ["import", JSON.stringify(payload + ".uv"), "import", imported, ".", "*", "describe", JSON.stringify(description), "module", module,
       "requires", imported, ".", member, imported, ".", "*", "end", "requires", "provides", member, "end", "provides",
@@ -99,7 +99,7 @@ test("v8 module projection retains independent names, import selectors, annotati
   }));
 });
 
-test("mixed arithmetic and logic retain their v8 precedence", () => {
+test("mixed arithmetic and logic retain their precedence", () => {
   fc.assert(fc.property(fc.tuple(fc.nat(), fc.nat(), fc.nat(), fc.nat()), ([a, b, c, d]) => {
     const doc = parseSpecification(`module Demo type Claim = ${a} + ${b} * ${c} > ${d} and not Never or Unit end type end module`, file);
     const find = (node: SyntaxNode, kind: string): SyntaxNode | undefined => {
@@ -120,7 +120,7 @@ test("mixed arithmetic and logic retain their v8 precedence", () => {
   }));
 });
 
-test("v8 rejects malformed input and legacy declaration syntax with a located error", () => {
+test("rejects malformed input and legacy declaration syntax with a located error", () => {
   fc.assert(fc.property(identifier, fc.nat(), fc.constantFrom("term", "predicate", "refinement"), (name, value, legacy) => {
     const inputs = [
       `module ${name} ${legacy} Old = Int end ${legacy} end module`,
@@ -145,7 +145,7 @@ test("v8 rejects malformed input and legacy declaration syntax with a located er
   }));
 });
 
-test("empty v8 programs retain trivia and integer tokens never lose precision", () => {
+test("empty programs retain trivia and integer tokens never lose precision", () => {
   fc.assert(fc.property(fc.array(separators, { minLength: 1, maxLength: 16 }), fc.bigInt({ min: 2n ** 54n, max: 2n ** 1024n }), (gaps, n) => {
     const empty = parseSpecification(gaps.join(""), file);
     assert.deepEqual(empty.declarations, []);
@@ -158,7 +158,7 @@ test("empty v8 programs retain trivia and integer tokens never lose precision", 
   }));
 });
 
-test("v8 parser accepts every bundled source in arbitrary order", async () => {
+test("parser accepts every bundled source in arbitrary order", async () => {
   const contents = await Promise.all(["stdlib", "examples"].map(async (dir) => {
     const files = (await readdir(new URL(`../${dir}/`, import.meta.url))).filter((name) => name.endsWith(".uv"));
     return Promise.all(files.map(async (name) => {

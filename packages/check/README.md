@@ -92,7 +92,7 @@ Neither a no-op callback, a missing specification observation, nor metadata
 such as `method: "exhaustive"`, `scope`, `oracle`, or `obligationId` proves
 any semantic claim.
 
-For interpreted observations, `compileV8Declaration(spec, target.id)` exposes the language package's supported scalar judgments. `createV8PointOracle` derives an implementation oracle for an annotated scalar contract. An unsupported judgment is not acceptance, rejection, or a skipped check.
+For interpreted observations, `compileDeclaration(spec, target.id)` exposes the language package's supported scalar judgments. `createPointOracle` derives an implementation oracle for an annotated scalar contract. An unsupported judgment is not acceptance, rejection, or a skipped check.
 
 ## Guard a manually derived test against specification changes
 
@@ -185,7 +185,7 @@ test("adds one", () => assert.equal(deposit(1), 2));
 
 | Tag | Meaning |
 | --- | --- |
-| `@unvibe-verifies Module.name` | The test verifies that code corresponds to this declaration (a v8 declaration). Repeat for several. |
+| `@unvibe-verifies Module.name` | The test verifies that code corresponds to this declaration (a declaration). Repeat for several. |
 | `@unvibe-subject path-or-glob` | The implementation files the test exercises. Without it, the project-local files that the test file imports, transitively. Add it for code a test reaches only through a subprocess. |
 | `@unvibe-observes text` | How the artifact's state is observed. Reviewed text, not checked. |
 
@@ -211,12 +211,12 @@ resolve relative to the directory that holds the specifications.
 
 ### An oracle from the specification
 
-Use `createV8PointOracle` for a declaration with an explicit scalar point contract:
+Use `createPointOracle` for a declaration with an explicit scalar point contract:
 
 ```ts
-import { createV8PointOracle } from "@archeonis/unvibe-check";
+import { createPointOracle } from "@archeonis/unvibe-check";
 
-const oracle = await createV8PointOracle({ specification: "spec/accounts.uv", declaration: ["Accounts", "Deposit"] });
+const oracle = await createPointOracle({ specification: "spec/accounts.uv", declaration: ["Accounts", "Deposit"] });
 oracle.admits([3n, 5n]);
 oracle.expected([3n, 5n]);
 oracle.accepts([3n, 5n], 8n);
@@ -231,7 +231,7 @@ The oracle consumes the typed AST and checks dependent parameter domains, exact 
 
 ### The lock
 
-Declaration references now fingerprint the typed AST rather than its token spelling. Existing declaration-bound review and evaluation records will show reference drift: evaluate and review those obligations again. Manual `readSpecificationFingerprint()` markers still track source bytes and are unchanged.
+Declaration references now fingerprint the typed AST rather than its token spelling. Existing declaration-bound review and evaluation records will show reference drift: evaluate and review those obligations again. Manual `readSpecificationFingerprint()` markers still track source bytes, but their format tag has also changed. Recreate stored markers after reviewing their bindings.
 
 Commit `proof-obligations.lock` (format `unvibe-relation-lock-v2`; an older lock is rejected with instructions to
 delete it and review again). It stores the resolved inventory, including each obligation's declaration and the
