@@ -218,19 +218,23 @@ resolve relative to the directory that holds the specifications.
 import { createTermOracle } from "@archeonis/unvibe-check";
 
 const oracle = await createTermOracle({ specification: ["spec/accounts.uv"], declaration: ["Accounts", "Deposit"] });
-oracle.parameters;          // [{ name: "balance", type: "Balance", sort: "Int" }, { name: "amount", ... }]
+oracle.parameters;          // [{ name: "balance", type: "Accounts.Balance", sort: "Int" }, { name: "amount", ... }]
 oracle.admits([3n, 5n]);    // the arguments belong to their parameter types
 oracle.accepts(8n);         // a result belongs to the declared result type
-oracle.expected([3n, 5n]);  // the specification's own value; undefined when the body is not executable
+oracle.expected([3n, 5n]);  // the specification's own value; undefined when the body is outside the interpreter's subset
 oracle.judge([3n, 5n], 8n); // { ok: true } or { ok: false, reason }
 const [balances, amounts] = oracle.candidates();  // admitted values per parameter, simplest first, with edges
 ```
 
 A hand-written or scaffolded test takes its cases from `candidates()` (or its own) and its verdict from `judge`. The
-oracle works in specification values (`bigint` for `Int`, string, boolean, `null`); mapping them to the code's
-representation is the test's part. What the oracle cannot judge throws an `OracleError` instead of returning a
-verdict: a type outside the executable subset, a type with no sampled member, wrong arity or a wrong sort. The seed is
-fixed per declaration and candidates are deterministic for a seed; `UNVIBE_PROPERTY_SEED` overrides it.
+oracle works in specification values. Scalars are `bigint`, string, boolean and `null`; a set, list, map, product or
+sum is built with `setOf`, `listOf`, `mapOf`, `productOf` and `sumOf` and compared structurally. `toHost` and
+`fromHost` convert between these and the JavaScript values that code uses (a `Set`, a `Map`, a plain object for a
+product, `{ tag, value }` for a sum, with `{ int: "number" }` when `Int` is a JavaScript number). Judging happens in
+specification values, so the conversion is the test's part. What the oracle cannot judge throws an `OracleError`
+instead of returning a verdict: a type outside the interpreter's subset, a type with no sampled member, wrong arity,
+or a host value of the wrong shape. The seed is fixed per declaration and candidates are deterministic for a seed;
+`UNVIBE_PROPERTY_SEED` overrides it.
 
 ### Tests derived from the specification
 
@@ -257,16 +261,20 @@ mapping are the only parts an author supplies. When the test runs:
 - The result must belong to the declared result type, and when the term's body is executable it must equal the
   specification's own value for the same arguments. Both oracles come from the specification and not from the code.
 - A failing case is reduced to the simplest one in the admitted values and reported as a violation, such as
-  `Accounts.Deposit(balance = 0, amount = 1) does not conform: the result -1 is not in Balance`.
+  `Accounts.Deposit(balance = 0, amount = 1) does not conform: the result -1 is not in Accounts.Balance`.
 - Anything the tool cannot judge is an error rather than a violation, and so never counts as corroboration: a type
-  outside the executable subset, a result with no specification value (use `numbers` or `output`), a type that no
-  sampled candidate satisfies, and a declaration that is not a term. An implementation that throws on an admitted
-  input is a violation.
+  outside the interpreter's subset, a result of the wrong shape (for example an array where the specification has a
+  set), a type that no sampled candidate satisfies, and a declaration that is not a term. An implementation that
+  throws on an admitted input is a violation.
 
-The executable subset covers `Int`, `String`, `Bool` and `Null`, named types that restrict them, and nullary and
-n-ary terms over these. Collections, products and sums are outside it. The seed is fixed per declaration, so an
-evaluation is reproducible; set `seed` or `UNVIBE_PROPERTY_SEED` to explore other cases. `numbers: true` maps `Int`
-to JavaScript numbers and fails on values beyond the safe range. `input` and `output` map other representations.
+Terms over `Int`, `String`, `Bool`, `Null`, `Unit`, `Set`, `List`, `Map`, products and sums, and named types that
+restrict them, are supported; see the language package's [SEMANTICS](../language/SEMANTICS.md#structured-values) for
+the subset. Candidates for structured types are built from the simplest values of their parts and then sampled, so
+the smallest counterexample is usually the simplest value. Unsupported: type-valued parameters, recursive and
+dependent types, sum construction (sum values come from code), and typed quantifiers. The seed is fixed per
+declaration, so an evaluation is reproducible; set `seed` or `UNVIBE_PROPERTY_SEED` to explore other cases. Code
+receives and returns values in the standard encoding; `numbers: true` uses JavaScript numbers for `Int` at any depth
+and fails on unsafe integers and non-integers. `input` and `output` replace the encoding.
 
 ### The lock
 

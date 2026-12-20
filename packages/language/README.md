@@ -123,7 +123,9 @@ The same `oracle.evaluate` can be used in a native test to compare the verdict
 against the actual artifact. The four inputs are a selected scope, not the
 integer domain. `compileExecutable` and `evaluateExecutable` also support
 selected scalar terms. `analyzeRefinementMembership` checks only scoped scalar
-abstraction range preservation. See [the executable subset and value encoding](SEMANTICS.md)
+abstraction range preservation. `createInterpreter` evaluates terms and predicates over structured values (sets,
+lists, maps, products and sums) and tests membership in structured types; `toHost` and the interpreter's `fromHost`
+convert between them and JavaScript values. See [the executable subset, structured values and value encoding](SEMANTICS.md)
 for unsupported constructs, limits and provenance. The v7 grammar, validator,
 and manual verification interfaces are unchanged.
 
