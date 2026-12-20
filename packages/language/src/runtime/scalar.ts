@@ -177,18 +177,65 @@ function frameKey(tag: string, parts: readonly string[]): string {
   });
   return tag + encoded.join("");
 }
-function descriptorKey(value: Descriptor, graph: readonly symbol[] = []): string {
-  return charge(undefined, () => computeDescriptorKey(value, graph));
+function descriptorKey(value: Descriptor): string {
+  return charge(undefined, () => {
+    // Keep the compact tree encoding for acyclic descriptors. Graph construction
+    // is only needed when the structural encoder encounters a bound reference.
+    const recursive = Symbol();
+    const tree = (item: Descriptor): string => charge(undefined, () => {
+      if (item.kind === "domain" && item.recursive) throw recursive;
+      return computeDescriptorKey(item, tree);
+    });
+    try { return tree(value); }
+    catch (error) { if (error !== recursive) throw error; }
+    return recursiveGraphKey(value);
+  });
 }
-function computeDescriptorKey(value: Descriptor, graph: readonly symbol[]): string {
-  const childKey = (child: Descriptor) => descriptorKey(child, graph);
-  if (value.kind === "domain" && value.recursive) {
-    const index = graph.lastIndexOf(value.recursive.id);
-    if (index >= 0) return `@${graph.length - 1 - index}`;
-    if (graph.length >= 192) throw new PointKeyBudgetError();
-    const body = descriptorKey(value.recursive.resolve(), [...graph, value.recursive.id]);
-    return `μ${body.length}:${body}`;
+function recursiveGraphKey(value: Descriptor): string {
+  const nodes: Descriptor[] = [];
+  const seen = new Map<Descriptor, number>();
+  const references = new Map<symbol, number>();
+  const resolving = new Set<symbol>();
+  function index(item: Descriptor): number {
+    if (item.kind === "domain" && item.recursive) {
+      const { id, resolve } = item.recursive;
+      const prior = references.get(id);
+      if (prior !== undefined) return prior;
+      if (resolving.has(id)) throw new OpaqueQuoteError();
+      resolving.add(id);
+      try {
+        const node = charge(undefined, () => index(resolve()));
+        references.set(id, node);
+        return node;
+      } finally { resolving.delete(id); }
+    }
+    const prior = seen.get(item);
+    if (prior !== undefined) return prior;
+    if (nodes.length >= 2048) throw new PointKeyBudgetError();
+    const node = nodes.length;
+    seen.set(item, node);
+    nodes.push(item);
+    return node;
   }
+  const root = index(value);
+  // Discover the complete finite graph. Labels and constructor structure use the
+  // same encoding as nonrecursive descriptors; only child positions are edges.
+  for (let i = 0; i < nodes.length; i++) charge(undefined, () => computeDescriptorKey(nodes[i], (child) => `@${index(child)}`));
+  let classes = nodes.map(() => 0);
+  let count = 1;
+  for (;;) {
+    const labels = nodes.map((node) => charge(undefined, () => computeDescriptorKey(node, (child) => `@${classes[index(child)]}`)));
+    const ordered = [...new Set(labels)].sort();
+    const order = new Map(ordered.map((label, position) => [label, position]));
+    const refined = labels.map((label) => order.get(label)!);
+    // Starting from one class, constructor signatures only refine the partition.
+    // At stability the sorted quotient is canonical for the reachable graph.
+    if (ordered.length === count) return frameKey("graph", [String(refined[root]), ...ordered]);
+    classes = refined;
+    count = ordered.length;
+  }
+}
+function computeDescriptorKey(value: Descriptor, childKey: (child: Descriptor) => string): string {
   if (value.kind === "point") return `p${pointKey(value.value)}`;
   if (value.identity) return value.identity(childKey);
   if (value.restriction || value.valueAt || value.unfold) throw new OpaqueQuoteError();
