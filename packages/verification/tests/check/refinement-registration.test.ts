@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import fc from "fast-check";
 import { createUnvibe, RefinementError, type RefinementDeclaration } from "@archeonis/unvibe-verification";
 import { recordPoint, setPoint } from "@archeonis/unvibe-language";
 
@@ -126,6 +127,37 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   assert.equal(uv.instantiate(proper,[],{carrier:setPoint([1n])}).args.length,5);
 });
 
+test("fixed selections check their own rank in generated heterogeneous collections", async () => {
+  await fc.assert(fc.asyncProperty(fc.integer({min: 2, max: 5}), fc.nat(8), fc.boolean(), async (size, pick, asMap) => {
+    const high = pick % size, low = (high + 1) % size;
+    const expression = (level: "₀" | "₁") => {
+      const entries = Array.from({length:size}, (_, i) => ({key: `"key${i}"`, value:i === high ? `Quote(U${level})` : "1"}));
+      if (!asMap) return `[${entries.map(({value})=>value).join(",")}]`;
+      if (level === "₁") entries.reverse(); // map rank evidence must follow keys, not insertion order
+      return `map ${entries.map(({key,value})=>`${key}->${value}`).join(",")} end map`;
+    };
+    const selector = (index: number) => asMap ? `"key${index}"` : `${index}`;
+    const runtime = createUnvibe();
+    const loaded = await runtime.load({ roots: [{ id:"fixed.uv",text:`import "./refinement.uv"
+      module Fixed requires Refinement.* end requires
+        type A=Int end type
+        type High(x:Restricted(Int,n=>n in Members(Int))) =
+          let values=if x in Members(Int) then ${expression("₀")} else ${expression("₁")} in values[${selector(high)}] end type
+        type Low(x:Restricted(Int,n=>n in Members(Int))) =
+          let values=if x in Members(Int) then ${expression("₀")} else ${expression("₁")} in values[${selector(low)}] end type
+      end module` }], resolver });
+    assert.equal(loaded.status,"loaded");
+    const model = loaded.model.digest;
+    const endpoint = (name:string, args:readonly bigint[]) => ({kind:"model" as const,descriptor:{model,symbol:{module:"Fixed",name},arguments:args}});
+    const register = (name:string) => runtime.refinement({id:name,abstract:endpoint("A",[]),concrete:endpoint(name,[1n]),
+      claim:{model,family:{module:"Refinement",name:"Included"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"}]},evidenceSlots:[]});
+    assert.throws(() => register("High"), {status:"invalid", code:"shape"});
+    const deferred = register("Low");
+    assert.ok(deferred.obligations.some(({kind}) => kind === "claim-admission"));
+    assert.equal(runtime.instantiate(deferred,[],{carrier:setPoint([1n])}).args.length,2);
+  }), {numRuns:16, examples:[[2,1,false],[2,1,true]]});
+});
+
 test("refinement cannot discard a recursive point premise when quoting an endpoint", async () => {
   const policy = { digest: "recursive-premise", verifierId: "fixture", verifierDigest: "revision", requiredCoverage: "complete", allowScopedProof: true, acceptedArtifactAdapters: [] } as const;
   const runtime = createUnvibe({ policies: [{ policy }] });
@@ -171,8 +203,10 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
       type NestedCarrier(x:Restricted(Int,n=>n in Members(Int))) = Variant("tag", if x in Members(Int) then Quote(U₀) else Quote(U₁)) end type
       type NestedProjection(x:Restricted(Int,n=>n in Members(Int))) = let r=record q:if x in Members(Int) then Quote(U₀) else Quote(U₁) end record in r.q end type
       type NestedJoinedProjection(x:Restricted(Int,n=>n in Members(Int))) = let r=if x in Members(Int) then record q:Quote(U₀) end record else record q:Quote(U₁) end record in r.q end type
-      type NestedIndex(x:Restricted(Int,n=>n in Members(Int))) = let values=if x in Members(Int) then [Quote(U₀)] else [Quote(U₁)] in values[0] end type
-      type NestedMapIndex(x:Restricted(Int,n=>n in Members(Int))) = let values=if x in Members(Int) then map 0->Quote(U₀) end map else map 0->Quote(U₁) end map in values[0] end type
+      type NestedIndex(x:Restricted(Int,n=>n in Members(Int))) = let values=if x in Members(Int) then [Quote(U₀),1] else [Quote(U₁),1] in values[0] end type
+      type NestedMapIndex(x:Restricted(Int,n=>n in Members(Int))) = let values=if x in Members(Int) then map "high"->Quote(U₀), "low"->1 end map else map "low"->1, "high"->Quote(U₁) end map in let key="high" in values[key] end type
+      type LowIndex(x:Restricted(Int,n=>n in Members(Int))) = let values=if x in Members(Int) then [Quote(U₀),1] else [Quote(U₁),1] in values[1] end type
+      type LowMapKey(x:Restricted(Int,n=>n in Members(Int))) = let values=if x in Members(Int) then map "high"->Quote(U₀), "low"->1 end map else map "low"->1, "high"->Quote(U₁) end map in values["low"] end type
       type NestedMatch(x:Restricted(Int,n=>n in Members(Int))) = let tag=Variant("Box",if x in Members(Int) then Quote(U₀) else Quote(U₁)) in match tag case Box(q) then q end case end match end type
       type MixedProjection(x:Restricted(Int,n=>n in Members(Int))) = let r=if x in Members(Int) then record q:1 end record else record q:Quote(U₁) end record in r.q end type
       type NestedLet(x:Restricted(Int,n=>n in Members(Int))) = let value=if x=0 then Quote(U₀) else Quote(U₁) in Variant("tag",value) end type
@@ -197,9 +231,11 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
     assert.throws(() => register(`Nested${wrapper}`), {status:"invalid", code:"shape"}, wrapper);
   }
   assert.throws(() => register("BranchMixed", 0n), {status:"invalid", code:"shape"});
-  const mixedProjection = register("MixedProjection");
-  assert.ok(mixedProjection.obligations.some(({kind}) => kind === "claim-admission"));
-  assert.equal(runtime.instantiate(mixedProjection, [], {carrier:setPoint([1n])}).args.length,2);
+  for (const name of ["MixedProjection", "LowIndex", "LowMapKey"]) {
+    const deferred = register(name);
+    assert.ok(deferred.obligations.some(({kind}) => kind === "claim-admission"), name);
+    assert.equal(runtime.instantiate(deferred, [], {carrier:setPoint([1n])}).args.length,2,name);
+  }
   const mixed = register("BranchMixed");
   assert.ok(mixed.obligations.some(({kind}) => kind === "claim-admission"));
   assert.equal((await runtime.verify(mixed,{policy,plan:{kind:"complete-finite",inputs:[],scope:{carrier:setPoint([1n])}}})).status,"verified");
