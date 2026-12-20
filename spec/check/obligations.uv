@@ -1,6 +1,6 @@
 describe "Obligations relate canonical declarations to the code that implements them. A reasoned obligation concerns the specification itself and is closed by a review that holds the declaration's fingerprint. A verified obligation relates a declaration to code and exists only where a test attaches to it; a binding names the mechanism that collects evidence. Results describe evidence, not proofs."
 module Obligations
-    describe "For v8 candidate entry declarations, derive a reasoned obligation for every explicit point contract and a separate reasoned obligation for each explicitly selected truth claim. An unselected unannotated declaration is not treated as a truth claim. Selection never evaluates the descriptor or establishes truth."
+    describe "For candidate entry declarations, derive a reasoned obligation for every explicit point contract and a separate reasoned obligation for each explicitly selected truth claim. An unselected unannotated declaration is not treated as a truth claim. Selection never evaluates the descriptor or establishes truth."
     type DerivesReasonedObligation(pointContract : Bool, selectedTruth : Bool) =
         pointContract = true or selectedTruth = true
     end type

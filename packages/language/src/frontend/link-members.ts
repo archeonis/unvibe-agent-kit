@@ -1,119 +1,105 @@
-import { nameOf, rules, tokens, SpecificationError, type MemberDeclaration, type RuleNode, type Span } from "../core/model.ts";
+import type { AstDeclaration, CallArgument, IterationBinding } from "../core/ast.ts";
+import { SpecificationError, type Span } from "../core/model.ts";
 import { rejectCycles, type Edge } from "./link-graph.ts";
 
 const coreNames = new Set([
   "Never", "Unit", "Null", "Bool", "Int", "String", "Quote", "El", "List", "Set", "Map", "Union", "Intersect", "Difference", "Restricted",
   "Variant", "TagIs", "DefinedTruth", "cardinality", "keys", "entries", "Members", "fold", "repeat", "codeUnits", "fromCodeUnits", "defined",
 ]);
-export const isV8CoreName = (name: string): boolean => coreNames.has(name) || /^U[₀-₉]+$/u.test(name);
+export const isCoreName = (name: string): boolean => coreNames.has(name) || /^U[₀-₉]+$/u.test(name);
 
 type Scope = ReadonlyMap<string, ((span: Span) => void) | null>;
 type Reference = { segments: readonly string[]; span: Span; headSpan: Span };
-const children = (node: RuleNode) => node.children.filter((child) => child.kind === "rule");
 const extend = (scope: Scope, names: readonly string[]): Scope => new Map([...scope, ...names.map((name) => [name, null] as const)]);
-const identifiers = (node: RuleNode) => tokens(node).filter(({ type }) => type === "IDENT").map(({ text }) => text);
-const fieldName = (node: RuleNode) => nameOf(rules(node, "name")[0] ?? node);
-const labelNode = (node: RuleNode) => rules(node, "fieldName")[0];
-const patternBindings = (node: RuleNode) => tokens(node)[0]?.type === "IDENT" ? identifiers(node).slice(1) : identifiers(node);
-function distinctLabels(nodes: readonly RuleNode[], name: (node: RuleNode) => string, label: string): string[] {
+function distinctLabels(nodes: readonly { label: string; span: Span }[], description: string): string[] {
   const seen = new Set<string>();
-  return nodes.map((node) => {
-    const value = name(node);
-    if (seen.has(value)) throw new SpecificationError(`Duplicate ${label} ${JSON.stringify(value)}`, node.span);
-    seen.add(value);
-    return value;
+  return nodes.map(({ label, span }) => {
+    if (seen.has(label)) throw new SpecificationError(`Duplicate ${description} ${JSON.stringify(label)}`, span);
+    seen.add(label);
+    return label;
   });
 }
 
-/** Resolve v8 surface references without assigning semantic descriptor shapes. */
-export function linkMember(declaration: MemberDeclaration, link: (reference: Reference) => unknown): void {
-  function walk(node: RuleNode, scope: Scope): void {
-    for (;;) {
-      switch (node.rule) {
-        case "postfix": {
-          const [primary, ...suffixes] = children(node);
-          const [head] = rules(primary, "name");
-          if (head) {
-            const name = nameOf(head);
-            scope.get(name)?.(head.span);
-            const field = suffixes[0] && rules(suffixes[0], "fieldName")[0];
-            if (!scope.has(name) && (field || !isV8CoreName(name))) {
-              if (field) {
-                link({ segments: [name, fieldName(field)], headSpan: head.span, span: { ...head.span, end: field.span.end } });
-                suffixes.shift();
-              } else link({ segments: [name], span: head.span, headSpan: head.span });
-            }
-          } else walk(primary, scope);
-          for (const suffix of suffixes) walk(suffix, scope);
-          return;
+/** Resolve surface references directly from the typed AST, without assigning descriptor shapes. */
+export function linkMember(declaration: AstDeclaration, link: (reference: Reference) => void): void {
+  function bindings(nodes: readonly IterationBinding[], scope: Scope): Scope {
+    for (const binding of nodes) {
+      walk(binding.source, scope);
+      if (binding.kind !== "pattern-binding") scope = extend(scope, [binding.name.name]);
+      else if (binding.pattern.payload) scope = extend(scope, [binding.pattern.payload.name]);
+    }
+    return scope;
+  }
+  function walk(root: CallArgument, initial: Scope): void {
+    const pending: [CallArgument, Scope][] = [[root, initial]];
+    for (let next; (next = pending.pop());) {
+      const [node, scope] = next;
+      const push = (...nodes: CallArgument[]) => { for (let i = nodes.length - 1; i >= 0; i--) pending.push([nodes[i], scope]); };
+      switch (node.kind) {
+        case "identifier": {
+          if (scope.has(node.name)) scope.get(node.name)?.(node.span);
+          else if (!isCoreName(node.name)) link({ segments: [node.name], span: node.span, headSpan: node.span });
+          break;
         }
-        case "fieldName": case "pattern": return;
-        case "binderBody":
-          walk(rules(node, "expression")[0], extend(scope, identifiers(node)));
-          return;
-        case "letExpression":
-          walk(rules(node, "letValue")[0], scope);
-          walk(rules(node, "expression")[0], extend(scope, [nameOf(rules(node, "name")[0])]));
-          return;
-        case "recursiveType":
-          walk(rules(node, "valueExpression")[0], extend(scope, identifiers(node)));
-          return;
-        case "matchBlock": {
-          walk(rules(node, "valueExpression")[0], scope);
-          const branches = rules(node, "matchCase");
-          distinctLabels(branches.map((branch) => rules(branch, "pattern")[0]), nameOf, "match case");
-          for (const branch of branches) walk(branch, scope);
-          return;
+        case "projection":
+          if (node.base.kind === "identifier" && !scope.has(node.base.name)) {
+            link({ segments: [node.base.name, node.label], span: node.span, headSpan: node.base.span });
+          } else push(node.base);
+          break;
+        case "group": push(node.expression); break;
+        case "unary": push(node.operand); break;
+        case "binary": push(node.left, node.right); break;
+        case "if": push(node.condition, node.consequent, node.alternative); break;
+        case "call": push(node.callee, ...node.arguments); break;
+        case "index": push(node.base, node.index); break;
+        case "binder": pending.push([node.body, extend(scope, node.parameters.map(({ name }) => name))]); break;
+        case "let":
+          pending.push([node.body, extend(scope, [node.name.name])]);
+          push(node.value);
+          break;
+        case "recursive": pending.push([node.body, extend(scope, [node.name.name])]); break;
+        case "match":
+          walk(node.subject, scope);
+          distinctLabels(node.cases.map(({ pattern }) => ({ label: pattern.tag, span: pattern.span })), "match case");
+          for (const branch of node.cases) walk(branch.body, branch.pattern.payload ? extend(scope, [branch.pattern.payload.name]) : scope);
+          break;
+        case "forall": case "exists": pending.push([node.body, bindings(node.bindings, scope)]); break;
+        case "collect": {
+          const nested = bindings(node.bindings, scope);
+          pending.push([node.yield.value, nested]);
+          if (node.yield.kind === "map") pending.push([node.yield.key, nested]);
+          if (node.where) pending.push([node.where, nested]);
+          break;
         }
-        case "matchCase":
-          walk(rules(node, "expression")[0], extend(scope, patternBindings(rules(node, "pattern")[0])));
-          return;
-        case "forallBlock": case "existsBlock": case "collectBlock": {
-          const [clauses, ...body] = children(node);
-          let nested = scope;
-          for (const clause of children(clauses)) {
-            walk(rules(clause, "valueExpression")[0], nested);
-            const [pattern] = rules(clause, "pattern");
-            nested = extend(nested, pattern ? patternBindings(pattern) : identifiers(clause));
-          }
-          for (const expression of body) walk(expression, nested);
-          return;
-        }
-        case "recordBlock": case "sumBlock": {
-          const fields = rules(node, "field");
-          distinctLabels(fields.map(labelNode), fieldName, node.rule === "recordBlock" ? "record field" : "sum case");
-          for (const field of fields) walk(rules(field, "expression")[0], scope);
-          return;
-        }
-        case "productBlock": {
-          const fields = rules(node, "field");
-          const names = distinctLabels(fields.map(labelNode), fieldName, "product field");
+        case "list": case "set": push(...node.items); break;
+        case "map": for (const { key, value } of [...node.entries].reverse()) push(key, value); break;
+        case "record": case "sum":
+          distinctLabels(node.fields.map(({ label, labelSpan }) => ({ label, span: labelSpan })), node.kind === "record" ? "record field" : "sum case");
+          push(...node.fields.map(({ value }) => value));
+          break;
+        case "product": {
+          const names = distinctLabels(node.fields.map(({ label, labelSpan }) => ({ label, span: labelSpan })), "product field");
           const dependencies = new Map<string, Edge[]>();
-          for (const [index, field] of fields.entries()) {
+          for (const field of node.fields) {
             const edges: Edge[] = [];
-            const bindings = new Map(scope);
-            for (const name of names) bindings.set(name, (span) => edges.push({ targetId: name, span }));
-            walk(rules(field, "expression")[0], bindings);
-            dependencies.set(names[index], edges);
+            const nested = new Map(scope);
+            for (const name of names) nested.set(name, (span) => edges.push({ targetId: name, span }));
+            walk(field.value, nested);
+            dependencies.set(field.label, edges);
           }
           rejectCycles(dependencies, "Cyclic product field dependency");
-          return;
+          break;
         }
-        default: {
-          const parts = children(node);
-          if (parts.length === 1) { node = parts[0]; continue; }
-          for (const child of parts) walk(child, scope);
-          return;
-        }
+        case "integer": case "string": case "boolean": case "unit": case "null": break;
+        default: { const exhaustive: never = node; throw new Error(`Unknown AST node ${exhaustive}`); }
       }
     }
   }
   let scope: Scope = new Map();
-  const [parameters] = rules(declaration.syntax, "parameters");
-  for (const parameter of parameters ? rules(parameters, "parameter") : []) {
-    walk(rules(parameter, "valueExpression")[0], scope);
-    scope = extend(scope, identifiers(parameter));
+  for (const parameter of declaration.parameters) {
+    walk(parameter.domain, scope);
+    scope = extend(scope, [parameter.name.name]);
   }
-  for (const annotation of rules(declaration.syntax, "valueExpression")) walk(annotation, scope);
-  for (const expression of rules(declaration.syntax, "expression")) walk(expression, scope);
+  if (declaration.result) walk(declaration.result, scope);
+  walk(declaration.body, scope);
 }

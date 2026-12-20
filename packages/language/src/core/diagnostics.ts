@@ -6,8 +6,6 @@ export type SemanticDiagnostic = Readonly<{
   span: Span;
 }>;
 
-export type EvaluationOptions = Readonly<{ maxSteps?: number; maxIntegerBits?: number }>;
-
 // Internal control transfer preserves the diagnostic at the node that emitted it.
 export class SemanticStop extends Error {
   constructor(readonly diagnostic: SemanticDiagnostic) { super(diagnostic.reason); }

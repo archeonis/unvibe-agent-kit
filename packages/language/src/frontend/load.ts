@@ -36,7 +36,7 @@ function preferSyntaxFailure(first: LoadFailure | undefined, error: unknown): Lo
   return first;
 }
 
-/** Load canonical v8 source and resolve its declarations and module contracts. */
+/** Load canonical source and resolve its declarations and module contracts. */
 export async function loadSpecification({ projectRoot, specification, moduleSources, alternate, onFile }: LoadOptions): Promise<Specification> {
   const roots = typeof specification === "string" ? [specification] : specification;
   const entrySpan = atStart(roots[0] ?? ".");

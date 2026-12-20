@@ -1,13 +1,13 @@
-# Unvibe v8 syntax
+# Unvibe syntax
 
-The bundled [ANTLR grammar](Unvibe_v8.g4) defines surface syntax. Parsing does not establish visibility, formation, point membership, truth, or evidence.
+The bundled [ANTLR grammar](../../unvibe-specification/references/Unvibe.g4) defines surface syntax. Parsing does not establish visibility, formation, point membership, truth, or evidence.
 
 ## Files and declarations
 
 - Use `.uv` for source files and literal source imports. Use `import "./support.uv"` or `import Support.*`; `import Support.Member` is not a source import.
 - Put definitions inside `module Name ... end module`. A `requires` block contains qualified names or module wildcards; a `provides` block contains bare names. Neither block has comma separators.
 - `describe "text"` may prefix a module or definition. A named definition is always `type Name` with an optional parameter list and optional `: Result` annotation, followed by `= expression end type`.
-- Parameters use `name: Domain`, separated by commas. Former `term`, `predicate`, and `refinement` declarations are not v8 declaration forms. Their keywords are now legal identifiers.
+- Parameters use `name: Domain`, separated by commas. Former `term`, `predicate`, and `refinement` declarations are not declaration forms. Their keywords are now legal identifiers.
 
 ```uv8
 import "./support.uv"
@@ -32,4 +32,4 @@ end module
 - Calls, field projection and indexing bind tighter than unary minus, then `*`, then `+`, `-`, and `++`, then infix set operations. Comparisons sit below these. `not`, `and`, `or`, `implies`, and `iff` bind in that order. `iff` and comparisons do not chain without grouping. When a top-level `in` would terminate a `let` initializer, parenthesize the initializer.
 - `true` and `false` are Boolean literals. Use `Unit` and `Never` in truth-domain contexts. Strings use JSON escapes; standalone integers have no leading zeroes, and a negative integer is unary minus applied to a literal.
 
-`parseSpecification(source, file)` retains tokens and ordered trivia with UTF-16 offsets. `unvibe parse-v8 FILE.uv` checks syntax only; use `unvibe validate` for linkage and supported structural checks.
+`parseSpecification(source, file)` retains tokens and ordered trivia with UTF-16 offsets. `unvibe parse FILE.uv` checks syntax only; use `unvibe validate` for linkage and supported structural checks.

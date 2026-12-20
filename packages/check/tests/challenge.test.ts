@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { challenge, compileV8Declaration, type ChallengeOptions } from "@archeonis/unvibe-check";
+import { challenge, compileDeclaration, type ChallengeOptions } from "@archeonis/unvibe-check";
 
 const source = (body: string) => `module Limits type Size = ${body} end type end module`;
 const original = source("Restricted(Int, x => x < 5)");
@@ -17,7 +17,7 @@ async function fixture(t: TestContext) {
     alternate: { replaces: "base.uv", file: "alternate.uv" },
     expected: () => false, // independently reviewed expectation at the supplied boundary
     project: ({ spec, target }) => {
-      const oracle = compileV8Declaration(spec, target.id);
+      const oracle = compileDeclaration(spec, target.id);
       if (oracle.kind !== "formed") throw new Error(oracle.reason);
       const result = oracle.member([], 5n);
       if (result.kind !== "membership") throw new Error(result.reason);

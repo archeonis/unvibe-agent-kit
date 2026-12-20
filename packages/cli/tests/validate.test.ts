@@ -22,6 +22,9 @@ test("validate selects all canonical paths in deterministic order without granti
   await writeFile(join(root, z), "module Z type T = Int end type provides T end provides end module");
   await writeFile(join(root, "spec/ignored.unvibe"), "not valid Unvibe source");
   await writeFile(join(root, a), "module A type AType = Z.T end type end module");
+  const parsed = spawnSync(process.execPath, [cli, "parse", join(root, a)], { encoding: "utf8" });
+  assert.equal(parsed.status, 0, parsed.stderr);
+  assert.match(parsed.stdout, /syntax only/);
   const invalid = run();
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /spec\/a\.uv:1:\d+:/);

@@ -4,7 +4,7 @@ import type { DeclarationReference } from "../specification/declaration-referenc
 import type { ObligationDefinition } from "../core/obligation.ts";
 
 export type ReasonedObligationOptions = Pick<DeclarationReference, "projectRoot" | "specification" | "moduleSources"> & Readonly<{
-  /** Explicit v8 truth claims selected from the entry files, by qualified name. */
+  /** Explicit truth claims selected from the entry files, by qualified name. */
   truthClaims?: readonly string[];
 }>;
 

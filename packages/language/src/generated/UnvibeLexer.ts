@@ -3,7 +3,7 @@ import * as antlr from "antlr4ng";
 import { Token } from "antlr4ng";
 
 
-export class Unvibe_v8Lexer extends antlr.Lexer {
+export class UnvibeLexer extends antlr.Lexer {
     public static readonly T__0 = 1;
     public static readonly T__1 = 2;
     public static readonly T__2 = 3;
@@ -116,20 +116,20 @@ export class Unvibe_v8Lexer extends antlr.Lexer {
 
     public constructor(input: antlr.CharStream) {
         super(input);
-        this.interpreter = new antlr.LexerATNSimulator(this, Unvibe_v8Lexer._ATN, Unvibe_v8Lexer.decisionsToDFA, new antlr.PredictionContextCache());
+        this.interpreter = new antlr.LexerATNSimulator(this, UnvibeLexer._ATN, UnvibeLexer.decisionsToDFA, new antlr.PredictionContextCache());
     }
 
-    public get grammarFileName(): string { return "Unvibe_v8.g4"; }
+    public get grammarFileName(): string { return "Unvibe.g4"; }
 
-    public get literalNames(): (string | null)[] { return Unvibe_v8Lexer.literalNames; }
-    public get symbolicNames(): (string | null)[] { return Unvibe_v8Lexer.symbolicNames; }
-    public get ruleNames(): string[] { return Unvibe_v8Lexer.ruleNames; }
+    public get literalNames(): (string | null)[] { return UnvibeLexer.literalNames; }
+    public get symbolicNames(): (string | null)[] { return UnvibeLexer.symbolicNames; }
+    public get ruleNames(): string[] { return UnvibeLexer.ruleNames; }
 
-    public get serializedATN(): number[] { return Unvibe_v8Lexer._serializedATN; }
+    public get serializedATN(): number[] { return UnvibeLexer._serializedATN; }
 
-    public get channelNames(): string[] { return Unvibe_v8Lexer.channelNames; }
+    public get channelNames(): string[] { return UnvibeLexer.channelNames; }
 
-    public get modeNames(): string[] { return Unvibe_v8Lexer.modeNames; }
+    public get modeNames(): string[] { return UnvibeLexer.modeNames; }
 
     public static readonly _serializedATN: number[] = [
         4,0,66,499,6,-1,2,0,7,0,2,1,7,1,2,2,7,2,2,3,7,3,2,4,7,4,2,5,7,5,
@@ -313,19 +313,19 @@ export class Unvibe_v8Lexer extends antlr.Lexer {
 
     private static __ATN: antlr.ATN;
     public static get _ATN(): antlr.ATN {
-        if (!Unvibe_v8Lexer.__ATN) {
-            Unvibe_v8Lexer.__ATN = new antlr.ATNDeserializer().deserialize(Unvibe_v8Lexer._serializedATN);
+        if (!UnvibeLexer.__ATN) {
+            UnvibeLexer.__ATN = new antlr.ATNDeserializer().deserialize(UnvibeLexer._serializedATN);
         }
 
-        return Unvibe_v8Lexer.__ATN;
+        return UnvibeLexer.__ATN;
     }
 
 
-    private static readonly vocabulary = new antlr.Vocabulary(Unvibe_v8Lexer.literalNames, Unvibe_v8Lexer.symbolicNames, []);
+    private static readonly vocabulary = new antlr.Vocabulary(UnvibeLexer.literalNames, UnvibeLexer.symbolicNames, []);
 
     public override get vocabulary(): antlr.Vocabulary {
-        return Unvibe_v8Lexer.vocabulary;
+        return UnvibeLexer.vocabulary;
     }
 
-    private static readonly decisionsToDFA = Unvibe_v8Lexer._ATN.decisionToState.map( (ds: antlr.DecisionState, index: number) => new antlr.DFA(ds, index) );
+    private static readonly decisionsToDFA = UnvibeLexer._ATN.decisionToState.map( (ds: antlr.DecisionState, index: number) => new antlr.DFA(ds, index) );
 }

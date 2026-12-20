@@ -25,7 +25,7 @@ questions; a passing test is evidence for its actual scope, not proof of all fou
 Start with the manual [percentage walkthrough](examples/percentage.md), an
 [architecture check on actual sources](examples/architecture.md), or a
 [justified refinement with a counterexample](examples/refinement.md). The optional
-language library can interpret [a documented v8 scalar subset](packages/language/SEMANTICS.md)
+language library can interpret [a documented scalar subset](packages/language/SEMANTICS.md)
 for callable oracles and bounded model analysis. Unsupported semantics remain
 explicit; retain manual checks where appropriate.
 
@@ -34,7 +34,7 @@ explicit; retain manual checks where appropriate.
 This repository contains the agent distribution and two independently installable
 npm libraries: [`@archeonis/unvibe-language`](packages/language/README.md) for parsing,
 linking and validation, and [`@archeonis/unvibe-check`](packages/check/README.md) for
-specification-linked tests. The language package includes the thirteen v8 standard library
+specification-linked tests. The language package includes the thirteen standard library
 modules as ordinary `.uv` sources. See the [language guide](packages/language/README.md#standard-library)
 for imports and validation.
 

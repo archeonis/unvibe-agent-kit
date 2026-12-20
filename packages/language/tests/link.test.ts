@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { compileV8Declaration, findDeclaration, loadSpecification } from "@archeonis/unvibe-language";
+import { compileDeclaration, findDeclaration, loadSpecification } from "@archeonis/unvibe-language";
 
-test("the bundled v8 candidate links all examples and stdlib files while unsupported descriptors remain explicit", async () => {
+test("the bundled candidate links all examples and stdlib files while unsupported descriptors remain explicit", async () => {
   const projectRoot = fileURLToPath(new URL("../", import.meta.url));
   const specification = (await Promise.all(["examples", "stdlib"].map(async (dir) =>
     (await readdir(join(projectRoot, dir))).filter((name) => name.endsWith(".uv")).map((name) => `${dir}/${name}`)))).flat();
@@ -14,11 +14,11 @@ test("the bundled v8 candidate links all examples and stdlib files while unsuppo
   assert.equal(spec.files.length, 19);
   const target = findDeclaration(spec, ["Behavior", "LTS"], "stdlib/behavior.uv");
   assert.ok(spec.references.some(({ targetId }) => targetId === target.id));
-  assert.equal(compileV8Declaration(spec, target.id).kind, "unsupported");
+  assert.equal(compileDeclaration(spec, target.id).kind, "unsupported");
 });
 
-test("v8 links qualified names and leaves ordered binders and field projections lexical", async (t) => {
-  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-link-v8-"));
+test("links qualified names and leaves ordered binders and field projections lexical", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-link-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await writeFile(join(projectRoot, "base.uv"), `module Base
   provides Value end provides
@@ -45,6 +45,6 @@ end module`);
   await assert.rejects(load('type F(p:Int) = match p case X then Unit end case case "X" then Never end case end match end type'), /Duplicate match case/);
   await assert.rejects(load("type F = Missing(1) end type"), /Unknown name/);
   await assert.rejects(load("type Quote = Int end type"), /Reserved Core name/);
-  await writeFile(join(projectRoot, "main.uv"), 'import "base.uv8"\nmodule Demo end module');
+  await writeFile(join(projectRoot, "main.uv"), 'import "base.txt"\nmodule Demo end module');
   await assert.rejects(loadSpecification({ projectRoot, specification: "main.uv" }), /\.uv extension/);
 });

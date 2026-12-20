@@ -7,7 +7,7 @@ import { Token } from "antlr4ng";
 type int = number;
 
 
-export class Unvibe_v8Parser extends antlr.Parser {
+export class UnvibeParser extends antlr.Parser {
     public static readonly T__0 = 1;
     public static readonly T__1 = 2;
     public static readonly T__2 = 3;
@@ -165,11 +165,11 @@ export class Unvibe_v8Parser extends antlr.Parser {
         "forallBlock", "existsBlock", "binders", "binder",
     ];
 
-    public get grammarFileName(): string { return "Unvibe_v8.g4"; }
-    public get literalNames(): (string | null)[] { return Unvibe_v8Parser.literalNames; }
-    public get symbolicNames(): (string | null)[] { return Unvibe_v8Parser.symbolicNames; }
-    public get ruleNames(): string[] { return Unvibe_v8Parser.ruleNames; }
-    public get serializedATN(): number[] { return Unvibe_v8Parser._serializedATN; }
+    public get grammarFileName(): string { return "Unvibe.g4"; }
+    public get literalNames(): (string | null)[] { return UnvibeParser.literalNames; }
+    public get symbolicNames(): (string | null)[] { return UnvibeParser.symbolicNames; }
+    public get ruleNames(): string[] { return UnvibeParser.ruleNames; }
+    public get serializedATN(): number[] { return UnvibeParser._serializedATN; }
 
     protected createFailedPredicateException(predicate?: string, message?: string): antlr.FailedPredicateException {
         return new antlr.FailedPredicateException(this, predicate, message);
@@ -177,11 +177,11 @@ export class Unvibe_v8Parser extends antlr.Parser {
 
     public constructor(input: antlr.TokenStream) {
         super(input);
-        this.interpreter = new antlr.ParserATNSimulator(this, Unvibe_v8Parser._ATN, Unvibe_v8Parser.decisionsToDFA, new antlr.PredictionContextCache());
+        this.interpreter = new antlr.ParserATNSimulator(this, UnvibeParser._ATN, UnvibeParser.decisionsToDFA, new antlr.PredictionContextCache());
     }
     public program(): ProgramContext {
         let localContext = new ProgramContext(this.context, this.state);
-        this.enterRule(localContext, 0, Unvibe_v8Parser.RULE_program);
+        this.enterRule(localContext, 0, UnvibeParser.RULE_program);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
@@ -201,7 +201,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 _la = this.tokenStream.LA(1);
             }
             this.state = 116;
-            this.match(Unvibe_v8Parser.EOF);
+            this.match(UnvibeParser.EOF);
             }
         }
         catch (re) {
@@ -219,21 +219,21 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public topLevel(): TopLevelContext {
         let localContext = new TopLevelContext(this.context, this.state);
-        this.enterRule(localContext, 2, Unvibe_v8Parser.RULE_topLevel);
+        this.enterRule(localContext, 2, UnvibeParser.RULE_topLevel);
         let _la: number;
         try {
             this.state = 123;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.T__1:
+            case UnvibeParser.T__1:
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 118;
                 this.importDecl();
                 }
                 break;
-            case Unvibe_v8Parser.T__0:
-            case Unvibe_v8Parser.T__2:
+            case UnvibeParser.T__0:
+            case UnvibeParser.T__2:
                 this.enterOuterAlt(localContext, 2);
                 {
                 this.state = 120;
@@ -269,14 +269,14 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public metadata(): MetadataContext {
         let localContext = new MetadataContext(this.context, this.state);
-        this.enterRule(localContext, 4, Unvibe_v8Parser.RULE_metadata);
+        this.enterRule(localContext, 4, UnvibeParser.RULE_metadata);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 125;
-            this.match(Unvibe_v8Parser.T__0);
+            this.match(UnvibeParser.T__0);
             this.state = 126;
-            this.match(Unvibe_v8Parser.STRING);
+            this.match(UnvibeParser.STRING);
             }
         }
         catch (re) {
@@ -294,22 +294,22 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public importDecl(): ImportDeclContext {
         let localContext = new ImportDeclContext(this.context, this.state);
-        this.enterRule(localContext, 6, Unvibe_v8Parser.RULE_importDecl);
+        this.enterRule(localContext, 6, UnvibeParser.RULE_importDecl);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 128;
-            this.match(Unvibe_v8Parser.T__1);
+            this.match(UnvibeParser.T__1);
             this.state = 131;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.STRING:
+            case UnvibeParser.STRING:
                 {
                 this.state = 129;
-                this.match(Unvibe_v8Parser.STRING);
+                this.match(UnvibeParser.STRING);
                 }
                 break;
-            case Unvibe_v8Parser.IDENT:
+            case UnvibeParser.IDENT:
                 {
                 this.state = 130;
                 this.wildcard();
@@ -335,15 +335,15 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public moduleDecl(): ModuleDeclContext {
         let localContext = new ModuleDeclContext(this.context, this.state);
-        this.enterRule(localContext, 8, Unvibe_v8Parser.RULE_moduleDecl);
+        this.enterRule(localContext, 8, UnvibeParser.RULE_moduleDecl);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 133;
-            this.match(Unvibe_v8Parser.T__2);
+            this.match(UnvibeParser.T__2);
             this.state = 134;
-            this.match(Unvibe_v8Parser.IDENT);
+            this.match(UnvibeParser.IDENT);
             this.state = 138;
             this.errorHandler.sync(this);
             _la = this.tokenStream.LA(1);
@@ -359,9 +359,9 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 _la = this.tokenStream.LA(1);
             }
             this.state = 141;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 142;
-            this.match(Unvibe_v8Parser.T__2);
+            this.match(UnvibeParser.T__2);
             }
         }
         catch (re) {
@@ -379,14 +379,14 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public moduleMember(): ModuleMemberContext {
         let localContext = new ModuleMemberContext(this.context, this.state);
-        this.enterRule(localContext, 10, Unvibe_v8Parser.RULE_moduleMember);
+        this.enterRule(localContext, 10, UnvibeParser.RULE_moduleMember);
         let _la: number;
         try {
             this.state = 150;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.T__0:
-            case Unvibe_v8Parser.T__8:
+            case UnvibeParser.T__0:
+            case UnvibeParser.T__8:
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 145;
@@ -403,14 +403,14 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 this.typeDecl();
                 }
                 break;
-            case Unvibe_v8Parser.T__4:
+            case UnvibeParser.T__4:
                 this.enterOuterAlt(localContext, 2);
                 {
                 this.state = 148;
                 this.requiresBlock();
                 }
                 break;
-            case Unvibe_v8Parser.T__5:
+            case UnvibeParser.T__5:
                 this.enterOuterAlt(localContext, 3);
                 {
                 this.state = 149;
@@ -436,13 +436,13 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public requiresBlock(): RequiresBlockContext {
         let localContext = new RequiresBlockContext(this.context, this.state);
-        this.enterRule(localContext, 12, Unvibe_v8Parser.RULE_requiresBlock);
+        this.enterRule(localContext, 12, UnvibeParser.RULE_requiresBlock);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 152;
-            this.match(Unvibe_v8Parser.T__4);
+            this.match(UnvibeParser.T__4);
             this.state = 155;
             this.errorHandler.sync(this);
             _la = this.tokenStream.LA(1);
@@ -470,9 +470,9 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 _la = this.tokenStream.LA(1);
             } while (_la === 61);
             this.state = 159;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 160;
-            this.match(Unvibe_v8Parser.T__4);
+            this.match(UnvibeParser.T__4);
             }
         }
         catch (re) {
@@ -490,13 +490,13 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public providesBlock(): ProvidesBlockContext {
         let localContext = new ProvidesBlockContext(this.context, this.state);
-        this.enterRule(localContext, 14, Unvibe_v8Parser.RULE_providesBlock);
+        this.enterRule(localContext, 14, UnvibeParser.RULE_providesBlock);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 162;
-            this.match(Unvibe_v8Parser.T__5);
+            this.match(UnvibeParser.T__5);
             this.state = 164;
             this.errorHandler.sync(this);
             _la = this.tokenStream.LA(1);
@@ -504,7 +504,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 {
                 {
                 this.state = 163;
-                this.match(Unvibe_v8Parser.IDENT);
+                this.match(UnvibeParser.IDENT);
                 }
                 }
                 this.state = 166;
@@ -512,9 +512,9 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 _la = this.tokenStream.LA(1);
             } while (_la === 61);
             this.state = 168;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 169;
-            this.match(Unvibe_v8Parser.T__5);
+            this.match(UnvibeParser.T__5);
             }
         }
         catch (re) {
@@ -532,16 +532,16 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public qualifiedSymbol(): QualifiedSymbolContext {
         let localContext = new QualifiedSymbolContext(this.context, this.state);
-        this.enterRule(localContext, 16, Unvibe_v8Parser.RULE_qualifiedSymbol);
+        this.enterRule(localContext, 16, UnvibeParser.RULE_qualifiedSymbol);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 171;
-            this.match(Unvibe_v8Parser.IDENT);
+            this.match(UnvibeParser.IDENT);
             this.state = 172;
-            this.match(Unvibe_v8Parser.T__6);
+            this.match(UnvibeParser.T__6);
             this.state = 173;
-            this.match(Unvibe_v8Parser.IDENT);
+            this.match(UnvibeParser.IDENT);
             }
         }
         catch (re) {
@@ -559,16 +559,16 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public wildcard(): WildcardContext {
         let localContext = new WildcardContext(this.context, this.state);
-        this.enterRule(localContext, 18, Unvibe_v8Parser.RULE_wildcard);
+        this.enterRule(localContext, 18, UnvibeParser.RULE_wildcard);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 175;
-            this.match(Unvibe_v8Parser.IDENT);
+            this.match(UnvibeParser.IDENT);
             this.state = 176;
-            this.match(Unvibe_v8Parser.T__6);
+            this.match(UnvibeParser.T__6);
             this.state = 177;
-            this.match(Unvibe_v8Parser.T__7);
+            this.match(UnvibeParser.T__7);
             }
         }
         catch (re) {
@@ -586,15 +586,15 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public typeDecl(): TypeDeclContext {
         let localContext = new TypeDeclContext(this.context, this.state);
-        this.enterRule(localContext, 20, Unvibe_v8Parser.RULE_typeDecl);
+        this.enterRule(localContext, 20, UnvibeParser.RULE_typeDecl);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 179;
-            this.match(Unvibe_v8Parser.T__8);
+            this.match(UnvibeParser.T__8);
             this.state = 180;
-            this.match(Unvibe_v8Parser.IDENT);
+            this.match(UnvibeParser.IDENT);
             this.state = 182;
             this.errorHandler.sync(this);
             _la = this.tokenStream.LA(1);
@@ -611,20 +611,20 @@ export class Unvibe_v8Parser extends antlr.Parser {
             if (_la === 10) {
                 {
                 this.state = 184;
-                this.match(Unvibe_v8Parser.T__9);
+                this.match(UnvibeParser.T__9);
                 this.state = 185;
                 this.valueExpression();
                 }
             }
 
             this.state = 188;
-            this.match(Unvibe_v8Parser.T__10);
+            this.match(UnvibeParser.T__10);
             this.state = 189;
             this.expression();
             this.state = 190;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 191;
-            this.match(Unvibe_v8Parser.T__8);
+            this.match(UnvibeParser.T__8);
             }
         }
         catch (re) {
@@ -642,13 +642,13 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public parameters(): ParametersContext {
         let localContext = new ParametersContext(this.context, this.state);
-        this.enterRule(localContext, 22, Unvibe_v8Parser.RULE_parameters);
+        this.enterRule(localContext, 22, UnvibeParser.RULE_parameters);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 193;
-            this.match(Unvibe_v8Parser.T__11);
+            this.match(UnvibeParser.T__11);
             this.state = 202;
             this.errorHandler.sync(this);
             _la = this.tokenStream.LA(1);
@@ -663,7 +663,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                     {
                     {
                     this.state = 195;
-                    this.match(Unvibe_v8Parser.T__12);
+                    this.match(UnvibeParser.T__12);
                     this.state = 196;
                     this.parameter();
                     }
@@ -676,7 +676,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
             }
 
             this.state = 204;
-            this.match(Unvibe_v8Parser.T__13);
+            this.match(UnvibeParser.T__13);
             }
         }
         catch (re) {
@@ -694,14 +694,14 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public parameter(): ParameterContext {
         let localContext = new ParameterContext(this.context, this.state);
-        this.enterRule(localContext, 24, Unvibe_v8Parser.RULE_parameter);
+        this.enterRule(localContext, 24, UnvibeParser.RULE_parameter);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 206;
-            this.match(Unvibe_v8Parser.IDENT);
+            this.match(UnvibeParser.IDENT);
             this.state = 207;
-            this.match(Unvibe_v8Parser.T__9);
+            this.match(UnvibeParser.T__9);
             this.state = 208;
             this.valueExpression();
             }
@@ -721,46 +721,46 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public expression(): ExpressionContext {
         let localContext = new ExpressionContext(this.context, this.state);
-        this.enterRule(localContext, 26, Unvibe_v8Parser.RULE_expression);
+        this.enterRule(localContext, 26, UnvibeParser.RULE_expression);
         try {
             this.state = 213;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.T__14:
+            case UnvibeParser.T__14:
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 210;
                 this.letExpression();
                 }
                 break;
-            case Unvibe_v8Parser.T__16:
+            case UnvibeParser.T__16:
                 this.enterOuterAlt(localContext, 2);
                 {
                 this.state = 211;
                 this.ifExpression();
                 }
                 break;
-            case Unvibe_v8Parser.T__11:
-            case Unvibe_v8Parser.T__23:
-            case Unvibe_v8Parser.T__35:
-            case Unvibe_v8Parser.T__37:
-            case Unvibe_v8Parser.T__40:
-            case Unvibe_v8Parser.T__41:
-            case Unvibe_v8Parser.T__42:
-            case Unvibe_v8Parser.T__43:
-            case Unvibe_v8Parser.T__44:
-            case Unvibe_v8Parser.T__45:
-            case Unvibe_v8Parser.T__46:
-            case Unvibe_v8Parser.T__47:
-            case Unvibe_v8Parser.T__48:
-            case Unvibe_v8Parser.T__49:
-            case Unvibe_v8Parser.T__51:
-            case Unvibe_v8Parser.T__56:
-            case Unvibe_v8Parser.T__58:
-            case Unvibe_v8Parser.T__59:
-            case Unvibe_v8Parser.IDENT:
-            case Unvibe_v8Parser.INTEGER:
-            case Unvibe_v8Parser.STRING:
+            case UnvibeParser.T__11:
+            case UnvibeParser.T__23:
+            case UnvibeParser.T__35:
+            case UnvibeParser.T__37:
+            case UnvibeParser.T__40:
+            case UnvibeParser.T__41:
+            case UnvibeParser.T__42:
+            case UnvibeParser.T__43:
+            case UnvibeParser.T__44:
+            case UnvibeParser.T__45:
+            case UnvibeParser.T__46:
+            case UnvibeParser.T__47:
+            case UnvibeParser.T__48:
+            case UnvibeParser.T__49:
+            case UnvibeParser.T__51:
+            case UnvibeParser.T__56:
+            case UnvibeParser.T__58:
+            case UnvibeParser.T__59:
+            case UnvibeParser.IDENT:
+            case UnvibeParser.INTEGER:
+            case UnvibeParser.STRING:
                 this.enterOuterAlt(localContext, 3);
                 {
                 this.state = 212;
@@ -786,20 +786,20 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public letExpression(): LetExpressionContext {
         let localContext = new LetExpressionContext(this.context, this.state);
-        this.enterRule(localContext, 28, Unvibe_v8Parser.RULE_letExpression);
+        this.enterRule(localContext, 28, UnvibeParser.RULE_letExpression);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 215;
-            this.match(Unvibe_v8Parser.T__14);
+            this.match(UnvibeParser.T__14);
             this.state = 216;
             this.name();
             this.state = 217;
-            this.match(Unvibe_v8Parser.T__10);
+            this.match(UnvibeParser.T__10);
             this.state = 218;
             this.letValue();
             this.state = 219;
-            this.match(Unvibe_v8Parser.T__15);
+            this.match(UnvibeParser.T__15);
             this.state = 220;
             this.expression();
             }
@@ -819,50 +819,50 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public letValue(): LetValueContext {
         let localContext = new LetValueContext(this.context, this.state);
-        this.enterRule(localContext, 30, Unvibe_v8Parser.RULE_letValue);
+        this.enterRule(localContext, 30, UnvibeParser.RULE_letValue);
         try {
             this.state = 230;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.T__11:
-            case Unvibe_v8Parser.T__35:
-            case Unvibe_v8Parser.T__37:
-            case Unvibe_v8Parser.T__40:
-            case Unvibe_v8Parser.T__41:
-            case Unvibe_v8Parser.T__42:
-            case Unvibe_v8Parser.T__43:
-            case Unvibe_v8Parser.T__44:
-            case Unvibe_v8Parser.T__45:
-            case Unvibe_v8Parser.T__46:
-            case Unvibe_v8Parser.T__47:
-            case Unvibe_v8Parser.T__48:
-            case Unvibe_v8Parser.T__49:
-            case Unvibe_v8Parser.T__51:
-            case Unvibe_v8Parser.T__56:
-            case Unvibe_v8Parser.T__58:
-            case Unvibe_v8Parser.T__59:
-            case Unvibe_v8Parser.IDENT:
-            case Unvibe_v8Parser.INTEGER:
-            case Unvibe_v8Parser.STRING:
+            case UnvibeParser.T__11:
+            case UnvibeParser.T__35:
+            case UnvibeParser.T__37:
+            case UnvibeParser.T__40:
+            case UnvibeParser.T__41:
+            case UnvibeParser.T__42:
+            case UnvibeParser.T__43:
+            case UnvibeParser.T__44:
+            case UnvibeParser.T__45:
+            case UnvibeParser.T__46:
+            case UnvibeParser.T__47:
+            case UnvibeParser.T__48:
+            case UnvibeParser.T__49:
+            case UnvibeParser.T__51:
+            case UnvibeParser.T__56:
+            case UnvibeParser.T__58:
+            case UnvibeParser.T__59:
+            case UnvibeParser.IDENT:
+            case UnvibeParser.INTEGER:
+            case UnvibeParser.STRING:
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 222;
                 this.valueExpression();
                 }
                 break;
-            case Unvibe_v8Parser.T__16:
+            case UnvibeParser.T__16:
                 this.enterOuterAlt(localContext, 2);
                 {
                 this.state = 223;
-                this.match(Unvibe_v8Parser.T__16);
+                this.match(UnvibeParser.T__16);
                 this.state = 224;
                 this.expression();
                 this.state = 225;
-                this.match(Unvibe_v8Parser.T__17);
+                this.match(UnvibeParser.T__17);
                 this.state = 226;
                 this.letValue();
                 this.state = 227;
-                this.match(Unvibe_v8Parser.T__18);
+                this.match(UnvibeParser.T__18);
                 this.state = 228;
                 this.letValue();
                 }
@@ -886,20 +886,20 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public ifExpression(): IfExpressionContext {
         let localContext = new IfExpressionContext(this.context, this.state);
-        this.enterRule(localContext, 32, Unvibe_v8Parser.RULE_ifExpression);
+        this.enterRule(localContext, 32, UnvibeParser.RULE_ifExpression);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 232;
-            this.match(Unvibe_v8Parser.T__16);
+            this.match(UnvibeParser.T__16);
             this.state = 233;
             this.expression();
             this.state = 234;
-            this.match(Unvibe_v8Parser.T__17);
+            this.match(UnvibeParser.T__17);
             this.state = 235;
             this.expression();
             this.state = 236;
-            this.match(Unvibe_v8Parser.T__18);
+            this.match(UnvibeParser.T__18);
             this.state = 237;
             this.expression();
             }
@@ -919,7 +919,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public iffExpression(): IffExpressionContext {
         let localContext = new IffExpressionContext(this.context, this.state);
-        this.enterRule(localContext, 34, Unvibe_v8Parser.RULE_iffExpression);
+        this.enterRule(localContext, 34, UnvibeParser.RULE_iffExpression);
         try {
             this.enterOuterAlt(localContext, 1);
             {
@@ -931,7 +931,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
             case 1:
                 {
                 this.state = 240;
-                this.match(Unvibe_v8Parser.T__19);
+                this.match(UnvibeParser.T__19);
                 this.state = 241;
                 this.implication();
                 }
@@ -954,7 +954,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public implication(): ImplicationContext {
         let localContext = new ImplicationContext(this.context, this.state);
-        this.enterRule(localContext, 36, Unvibe_v8Parser.RULE_implication);
+        this.enterRule(localContext, 36, UnvibeParser.RULE_implication);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
@@ -967,43 +967,43 @@ export class Unvibe_v8Parser extends antlr.Parser {
             if (_la === 21) {
                 {
                 this.state = 245;
-                this.match(Unvibe_v8Parser.T__20);
+                this.match(UnvibeParser.T__20);
                 this.state = 249;
                 this.errorHandler.sync(this);
                 switch (this.tokenStream.LA(1)) {
-                case Unvibe_v8Parser.T__14:
+                case UnvibeParser.T__14:
                     {
                     this.state = 246;
                     this.letExpression();
                     }
                     break;
-                case Unvibe_v8Parser.T__16:
+                case UnvibeParser.T__16:
                     {
                     this.state = 247;
                     this.ifExpression();
                     }
                     break;
-                case Unvibe_v8Parser.T__11:
-                case Unvibe_v8Parser.T__23:
-                case Unvibe_v8Parser.T__35:
-                case Unvibe_v8Parser.T__37:
-                case Unvibe_v8Parser.T__40:
-                case Unvibe_v8Parser.T__41:
-                case Unvibe_v8Parser.T__42:
-                case Unvibe_v8Parser.T__43:
-                case Unvibe_v8Parser.T__44:
-                case Unvibe_v8Parser.T__45:
-                case Unvibe_v8Parser.T__46:
-                case Unvibe_v8Parser.T__47:
-                case Unvibe_v8Parser.T__48:
-                case Unvibe_v8Parser.T__49:
-                case Unvibe_v8Parser.T__51:
-                case Unvibe_v8Parser.T__56:
-                case Unvibe_v8Parser.T__58:
-                case Unvibe_v8Parser.T__59:
-                case Unvibe_v8Parser.IDENT:
-                case Unvibe_v8Parser.INTEGER:
-                case Unvibe_v8Parser.STRING:
+                case UnvibeParser.T__11:
+                case UnvibeParser.T__23:
+                case UnvibeParser.T__35:
+                case UnvibeParser.T__37:
+                case UnvibeParser.T__40:
+                case UnvibeParser.T__41:
+                case UnvibeParser.T__42:
+                case UnvibeParser.T__43:
+                case UnvibeParser.T__44:
+                case UnvibeParser.T__45:
+                case UnvibeParser.T__46:
+                case UnvibeParser.T__47:
+                case UnvibeParser.T__48:
+                case UnvibeParser.T__49:
+                case UnvibeParser.T__51:
+                case UnvibeParser.T__56:
+                case UnvibeParser.T__58:
+                case UnvibeParser.T__59:
+                case UnvibeParser.IDENT:
+                case UnvibeParser.INTEGER:
+                case UnvibeParser.STRING:
                     {
                     this.state = 248;
                     this.implication();
@@ -1032,7 +1032,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public disjunction(): DisjunctionContext {
         let localContext = new DisjunctionContext(this.context, this.state);
-        this.enterRule(localContext, 38, Unvibe_v8Parser.RULE_disjunction);
+        this.enterRule(localContext, 38, UnvibeParser.RULE_disjunction);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
@@ -1046,7 +1046,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 {
                 {
                 this.state = 254;
-                this.match(Unvibe_v8Parser.T__21);
+                this.match(UnvibeParser.T__21);
                 this.state = 255;
                 this.conjunction();
                 }
@@ -1072,7 +1072,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public conjunction(): ConjunctionContext {
         let localContext = new ConjunctionContext(this.context, this.state);
-        this.enterRule(localContext, 40, Unvibe_v8Parser.RULE_conjunction);
+        this.enterRule(localContext, 40, UnvibeParser.RULE_conjunction);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
@@ -1086,7 +1086,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 {
                 {
                 this.state = 262;
-                this.match(Unvibe_v8Parser.T__22);
+                this.match(UnvibeParser.T__22);
                 this.state = 263;
                 this.negation();
                 }
@@ -1112,40 +1112,40 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public negation(): NegationContext {
         let localContext = new NegationContext(this.context, this.state);
-        this.enterRule(localContext, 42, Unvibe_v8Parser.RULE_negation);
+        this.enterRule(localContext, 42, UnvibeParser.RULE_negation);
         try {
             this.state = 272;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.T__23:
+            case UnvibeParser.T__23:
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 269;
-                this.match(Unvibe_v8Parser.T__23);
+                this.match(UnvibeParser.T__23);
                 this.state = 270;
                 this.negation();
                 }
                 break;
-            case Unvibe_v8Parser.T__11:
-            case Unvibe_v8Parser.T__35:
-            case Unvibe_v8Parser.T__37:
-            case Unvibe_v8Parser.T__40:
-            case Unvibe_v8Parser.T__41:
-            case Unvibe_v8Parser.T__42:
-            case Unvibe_v8Parser.T__43:
-            case Unvibe_v8Parser.T__44:
-            case Unvibe_v8Parser.T__45:
-            case Unvibe_v8Parser.T__46:
-            case Unvibe_v8Parser.T__47:
-            case Unvibe_v8Parser.T__48:
-            case Unvibe_v8Parser.T__49:
-            case Unvibe_v8Parser.T__51:
-            case Unvibe_v8Parser.T__56:
-            case Unvibe_v8Parser.T__58:
-            case Unvibe_v8Parser.T__59:
-            case Unvibe_v8Parser.IDENT:
-            case Unvibe_v8Parser.INTEGER:
-            case Unvibe_v8Parser.STRING:
+            case UnvibeParser.T__11:
+            case UnvibeParser.T__35:
+            case UnvibeParser.T__37:
+            case UnvibeParser.T__40:
+            case UnvibeParser.T__41:
+            case UnvibeParser.T__42:
+            case UnvibeParser.T__43:
+            case UnvibeParser.T__44:
+            case UnvibeParser.T__45:
+            case UnvibeParser.T__46:
+            case UnvibeParser.T__47:
+            case UnvibeParser.T__48:
+            case UnvibeParser.T__49:
+            case UnvibeParser.T__51:
+            case UnvibeParser.T__56:
+            case UnvibeParser.T__58:
+            case UnvibeParser.T__59:
+            case UnvibeParser.IDENT:
+            case UnvibeParser.INTEGER:
+            case UnvibeParser.STRING:
                 this.enterOuterAlt(localContext, 2);
                 {
                 this.state = 271;
@@ -1171,7 +1171,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public comparison(): ComparisonContext {
         let localContext = new ComparisonContext(this.context, this.state);
-        this.enterRule(localContext, 44, Unvibe_v8Parser.RULE_comparison);
+        this.enterRule(localContext, 44, UnvibeParser.RULE_comparison);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
@@ -1207,7 +1207,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public comparisonOperator(): ComparisonOperatorContext {
         let localContext = new ComparisonOperatorContext(this.context, this.state);
-        this.enterRule(localContext, 46, Unvibe_v8Parser.RULE_comparisonOperator);
+        this.enterRule(localContext, 46, UnvibeParser.RULE_comparisonOperator);
         try {
             this.state = 294;
             this.errorHandler.sync(this);
@@ -1216,78 +1216,78 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 280;
-                this.match(Unvibe_v8Parser.T__10);
+                this.match(UnvibeParser.T__10);
                 }
                 break;
             case 2:
                 this.enterOuterAlt(localContext, 2);
                 {
                 this.state = 281;
-                this.match(Unvibe_v8Parser.T__24);
+                this.match(UnvibeParser.T__24);
                 }
                 break;
             case 3:
                 this.enterOuterAlt(localContext, 3);
                 {
                 this.state = 282;
-                this.match(Unvibe_v8Parser.T__25);
+                this.match(UnvibeParser.T__25);
                 }
                 break;
             case 4:
                 this.enterOuterAlt(localContext, 4);
                 {
                 this.state = 283;
-                this.match(Unvibe_v8Parser.T__26);
+                this.match(UnvibeParser.T__26);
                 }
                 break;
             case 5:
                 this.enterOuterAlt(localContext, 5);
                 {
                 this.state = 284;
-                this.match(Unvibe_v8Parser.T__27);
+                this.match(UnvibeParser.T__27);
                 }
                 break;
             case 6:
                 this.enterOuterAlt(localContext, 6);
                 {
                 this.state = 285;
-                this.match(Unvibe_v8Parser.T__28);
+                this.match(UnvibeParser.T__28);
                 }
                 break;
             case 7:
                 this.enterOuterAlt(localContext, 7);
                 {
                 this.state = 286;
-                this.match(Unvibe_v8Parser.T__15);
+                this.match(UnvibeParser.T__15);
                 }
                 break;
             case 8:
                 this.enterOuterAlt(localContext, 8);
                 {
                 this.state = 287;
-                this.match(Unvibe_v8Parser.T__23);
+                this.match(UnvibeParser.T__23);
                 this.state = 288;
-                this.match(Unvibe_v8Parser.T__15);
+                this.match(UnvibeParser.T__15);
                 }
                 break;
             case 9:
                 this.enterOuterAlt(localContext, 9);
                 {
                 this.state = 289;
-                this.match(Unvibe_v8Parser.T__29);
+                this.match(UnvibeParser.T__29);
                 this.state = 290;
-                this.match(Unvibe_v8Parser.T__30);
+                this.match(UnvibeParser.T__30);
                 }
                 break;
             case 10:
                 this.enterOuterAlt(localContext, 10);
                 {
                 this.state = 291;
-                this.match(Unvibe_v8Parser.T__23);
+                this.match(UnvibeParser.T__23);
                 this.state = 292;
-                this.match(Unvibe_v8Parser.T__29);
+                this.match(UnvibeParser.T__29);
                 this.state = 293;
-                this.match(Unvibe_v8Parser.T__30);
+                this.match(UnvibeParser.T__30);
                 }
                 break;
             }
@@ -1307,7 +1307,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public valueExpression(): ValueExpressionContext {
         let localContext = new ValueExpressionContext(this.context, this.state);
-        this.enterRule(localContext, 48, Unvibe_v8Parser.RULE_valueExpression);
+        this.enterRule(localContext, 48, UnvibeParser.RULE_valueExpression);
         try {
             this.enterOuterAlt(localContext, 1);
             {
@@ -1330,7 +1330,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public collectionExpression(): CollectionExpressionContext {
         let localContext = new CollectionExpressionContext(this.context, this.state);
-        this.enterRule(localContext, 50, Unvibe_v8Parser.RULE_collectionExpression);
+        this.enterRule(localContext, 50, UnvibeParser.RULE_collectionExpression);
         let _la: number;
         try {
             let alternative: number;
@@ -1380,7 +1380,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public additive(): AdditiveContext {
         let localContext = new AdditiveContext(this.context, this.state);
-        this.enterRule(localContext, 52, Unvibe_v8Parser.RULE_additive);
+        this.enterRule(localContext, 52, UnvibeParser.RULE_additive);
         let _la: number;
         try {
             let alternative: number;
@@ -1430,7 +1430,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public multiplicative(): MultiplicativeContext {
         let localContext = new MultiplicativeContext(this.context, this.state);
-        this.enterRule(localContext, 54, Unvibe_v8Parser.RULE_multiplicative);
+        this.enterRule(localContext, 54, UnvibeParser.RULE_multiplicative);
         try {
             let alternative: number;
             this.enterOuterAlt(localContext, 1);
@@ -1445,7 +1445,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                     {
                     {
                     this.state = 315;
-                    this.match(Unvibe_v8Parser.T__7);
+                    this.match(UnvibeParser.T__7);
                     this.state = 316;
                     this.unary();
                     }
@@ -1472,39 +1472,39 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public unary(): UnaryContext {
         let localContext = new UnaryContext(this.context, this.state);
-        this.enterRule(localContext, 56, Unvibe_v8Parser.RULE_unary);
+        this.enterRule(localContext, 56, UnvibeParser.RULE_unary);
         try {
             this.state = 325;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.T__35:
+            case UnvibeParser.T__35:
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 322;
-                this.match(Unvibe_v8Parser.T__35);
+                this.match(UnvibeParser.T__35);
                 this.state = 323;
                 this.unary();
                 }
                 break;
-            case Unvibe_v8Parser.T__11:
-            case Unvibe_v8Parser.T__37:
-            case Unvibe_v8Parser.T__40:
-            case Unvibe_v8Parser.T__41:
-            case Unvibe_v8Parser.T__42:
-            case Unvibe_v8Parser.T__43:
-            case Unvibe_v8Parser.T__44:
-            case Unvibe_v8Parser.T__45:
-            case Unvibe_v8Parser.T__46:
-            case Unvibe_v8Parser.T__47:
-            case Unvibe_v8Parser.T__48:
-            case Unvibe_v8Parser.T__49:
-            case Unvibe_v8Parser.T__51:
-            case Unvibe_v8Parser.T__56:
-            case Unvibe_v8Parser.T__58:
-            case Unvibe_v8Parser.T__59:
-            case Unvibe_v8Parser.IDENT:
-            case Unvibe_v8Parser.INTEGER:
-            case Unvibe_v8Parser.STRING:
+            case UnvibeParser.T__11:
+            case UnvibeParser.T__37:
+            case UnvibeParser.T__40:
+            case UnvibeParser.T__41:
+            case UnvibeParser.T__42:
+            case UnvibeParser.T__43:
+            case UnvibeParser.T__44:
+            case UnvibeParser.T__45:
+            case UnvibeParser.T__46:
+            case UnvibeParser.T__47:
+            case UnvibeParser.T__48:
+            case UnvibeParser.T__49:
+            case UnvibeParser.T__51:
+            case UnvibeParser.T__56:
+            case UnvibeParser.T__58:
+            case UnvibeParser.T__59:
+            case UnvibeParser.IDENT:
+            case UnvibeParser.INTEGER:
+            case UnvibeParser.STRING:
                 this.enterOuterAlt(localContext, 2);
                 {
                 this.state = 324;
@@ -1530,7 +1530,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public postfix(): PostfixContext {
         let localContext = new PostfixContext(this.context, this.state);
-        this.enterRule(localContext, 58, Unvibe_v8Parser.RULE_postfix);
+        this.enterRule(localContext, 58, UnvibeParser.RULE_postfix);
         try {
             let alternative: number;
             this.enterOuterAlt(localContext, 1);
@@ -1570,17 +1570,17 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public postfixSuffix(): PostfixSuffixContext {
         let localContext = new PostfixSuffixContext(this.context, this.state);
-        this.enterRule(localContext, 60, Unvibe_v8Parser.RULE_postfixSuffix);
+        this.enterRule(localContext, 60, UnvibeParser.RULE_postfixSuffix);
         let _la: number;
         try {
             this.state = 352;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.T__11:
+            case UnvibeParser.T__11:
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 334;
-                this.match(Unvibe_v8Parser.T__11);
+                this.match(UnvibeParser.T__11);
                 this.state = 343;
                 this.errorHandler.sync(this);
                 _la = this.tokenStream.LA(1);
@@ -1595,7 +1595,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                         {
                         {
                         this.state = 336;
-                        this.match(Unvibe_v8Parser.T__12);
+                        this.match(UnvibeParser.T__12);
                         this.state = 337;
                         this.argument();
                         }
@@ -1608,27 +1608,27 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 }
 
                 this.state = 345;
-                this.match(Unvibe_v8Parser.T__13);
+                this.match(UnvibeParser.T__13);
                 }
                 break;
-            case Unvibe_v8Parser.T__6:
+            case UnvibeParser.T__6:
                 this.enterOuterAlt(localContext, 2);
                 {
                 this.state = 346;
-                this.match(Unvibe_v8Parser.T__6);
+                this.match(UnvibeParser.T__6);
                 this.state = 347;
                 this.fieldName();
                 }
                 break;
-            case Unvibe_v8Parser.T__37:
+            case UnvibeParser.T__37:
                 this.enterOuterAlt(localContext, 3);
                 {
                 this.state = 348;
-                this.match(Unvibe_v8Parser.T__37);
+                this.match(UnvibeParser.T__37);
                 this.state = 349;
                 this.expression();
                 this.state = 350;
-                this.match(Unvibe_v8Parser.T__38);
+                this.match(UnvibeParser.T__38);
                 }
                 break;
             default:
@@ -1650,7 +1650,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public argument(): ArgumentContext {
         let localContext = new ArgumentContext(this.context, this.state);
-        this.enterRule(localContext, 62, Unvibe_v8Parser.RULE_argument);
+        this.enterRule(localContext, 62, UnvibeParser.RULE_argument);
         try {
             this.state = 356;
             this.errorHandler.sync(this);
@@ -1686,7 +1686,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public binderBody(): BinderBodyContext {
         let localContext = new BinderBodyContext(this.context, this.state);
-        this.enterRule(localContext, 64, Unvibe_v8Parser.RULE_binderBody);
+        this.enterRule(localContext, 64, UnvibeParser.RULE_binderBody);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
@@ -1694,18 +1694,18 @@ export class Unvibe_v8Parser extends antlr.Parser {
             this.state = 368;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.IDENT:
+            case UnvibeParser.IDENT:
                 {
                 this.state = 358;
-                this.match(Unvibe_v8Parser.IDENT);
+                this.match(UnvibeParser.IDENT);
                 }
                 break;
-            case Unvibe_v8Parser.T__11:
+            case UnvibeParser.T__11:
                 {
                 this.state = 359;
-                this.match(Unvibe_v8Parser.T__11);
+                this.match(UnvibeParser.T__11);
                 this.state = 360;
-                this.match(Unvibe_v8Parser.IDENT);
+                this.match(UnvibeParser.IDENT);
                 this.state = 363;
                 this.errorHandler.sync(this);
                 _la = this.tokenStream.LA(1);
@@ -1713,9 +1713,9 @@ export class Unvibe_v8Parser extends antlr.Parser {
                     {
                     {
                     this.state = 361;
-                    this.match(Unvibe_v8Parser.T__12);
+                    this.match(UnvibeParser.T__12);
                     this.state = 362;
-                    this.match(Unvibe_v8Parser.IDENT);
+                    this.match(UnvibeParser.IDENT);
                     }
                     }
                     this.state = 365;
@@ -1723,14 +1723,14 @@ export class Unvibe_v8Parser extends antlr.Parser {
                     _la = this.tokenStream.LA(1);
                 } while (_la === 13);
                 this.state = 367;
-                this.match(Unvibe_v8Parser.T__13);
+                this.match(UnvibeParser.T__13);
                 }
                 break;
             default:
                 throw new antlr.NoViableAltException(this);
             }
             this.state = 370;
-            this.match(Unvibe_v8Parser.T__39);
+            this.match(UnvibeParser.T__39);
             this.state = 371;
             this.expression();
             }
@@ -1750,142 +1750,142 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public primary(): PrimaryContext {
         let localContext = new PrimaryContext(this.context, this.state);
-        this.enterRule(localContext, 66, Unvibe_v8Parser.RULE_primary);
+        this.enterRule(localContext, 66, UnvibeParser.RULE_primary);
         try {
             this.state = 395;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.IDENT:
+            case UnvibeParser.IDENT:
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 373;
                 this.name();
                 }
                 break;
-            case Unvibe_v8Parser.STRING:
+            case UnvibeParser.STRING:
                 this.enterOuterAlt(localContext, 2);
                 {
                 this.state = 374;
-                this.match(Unvibe_v8Parser.STRING);
+                this.match(UnvibeParser.STRING);
                 }
                 break;
-            case Unvibe_v8Parser.INTEGER:
+            case UnvibeParser.INTEGER:
                 this.enterOuterAlt(localContext, 3);
                 {
                 this.state = 375;
-                this.match(Unvibe_v8Parser.INTEGER);
+                this.match(UnvibeParser.INTEGER);
                 }
                 break;
-            case Unvibe_v8Parser.T__40:
+            case UnvibeParser.T__40:
                 this.enterOuterAlt(localContext, 4);
                 {
                 this.state = 376;
-                this.match(Unvibe_v8Parser.T__40);
+                this.match(UnvibeParser.T__40);
                 }
                 break;
-            case Unvibe_v8Parser.T__41:
+            case UnvibeParser.T__41:
                 this.enterOuterAlt(localContext, 5);
                 {
                 this.state = 377;
-                this.match(Unvibe_v8Parser.T__41);
+                this.match(UnvibeParser.T__41);
                 }
                 break;
-            case Unvibe_v8Parser.T__42:
+            case UnvibeParser.T__42:
                 this.enterOuterAlt(localContext, 6);
                 {
                 this.state = 378;
-                this.match(Unvibe_v8Parser.T__42);
+                this.match(UnvibeParser.T__42);
                 }
                 break;
-            case Unvibe_v8Parser.T__43:
+            case UnvibeParser.T__43:
                 this.enterOuterAlt(localContext, 7);
                 {
                 this.state = 379;
-                this.match(Unvibe_v8Parser.T__43);
+                this.match(UnvibeParser.T__43);
                 }
                 break;
-            case Unvibe_v8Parser.T__11:
+            case UnvibeParser.T__11:
                 this.enterOuterAlt(localContext, 8);
                 {
                 this.state = 380;
-                this.match(Unvibe_v8Parser.T__11);
+                this.match(UnvibeParser.T__11);
                 this.state = 381;
                 this.expression();
                 this.state = 382;
-                this.match(Unvibe_v8Parser.T__13);
+                this.match(UnvibeParser.T__13);
                 }
                 break;
-            case Unvibe_v8Parser.T__44:
+            case UnvibeParser.T__44:
                 this.enterOuterAlt(localContext, 9);
                 {
                 this.state = 384;
                 this.productBlock();
                 }
                 break;
-            case Unvibe_v8Parser.T__45:
+            case UnvibeParser.T__45:
                 this.enterOuterAlt(localContext, 10);
                 {
                 this.state = 385;
                 this.recordBlock();
                 }
                 break;
-            case Unvibe_v8Parser.T__46:
+            case UnvibeParser.T__46:
                 this.enterOuterAlt(localContext, 11);
                 {
                 this.state = 386;
                 this.sumBlock();
                 }
                 break;
-            case Unvibe_v8Parser.T__47:
+            case UnvibeParser.T__47:
                 this.enterOuterAlt(localContext, 12);
                 {
                 this.state = 387;
                 this.recursiveType();
                 }
                 break;
-            case Unvibe_v8Parser.T__48:
+            case UnvibeParser.T__48:
                 this.enterOuterAlt(localContext, 13);
                 {
                 this.state = 388;
                 this.setLiteral();
                 }
                 break;
-            case Unvibe_v8Parser.T__37:
+            case UnvibeParser.T__37:
                 this.enterOuterAlt(localContext, 14);
                 {
                 this.state = 389;
                 this.listLiteral();
                 }
                 break;
-            case Unvibe_v8Parser.T__49:
+            case UnvibeParser.T__49:
                 this.enterOuterAlt(localContext, 15);
                 {
                 this.state = 390;
                 this.mapBlock();
                 }
                 break;
-            case Unvibe_v8Parser.T__51:
+            case UnvibeParser.T__51:
                 this.enterOuterAlt(localContext, 16);
                 {
                 this.state = 391;
                 this.collectBlock();
                 }
                 break;
-            case Unvibe_v8Parser.T__56:
+            case UnvibeParser.T__56:
                 this.enterOuterAlt(localContext, 17);
                 {
                 this.state = 392;
                 this.matchBlock();
                 }
                 break;
-            case Unvibe_v8Parser.T__58:
+            case UnvibeParser.T__58:
                 this.enterOuterAlt(localContext, 18);
                 {
                 this.state = 393;
                 this.forallBlock();
                 }
                 break;
-            case Unvibe_v8Parser.T__59:
+            case UnvibeParser.T__59:
                 this.enterOuterAlt(localContext, 19);
                 {
                 this.state = 394;
@@ -1911,13 +1911,13 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public productBlock(): ProductBlockContext {
         let localContext = new ProductBlockContext(this.context, this.state);
-        this.enterRule(localContext, 68, Unvibe_v8Parser.RULE_productBlock);
+        this.enterRule(localContext, 68, UnvibeParser.RULE_productBlock);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 397;
-            this.match(Unvibe_v8Parser.T__44);
+            this.match(UnvibeParser.T__44);
             this.state = 406;
             this.errorHandler.sync(this);
             _la = this.tokenStream.LA(1);
@@ -1932,7 +1932,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                     {
                     {
                     this.state = 399;
-                    this.match(Unvibe_v8Parser.T__12);
+                    this.match(UnvibeParser.T__12);
                     this.state = 400;
                     this.field();
                     }
@@ -1945,9 +1945,9 @@ export class Unvibe_v8Parser extends antlr.Parser {
             }
 
             this.state = 408;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 409;
-            this.match(Unvibe_v8Parser.T__44);
+            this.match(UnvibeParser.T__44);
             }
         }
         catch (re) {
@@ -1965,13 +1965,13 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public recordBlock(): RecordBlockContext {
         let localContext = new RecordBlockContext(this.context, this.state);
-        this.enterRule(localContext, 70, Unvibe_v8Parser.RULE_recordBlock);
+        this.enterRule(localContext, 70, UnvibeParser.RULE_recordBlock);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 411;
-            this.match(Unvibe_v8Parser.T__45);
+            this.match(UnvibeParser.T__45);
             this.state = 420;
             this.errorHandler.sync(this);
             _la = this.tokenStream.LA(1);
@@ -1986,7 +1986,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                     {
                     {
                     this.state = 413;
-                    this.match(Unvibe_v8Parser.T__12);
+                    this.match(UnvibeParser.T__12);
                     this.state = 414;
                     this.field();
                     }
@@ -1999,9 +1999,9 @@ export class Unvibe_v8Parser extends antlr.Parser {
             }
 
             this.state = 422;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 423;
-            this.match(Unvibe_v8Parser.T__45);
+            this.match(UnvibeParser.T__45);
             }
         }
         catch (re) {
@@ -2019,14 +2019,14 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public field(): FieldContext {
         let localContext = new FieldContext(this.context, this.state);
-        this.enterRule(localContext, 72, Unvibe_v8Parser.RULE_field);
+        this.enterRule(localContext, 72, UnvibeParser.RULE_field);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 425;
             this.fieldName();
             this.state = 426;
-            this.match(Unvibe_v8Parser.T__9);
+            this.match(UnvibeParser.T__9);
             this.state = 427;
             this.expression();
             }
@@ -2046,30 +2046,30 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public fieldName(): FieldNameContext {
         let localContext = new FieldNameContext(this.context, this.state);
-        this.enterRule(localContext, 74, Unvibe_v8Parser.RULE_fieldName);
+        this.enterRule(localContext, 74, UnvibeParser.RULE_fieldName);
         try {
             this.state = 432;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.IDENT:
+            case UnvibeParser.IDENT:
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 429;
                 this.name();
                 }
                 break;
-            case Unvibe_v8Parser.STRING:
+            case UnvibeParser.STRING:
                 this.enterOuterAlt(localContext, 2);
                 {
                 this.state = 430;
-                this.match(Unvibe_v8Parser.STRING);
+                this.match(UnvibeParser.STRING);
                 }
                 break;
-            case Unvibe_v8Parser.T__43:
+            case UnvibeParser.T__43:
                 this.enterOuterAlt(localContext, 3);
                 {
                 this.state = 431;
-                this.match(Unvibe_v8Parser.T__43);
+                this.match(UnvibeParser.T__43);
                 }
                 break;
             default:
@@ -2091,12 +2091,12 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public name(): NameContext {
         let localContext = new NameContext(this.context, this.state);
-        this.enterRule(localContext, 76, Unvibe_v8Parser.RULE_name);
+        this.enterRule(localContext, 76, UnvibeParser.RULE_name);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 434;
-            this.match(Unvibe_v8Parser.IDENT);
+            this.match(UnvibeParser.IDENT);
             }
         }
         catch (re) {
@@ -2114,13 +2114,13 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public sumBlock(): SumBlockContext {
         let localContext = new SumBlockContext(this.context, this.state);
-        this.enterRule(localContext, 78, Unvibe_v8Parser.RULE_sumBlock);
+        this.enterRule(localContext, 78, UnvibeParser.RULE_sumBlock);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 436;
-            this.match(Unvibe_v8Parser.T__46);
+            this.match(UnvibeParser.T__46);
             this.state = 437;
             this.field();
             this.state = 442;
@@ -2130,7 +2130,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 {
                 {
                 this.state = 438;
-                this.match(Unvibe_v8Parser.T__12);
+                this.match(UnvibeParser.T__12);
                 this.state = 439;
                 this.field();
                 }
@@ -2140,9 +2140,9 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 _la = this.tokenStream.LA(1);
             }
             this.state = 445;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 446;
-            this.match(Unvibe_v8Parser.T__46);
+            this.match(UnvibeParser.T__46);
             }
         }
         catch (re) {
@@ -2160,16 +2160,16 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public recursiveType(): RecursiveTypeContext {
         let localContext = new RecursiveTypeContext(this.context, this.state);
-        this.enterRule(localContext, 80, Unvibe_v8Parser.RULE_recursiveType);
+        this.enterRule(localContext, 80, UnvibeParser.RULE_recursiveType);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 448;
-            this.match(Unvibe_v8Parser.T__47);
+            this.match(UnvibeParser.T__47);
             this.state = 449;
-            this.match(Unvibe_v8Parser.IDENT);
+            this.match(UnvibeParser.IDENT);
             this.state = 450;
-            this.match(Unvibe_v8Parser.T__6);
+            this.match(UnvibeParser.T__6);
             this.state = 451;
             this.valueExpression();
             }
@@ -2189,15 +2189,15 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public setLiteral(): SetLiteralContext {
         let localContext = new SetLiteralContext(this.context, this.state);
-        this.enterRule(localContext, 82, Unvibe_v8Parser.RULE_setLiteral);
+        this.enterRule(localContext, 82, UnvibeParser.RULE_setLiteral);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 453;
-            this.match(Unvibe_v8Parser.T__48);
+            this.match(UnvibeParser.T__48);
             this.state = 454;
-            this.match(Unvibe_v8Parser.T__37);
+            this.match(UnvibeParser.T__37);
             this.state = 463;
             this.errorHandler.sync(this);
             _la = this.tokenStream.LA(1);
@@ -2212,7 +2212,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                     {
                     {
                     this.state = 456;
-                    this.match(Unvibe_v8Parser.T__12);
+                    this.match(UnvibeParser.T__12);
                     this.state = 457;
                     this.expression();
                     }
@@ -2225,7 +2225,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
             }
 
             this.state = 465;
-            this.match(Unvibe_v8Parser.T__38);
+            this.match(UnvibeParser.T__38);
             }
         }
         catch (re) {
@@ -2243,13 +2243,13 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public listLiteral(): ListLiteralContext {
         let localContext = new ListLiteralContext(this.context, this.state);
-        this.enterRule(localContext, 84, Unvibe_v8Parser.RULE_listLiteral);
+        this.enterRule(localContext, 84, UnvibeParser.RULE_listLiteral);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 467;
-            this.match(Unvibe_v8Parser.T__37);
+            this.match(UnvibeParser.T__37);
             this.state = 476;
             this.errorHandler.sync(this);
             _la = this.tokenStream.LA(1);
@@ -2264,7 +2264,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                     {
                     {
                     this.state = 469;
-                    this.match(Unvibe_v8Parser.T__12);
+                    this.match(UnvibeParser.T__12);
                     this.state = 470;
                     this.expression();
                     }
@@ -2277,7 +2277,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
             }
 
             this.state = 478;
-            this.match(Unvibe_v8Parser.T__38);
+            this.match(UnvibeParser.T__38);
             }
         }
         catch (re) {
@@ -2295,13 +2295,13 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public mapBlock(): MapBlockContext {
         let localContext = new MapBlockContext(this.context, this.state);
-        this.enterRule(localContext, 86, Unvibe_v8Parser.RULE_mapBlock);
+        this.enterRule(localContext, 86, UnvibeParser.RULE_mapBlock);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 480;
-            this.match(Unvibe_v8Parser.T__49);
+            this.match(UnvibeParser.T__49);
             this.state = 489;
             this.errorHandler.sync(this);
             _la = this.tokenStream.LA(1);
@@ -2316,7 +2316,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                     {
                     {
                     this.state = 482;
-                    this.match(Unvibe_v8Parser.T__12);
+                    this.match(UnvibeParser.T__12);
                     this.state = 483;
                     this.mapEntry();
                     }
@@ -2329,9 +2329,9 @@ export class Unvibe_v8Parser extends antlr.Parser {
             }
 
             this.state = 491;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 492;
-            this.match(Unvibe_v8Parser.T__49);
+            this.match(UnvibeParser.T__49);
             }
         }
         catch (re) {
@@ -2349,14 +2349,14 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public mapEntry(): MapEntryContext {
         let localContext = new MapEntryContext(this.context, this.state);
-        this.enterRule(localContext, 88, Unvibe_v8Parser.RULE_mapEntry);
+        this.enterRule(localContext, 88, UnvibeParser.RULE_mapEntry);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 494;
             this.expression();
             this.state = 495;
-            this.match(Unvibe_v8Parser.T__50);
+            this.match(UnvibeParser.T__50);
             this.state = 496;
             this.expression();
             }
@@ -2376,7 +2376,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public collectBlock(): CollectBlockContext {
         let localContext = new CollectBlockContext(this.context, this.state);
-        this.enterRule(localContext, 90, Unvibe_v8Parser.RULE_collectBlock);
+        this.enterRule(localContext, 90, UnvibeParser.RULE_collectBlock);
         let _la: number;
         try {
             this.state = 524;
@@ -2386,7 +2386,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 498;
-                this.match(Unvibe_v8Parser.T__51);
+                this.match(UnvibeParser.T__51);
                 this.state = 499;
                 _la = this.tokenStream.LA(1);
                 if(!(_la === 49 || _la === 53)) {
@@ -2404,29 +2404,29 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 if (_la === 54) {
                     {
                     this.state = 501;
-                    this.match(Unvibe_v8Parser.T__53);
+                    this.match(UnvibeParser.T__53);
                     this.state = 502;
                     this.expression();
                     }
                 }
 
                 this.state = 505;
-                this.match(Unvibe_v8Parser.T__54);
+                this.match(UnvibeParser.T__54);
                 this.state = 506;
                 this.expression();
                 this.state = 507;
-                this.match(Unvibe_v8Parser.T__3);
+                this.match(UnvibeParser.T__3);
                 this.state = 508;
-                this.match(Unvibe_v8Parser.T__51);
+                this.match(UnvibeParser.T__51);
                 }
                 break;
             case 2:
                 this.enterOuterAlt(localContext, 2);
                 {
                 this.state = 510;
-                this.match(Unvibe_v8Parser.T__51);
+                this.match(UnvibeParser.T__51);
                 this.state = 511;
-                this.match(Unvibe_v8Parser.T__49);
+                this.match(UnvibeParser.T__49);
                 this.state = 512;
                 this.generators();
                 this.state = 515;
@@ -2435,24 +2435,24 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 if (_la === 54) {
                     {
                     this.state = 513;
-                    this.match(Unvibe_v8Parser.T__53);
+                    this.match(UnvibeParser.T__53);
                     this.state = 514;
                     this.expression();
                     }
                 }
 
                 this.state = 517;
-                this.match(Unvibe_v8Parser.T__54);
+                this.match(UnvibeParser.T__54);
                 this.state = 518;
                 this.expression();
                 this.state = 519;
-                this.match(Unvibe_v8Parser.T__50);
+                this.match(UnvibeParser.T__50);
                 this.state = 520;
                 this.expression();
                 this.state = 521;
-                this.match(Unvibe_v8Parser.T__3);
+                this.match(UnvibeParser.T__3);
                 this.state = 522;
-                this.match(Unvibe_v8Parser.T__51);
+                this.match(UnvibeParser.T__51);
                 }
                 break;
             }
@@ -2472,7 +2472,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public generators(): GeneratorsContext {
         let localContext = new GeneratorsContext(this.context, this.state);
-        this.enterRule(localContext, 92, Unvibe_v8Parser.RULE_generators);
+        this.enterRule(localContext, 92, UnvibeParser.RULE_generators);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
@@ -2486,7 +2486,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 {
                 {
                 this.state = 527;
-                this.match(Unvibe_v8Parser.T__12);
+                this.match(UnvibeParser.T__12);
                 this.state = 528;
                 this.generator();
                 }
@@ -2512,7 +2512,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public generator(): GeneratorContext {
         let localContext = new GeneratorContext(this.context, this.state);
-        this.enterRule(localContext, 94, Unvibe_v8Parser.RULE_generator);
+        this.enterRule(localContext, 94, UnvibeParser.RULE_generator);
         try {
             this.state = 541;
             this.errorHandler.sync(this);
@@ -2521,9 +2521,9 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 this.enterOuterAlt(localContext, 1);
                 {
                 this.state = 534;
-                this.match(Unvibe_v8Parser.IDENT);
+                this.match(UnvibeParser.IDENT);
                 this.state = 535;
-                this.match(Unvibe_v8Parser.T__15);
+                this.match(UnvibeParser.T__15);
                 this.state = 536;
                 this.valueExpression();
                 }
@@ -2534,7 +2534,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 this.state = 537;
                 this.pattern();
                 this.state = 538;
-                this.match(Unvibe_v8Parser.T__55);
+                this.match(UnvibeParser.T__55);
                 this.state = 539;
                 this.valueExpression();
                 }
@@ -2556,7 +2556,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public pattern(): PatternContext {
         let localContext = new PatternContext(this.context, this.state);
-        this.enterRule(localContext, 96, Unvibe_v8Parser.RULE_pattern);
+        this.enterRule(localContext, 96, UnvibeParser.RULE_pattern);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
@@ -2576,11 +2576,11 @@ export class Unvibe_v8Parser extends antlr.Parser {
             if (_la === 12) {
                 {
                 this.state = 544;
-                this.match(Unvibe_v8Parser.T__11);
+                this.match(UnvibeParser.T__11);
                 this.state = 545;
-                this.match(Unvibe_v8Parser.IDENT);
+                this.match(UnvibeParser.IDENT);
                 this.state = 546;
-                this.match(Unvibe_v8Parser.T__13);
+                this.match(UnvibeParser.T__13);
                 }
             }
 
@@ -2601,13 +2601,13 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public matchBlock(): MatchBlockContext {
         let localContext = new MatchBlockContext(this.context, this.state);
-        this.enterRule(localContext, 98, Unvibe_v8Parser.RULE_matchBlock);
+        this.enterRule(localContext, 98, UnvibeParser.RULE_matchBlock);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 549;
-            this.match(Unvibe_v8Parser.T__56);
+            this.match(UnvibeParser.T__56);
             this.state = 550;
             this.valueExpression();
             this.state = 552;
@@ -2625,9 +2625,9 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 _la = this.tokenStream.LA(1);
             } while (_la === 58);
             this.state = 556;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 557;
-            this.match(Unvibe_v8Parser.T__56);
+            this.match(UnvibeParser.T__56);
             }
         }
         catch (re) {
@@ -2645,22 +2645,22 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public matchCase(): MatchCaseContext {
         let localContext = new MatchCaseContext(this.context, this.state);
-        this.enterRule(localContext, 100, Unvibe_v8Parser.RULE_matchCase);
+        this.enterRule(localContext, 100, UnvibeParser.RULE_matchCase);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 559;
-            this.match(Unvibe_v8Parser.T__57);
+            this.match(UnvibeParser.T__57);
             this.state = 560;
             this.pattern();
             this.state = 561;
-            this.match(Unvibe_v8Parser.T__17);
+            this.match(UnvibeParser.T__17);
             this.state = 562;
             this.expression();
             this.state = 563;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 564;
-            this.match(Unvibe_v8Parser.T__57);
+            this.match(UnvibeParser.T__57);
             }
         }
         catch (re) {
@@ -2678,22 +2678,22 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public forallBlock(): ForallBlockContext {
         let localContext = new ForallBlockContext(this.context, this.state);
-        this.enterRule(localContext, 102, Unvibe_v8Parser.RULE_forallBlock);
+        this.enterRule(localContext, 102, UnvibeParser.RULE_forallBlock);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 566;
-            this.match(Unvibe_v8Parser.T__58);
+            this.match(UnvibeParser.T__58);
             this.state = 567;
             this.binders();
             this.state = 568;
-            this.match(Unvibe_v8Parser.T__53);
+            this.match(UnvibeParser.T__53);
             this.state = 569;
             this.expression();
             this.state = 570;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 571;
-            this.match(Unvibe_v8Parser.T__58);
+            this.match(UnvibeParser.T__58);
             }
         }
         catch (re) {
@@ -2711,22 +2711,22 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public existsBlock(): ExistsBlockContext {
         let localContext = new ExistsBlockContext(this.context, this.state);
-        this.enterRule(localContext, 104, Unvibe_v8Parser.RULE_existsBlock);
+        this.enterRule(localContext, 104, UnvibeParser.RULE_existsBlock);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 573;
-            this.match(Unvibe_v8Parser.T__59);
+            this.match(UnvibeParser.T__59);
             this.state = 574;
             this.binders();
             this.state = 575;
-            this.match(Unvibe_v8Parser.T__53);
+            this.match(UnvibeParser.T__53);
             this.state = 576;
             this.expression();
             this.state = 577;
-            this.match(Unvibe_v8Parser.T__3);
+            this.match(UnvibeParser.T__3);
             this.state = 578;
-            this.match(Unvibe_v8Parser.T__59);
+            this.match(UnvibeParser.T__59);
             }
         }
         catch (re) {
@@ -2744,7 +2744,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public binders(): BindersContext {
         let localContext = new BindersContext(this.context, this.state);
-        this.enterRule(localContext, 106, Unvibe_v8Parser.RULE_binders);
+        this.enterRule(localContext, 106, UnvibeParser.RULE_binders);
         let _la: number;
         try {
             this.enterOuterAlt(localContext, 1);
@@ -2758,7 +2758,7 @@ export class Unvibe_v8Parser extends antlr.Parser {
                 {
                 {
                 this.state = 581;
-                this.match(Unvibe_v8Parser.T__12);
+                this.match(UnvibeParser.T__12);
                 this.state = 582;
                 this.binder();
                 }
@@ -2784,27 +2784,27 @@ export class Unvibe_v8Parser extends antlr.Parser {
     }
     public binder(): BinderContext {
         let localContext = new BinderContext(this.context, this.state);
-        this.enterRule(localContext, 108, Unvibe_v8Parser.RULE_binder);
+        this.enterRule(localContext, 108, UnvibeParser.RULE_binder);
         try {
             this.enterOuterAlt(localContext, 1);
             {
             this.state = 588;
-            this.match(Unvibe_v8Parser.IDENT);
+            this.match(UnvibeParser.IDENT);
             this.state = 593;
             this.errorHandler.sync(this);
             switch (this.tokenStream.LA(1)) {
-            case Unvibe_v8Parser.T__9:
+            case UnvibeParser.T__9:
                 {
                 this.state = 589;
-                this.match(Unvibe_v8Parser.T__9);
+                this.match(UnvibeParser.T__9);
                 this.state = 590;
                 this.valueExpression();
                 }
                 break;
-            case Unvibe_v8Parser.T__15:
+            case UnvibeParser.T__15:
                 {
                 this.state = 591;
-                this.match(Unvibe_v8Parser.T__15);
+                this.match(UnvibeParser.T__15);
                 this.state = 592;
                 this.valueExpression();
                 }
@@ -3049,21 +3049,21 @@ export class Unvibe_v8Parser extends antlr.Parser {
 
     private static __ATN: antlr.ATN;
     public static get _ATN(): antlr.ATN {
-        if (!Unvibe_v8Parser.__ATN) {
-            Unvibe_v8Parser.__ATN = new antlr.ATNDeserializer().deserialize(Unvibe_v8Parser._serializedATN);
+        if (!UnvibeParser.__ATN) {
+            UnvibeParser.__ATN = new antlr.ATNDeserializer().deserialize(UnvibeParser._serializedATN);
         }
 
-        return Unvibe_v8Parser.__ATN;
+        return UnvibeParser.__ATN;
     }
 
 
-    private static readonly vocabulary = new antlr.Vocabulary(Unvibe_v8Parser.literalNames, Unvibe_v8Parser.symbolicNames, []);
+    private static readonly vocabulary = new antlr.Vocabulary(UnvibeParser.literalNames, UnvibeParser.symbolicNames, []);
 
     public override get vocabulary(): antlr.Vocabulary {
-        return Unvibe_v8Parser.vocabulary;
+        return UnvibeParser.vocabulary;
     }
 
-    private static readonly decisionsToDFA = Unvibe_v8Parser._ATN.decisionToState.map( (ds: antlr.DecisionState, index: number) => new antlr.DFA(ds, index) );
+    private static readonly decisionsToDFA = UnvibeParser._ATN.decisionToState.map( (ds: antlr.DecisionState, index: number) => new antlr.DFA(ds, index) );
 }
 
 export class ProgramContext extends antlr.ParserRuleContext {
@@ -3071,7 +3071,7 @@ export class ProgramContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public EOF(): antlr.TerminalNode {
-        return this.getToken(Unvibe_v8Parser.EOF, 0)!;
+        return this.getToken(UnvibeParser.EOF, 0)!;
     }
     public topLevel(): TopLevelContext[];
     public topLevel(i: number): TopLevelContext | null;
@@ -3083,7 +3083,7 @@ export class ProgramContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, TopLevelContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_program;
+        return UnvibeParser.RULE_program;
     }
 }
 
@@ -3102,7 +3102,7 @@ export class TopLevelContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, MetadataContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_topLevel;
+        return UnvibeParser.RULE_topLevel;
     }
 }
 
@@ -3112,10 +3112,10 @@ export class MetadataContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public STRING(): antlr.TerminalNode {
-        return this.getToken(Unvibe_v8Parser.STRING, 0)!;
+        return this.getToken(UnvibeParser.STRING, 0)!;
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_metadata;
+        return UnvibeParser.RULE_metadata;
     }
 }
 
@@ -3125,13 +3125,13 @@ export class ImportDeclContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public STRING(): antlr.TerminalNode | null {
-        return this.getToken(Unvibe_v8Parser.STRING, 0);
+        return this.getToken(UnvibeParser.STRING, 0);
     }
     public wildcard(): WildcardContext | null {
         return this.getRuleContext(0, WildcardContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_importDecl;
+        return UnvibeParser.RULE_importDecl;
     }
 }
 
@@ -3141,7 +3141,7 @@ export class ModuleDeclContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public IDENT(): antlr.TerminalNode {
-        return this.getToken(Unvibe_v8Parser.IDENT, 0)!;
+        return this.getToken(UnvibeParser.IDENT, 0)!;
     }
     public moduleMember(): ModuleMemberContext[];
     public moduleMember(i: number): ModuleMemberContext | null;
@@ -3153,7 +3153,7 @@ export class ModuleDeclContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, ModuleMemberContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_moduleDecl;
+        return UnvibeParser.RULE_moduleDecl;
     }
 }
 
@@ -3175,7 +3175,7 @@ export class ModuleMemberContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ProvidesBlockContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_moduleMember;
+        return UnvibeParser.RULE_moduleMember;
     }
 }
 
@@ -3203,7 +3203,7 @@ export class RequiresBlockContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, WildcardContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_requiresBlock;
+        return UnvibeParser.RULE_requiresBlock;
     }
 }
 
@@ -3216,13 +3216,13 @@ export class ProvidesBlockContext extends antlr.ParserRuleContext {
     public IDENT(i: number): antlr.TerminalNode | null;
     public IDENT(i?: number): antlr.TerminalNode | null | antlr.TerminalNode[] {
     	if (i === undefined) {
-    		return this.getTokens(Unvibe_v8Parser.IDENT);
+    		return this.getTokens(UnvibeParser.IDENT);
     	} else {
-    		return this.getToken(Unvibe_v8Parser.IDENT, i);
+    		return this.getToken(UnvibeParser.IDENT, i);
     	}
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_providesBlock;
+        return UnvibeParser.RULE_providesBlock;
     }
 }
 
@@ -3235,13 +3235,13 @@ export class QualifiedSymbolContext extends antlr.ParserRuleContext {
     public IDENT(i: number): antlr.TerminalNode | null;
     public IDENT(i?: number): antlr.TerminalNode | null | antlr.TerminalNode[] {
     	if (i === undefined) {
-    		return this.getTokens(Unvibe_v8Parser.IDENT);
+    		return this.getTokens(UnvibeParser.IDENT);
     	} else {
-    		return this.getToken(Unvibe_v8Parser.IDENT, i);
+    		return this.getToken(UnvibeParser.IDENT, i);
     	}
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_qualifiedSymbol;
+        return UnvibeParser.RULE_qualifiedSymbol;
     }
 }
 
@@ -3251,10 +3251,10 @@ export class WildcardContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public IDENT(): antlr.TerminalNode {
-        return this.getToken(Unvibe_v8Parser.IDENT, 0)!;
+        return this.getToken(UnvibeParser.IDENT, 0)!;
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_wildcard;
+        return UnvibeParser.RULE_wildcard;
     }
 }
 
@@ -3264,7 +3264,7 @@ export class TypeDeclContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public IDENT(): antlr.TerminalNode {
-        return this.getToken(Unvibe_v8Parser.IDENT, 0)!;
+        return this.getToken(UnvibeParser.IDENT, 0)!;
     }
     public expression(): ExpressionContext {
         return this.getRuleContext(0, ExpressionContext)!;
@@ -3276,7 +3276,7 @@ export class TypeDeclContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ValueExpressionContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_typeDecl;
+        return UnvibeParser.RULE_typeDecl;
     }
 }
 
@@ -3295,7 +3295,7 @@ export class ParametersContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, ParameterContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_parameters;
+        return UnvibeParser.RULE_parameters;
     }
 }
 
@@ -3305,13 +3305,13 @@ export class ParameterContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public IDENT(): antlr.TerminalNode {
-        return this.getToken(Unvibe_v8Parser.IDENT, 0)!;
+        return this.getToken(UnvibeParser.IDENT, 0)!;
     }
     public valueExpression(): ValueExpressionContext {
         return this.getRuleContext(0, ValueExpressionContext)!;
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_parameter;
+        return UnvibeParser.RULE_parameter;
     }
 }
 
@@ -3330,7 +3330,7 @@ export class ExpressionContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, IffExpressionContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_expression;
+        return UnvibeParser.RULE_expression;
     }
 }
 
@@ -3349,7 +3349,7 @@ export class LetExpressionContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ExpressionContext)!;
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_letExpression;
+        return UnvibeParser.RULE_letExpression;
     }
 }
 
@@ -3374,7 +3374,7 @@ export class LetValueContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, LetValueContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_letValue;
+        return UnvibeParser.RULE_letValue;
     }
 }
 
@@ -3393,7 +3393,7 @@ export class IfExpressionContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, ExpressionContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_ifExpression;
+        return UnvibeParser.RULE_ifExpression;
     }
 }
 
@@ -3412,7 +3412,7 @@ export class IffExpressionContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, ImplicationContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_iffExpression;
+        return UnvibeParser.RULE_iffExpression;
     }
 }
 
@@ -3434,7 +3434,7 @@ export class ImplicationContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ImplicationContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_implication;
+        return UnvibeParser.RULE_implication;
     }
 }
 
@@ -3453,7 +3453,7 @@ export class DisjunctionContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, ConjunctionContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_disjunction;
+        return UnvibeParser.RULE_disjunction;
     }
 }
 
@@ -3472,7 +3472,7 @@ export class ConjunctionContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, NegationContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_conjunction;
+        return UnvibeParser.RULE_conjunction;
     }
 }
 
@@ -3488,7 +3488,7 @@ export class NegationContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ComparisonContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_negation;
+        return UnvibeParser.RULE_negation;
     }
 }
 
@@ -3510,7 +3510,7 @@ export class ComparisonContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ComparisonOperatorContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_comparison;
+        return UnvibeParser.RULE_comparison;
     }
 }
 
@@ -3520,7 +3520,7 @@ export class ComparisonOperatorContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_comparisonOperator;
+        return UnvibeParser.RULE_comparisonOperator;
     }
 }
 
@@ -3533,7 +3533,7 @@ export class ValueExpressionContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, CollectionExpressionContext)!;
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_valueExpression;
+        return UnvibeParser.RULE_valueExpression;
     }
 }
 
@@ -3552,7 +3552,7 @@ export class CollectionExpressionContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, AdditiveContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_collectionExpression;
+        return UnvibeParser.RULE_collectionExpression;
     }
 }
 
@@ -3571,7 +3571,7 @@ export class AdditiveContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, MultiplicativeContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_additive;
+        return UnvibeParser.RULE_additive;
     }
 }
 
@@ -3590,7 +3590,7 @@ export class MultiplicativeContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, UnaryContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_multiplicative;
+        return UnvibeParser.RULE_multiplicative;
     }
 }
 
@@ -3606,7 +3606,7 @@ export class UnaryContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, PostfixContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_unary;
+        return UnvibeParser.RULE_unary;
     }
 }
 
@@ -3628,7 +3628,7 @@ export class PostfixContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, PostfixSuffixContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_postfix;
+        return UnvibeParser.RULE_postfix;
     }
 }
 
@@ -3653,7 +3653,7 @@ export class PostfixSuffixContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ExpressionContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_postfixSuffix;
+        return UnvibeParser.RULE_postfixSuffix;
     }
 }
 
@@ -3669,7 +3669,7 @@ export class ArgumentContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ExpressionContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_argument;
+        return UnvibeParser.RULE_argument;
     }
 }
 
@@ -3685,13 +3685,13 @@ export class BinderBodyContext extends antlr.ParserRuleContext {
     public IDENT(i: number): antlr.TerminalNode | null;
     public IDENT(i?: number): antlr.TerminalNode | null | antlr.TerminalNode[] {
     	if (i === undefined) {
-    		return this.getTokens(Unvibe_v8Parser.IDENT);
+    		return this.getTokens(UnvibeParser.IDENT);
     	} else {
-    		return this.getToken(Unvibe_v8Parser.IDENT, i);
+    		return this.getToken(UnvibeParser.IDENT, i);
     	}
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_binderBody;
+        return UnvibeParser.RULE_binderBody;
     }
 }
 
@@ -3704,10 +3704,10 @@ export class PrimaryContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, NameContext);
     }
     public STRING(): antlr.TerminalNode | null {
-        return this.getToken(Unvibe_v8Parser.STRING, 0);
+        return this.getToken(UnvibeParser.STRING, 0);
     }
     public INTEGER(): antlr.TerminalNode | null {
-        return this.getToken(Unvibe_v8Parser.INTEGER, 0);
+        return this.getToken(UnvibeParser.INTEGER, 0);
     }
     public expression(): ExpressionContext | null {
         return this.getRuleContext(0, ExpressionContext);
@@ -3746,7 +3746,7 @@ export class PrimaryContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ExistsBlockContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_primary;
+        return UnvibeParser.RULE_primary;
     }
 }
 
@@ -3765,7 +3765,7 @@ export class ProductBlockContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, FieldContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_productBlock;
+        return UnvibeParser.RULE_productBlock;
     }
 }
 
@@ -3784,7 +3784,7 @@ export class RecordBlockContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, FieldContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_recordBlock;
+        return UnvibeParser.RULE_recordBlock;
     }
 }
 
@@ -3800,7 +3800,7 @@ export class FieldContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ExpressionContext)!;
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_field;
+        return UnvibeParser.RULE_field;
     }
 }
 
@@ -3813,10 +3813,10 @@ export class FieldNameContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, NameContext);
     }
     public STRING(): antlr.TerminalNode | null {
-        return this.getToken(Unvibe_v8Parser.STRING, 0);
+        return this.getToken(UnvibeParser.STRING, 0);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_fieldName;
+        return UnvibeParser.RULE_fieldName;
     }
 }
 
@@ -3826,10 +3826,10 @@ export class NameContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public IDENT(): antlr.TerminalNode {
-        return this.getToken(Unvibe_v8Parser.IDENT, 0)!;
+        return this.getToken(UnvibeParser.IDENT, 0)!;
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_name;
+        return UnvibeParser.RULE_name;
     }
 }
 
@@ -3848,7 +3848,7 @@ export class SumBlockContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, FieldContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_sumBlock;
+        return UnvibeParser.RULE_sumBlock;
     }
 }
 
@@ -3858,13 +3858,13 @@ export class RecursiveTypeContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public IDENT(): antlr.TerminalNode {
-        return this.getToken(Unvibe_v8Parser.IDENT, 0)!;
+        return this.getToken(UnvibeParser.IDENT, 0)!;
     }
     public valueExpression(): ValueExpressionContext {
         return this.getRuleContext(0, ValueExpressionContext)!;
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_recursiveType;
+        return UnvibeParser.RULE_recursiveType;
     }
 }
 
@@ -3883,7 +3883,7 @@ export class SetLiteralContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, ExpressionContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_setLiteral;
+        return UnvibeParser.RULE_setLiteral;
     }
 }
 
@@ -3902,7 +3902,7 @@ export class ListLiteralContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, ExpressionContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_listLiteral;
+        return UnvibeParser.RULE_listLiteral;
     }
 }
 
@@ -3921,7 +3921,7 @@ export class MapBlockContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, MapEntryContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_mapBlock;
+        return UnvibeParser.RULE_mapBlock;
     }
 }
 
@@ -3940,7 +3940,7 @@ export class MapEntryContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, ExpressionContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_mapEntry;
+        return UnvibeParser.RULE_mapEntry;
     }
 }
 
@@ -3962,7 +3962,7 @@ export class CollectBlockContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, ExpressionContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_collectBlock;
+        return UnvibeParser.RULE_collectBlock;
     }
 }
 
@@ -3981,7 +3981,7 @@ export class GeneratorsContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, GeneratorContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_generators;
+        return UnvibeParser.RULE_generators;
     }
 }
 
@@ -3991,7 +3991,7 @@ export class GeneratorContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public IDENT(): antlr.TerminalNode | null {
-        return this.getToken(Unvibe_v8Parser.IDENT, 0);
+        return this.getToken(UnvibeParser.IDENT, 0);
     }
     public valueExpression(): ValueExpressionContext {
         return this.getRuleContext(0, ValueExpressionContext)!;
@@ -4000,7 +4000,7 @@ export class GeneratorContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, PatternContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_generator;
+        return UnvibeParser.RULE_generator;
     }
 }
 
@@ -4013,16 +4013,16 @@ export class PatternContext extends antlr.ParserRuleContext {
     public IDENT(i: number): antlr.TerminalNode | null;
     public IDENT(i?: number): antlr.TerminalNode | null | antlr.TerminalNode[] {
     	if (i === undefined) {
-    		return this.getTokens(Unvibe_v8Parser.IDENT);
+    		return this.getTokens(UnvibeParser.IDENT);
     	} else {
-    		return this.getToken(Unvibe_v8Parser.IDENT, i);
+    		return this.getToken(UnvibeParser.IDENT, i);
     	}
     }
     public STRING(): antlr.TerminalNode | null {
-        return this.getToken(Unvibe_v8Parser.STRING, 0);
+        return this.getToken(UnvibeParser.STRING, 0);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_pattern;
+        return UnvibeParser.RULE_pattern;
     }
 }
 
@@ -4044,7 +4044,7 @@ export class MatchBlockContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, MatchCaseContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_matchBlock;
+        return UnvibeParser.RULE_matchBlock;
     }
 }
 
@@ -4060,7 +4060,7 @@ export class MatchCaseContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ExpressionContext)!;
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_matchCase;
+        return UnvibeParser.RULE_matchCase;
     }
 }
 
@@ -4076,7 +4076,7 @@ export class ForallBlockContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ExpressionContext)!;
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_forallBlock;
+        return UnvibeParser.RULE_forallBlock;
     }
 }
 
@@ -4092,7 +4092,7 @@ export class ExistsBlockContext extends antlr.ParserRuleContext {
         return this.getRuleContext(0, ExpressionContext)!;
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_existsBlock;
+        return UnvibeParser.RULE_existsBlock;
     }
 }
 
@@ -4111,7 +4111,7 @@ export class BindersContext extends antlr.ParserRuleContext {
         return this.getRuleContext(i, BinderContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_binders;
+        return UnvibeParser.RULE_binders;
     }
 }
 
@@ -4121,12 +4121,12 @@ export class BinderContext extends antlr.ParserRuleContext {
         super(parent, invokingState);
     }
     public IDENT(): antlr.TerminalNode {
-        return this.getToken(Unvibe_v8Parser.IDENT, 0)!;
+        return this.getToken(UnvibeParser.IDENT, 0)!;
     }
     public valueExpression(): ValueExpressionContext | null {
         return this.getRuleContext(0, ValueExpressionContext);
     }
     public override get ruleIndex(): number {
-        return Unvibe_v8Parser.RULE_binder;
+        return UnvibeParser.RULE_binder;
     }
 }

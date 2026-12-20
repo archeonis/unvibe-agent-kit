@@ -12,7 +12,7 @@ This package supersedes the v7 language/stdlib specification. It contains the co
 
 1. [language.md](language.md) — practical notation and one-algebra reference.
 2. [semantics.md](semantics.md) — normative candidate semantic judgments, construct definitions, host obligations, acceptance cases.
-3. [grammar/Unvibe_v8.g4](../grammar/Unvibe_v8.g4) — complete combined ANTLR4 grammar.
+3. [grammar/Unvibe.g4](../grammar/Unvibe.g4) — complete combined ANTLR4 grammar.
 4. [stdlib-reference.md](stdlib-reference.md) and [stdlib/](../stdlib/) — complete ordinary-source library inventory and responsibility boundaries.
 5. [examples/](../examples/) — six complete examples of use.
 6. [migration.md](migration.md), [verification-selections.json](verification-selections.json) — migration and preservation of explicitly selected claims, not an executable host API.

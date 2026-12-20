@@ -1,6 +1,6 @@
-grammar Unvibe_v8;
+grammar Unvibe;
 
-// Unvibe 8 candidate: one semantic declaration category.
+// Unvibe candidate: one semantic declaration category.
 // All expressions denote descriptors; formation checks point, domain,
 // universe and truth-domain requirements. No term/predicate/refinement rule.
 program : topLevel* EOF ;

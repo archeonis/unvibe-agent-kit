@@ -3,10 +3,10 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createV8PointOracle, OracleError } from "@archeonis/unvibe-check";
+import { createPointOracle, OracleError } from "@archeonis/unvibe-check";
 
-test("the v8 oracle checks membership and exact point equality independently of code", async (t) => {
-  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-v8-oracle-"));
+test("the oracle checks membership and exact point equality independently of code", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-point-oracle-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await writeFile(join(projectRoot, "model.uv"), `module Model
     type Above(n:Int) = Restricted(Int, x => x > n) end type
@@ -15,7 +15,7 @@ test("the v8 oracle checks membership and exact point equality independently of 
     type Data = 1 end type
     type Unsupported : Int = El(Quote(Int)) end type
   end module`);
-  const derive = (name: string) => createV8PointOracle({ projectRoot, specification: "model.uv", declaration: ["Model", name] });
+  const derive = (name: string) => createPointOracle({ projectRoot, specification: "model.uv", declaration: ["Model", name] });
   const oracle = await derive("Next");
   assert.equal(oracle.expected([3n]), 4n);
   assert.equal(oracle.admits([true]), false);

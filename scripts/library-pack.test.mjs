@@ -65,7 +65,7 @@ test("install the public packages and validate and check canonical entries in a 
     import { test } from "node:test";
     import { challenge, check, CheckError, createObligationWorkflow, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-check";
     import { bindOxlint } from "@archeonis/unvibe-check/oxlint";
-    import { compileV8Declaration, validateProject, parseSpecification, parseSpecificationFile, SpecificationSyntaxError } from "@archeonis/unvibe-language";
+    import { compileDeclaration, validateProject, parseSpecification, parseSpecificationFile, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     const specification = "spec/example.uv";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
     const mismatch = (stage) => (error) => {
@@ -80,7 +80,7 @@ test("install the public packages and validate and check canonical entries in a 
         assert.equal(targetAst.name.name, "Admit");
         assert.equal(targetAst.body.kind, "binary");
         assert.equal(targetAst.body.operator, "belongs to");
-        const oracle = compileV8Declaration(spec, findDeclaration(spec, ["Bounds", "Size"]).id);
+        const oracle = compileDeclaration(spec, findDeclaration(spec, ["Bounds", "Size"]).id);
         assert.equal(oracle.kind, "formed");
         const result = oracle.member([], 5n);
         assert.equal(result.kind, "membership");
@@ -97,15 +97,14 @@ test("install the public packages and validate and check canonical entries in a 
       assert.deepEqual(await workflow.status(), { inventoryChanged: true, obligations: [], uncovered: [] });
       const grammar = (packageName) => readFileSync(new URL(import.meta.resolve(packageName + "/Unvibe.g4")));
       assert.deepEqual(grammar("@archeonis/unvibe-check"), grammar("@archeonis/unvibe-language"));
-      const v8Grammar = new URL(import.meta.resolve("@archeonis/unvibe-language/Unvibe.g4"));
-      const v8Example = new URL(import.meta.resolve("@archeonis/unvibe-language/examples/core.uv"));
-      assert.throws(() => import.meta.resolve("@archeonis/unvibe-language/v8/examples/core.uv"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+      const grammarFile = new URL(import.meta.resolve("@archeonis/unvibe-language/Unvibe.g4"));
+      const coreExample = new URL(import.meta.resolve("@archeonis/unvibe-language/examples/core.uv"));
       const semantics = new URL(import.meta.resolve("@archeonis/unvibe-language/reference/semantics.md"));
       assert.ok(readFileSync(semantics, "utf8").includes("The extension does not identify a language revision."));
-      assert.match(readFileSync(v8Grammar, "utf8"), /^grammar Unvibe_v8;/);
-      assert.ok(parseSpecification(readFileSync(v8Example, "utf8"), "core.uv").declarations.some(({ kind }) => kind === "type"));
-      const v8Graph = await parseSpecificationFile(fileURLToPath(v8Example), { projectRoot: fileURLToPath(new URL("../", v8Example)) });
-      assert.ok(v8Graph.files.some(({ path, ast }) => path === "stdlib/refinement.uv" && ast.modules.some(({ name }) => name.name === "Refinement")));
+      assert.match(readFileSync(grammarFile, "utf8"), /^grammar Unvibe;/);
+      assert.ok(parseSpecification(readFileSync(coreExample, "utf8"), "core.uv").declarations.some(({ kind }) => kind === "type"));
+      const coreGraph = await parseSpecificationFile(fileURLToPath(coreExample), { projectRoot: fileURLToPath(new URL("../", coreExample)) });
+      assert.ok(coreGraph.files.some(({ path, ast }) => path === "stdlib/refinement.uv" && ast.modules.some(({ name }) => name.name === "Refinement")));
       assert.deepEqual(readFileSync("node_modules/@archeonis/unvibe-agents/skills/unvibe-specification/references/Unvibe.g4"), grammar("@archeonis/unvibe-language"));
       const example = new URL(import.meta.resolve("@archeonis/unvibe-language/examples/handshake.uv"));
       const library = new URL(import.meta.resolve("@archeonis/unvibe-language/stdlib/session.uv"));
@@ -137,10 +136,10 @@ test("install the public packages and validate and check canonical entries in a 
         writeFileSync(path, baseline);
       }
     });
-    test("installed source-derived oracle checks selected v8 truth observations", async () => {
-      assert.match(readFileSync("node_modules/@archeonis/unvibe-language/SEMANTICS.md", "utf8"), /Executable Unvibe 8 subset/);
+    test("installed source-derived oracle checks selected truth observations", async () => {
+      assert.match(readFileSync("node_modules/@archeonis/unvibe-language/SEMANTICS.md", "utf8"), /Executable Unvibe subset/);
       await check({ ...definition, oracleOrigin: "interpreted", claimId: "admission" }, ({ spec, target }) => {
-        const oracle = compileV8Declaration(spec, target.id);
+        const oracle = compileDeclaration(spec, target.id);
         assert.equal(oracle.kind, "formed");
         assert.deepEqual(oracle.truth([4n]), { kind: "truth", value: true });
         assert.deepEqual(oracle.truth([5n]), { kind: "truth", value: false });

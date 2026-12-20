@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
-import { compileV8Declaration, loadSpecification } from "@archeonis/unvibe-language";
+import { compileDeclaration, loadSpecification } from "@archeonis/unvibe-language";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import type { AnnotatedSettings } from "../discovery/annotated-obligations.ts";
 
@@ -42,7 +42,7 @@ export async function scaffoldPropertyTest(options: PropertyScaffoldOptions): Pr
     .find(({ name }) => name.name === names[0])?.declarations.find(({ name }) => name.name === names[1]);
   if (!found) throw new Error(`${options.declaration} is not declared in the specification entries`);
   if (!found.result) throw new Error(`${options.declaration} has no point contract`);
-  const compiled = compileV8Declaration(model, found.id);
+  const compiled = compileDeclaration(model, found.id);
   if (compiled.kind !== "formed") throw new Error(`${options.declaration}: ${compiled.kind}: ${compiled.reason}`);
 
   const output = options.output ?? `tests/unvibe/${kebab(names[0])}-${kebab(names[1])}.test.ts`;

@@ -4,17 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import fc from "fast-check";
-import { compileV8Declaration, findDeclaration, loadSpecification, unit } from "@archeonis/unvibe-language";
+import { compileDeclaration, findDeclaration, loadSpecification, unit } from "@archeonis/unvibe-language";
 
 async function compile(t: TestContext, source: string) {
-  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-v8-semantics-"));
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-semantics-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await writeFile(join(projectRoot, "main.uv"), `module Demo\n${source}\nend module`);
   const spec = await loadSpecification({ projectRoot, specification: "main.uv" });
-  return (name: string) => compileV8Declaration(spec, findDeclaration(spec, name).id);
+  return (name: string) => compileDeclaration(spec, findDeclaration(spec, name).id);
 }
 
-test("v8 formation distinguishes points, domains and truth before execution", async (t) => {
+test("formation distinguishes points, domains and truth before execution", async (t) => {
   const prepare = await compile(t, `type Wrong : Int = Int end type
   type InvalidDeadBranch : Int = if Unit then 1 else Bool + 1 end type
   type BoolCondition : Int = if true then 1 else 0 end type
@@ -27,7 +27,7 @@ test("v8 formation distinguishes points, domains and truth before execution", as
   assert.equal(prepare("Unknown").kind, "unsupported");
 });
 
-test("v8 point contracts check dependent admission and actual result membership independently", async (t) => {
+test("point contracts check dependent admission and actual result membership independently", async (t) => {
   const prepare = await compile(t, `type Above(n:Int) = Restricted(Int, x => x > n) end type
   type Add(n:Int,x:Above(n)):Above(x) = let increment = 1 in x + increment end type
   type Wrong(n:Int):Above(n) = n end type
@@ -47,7 +47,7 @@ test("v8 point contracts check dependent admission and actual result membership 
   assert.deepEqual(one.point([]), { kind: "point", value: unit });
 });
 
-test("v8 logic observes Unit-bounded restrictions, never Boolean data", async (t) => {
+test("logic observes Unit-bounded restrictions, never Boolean data", async (t) => {
   const prepare = await compile(t, `type Claim(n:Int) = Restricted(Unit, x => n > 0) end type
   type Formula(n:Int) = Claim(n) and not Never end type
   type Data = false end type`);
@@ -77,8 +77,8 @@ test("scalar formation and evaluation use the AST and linked identities without 
   const astOnly = { ...spec, files: spec.files.map((file) => ({ ...file, declarations: [],
     get syntax(): never { throw new Error("runtime must not inspect concrete syntax"); },
   })) };
-  const compute = compileV8Declaration(astOnly, findDeclaration(spec, "Compute").id);
-  const checkTruth = compileV8Declaration(astOnly, findDeclaration(spec, "Test").id);
+  const compute = compileDeclaration(astOnly, findDeclaration(spec, "Compute").id);
+  const checkTruth = compileDeclaration(astOnly, findDeclaration(spec, "Test").id);
   assert.equal(compute.kind, "formed");
   assert.equal(checkTruth.kind, "formed");
   fc.assert(fc.property(fc.bigInt({ min: -100n, max: 100n }), fc.bigInt({ min: -100n, max: 100n }), (x, y) => {

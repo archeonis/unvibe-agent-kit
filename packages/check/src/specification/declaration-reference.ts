@@ -23,7 +23,7 @@ export function describeComparison(declaration: AstDeclaration): string {
 }
 
 function fingerprintDeclaration(spec: Specification, target: AstDeclaration): string {
-  const format = "uv8-declaration-ast-v1";
+  const format = "unvibe-declaration-ast-v1";
   const declarations = new Map(spec.files.flatMap(({ ast }) => ast.modules.flatMap(({ declarations }) =>
     declarations.map((declaration) => [declaration.id, declaration] as const))));
   const closure = new Map<string, AstDeclaration>();

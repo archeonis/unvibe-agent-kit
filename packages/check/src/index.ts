@@ -9,7 +9,7 @@ export { createObligationWorkflow } from "./workflow/obligations.ts";
 export { expandTrackedPaths } from "./core/tracked-paths.ts";
 export type { ObligationBinding, ObligationCorrespondence, ObligationDefinition,
   ObligationKind, ObligationOutcome, ObligationRelation, ObligationReview } from "./core/obligation.ts";
-export { createV8PointOracle, OracleError, type OracleOptions, type V8PointOracle, type Verdict } from "./specification/v8-oracle.ts";
+export { createPointOracle, OracleError, type OracleOptions, type PointOracle, type Verdict } from "./specification/point-oracle.ts";
 export { deriveReasonedObligations, type ReasonedObligationOptions } from "./discovery/reasoned-obligations.ts";
 export { formatObligationList, formatObligationStatus } from "./workflow/obligation-format.ts";
 export { bindNodeTest, type NodeTestBindingOptions } from "./bindings/node/node-test-binding.ts";

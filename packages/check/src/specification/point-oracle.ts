@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
-import { compileV8Declaration, describeValue, loadSpecification, findAstDeclaration, selectDeclaration,
-  type DeclarationTarget, type SemanticDiagnostic, type V8FormedDeclaration, type V8ScalarPoint } from "@archeonis/unvibe-language";
+import { compileDeclaration, describeValue, loadSpecification, findAstDeclaration, selectDeclaration,
+  type DeclarationTarget, type SemanticDiagnostic, type FormedDeclaration, type ScalarPoint } from "@archeonis/unvibe-language";
 
 export type OracleOptions = Readonly<{
   projectRoot?: string;
@@ -14,14 +14,14 @@ export class OracleError extends Error {
   constructor(message: string, options?: ErrorOptions) { super(message, options); this.name = "OracleError"; }
 }
 
-export type V8PointOracle = Readonly<{
+export type PointOracle = Readonly<{
   name: string;
-  parameters: V8FormedDeclaration["parameters"];
-  resultSort: NonNullable<V8FormedDeclaration["resultSort"]>;
-  admits(args: readonly V8ScalarPoint[]): boolean;
-  accepts(args: readonly V8ScalarPoint[], observed: V8ScalarPoint): boolean;
-  expected(args: readonly V8ScalarPoint[]): V8ScalarPoint;
-  judge(args: readonly V8ScalarPoint[], observed: V8ScalarPoint): Verdict;
+  parameters: FormedDeclaration["parameters"];
+  resultSort: NonNullable<FormedDeclaration["resultSort"]>;
+  admits(args: readonly ScalarPoint[]): boolean;
+  accepts(args: readonly ScalarPoint[], observed: ScalarPoint): boolean;
+  expected(args: readonly ScalarPoint[]): ScalarPoint;
+  judge(args: readonly ScalarPoint[], observed: ScalarPoint): Verdict;
 }>;
 
 function diagnostic(error: SemanticDiagnostic): OracleError {
@@ -33,22 +33,22 @@ function unwrap<T extends { kind: string }>(result: T | SemanticDiagnostic): T {
   return result;
 }
 
-/** Derive an exact oracle for a v8 point contract in the executable scalar fragment. */
-export async function createV8PointOracle(options: OracleOptions): Promise<V8PointOracle> {
+/** Derive an exact oracle for a point contract in the executable scalar fragment. */
+export async function createPointOracle(options: OracleOptions): Promise<PointOracle> {
   const projectRoot = resolve(options.projectRoot ?? process.cwd());
   const spec = await loadSpecification({ ...options, projectRoot });
   const { target } = selectDeclaration(spec, options.declaration, options.entry);
   const name = target.segments.join(".");
   if (!findAstDeclaration(spec, target.id)?.result) {
-    throw new OracleError(`${name}: a v8 point oracle requires an explicit point contract`);
+    throw new OracleError(`${name}: a point oracle requires an explicit point contract`);
   }
-  const formed = compileV8Declaration(spec, target.id);
+  const formed = compileDeclaration(spec, target.id);
   if (formed.kind !== "formed") throw diagnostic(formed);
   const { resultSort, parameters } = formed;
   if (resultSort === undefined) throw new OracleError(`${name}: missing scalar result domain`);
-  const admits: V8PointOracle["admits"] = (args) => unwrap(formed.admits(args)).admitted;
-  const accepts: V8PointOracle["accepts"] = (args, value) => unwrap(formed.accepts(args, value)).member;
-  const expected: V8PointOracle["expected"] = (args) => {
+  const admits: PointOracle["admits"] = (args) => unwrap(formed.admits(args)).admitted;
+  const accepts: PointOracle["accepts"] = (args, value) => unwrap(formed.accepts(args, value)).member;
+  const expected: PointOracle["expected"] = (args) => {
     const value = unwrap(formed.point(args)).value;
     if (!accepts(args, value)) throw new OracleError(`${name}: the specification's own point violates its result contract`);
     return value;

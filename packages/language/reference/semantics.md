@@ -1,7 +1,7 @@
 # Unvibe 8 — Unified type algebra
 
 **Status:** consolidated v8 candidate revision 0.2, 2026-12-20
-**Companion grammar:** Unvibe_v8.g4 (combined ANTLR4 grammar)
+**Companion grammar:** Unvibe.g4 (combined ANTLR4 grammar)
 **Baseline:** Unvibe Language Specification v7, core revision 0.3.
 **Purpose:** specify arbitrary agent-produced artifacts with the smallest practical number of semantic mechanisms.
 

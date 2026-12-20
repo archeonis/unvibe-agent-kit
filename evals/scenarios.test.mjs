@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { allocate, allocateWithoutAvailability } from "./fixtures/checkout/allocation.mjs";
 import { Checkout, IgnoreReleaseCheckout, Inventory } from "./fixtures/checkout/checkout.mjs";
 import { Wallet, OverdraftWallet } from "./fixtures/wallet/wallet.mjs";
-import { compileV8Declaration, findAstDeclaration, loadSpecification, selectDeclaration } from "@archeonis/unvibe-language";
+import { compileDeclaration, findAstDeclaration, loadSpecification, selectDeclaration } from "@archeonis/unvibe-language";
 
 const root = fileURLToPath(new URL("./fixtures/architecture/", import.meta.url));
 async function loadFixture(path) {
@@ -15,7 +15,7 @@ async function loadFixture(path) {
 }
 function oracle(spec, module, name) {
   const { target } = selectDeclaration(spec, [module, name]);
-  const ready = compileV8Declaration(spec, target.id);
+  const ready = compileDeclaration(spec, target.id);
   assert.equal(ready.kind, "formed", ready.reason);
   return ready;
 }

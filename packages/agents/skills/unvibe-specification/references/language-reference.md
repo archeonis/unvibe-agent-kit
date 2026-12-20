@@ -1,6 +1,6 @@
 # Unvibe 8 language reference
 
-The semantic specification in semantics.md and the combined grammar in grammar/Unvibe_v8.g4 are authoritative for this candidate. This reference explains how to write source; it defines no additional primitives.
+The semantic specification in semantics.md and the combined grammar in grammar/Unvibe.g4 are authoritative for this candidate. This reference explains how to write source; it defines no additional primitives.
 
 ## The single declaration category
 
