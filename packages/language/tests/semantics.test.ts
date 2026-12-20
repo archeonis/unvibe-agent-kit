@@ -425,12 +425,18 @@ test("mutually recursive families share a structural measure", async (t) => {
   type ForwardA(flag:Bool,xs:Chain):Int = ForwardB(flag,xs) end type
   type ForwardB(flag:Bool,xs:Chain):Int = match xs case End then 0 end case case Next(tail) then 1+ForwardA(flag,tail) end case end match end type
   type Generic(xs:Chain,T:U₀) = match xs case End then Unit end case case Next(tail) then Generic(tail,T) end case end match end type
+  type Switch(xs:Chain,T:U₀) = match xs case End then El(T) end case case Next(tail) then Switch(tail,Quote(String)) end case end match end type
+  type Specific(xs:Chain) = Switch(xs,Quote(Int)) end type
+  type Computed(xs:Chain) = match xs case End then Int end case case Next(tail) then Intersect(Int,Computed(tail)) end case end match end type
+  type Count(xs:Chain) = match xs case End then 0 end case case Next(tail) then 1+Count(tail) end case end match end type
   type Swap(x:Chain,y:Chain):Int = match x case End then 0 end case case Next(tail) then Swap(y,tail) end case end match end type
   type Code:U₀ = Quote(Int) end type`);
   const even = prepare("Even"), odd = prepare("Odd"), forward = prepare("ForwardA");
   assert.equal(even.kind, "formed");
   assert.equal(forward.kind, "formed");
-  const generic = prepare("Generic"), code = prepare("Code");
+  const generic = prepare("Generic"), code = prepare("Code"), switched = prepare("Switch"), computed = prepare("Computed"), counted = prepare("Count");
+  const specific = prepare("Specific");
+  assert.equal(switched.kind, "formed"); assert.equal(specific.kind, "formed"); assert.equal(computed.kind, "formed"); assert.equal(counted.kind, "formed");
   assert.equal(generic.kind, "formed");
   assert.equal(code.kind, "formed");
   const quoted = code.point([]);
@@ -445,6 +451,11 @@ test("mutually recursive families share a structural measure", async (t) => {
     assert.deepEqual(odd.point([chain]), { kind: "point", value: count % 2 !== 0 });
     assert.deepEqual(forward.point([false, chain]), { kind: "point", value: BigInt(count) });
     assert.deepEqual(generic.truth([chain, quoted.value]), { kind: "truth", value: true });
+    assert.deepEqual(computed.member([chain], 7n), { kind: "membership", member: true });
+    assert.deepEqual(counted.point([chain]), { kind: "point", value: BigInt(count) });
+    assert.deepEqual(switched.member([chain, quoted.value], 7n), { kind: "membership", member: count === 0 });
+    assert.deepEqual(switched.member([chain, quoted.value], "value"), { kind: "membership", member: count !== 0 });
+    assert.deepEqual(specific.member([chain], "value"), { kind: "membership", member: count !== 0 });
   }));
 });
 
