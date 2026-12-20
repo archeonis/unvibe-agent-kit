@@ -4,7 +4,7 @@
 
 ## Parse and link
 
-`parseSpecification(source, file)` preserves declaration annotations, tokens, comments, and whitespace. The tokens and ordered `trivia` array cover the original source with UTF-16 offsets. Invalid syntax throws a located `SpecificationSyntaxError`. Parsing alone does not resolve or validate claims.
+`parseSpecification(source, file)` returns a typed `ast` and separately preserves the concrete syntax tree, comments, and whitespace. The AST has named fields for modules, declarations, parameters, result annotations, and expressions. Expressions are discriminated by `kind`; integer literals keep exact digit strings. AST nodes carry source spans and declarations share IDs with the linker. The tokens and ordered `trivia` array cover the original source with UTF-16 offsets. Invalid syntax throws a located `SpecificationSyntaxError`. Parsing alone does not resolve or validate claims.
 
 ```sh
 npm exec -- unvibe parse-v8 spec/main.uv
@@ -13,6 +13,21 @@ npm exec -- unvibe validate --root . --entry spec/main.uv --module-source Tools=
 ```
 
 `validate` discovers `spec/**/*.uv` unless explicit entries are supplied. It loads relative imports and links declarations with the `requires`/`provides` contracts. Wildcard imports require an explicit module-source mapping. Each entry retains its own import visibility. The linker rejects duplicate decoded record, product, sum and match labels and cycles in lexical product-field dependencies. It does not infer contextual sum constructors.
+
+To start from one `.uv` file and follow its transitive imports, use the file API:
+
+```ts
+import { parseSpecificationFile } from "@archeonis/unvibe-language";
+
+const graph = await parseSpecificationFile("spec/main.uv", { projectRoot: process.cwd() });
+for (const file of graph.files) {
+  for (const module of file.ast.modules) {
+    for (const declaration of module.declarations) console.log(declaration.name.name, declaration.body.kind);
+  }
+}
+```
+
+Without `projectRoot`, the import boundary is the entry file's directory. Pass a wider root for imports into sibling directories and `moduleSources` for wildcard imports. The graph exposes resolved declaration references separately by source span; the AST does not encode lexical binding resolution or semantic judgments. The existing multi-entry loader and concrete syntax remain available for other consumers.
 
 ## Execute supported declarations
 

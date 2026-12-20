@@ -1,0 +1,129 @@
+import type { AstModule, BinaryOperator, CallArgument, Expression, Identifier, IterationBinding, MapEntry, ModuleClause, Pattern, SourceAst } from "../core/ast.ts";
+import { rules, tokens, tokenValue, type Document, type RuleNode, type TokenNode } from "../core/model.ts";
+
+const children = (node: RuleNode) => node.children.filter((child) => child.kind === "rule");
+const child = (node: RuleNode, rule: string) => rules(node, rule)[0];
+const id = (token: TokenNode): Identifier => ({ kind: "identifier", name: token.text, span: token.span });
+const spanThrough = (left: Expression, right: Expression) => ({ ...left.span, end: right.span.end });
+const identifiers = (node: RuleNode) => tokens(node).filter(({ type }) => type === "IDENT").map(id);
+function label(node: RuleNode) {
+  const token = tokens(child(node, "name") ?? node)[0];
+  return { label: tokenValue(token), labelSpan: token.span };
+}
+function pattern(node: RuleNode): Pattern {
+  const tag = tokenValue(tokens(node)[0]);
+  const [payload] = identifiers(node).slice(tokens(node)[0].type === "IDENT" ? 1 : 0);
+  return { kind: "variant-pattern", span: node.span, tag, ...(payload ? { payload } : {}) };
+}
+function binding(node: RuleNode): IterationBinding {
+  const source = expression(child(node, "valueExpression"));
+  const matched = child(node, "pattern");
+  if (matched) return { kind: "pattern-binding", span: node.span, pattern: pattern(matched), source };
+  return { kind: tokens(node)[1].text === ":" ? "domain-binding" : "collection-binding", span: node.span, name: identifiers(node)[0], source };
+}
+function argument(node: RuleNode): CallArgument {
+  const binder = child(node, "binderBody");
+  return binder ? { kind: "binder", span: binder.span, parameters: identifiers(binder), body: expression(child(binder, "expression")) }
+    : expression(child(node, "expression"));
+}
+function entry(node: RuleNode, key: RuleNode, value: RuleNode): MapEntry {
+  return { kind: "entry", span: node.span, key: expression(key), value: expression(value) };
+}
+
+const transparent = new Set(["expression", "valueExpression", "letValue", "iffExpression", "implication", "disjunction", "conjunction", "negation", "comparison", "collectionExpression", "additive", "multiplicative", "unary", "postfix"]);
+function expression(start: RuleNode): Expression {
+  let node = start;
+  while (transparent.has(node.rule) && node.children.length === 1 && node.children[0].kind === "rule") node = node.children[0];
+  const { span } = node;
+  const parts = children(node);
+  const words = tokens(node);
+  switch (node.rule) {
+    case "primary": {
+      if (parts[0]?.rule === "expression") return { kind: "group", span, expression: expression(parts[0]) };
+      if (parts[0]) return expression(parts[0]);
+      const token = words[0];
+      if (token.type === "INTEGER") return { kind: "integer", span, digits: token.text };
+      if (token.type === "STRING") return { kind: "string", span, value: tokenValue(token) };
+      if (token.text === "true" || token.text === "false") return { kind: "boolean", span, value: token.text === "true" };
+      if (token.text === "null" || token.text === "unit") return { kind: token.text, span };
+      break;
+    }
+    case "name": return id(words[0]);
+    case "letExpression": return { kind: "let", span, name: id(tokens(parts[0])[0]), value: expression(parts[1]), body: expression(parts[2]) };
+    case "ifExpression": case "letValue":
+      return { kind: "if", span, condition: expression(parts[0]), consequent: expression(parts[1]), alternative: expression(parts[2]) };
+    case "recursiveType": return { kind: "recursive", span, name: identifiers(node)[0], body: expression(parts[0]) };
+    case "unary": case "negation": return { kind: "unary", span, operator: node.rule === "unary" ? "-" : "not", operand: expression(parts[0]) };
+    case "comparison": {
+      const operator = tokens(parts[1]).map(({ text }) => text).join(" ") as BinaryOperator;
+      return { kind: "binary", span, operator, left: expression(parts[0]), right: expression(parts[2]) };
+    }
+    case "iffExpression": case "implication": case "disjunction": case "conjunction": case "collectionExpression": case "additive": case "multiplicative":
+      return parts.slice(1).reduce<Expression>((left, operand, index) => {
+        const right = expression(operand);
+        return { kind: "binary", span: spanThrough(left, right), operator: words[index].text as BinaryOperator, left, right };
+      }, expression(parts[0]));
+    case "postfix": return parts.slice(1).reduce<Expression>((base, suffix) => {
+      const span = { ...base.span, end: suffix.span.end };
+      switch (tokens(suffix)[0].text) {
+        case "(": return { kind: "call", span, callee: base, arguments: rules(suffix, "argument").map(argument) };
+        case ".": return { kind: "projection", span, base, ...label(child(suffix, "fieldName")) };
+        default: return { kind: "index", span, base, index: expression(child(suffix, "expression")) };
+      }
+    }, expression(parts[0]));
+    case "productBlock": case "recordBlock": case "sumBlock":
+      return { kind: node.rule === "productBlock" ? "product" : node.rule === "recordBlock" ? "record" : "sum", span,
+        fields: parts.map((field) => ({ kind: "field", span: field.span, ...label(child(field, "fieldName")), value: expression(child(field, "expression")) })) };
+    case "listLiteral": case "setLiteral": return { kind: node.rule === "listLiteral" ? "list" : "set", span, items: parts.map(expression) };
+    case "mapBlock": return { kind: "map", span, entries: parts.map((item) => {
+      const [key, value] = children(item);
+      return entry(item, key, value);
+    }) };
+    case "forallBlock": case "existsBlock":
+      return { kind: node.rule === "forallBlock" ? "forall" : "exists", span, bindings: children(parts[0]).map(binding), body: expression(parts[1]) };
+    case "collectBlock": {
+      const kind = words[1].text;
+      const hasWhere = words.some(({ text }) => text === "where");
+      const [first, second] = parts.slice(hasWhere ? 2 : 1);
+      return { kind: "collect", span, bindings: children(parts[0]).map(binding), ...(hasWhere ? { where: expression(parts[1]) } : {}),
+        yield: kind === "map" ? { kind, key: expression(first), value: expression(second) }
+          : { kind: kind === "list" ? "list" : "set", value: expression(first) } };
+    }
+    case "matchBlock": return { kind: "match", span, subject: expression(parts[0]), cases: parts.slice(1).map((branch) => ({
+      kind: "case", span: branch.span, pattern: pattern(child(branch, "pattern")), body: expression(child(branch, "expression")),
+    })) };
+  }
+  throw new Error(`Missing AST projection for grammar rule ${node.rule}`);
+}
+
+export function buildAst(document: Pick<Document, "syntax" | "declarations" | "imports">): SourceAst {
+  const owners = new Map<string, Extract<Document["declarations"][number], { kind: "type" }>[] >();
+  for (const declaration of document.declarations) {
+    if (declaration.kind === "module") continue;
+    const group = owners.get(declaration.ownerId) ?? [];
+    group.push(declaration);
+    owners.set(declaration.ownerId, group);
+  }
+  const modules: AstModule[] = document.declarations.flatMap((module) => {
+    if (module.kind !== "module") return [];
+    const clauses = rules(module.syntax, "moduleMember").flatMap<ModuleClause>((wrapper) => {
+      const [node] = children(wrapper);
+      if (node.rule === "providesBlock") return [{ kind: "provides", span: node.span, names: identifiers(node) }];
+      if (node.rule === "requiresBlock") return [{ kind: "requires", span: node.span, selectors: children(node).map((selector) => {
+        const [module, member] = identifiers(selector);
+        return member ? { kind: "qualified", span: selector.span, module, member } : { kind: "wildcard", span: selector.span, module };
+      }) }];
+      return [];
+    });
+    return [{ kind: "module", id: module.id, name: id(tokens(module.syntax)[1]), span: module.syntax.span, description: module.description, clauses,
+      declarations: (owners.get(module.id) ?? []).map((declaration) => {
+        const { syntax } = declaration;
+        const parameters = child(syntax, "parameters");
+        const result = child(syntax, "valueExpression");
+        return { kind: "type", id: declaration.id, name: id(tokens(syntax)[1]), span: syntax.span, description: declaration.description,
+          parameters: (parameters ? children(parameters) : []).map((param) => ({ kind: "parameter", span: param.span, name: identifiers(param)[0], domain: expression(child(param, "valueExpression")) })),
+          ...(result ? { result: expression(result) } : {}), body: expression(child(syntax, "expression")) };
+      }) }];
+  });
+  return { kind: "source", span: document.syntax.span, imports: document.imports, modules };
+}
