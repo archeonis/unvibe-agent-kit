@@ -19,3 +19,4 @@ export { scanVerificationAnnotations, type VerificationAnnotation } from "./disc
 export * from "@archeonis/unvibe-language";
 
 export * from "./refinement/registration.ts";
+export * from "./refinement/node-acquisition.ts";
