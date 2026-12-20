@@ -17,5 +17,8 @@
     "pack:check": "node scripts/check-package.mjs",
     "prepare:pack-cache": "node scripts/prepare-pack-cache.mjs",
     "test:pack": "npm run build && node --test scripts/library-pack.test.mjs"
+  },
+  "devDependencies": {
+    "oxlint": "1.98.0"
   }
 }
