@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
-import { compileDeclaration, findDeclaration, loadSpecification, listPoint, mapPoint, pointsEqual, recordPoint, setPoint, validateFormation, variantPoint } from "@archeonis/unvibe-language";
+import { compileDeclaration, findDeclaration, loadSpecification, listPoint, mapPoint, pointsEqual, recordPoint, setPoint, validateFormation, variantPoint, verifySelection } from "@archeonis/unvibe-language";
 
 test("all bundled declarations form; recursive protocol computations agree with independent observations", async () => {
   const projectRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -34,6 +34,28 @@ test("all bundled declarations form; recursive protocol computations agree with 
     assert.equal(result.kind, "point");
     assert.ok(pointsEqual(result.value, setPoint(labels)));
   }), { numRuns: 20 });
+});
+
+test("named example claims are verified only for an explicitly selected valuation", async () => {
+  const projectRoot = fileURLToPath(new URL("../", import.meta.url));
+  const spec = await loadSpecification({ projectRoot, specification: ["examples/core.uv", "examples/quality.uv"] });
+  const carrier = setPoint([1n, 2n, 11n, ...[1n, 2n, 11n].map((n) => recordPoint({ concrete: n, abstract: n }))]);
+  const scope = { carrier, provenance: "finite fixture: three integers and their diagonal pairs" };
+  const narrow = verifySelection(spec, { target: "CoreExample.Narrow", entry: "examples/core.uv", judgment: "truth", scope });
+  assert.equal(narrow.status, "verified");
+  assert.equal(narrow.scope?.candidates, 6);
+  assert.equal(verifySelection(spec, { target: "CoreExample.Narrow", entry: "examples/core.uv", judgment: "truth" }).status, "incomplete");
+  const chooser = compileDeclaration(spec, findDeclaration(spec, "CoreExample.SelectType", "examples/core.uv").id);
+  assert.equal(chooser.kind, "formed");
+  for (const useInt of [true, false]) {
+    const code = chooser.point([useInt]);
+    assert.equal(code.kind, "point");
+    const selected = verifySelection(spec, { target: "CoreExample.IdentityRefinement", entry: "examples/core.uv", judgment: "truth", args: [code.value], scope });
+    assert.equal(selected.status, "verified");
+  }
+  const quality = verifySelection(spec, { target: "QualityExample.Acceptable", entry: "examples/quality.uv", judgment: "point-contract" });
+  assert.equal(quality.status, "verified");
+  assert.equal(quality.basis, "selected-valuation");
 });
 
 test("links qualified names and leaves ordered binders and field projections lexical", async (t) => {

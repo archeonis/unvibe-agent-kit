@@ -1,6 +1,7 @@
 export type { SemanticDiagnostic } from "./core/diagnostics.ts";
 export { validateProject, type ValidationOptions } from "./frontend/validate.ts";
 export { findAstDeclaration, findAstTarget } from "./core/specification-index.ts";
+export { verifySelection, type VerificationSelection, type VerificationReport } from "./runtime/verify.ts";
 export { validateFormation } from "./runtime/formation.ts";
 export { compileDeclaration, identifyScope, type FormedDeclaration, type ScalarPoint, type ScalarSort, type PointSort, type PointShape, type EvaluationScope, type ScopeEvidence } from "./runtime/scalar.ts";
 export { CollectionPoint, type QuotedPoint, MapPoint, VariantPoint, mapPoint, variantPoint, RecordPoint, recordPoint, describeValue, isPoint, listPoint, pointsEqual, semanticIdentityVersion, setPoint, unit, UnitValue, type Point } from "./core/values.ts";

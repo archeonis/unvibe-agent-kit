@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 const help = `Usage: unvibe <command>
 
   validate [--semantics] [--json] [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
+  verify --entry FILE --request FILE.json [--root DIR] [--module-source MODULE=FILE ...]
   parse FILE ...  (syntax only)
   obligations list [--json] [--details]
   obligations status [--json] [--allow-unbound]
@@ -61,6 +62,9 @@ try {
         console.log(`Validated ${graph.entries.length} specification entr${graph.entries.length === 1 ? "y" : "ies"} (${checks}).`);
       }
     }
+  } else if (command === "verify") {
+    if (args.includes("--help") || args.includes("-h")) console.log(help);
+    else await (await import("./verify.mjs")).verify(args);
   } else if (command === "parse") {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { help: { type: "boolean", short: "h" } } });
     if (values.help) console.log(help);
