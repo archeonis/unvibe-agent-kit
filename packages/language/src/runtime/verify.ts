@@ -1,18 +1,18 @@
 import { selectDeclaration, type DeclarationTarget } from "../frontend/resolve.ts";
 import type { Specification } from "../core/model.ts";
-import { compileDeclaration, identifyScope, type EvaluationScope, type ScopeEvidence } from "./scalar.ts";
+import { compileDeclaration, identifyScope, type EvaluationScope, type ScopeEvidence, type AnnotationPrerequisite } from "./scalar.ts";
 import { describeValue, type Point } from "../core/values.ts";
 import type { SemanticDiagnostic } from "../core/diagnostics.ts";
 
 /** Bump when selected-judgment behavior changes, independent of point encoding. */
-export const semanticEvaluatorRevision = "unvibe-evaluator-v4";
+export const semanticEvaluatorRevision = "unvibe-evaluator-v5";
 
 export type VerificationSelection = Readonly<{
   target: DeclarationTarget;
   entry?: string;
   args?: readonly Point[];
   scope?: EvaluationScope;
-  judgment: "truth" | "inhabitation" | "point-contract";
+  judgment: "truth" | "inhabitation" | "point-contract" | "inclusion-contract";
 }>;
 export type VerificationReport = Readonly<{
   declarationId: string;
@@ -21,6 +21,7 @@ export type VerificationReport = Readonly<{
   scope?: ScopeEvidence;
   diagnostic?: SemanticDiagnostic;
   observation?: string;
+  prerequisites?: readonly AnnotationPrerequisite[];
   /** This judgment is for the supplied arguments and applicable scope, not an unbounded proof. */
   basis: "selected-valuation";
 }>;
@@ -34,10 +35,13 @@ export function verifySelection(spec: Specification, selection: VerificationSele
     status: diagnostic.kind === "undefined" ? "undefined"
       : diagnostic.kind === "incomplete" || diagnostic.kind === "exhausted" || diagnostic.kind === "unsupported" ? "incomplete"
       : diagnostic.kind === "execution-fault" ? "fault" : "invalid" });
-  const formed = compileDeclaration(spec, target.id, undefined, scope);
+  const prerequisites = new Map<string, AnnotationPrerequisite>();
+  const formed = compileDeclaration(spec, target.id, undefined, scope, { onAcceptedPrerequisite: (premise) => {
+    prerequisites.set(JSON.stringify(premise), premise);
+  } });
   if (formed.kind !== "formed") return failure(formed);
   const report = (passed: boolean, evidence?: ScopeEvidence, observation?: string): VerificationReport => ({ ...base,
-    status: passed ? "verified" : "refuted", ...(evidence ? { scope: evidence } : {}), ...(observation !== undefined ? { observation } : {}) });
+    status: passed ? "verified" : "refuted", ...(evidence ? { scope: evidence } : {}), ...(observation !== undefined ? { observation } : {}), ...(prerequisites.size ? { prerequisites: [...prerequisites.values()] } : {}) });
   if (judgment === "inhabitation") {
     const result = formed.inhabits(args);
     return result.kind === "inhabitation" ? report(result.inhabited, result.scope) : failure(result);
@@ -50,9 +54,10 @@ export function verifySelection(spec: Specification, selection: VerificationSele
     const result = formed.truth(args);
     return result.kind === "truth" ? report(result.value, evidence) : failure(result);
   }
-  if (formed.resultSort === undefined) return failure({ kind: "invalid-model", reason: "Point contract selection requires a result annotation", span: target.syntax.span });
-  const value = formed.point(args);
-  if (value.kind !== "point") return failure(value);
-  const accepted = formed.accepts(args, value.value);
-  return accepted.kind === "membership" ? report(accepted.member, evidence, describeValue(value.value)) : failure(accepted);
+  const annotationKind = judgment === "point-contract" ? "point" : "inclusion";
+  if (formed.annotationKind !== annotationKind) return failure({ kind: "invalid-model", reason: `Selection requires a ${annotationKind} result annotation`, span: target.syntax.span });
+  const result = formed.verifyAnnotation(args);
+  if (result.kind !== "contract") return failure(result);
+  const observed = result.witness !== undefined ? result.witness : result.observation;
+  return report(result.satisfied, evidence, observed !== undefined ? describeValue(observed) : undefined);
 }

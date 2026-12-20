@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import fc from "fast-check";
+import { compileDeclaration, loadSpecification, setPoint, unit, variantPoint, verifySelection } from "@archeonis/unvibe-language";
+
+test("annotation-judgments and prerequisite-drift", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-annotations-"));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  const specification = "main.uv";
+  const source = (valid: boolean) => `module M
+    type Copy:Int = Int end type
+    type NotPoint:point Int = Int end type
+    type Outside(n:Int):Int = if n=0 then "wrong" else n end type
+    type Empty:Int = Never end type
+    type Unknown:Int = Restricted(Int,n=>[0][n]=0) end type
+    type Budget:Int = repeat(100001,0,(i,a)=>a+i) end type
+    type Same(n:Int):point n = n end type
+    type Chain = recursive X . sum End:Unit, Next:X end sum end type
+    type Recursive(xs:Chain):point Restricted(Int,i=>i>0) = match xs
+        case End then ${valid ? 1 : 0} end case
+        case Next(tail) then 1+Recursive(tail) end case
+    end match end type
+    type Claim(xs:Chain) = Recursive(xs)>0 end type
+  end module`;
+  await writeFile(join(projectRoot, specification), source(true));
+  const spec = await loadSpecification({ projectRoot, specification });
+  const verify = (target: string, judgment: Parameters<typeof verifySelection>[1]["judgment"], args: Parameters<typeof verifySelection>[1]["args"] = [], scope?: Parameters<typeof verifySelection>[1]["scope"]) =>
+    verifySelection(spec, { target: `M.${target}`, judgment, args, scope });
+  const scope = { carrier: setPoint([1n, 2n]) };
+  assert.equal(compileDeclaration(spec, '["M","Copy"]').kind, "formed");
+  assert.equal(compileDeclaration(spec, '["M","NotPoint"]').kind, "invalid-model");
+  assert.equal(verify("Copy", "inclusion-contract").status, "incomplete");
+  assert.equal(verify("Copy", "inclusion-contract", [], scope).status, "verified");
+  assert.equal(verify("Copy", "point-contract").status, "invalid");
+  assert.equal(verify("Outside", "inclusion-contract", [0n], scope).observation, '"wrong"');
+  assert.equal(verify("Outside", "inclusion-contract", [0n], scope).status, "refuted");
+  assert.equal(verify("Empty", "inclusion-contract", [], scope).status, "verified");
+  assert.equal(verify("Empty", "inhabitation", [], scope).status, "refuted");
+  assert.equal(verify("Unknown", "inclusion-contract", [], scope).status, "incomplete");
+  assert.equal(verify("Budget", "inclusion-contract").diagnostic?.kind, "exhausted");
+  fc.assert(fc.property(fc.bigInt({ min: -99n, max: 99n }), fc.integer({ min: 1, max: 8 }), (n, depth) => {
+    assert.equal(verify("Same", "point-contract", [n]).status, "verified");
+    let chain = variantPoint("End", unit);
+    for (let i = 0; i < depth; i++) chain = variantPoint("Next", chain);
+    const result = verify("Claim", "truth", [chain]);
+    assert.equal(result.status, "verified");
+    assert.equal(result.prerequisites?.length, depth);
+  }), {numRuns: 20});
+  await writeFile(join(projectRoot, specification), source(false));
+  const updated = await loadSpecification({ projectRoot, specification });
+  const chain = variantPoint("Next", variantPoint("End", unit));
+  const compiled = compileDeclaration(updated, '["M","Recursive"]');
+  assert.equal(compiled.kind, "formed");
+  assert.deepEqual(compiled.point([chain]), { kind: "point", value: 1n });
+  assert.equal(compiled.verifyAnnotation([chain]).kind, "incomplete");
+  assert.equal(verifySelection(updated, { target: "M.Claim", judgment: "truth", args: [chain] }).status, "incomplete");
+});

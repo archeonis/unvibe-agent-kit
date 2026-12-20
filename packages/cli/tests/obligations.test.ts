@@ -81,6 +81,7 @@ test("scaffold writes a property test from the specification that the workflow c
     type Amount = Restricted(Int, n => n > 0 and n <= 100) end type
     type Deposit(balance : Balance, amount : Amount) : point Balance = balance + amount end type
     type Positive(n : Int) = n > 0 end type
+    type Domain: Int = Int end type
   end module`);
   await writeFile(join(cwd, "src/deposit.ts"), "export const deposit = (balance: number, amount: number): number => balance + amount;");
   const scaffold = run("scaffold", "Accounts.Deposit", "--implementation", "src/deposit.ts#deposit", "--numbers");
@@ -88,6 +89,7 @@ test("scaffold writes a property test from the specification that the workflow c
   assert.match(scaffold.stdout, /Wrote tests\/unvibe\/accounts-deposit\.test\.ts/);
   assert.equal(run("scaffold", "Accounts.Deposit", "--implementation", "src/deposit.ts#deposit").status, 2, "an existing test is never overwritten");
   assert.match(run("scaffold", "Accounts.Positive", "--implementation", "src/deposit.ts#deposit").stderr, /has no point contract/);
+  assert.match(run("scaffold", "Accounts.Domain", "--implementation", "src/deposit.ts#deposit").stderr, /has no point contract/);
   assert.match(run("scaffold", "Accounts.Missing", "--implementation", "src/deposit.ts#deposit").stderr, /not declared/);
   assert.match(run("scaffold", "Accounts.Deposit", "--implementation", "../outside.ts#x", "--out", "tests/x.test.ts").stderr, /inside the project/);
   assert.match(run("scaffold", "Accounts.Deposit").stderr, /Expected MODULE\.TERM --implementation/);

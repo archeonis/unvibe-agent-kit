@@ -25,7 +25,7 @@ type Plan = Shape & Provenance & {
   evaluate(env: Env): Descriptor;
 };
 type Formal = { name: string; domain: Plan; node: Located };
-type Family = { formals: Formal[]; body: Plan; result?: Plan; node: Located };
+type Family = { formals: Formal[]; body: Plan; result?: Plan; annotationKind?: "point" | "inclusion"; node: Located };
 type Judgment<T> = T | SemanticDiagnostic;
 /** The host attests that the exact carrier (including required quoted points) is complete. */
 export type EvaluationScope = Readonly<{ carrier: CollectionPoint<"Set">; provenance?: string; completeness?: "complete" | "incomplete" }>;
@@ -37,11 +37,15 @@ export function identifyScope(scope: EvaluationScope): ScopeEvidence {
   const identity = createHash("sha256").update(frameKey("unvibe-scope-v1", [semanticIdentityVersion, provenance, scope.completeness ?? "complete", pointKey(scope.carrier)])).digest("hex");
   return { identity: `unvibe-scope-v1:${identity}`, provenance, candidates: scope.carrier.items.length };
 }
+export type AnnotationPrerequisite = Readonly<{ declarationId: string; arguments: readonly string[]; kind: "point" }>;
+export type EvaluationOptions = Readonly<{ onAcceptedPrerequisite?: (premise: AnnotationPrerequisite) => void }>;
 export type FormedDeclaration = Readonly<{
   kind: "formed";
   parameters: readonly (Readonly<{ name: string }> & PointShape)[];
   /** The result domain's shape, if this declaration has a point contract. */
   resultSort?: Bound;
+  annotationKind?: "point" | "inclusion";
+  verifyAnnotation(args: readonly Point[]): Judgment<{ kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
   accepts(args: readonly Point[], value: Point): Judgment<{ kind: "membership"; member: boolean }>;
@@ -453,7 +457,7 @@ function boundedInteger(node: Located, value: bigint): bigint {
 /** Form one declaration and its transitive dependencies before exposing executable judgments.
  * Optional type arguments pin parameter positions to exact quotes produced by this evaluator.
  */
-export function compileDeclaration(spec: Specification, declarationId: string, typeArguments: ReadonlyMap<number, QuotedPoint> = new Map(), scope?: EvaluationScope): FormedDeclaration | SemanticDiagnostic {
+export function compileDeclaration(spec: Specification, declarationId: string, typeArguments: ReadonlyMap<number, QuotedPoint> = new Map(), scope?: EvaluationScope, options?: EvaluationOptions): FormedDeclaration | SemanticDiagnostic {
   const span = atStart(spec.entry);
   const { declarations, references } = indexSpecification(spec);
   const constructorCandidates = new Set((spec.contextualCalls ?? []).filter(({ unresolved }) => unresolved).map(referenceKey));
@@ -477,7 +481,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     return id;
   }
   const active = new Set<string>();
-  type RecursiveFrame = { id: string; key: string; types: readonly (DescriptorShape | undefined)[]; formals: readonly Formal[]; result?: Plan; guarded?: ReadonlySet<string>; ready: () => Family | undefined };
+  type RecursiveFrame = { id: string; key: string; types: readonly (DescriptorShape | undefined)[]; formals: readonly Formal[]; result?: Plan; annotationKind?: "point" | "inclusion"; guarded?: ReadonlySet<string>; ready: () => Family | undefined };
   const eraseSpecialization = Symbol();
   const unspecialized = new Set<string>();
   const bottom: DescriptorShape = { bound: "Never", point: true, comparable: true };
@@ -761,6 +765,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   }
   const notStatic = Symbol();
   let formingConstant = false;
+  let checkingAnnotation = false;
   function staticLabel(node: Located, label: Plan): string {
     if (label.staticString !== undefined) return label.staticString;
     const previous = formingConstant;
@@ -1265,7 +1270,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const existing = frames.get(target.id);
         const types = actuals.map((arg) => arg.quoted);
         const formed = active.has(target.id) ? undefined : family(target, types);
-        const recursive = existing ?? (formed && { id: target.id, key: familyKey(target.id, types), types: unspecialized.has(target.id) ? [] : types, formals: formed.formals, result: formed.result, ready: () => formed });
+        const recursive = existing ?? (formed && { id: target.id, key: familyKey(target.id, types), types: unspecialized.has(target.id) ? [] : types, formals: formed.formals, result: formed.result, annotationKind: formed.annotationKind, ready: () => formed });
         if (!recursive) return invalid(node, "Recursive call cannot occur in an unformed dependency signature");
         for (const [index, specialized] of recursive.types.entries()) {
           if (specialized && shapeKey(specialized) !== shapeKey(types[index])) {
@@ -1277,14 +1282,21 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           requirePoint(args[index], actual);
           if (actual.bound !== "Recursive" && !allowsSort(recursive.formals[index].domain, actual)) return invalid(args[index], "Invalid recursive argument shape");
         }
-        const annotation = recursive.result;
-        const shape: DescriptorShape = annotation ? { ...annotation, point: true } : inferred.get(recursive.key) ?? bottom;
+        const premise = recursive.annotationKind === "point" ? recursive.result : undefined;
+        const shape: DescriptorShape = premise ? { ...premise, point: true } : inferred.get(recursive.key) ?? bottom;
         return plan(node, shape.bound, shape.point, shape.comparable, (env) => {
           const callee = recursive.ready() ?? invalid(node, "Recursive family was not formed");
           const values = actuals.map((argument) => actual(node, argument.evaluate(env)));
           const admitted = admit(callee, values) ?? invalid(node, "Inadmissible recursive family argument");
           const answer = callee.body.evaluate(admitted);
-          if (annotation && !member(actual(node, answer), annotation.evaluate(admitted))) return invalid(node, "Recursive result violates its annotation");
+          if (premise && (checkingAnnotation || options?.onAcceptedPrerequisite)) {
+            // Verification validates this concrete, structurally smaller call.
+            // Plain descriptor computation does not evaluate the annotation.
+            if (answer.kind !== "point" || !observeTruth(() => member(answer.value, premise.evaluate(admitted)))) {
+              return stop("incomplete", `Unaccepted point annotation prerequisite for ${target.id}`, node.span);
+            }
+            options?.onAcceptedPrerequisite?.({ declarationId: target.id, kind: "point", arguments: values.map(pointKey) });
+          }
           return answer;
         }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts);
       }
@@ -1542,21 +1554,20 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           scope = parameterScope(scope, parameter, domain, types[index], { family: target.id, parameter: index, strict: false });
           formals.push({ name: parameter.name.name, domain, node: parameter });
         }
-        if (node.result?.kind === "inclusion") return unsupported(node.result, "Inclusion annotation evaluation is not implemented");
         const result = node.result && form(node.result.domain, scope);
         let value: Family | undefined;
         const guarded = guardedReferences(target);
-        self = { id: target.id, key, types, formals, result, guarded, ready: () => value };
+        self = { id: target.id, key, types, formals, result, annotationKind: node.result?.kind, guarded, ready: () => value };
         frames.set(target.id, self);
         const body = form(node.body, scope, result);
         if (guarded && body.point) return invalid(node, "A recursive descriptor must describe a domain");
-        if (result) requirePoint(node.body, body);
-        else if (!guarded && [...(adjacency.get(target.id) ?? [])].some((id) => reaches(id, target.id))) observed.set(key, body);
+        if (node.result?.kind === "point") requirePoint(node.body, body);
+        if (node.result?.kind !== "point" && !guarded && [...(adjacency.get(target.id) ?? [])].some((id) => reaches(id, target.id))) observed.set(key, body);
         const root = guarded ? { ...body, evaluate: (env: Env) => {
           const descriptor = body.evaluate(env);
           return recursiveDomain(node, body.bound, marker(target.id), () => descriptor);
         } } : body;
-        value = { formals, body: root, result, node };
+        value = { formals, body: root, result, annotationKind: node.result?.kind, node };
         compiled.set(key, value);
         return value;
       } finally { self = outerSelf; frames.delete(target.id); active.delete(target.id); }
@@ -1612,19 +1623,47 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     for (const [index] of supplied) if (formed.formals[index].domain.bound !== "Quote") return invalid(target, "Specialization requires a quoted type parameter");
     const admitSpecialized = (args: readonly Point[]) => (!Array.isArray(args) || args.length !== formed.formals.length || [...supplied].every(([index, value]) => Object.getOwnPropertyDescriptor(args, index)?.value === value))
       ? admit(formed, args) : undefined;
-    const { node, body, result, formals } = formed;
+    const { node, body, result, formals, annotationKind } = formed;
     const admitted = (args: readonly Point[]): Env => admitSpecialized(args) ?? stop("evaluation-error", "Arguments do not belong to their parameter domains", node.span);
+    function observeAnnotation(args: readonly Point[]): { kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point } {
+      if (!result || !annotationKind) return invalid(node, "No result annotation was declared");
+      const env = admitted(args);
+      const computed = body.evaluate(env), expected = result.evaluate(env);
+      if (computed.kind === "point") {
+        const satisfied = member(computed.value, expected);
+        return { kind: "contract", satisfied, observation: computed.value, ...(satisfied ? {} : { witness: computed.value }) };
+      }
+      if (annotationKind === "point") return invalid(node, "Point contract did not produce a canonical point");
+      let witness: Point | undefined;
+      let incomplete = false;
+      for (const candidate of completeScope(node).carrier.items) {
+        const included = observeTruth(() => member(candidate, computed));
+        if (included === false) continue;
+        const allowed = observeTruth(() => member(candidate, expected));
+        if (included && allowed === false && witness === undefined) witness = candidate;
+        else if (included === undefined || allowed === undefined) incomplete = true;
+      }
+      if (witness !== undefined) return { kind: "contract", satisfied: false, witness };
+      if (incomplete) return stop("incomplete", "Inclusion has undefined relevant membership", node.span);
+      return { kind: "contract", satisfied: true };
+    }
     return {
       kind: "formed" as const,
       parameters: formals.map(({ name, domain }) => ({ name, ...publicShape(domain) })),
-      ...(result ? { resultSort: result.bound } : {}),
+      ...(result && annotationKind ? { annotationKind, ...(annotationKind === "point" ? { resultSort: result.bound } : {}) } : {}),
+      verifyAnnotation: (args) => attempt(() => {
+        const previous = checkingAnnotation;
+        checkingAnnotation = true;
+        try { return observeAnnotation(args); }
+        finally { checkingAnnotation = previous; }
+      }),
       admits: (args) => attempt(() => ({ kind: "admission", admitted: admitSpecialized(args) !== undefined })),
       point: (args) => attempt(() => {
         requirePoint(node, body);
         return { kind: "point", value: actual(node, body.evaluate(admitted(args))) };
       }),
       accepts: (args, value) => attempt(() => {
-        if (!result) return invalid(node, "No point contract was declared");
+        if (!result || annotationKind !== "point") return invalid(node, "No point contract was declared");
         if (!sortOf(value)) return stop("evaluation-error", "Expected a point observation", node.span);
         return { kind: "membership", member: member(value, result.evaluate(admitted(args))) };
       }),

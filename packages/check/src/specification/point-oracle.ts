@@ -46,7 +46,7 @@ export async function createPointOracle(options: OracleOptions): Promise<PointOr
   if (findAstDeclaration(spec, target.id)?.result?.kind !== "point") {
     throw new OracleError(`${name}: a point oracle requires an explicit point contract`);
   }
-  const formed = compileDeclaration(spec, target.id, undefined, options.scope);
+  const formed = compileDeclaration(spec, target.id, undefined, options.scope, { onAcceptedPrerequisite: () => {} });
   const declarationId = target.id;
   const unwrap = <T extends { kind: string }>(result: T | SemanticDiagnostic, judgment: OracleJudgment): T => {
     if ("reason" in result) throw diagnostic({ declarationId, judgment, diagnostic: result });

@@ -14,6 +14,7 @@ test("the oracle checks membership and exact point equality independently of cod
     type Next(n:Int): point Above(n) = n + 1 end type
     type Broken(n:Int): point Above(n) = n end type
     type Data = 1 end type
+    type Inclusion:Int = 1 end type
     type Partial(m:Map(Int,Int),k:Int): point Int = m[k] end type
     type Scoped: point Int = cardinality(Members(Int)) end type
     type Unsupported : point Int = cardinality(El(Quote(recursive X . Restricted(List(X), xs => Unit)))) end type
@@ -29,6 +30,7 @@ test("the oracle checks membership and exact point equality independently of cod
   assert.throws(() => oracle.judge([true], 4n), OracleError);
   const broken = await derive("Broken");
   assert.throws(() => broken.judge([3n], 3n), /specification's own point violates/);
+  await assert.rejects(derive("Inclusion"), /requires an explicit point contract/);
   await assert.rejects(derive("Data"), /requires an explicit point contract/);
   await assert.rejects(derive("Unsupported"), (error) => error instanceof OracleError && error.details?.judgment === "formation" && error.details.diagnostic.kind === "unsupported");
   const partial = await derive("Partial");

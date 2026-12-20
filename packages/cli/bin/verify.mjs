@@ -9,7 +9,7 @@ export async function verify(args) {
   } });
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
   const request = JSON.parse(await readFile(values.request, "utf8"));
-  if (!request || typeof request.target !== "string" || !["truth", "inhabitation", "point-contract"].includes(request.judgment)) {
+  if (!request || typeof request.target !== "string" || !["truth", "inhabitation", "point-contract", "inclusion-contract"].includes(request.judgment)) {
     throw new Error("A verification request needs a declaration target and a supported judgment");
   }
   const moduleSources = new Map();
