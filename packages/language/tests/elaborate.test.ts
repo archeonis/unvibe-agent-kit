@@ -1,9 +1,10 @@
+import { parseLegacySpecification } from "../src/frontend/parse-legacy.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { loadSpecification, parseSpecification, SpecificationError } from "@archeonis/unvibe-language";
+import { loadSpecification, SpecificationError } from "@archeonis/unvibe-language";
 
 async function fixture(t: TestContext) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-elaborate-"));
@@ -44,7 +45,7 @@ test("syntax alone accepts expressions that static elaboration rejects", async (
     ["term F(n:Int,n:Bool):Int = 0 end term", /Duplicate parameter n/],
   ] as const) {
     const source = `module M\n  ${body}\nend module`;
-    assert.doesNotThrow(() => parseSpecification(source, "main.uv"));
+    assert.doesNotThrow(() => parseLegacySpecification(source, "main.uv"));
     await assert.rejects(load(source), (cause: unknown) => {
       assert.ok(cause instanceof SpecificationError, body);
       assert.match(cause.message, message, body);

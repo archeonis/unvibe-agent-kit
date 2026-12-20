@@ -57,8 +57,8 @@ try {
     else {
       if (!positionals.length || positionals.some((file) => !file.endsWith(".uv8"))) throw new Error("parse-v8 requires one or more .uv8 files");
       const { readFile } = await import("node:fs/promises");
-      const { parseV8Specification } = await import("@archeonis/unvibe-language");
-      for (const file of positionals) parseV8Specification(await readFile(file, "utf8"), file);
+      const { parseSpecification } = await import("@archeonis/unvibe-language");
+      for (const file of positionals) parseSpecification(await readFile(file, "utf8"), file);
       console.log(`Parsed ${positionals.length} Unvibe 8 candidate file(s) (syntax only).`);
     }
   } else if (command === "obligations") {

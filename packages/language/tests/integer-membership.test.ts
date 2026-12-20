@@ -1,8 +1,9 @@
+import { parseLegacySpecification } from "../src/frontend/parse-legacy.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { evaluateIntegerMembership, parseSpecification } from "@archeonis/unvibe-language";
+import { evaluateIntegerMembership } from "@archeonis/unvibe-language";
 
-const declaration = (source: string) => parseSpecification(`module Demo ${source} end module`, "bounds.uv").declarations[1];
+const declaration = (source: string) => parseLegacySpecification(`module Demo ${source} end module`, "bounds.uv").declarations[1];
 
 test("single integer upper bounds use exact signed arithmetic and distinguish inclusive endpoints", () => {
   for (const [operator, boundary] of [["<", false], ["<=", true]] as const) {

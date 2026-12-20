@@ -16,7 +16,7 @@ export {
 } from "./core/values.ts";
 export { loadSpecification, loadV8Specification } from "./frontend/load.ts";
 export type { LoadOptions } from "./frontend/load.ts";
-export { parseSpecification, parseV8Specification } from "./frontend/parse.ts";
+export { parseSpecification, type V8Document } from "./frontend/parse.ts";
 export {
   AmbiguousDeclarationError, DeclarationNotFoundError, findDeclaration, selectDeclaration,
   type DeclarationSelection, type DeclarationTarget,
@@ -24,5 +24,5 @@ export {
 export { SpecificationError, SpecificationSyntaxError, declarationId, has, nameOf, rules, tokens, tokenValue } from "./core/model.ts";
 export type {
   Comment, ContractLink, Declaration, DeclarationKind, Document, Import, LoadedDocument, MemberDeclaration, MemberKind, ModuleContract, ModuleDeclaration, ModuleExport,
-  Position, ResolvedReference, RuleNode, Span, Specification, Symbol, SyntaxNode, TokenNode,
+  Position, ResolvedReference, RuleNode, Span, Specification, Symbol, SyntaxNode, TokenNode, Trivia,
 } from "./core/model.ts";

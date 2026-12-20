@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep, win32 } from "node:path";
 import { atStart, SpecificationError, SpecificationSyntaxError, type LoadedDocument, type Span, type Specification } from "../core/model.ts";
-import { parseSpecification, parseV8Specification } from "./parse.ts";
+import { parseLegacySpecification } from "./parse-legacy.ts";
+import { parseSpecification } from "./parse.ts";
 import { resolveDocuments } from "./resolve.ts";
 
 const loadedSnapshots = new WeakMap<Specification, Specification>();
@@ -69,7 +70,7 @@ export function loadV8Specification(options: LoadOptions): Promise<Specification
 
 async function load({ projectRoot, specification, moduleSources, alternate, onFile }: LoadOptions, revision: "v7" | "v8"): Promise<Specification> {
   const extension = revision === "v8" ? ".uv8" : ".uv";
-  const parse = revision === "v8" ? parseV8Specification : parseSpecification;
+  const parse = revision === "v8" ? parseSpecification : parseLegacySpecification;
   const roots = typeof specification === "string" ? [specification] : specification;
   const entrySpan = atStart(roots[0] ?? ".");
   if (!roots.length) throw new SpecificationError("Expected at least one specification entry", entrySpan);
