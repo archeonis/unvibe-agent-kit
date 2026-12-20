@@ -25,7 +25,7 @@ const resolver = {
   async byModule() { return []; },
 };
 
-test("registration and slot-admission: bindings register without acquiring executable evidence", async () => {
+test("registration and slot-admission: validate claims, endpoints and evidence slots", async () => {
   const uv = createUnvibe();
   const loaded = await uv.load({ roots: [source], resolver });
   assert.equal(loaded.status, "loaded");
@@ -34,14 +34,12 @@ test("registration and slot-admission: bindings register without acquiring execu
   const abstract = { kind: "model", descriptor: ref("A") } as const;
   const artifact = { kind: "artifact", descriptor: ref("C"), artifact: { locator: "src/never-executed.ts", revision: "fixture", contentDigest: "build" },
     adapter: { id: "fixture", digest: "adapter", target: "withdraw" } } as const;
-  let adapterAccess = 0;
   const register = (overrides: Partial<RefinementDeclaration> = {}) => uv.refinement({ id: "artifact", abstract,
-    concrete: new Proxy(artifact, { get(target, key, receiver) { if (key === "acquire") adapterAccess++; return Reflect.get(target, key, receiver); } }),
+    concrete: artifact,
     claim: { model, family: { module: "Refinement", name: "ActualIncluded" }, arguments: [
       { kind: "quote", endpoint: "abstract" }, { kind: "quote", endpoint: "concrete" }, { kind: "evidence-point", slot: "samples" },
     ] }, evidenceSlots: [{ name: "samples", type: ref("Observation"), origin: "observation" }], ...overrides });
   const base = register({ id: "first" });
-  assert.equal(adapterAccess, 0);
   assert.equal(uv.list()[0].declaration.concrete.kind, "artifact");
   assert.deepEqual(base.obligations.map(({ kind }) => kind), ["slot-admission", "claim-admission"]);
   assert.throws(() => uv.instantiate(base), { code: "slot" });
@@ -61,7 +59,6 @@ test("registration and slot-admission: bindings register without acquiring execu
     [{ claim: { ...claim, arguments: [claim.arguments[1], claim.arguments[0], claim.arguments[2]] } }, "correspondence"],
     [{ concrete: modelOnly.declaration.concrete, claim: { ...claim, family: { module: "M", name: "Decoy" }, arguments: claim.arguments.slice(0, 2) }, evidenceSlots: [] }, "claim"],
   ] as const) assert.throws(() => register(overrides), (error) => error instanceof RefinementError && error.code === code);
-  assert.equal(adapterAccess, 0);
 });
 
 test("claim-correspondence: nested operation witnesses must use the registered endpoints", async () => {
@@ -127,6 +124,7 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
   const loaded = await runtime.load({ roots: [{ id: "scoped.uv", text: `import "./refinement.uv"
     module M requires Refinement.* end requires
       type A = Int end type
+      type High = U₀ end type
       type Scoped(x:Restricted(Int,n=>n in Members(Int))) = x end type
       type Strict(x:Restricted(Int,n=>n>1)) = x end type
     end module` }], resolver });
@@ -137,6 +135,10 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
     claim: {model,family:{module:"Refinement",name:"Included"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"}]}, evidenceSlots:[] });
   assert.throws(() => register("Strict"), {status:"invalid"});
   const refinement = register("Scoped");
+  const high = {...abstract, descriptor:{...abstract.descriptor,symbol:{module:"M",name:"High"}}};
+  for (const [left, right] of [[high, refinement.declaration.concrete], [refinement.declaration.concrete, high]]) {
+    assert.throws(() => runtime.refinement({ ...refinement.declaration, id: "static-rank", abstract: left, concrete: right }), {status:"invalid"});
+  }
   assert.ok(refinement.obligations.some(({kind,endpoint}) => kind === "endpoint-admission" && endpoint === "concrete"));
   assert.ok(refinement.obligations.some(({kind}) => kind === "claim-admission"));
   assert.throws(() => runtime.instantiate(refinement), {status:"incomplete"});

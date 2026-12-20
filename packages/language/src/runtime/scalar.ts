@@ -57,7 +57,7 @@ export type FormedDeclaration = Readonly<{
   annotationKind?: "point" | "inclusion";
   truthDomain: boolean;
   verifyAnnotation(args: readonly Point[]): Judgment<{ kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point }>;
-  admitsPrefix(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
+  admitsKnown(args: readonly (Point | undefined)[]): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
   defines(args: readonly Point[]): Judgment<{ kind: "defined" }>;
@@ -811,6 +811,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     return new Map([...scope, [name, value]]);
   }
   const notStatic = Symbol();
+  const missingPartialArgument = Symbol();
+  let checkingPartialAdmission = false;
   let formingConstant = false;
   let checkingAnnotation = false;
   function staticLabel(node: Located, label: Plan): string {
@@ -830,6 +832,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const value = env.get(name);
       if (value) return value;
       if (formingConstant) throw notStatic;
+      if (checkingPartialAdmission) throw missingPartialArgument;
       return invalid(node, `Missing binding ${JSON.stringify(name)}`);
     }, element, fields, key, quoted, universe, ceiling, sorts);
   }
@@ -1670,11 +1673,10 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       } finally { self = outerSelf; frames.delete(target.id); active.delete(target.id); }
     });
   }
-  function admit(target: Family, args: readonly Point[], prefix = false): Env | undefined {
-    if (!Array.isArray(args) || (prefix ? args.length > target.formals.length : args.length !== target.formals.length)) return stop("evaluation-error", `Expected ${target.formals.length} positional arguments`, target.node.span);
+  function admit(target: Family, args: readonly Point[]): Env | undefined {
+    if (!Array.isArray(args) || args.length !== target.formals.length) return stop("evaluation-error", `Expected ${target.formals.length} positional arguments`, target.node.span);
     const env = new Map<string, Descriptor>();
     for (const [index, { name, domain, node }] of target.formals.entries()) {
-      if (prefix && index === args.length) break;
       const property = Object.getOwnPropertyDescriptor(args, index);
       if (!property || !("value" in property) || sortOf(property.value) === undefined) return stop("evaluation-error", "Expected a point argument", node.span);
       const value = property.value as Point;
@@ -1683,6 +1685,34 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       env.set(name, point(value));
     }
     return env;
+  }
+
+  function admitKnown(target: Family, args: readonly (Point | undefined)[]) {
+    if (!Array.isArray(args) || args.length !== target.formals.length) return stop("evaluation-error", "Incorrect partial argument count", target.node.span);
+    const env = new Map<string, Descriptor>();
+    const previous = checkingPartialAdmission;
+    checkingPartialAdmission = true;
+    let deferred = false;
+    try {
+      for (const [index, { name, domain, node }] of target.formals.entries()) {
+        const property = Object.getOwnPropertyDescriptor(args, index);
+        if (!property || !("value" in property)) return stop("evaluation-error", "Expected a positional argument or an explicit unknown", node.span);
+        const value = property.value as Point | undefined;
+        if (value === undefined) { deferred = true; continue; }
+        const sort = sortOf(value);
+        if (sort === undefined) return stop("evaluation-error", "Expected a point argument", node.span);
+        if (typeof value === "bigint") boundedInteger(node, value);
+        if (!allowsSort(domain, { bound: sort })) return { kind: "partial-admission" as const, admitted: false, deferred };
+        try {
+          if (!member(value, domain.evaluate(env))) return { kind: "partial-admission" as const, admitted: false, deferred };
+        } catch (error) {
+          if (error !== missingPartialArgument && !(error instanceof SemanticStop && ["incomplete", "undefined", "unsupported", "exhausted"].includes(error.diagnostic.kind))) throw error;
+          deferred = true;
+        }
+        env.set(name, point(value));
+      }
+      return { kind: "partial-admission" as const, admitted: true, deferred };
+    } finally { checkingPartialAdmission = previous; }
   }
 
   function publicShape(shape: Shape): PointShape {
@@ -1756,7 +1786,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         try { return observeAnnotation(args); }
         finally { checkingAnnotation = previous; }
       }),
-      admitsPrefix: (args) => attempt(() => ({ kind: "admission", admitted: admit(formed, args, true) !== undefined })),
+      admitsKnown: (args) => attempt(() => admitKnown(formed, args)),
       admits: (args) => attempt(() => ({ kind: "admission", admitted: admitSpecialized(args) !== undefined })),
       point: (args) => attempt(() => {
         requirePoint(node, body);
