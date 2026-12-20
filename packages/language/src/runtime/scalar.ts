@@ -517,7 +517,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     const entries = shape.fields ? [...shape.fields].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) : undefined;
     const key = JSON.stringify([shape.bound, shapeKey(shape.element), shapeKey(shape.key),
       entries?.map(([label, field]) => [label, shapeKey(field)]), shapeKey(shape.quoted),
-      shape.universe?.toString(), shape.ceiling?.toString(), shape.staticString, shape.sorts, "point" in shape ? shape.point : null,
+      shape.universe?.toString(), shape.ceiling?.toString(), shape.rankFloor?.toString(), shape.staticString, shape.sorts, "point" in shape ? shape.point : null,
       "comparable" in shape ? shape.comparable : null]);
     let id = shapes.get(key);
     if (id === undefined) { id = shapes.size + 1; shapes.set(key, id); }

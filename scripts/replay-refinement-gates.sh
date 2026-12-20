@@ -4,7 +4,12 @@
 set -euo pipefail
 
 final=$(git rev-parse --verify "${1:?expected a final implementation commit}^{commit}")
-test "$(git rev-parse --short HEAD)" = 7388e66
+resume=${2:-}
+if [[ "$resume" == --resume-after-08 ]]; then
+  [[ $(git log -1 --format=%s) == "Task 08: verify canonical point transport and scope identity" ]]
+else
+  test "$(git rev-parse --short HEAD)" = 7388e66
+fi
 test -n "$(git branch --show-current)"
 test "$(git branch --show-current)" != main
 test -z "$(git status --porcelain)"
@@ -42,6 +47,9 @@ registration_engine() {
   for file in runtime/scalar.ts runtime/model.ts runtime/verify.ts index.ts; do copy "packages/language/src/$file"; done
   if [[ ! -f packages/language/src/runtime/equivalence.ts ]]; then
     sed -i '/runtime\/equivalence\.ts/d' packages/language/src/index.ts
+    local index
+    index=$(< packages/language/src/index.ts)
+    printf '%s\n' "$index" > packages/language/src/index.ts
   fi
   old_package_file src/refinement/registration.ts
 }
@@ -63,6 +71,7 @@ export * from "./refinement/verification.ts";
 EXPORTS
 }
 
+if [[ "$resume" != --resume-after-08 ]]; then
 npm ci --offline --ignore-scripts --no-audit --no-fund
 npm run build -w @archeonis/unvibe-language
 node scripts/audit-refinement-baseline.mjs --before-migration
@@ -112,6 +121,8 @@ termination_checks
 npm run build:libraries
 node --test packages/language/tests/point-codec.test.ts
 checkpoint 'Task 08: verify canonical point transport and scope identity'
+
+fi
 
 git read-tree --reset -u 6be6e39
 termination_checks
