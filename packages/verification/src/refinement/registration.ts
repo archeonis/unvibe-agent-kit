@@ -28,7 +28,7 @@ export type ClaimRoles = Readonly<{
 export type TrustedClaim = Readonly<{ model: string; family: DescriptorRef["symbol"]; roles: ClaimRoles; justification: string }>;
 export type Refinement = Readonly<{
   digest: string; declaration: RefinementDeclaration;
-  obligations: readonly Readonly<{ kind: "slot-admission" | "claim-admission" | "endpoint-correspondence"; slot?: string }>[];
+  obligations: readonly Readonly<{ kind: "endpoint-admission" | "slot-admission" | "claim-admission" | "endpoint-correspondence"; slot?: string; endpoint?: "abstract" | "concrete" }>[];
 }>;
 export type RefinementErrorCode = "model" | "artifact" | "shape" | "claim" | "slot" | "correspondence";
 export class RefinementError extends TypeError {
@@ -132,10 +132,24 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
     if (refinements.has(id)) reject("claim", `Duplicate refinement ID ${id}`);
     if (concrete.kind === "artifact" && ![concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,
       concrete.adapter.id, concrete.adapter.digest, concrete.adapter.target].every(nonempty)) reject("artifact", "Artifact and adapter require pinned identities and an export target");
-    for (const end of [abstract, concrete]) if (!admitted(end.descriptor)) reject("shape", "Inadmissible endpoint valuation");
-    function admitted(ref: DescriptorRef): boolean {
-      const checked = descriptor(ref).admits();
-      return checked.kind === "admission" && checked.admitted;
+    const pending: Refinement["obligations"][number][] = [];
+    function admitReference(ref: DescriptorRef, scope: EvaluationScope | undefined, code: RefinementErrorCode, reason: string): void {
+      const checked = descriptor(ref, scope).admits();
+      if (checked.kind !== "admission" || !checked.admitted) rejectJudgment(code, reason, checked);
+    }
+    function preflight(check: () => void, defer: () => void): void {
+      try { check(); }
+      catch (error) {
+        if (!(error instanceof RefinementError) || error.status !== "incomplete") throw error;
+        defer();
+      }
+    }
+    const deferClaim = () => {
+      if (!pending.some(({kind}) => kind === "claim-admission")) pending.push({kind: "claim-admission"});
+    };
+    for (const endpoint of ["abstract", "concrete"] as const) {
+      preflight(() => admitReference(declaration[endpoint].descriptor, undefined, "shape", "Inadmissible endpoint valuation"),
+        () => { pending.push({kind: "endpoint-admission", endpoint}); });
     }
     const model = modelFor(claim.model);
     const selection = selectDeclaration(model.specification, [claim.family.module, claim.family.name], claim.entry);
@@ -150,7 +164,8 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
     const slots = new Map<string, EvidenceSlot>();
     for (const slot of declaration.evidenceSlots) {
       if (!nonempty(slot.name) || slots.has(slot.name) || !["witness", "observation"].includes(slot.origin)) reject("slot", "Invalid or duplicate evidence slot");
-      if (!admitted(slot.type)) reject("slot", "Inadmissible slot descriptor valuation");
+      preflight(() => admitReference(slot.type, undefined, "slot", "Inadmissible slot descriptor valuation"), () => {});
+      pending.push({kind: "slot-admission", slot: slot.name});
       slots.set(slot.name, slot);
     }
     const used = new Set<string>();
@@ -167,7 +182,7 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
         if (!isPoint(argument.value)) reject("shape", "Expected a canonical claim point");
         return [argument.kind, pointKey(argument.value)];
       }
-      if (!admitted(argument.descriptor)) reject("shape", "Inadmissible argument descriptor valuation");
+      preflight(() => admitReference(argument.descriptor, undefined, "shape", "Inadmissible argument descriptor valuation"), deferClaim);
       return [argument.kind, refKey(argument.descriptor)];
     });
     if (used.size !== slots.size) reject("slot", "Declared evidence slots must occur exactly once");
@@ -210,8 +225,10 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       }
       return true;
     }
-    const pending: Refinement["obligations"][number][] = [...slots].map(([slot]) => ({ kind: "slot-admission", slot }));
-    for (const name of ["abstract", "concrete"] as const) if (!checkEndpoint(name, new Map())) pending.push({ kind: "endpoint-correspondence" });
+    for (const name of ["abstract", "concrete"] as const) {
+      const defer = () => { pending.push({ kind: "endpoint-correspondence", endpoint: name }); };
+      preflight(() => { if (!checkEndpoint(name, new Map())) defer(); }, defer);
+    }
     const validateArguments = (supplied: ReadonlyMap<string, SlotValue>, scope?: EvaluationScope) => {
       const args = claim.arguments.map((_, index) => getArgument(index, supplied, scope));
       if (args.some((arg) => arg === undefined)) reject("slot", "Unfilled claim evidence slot");
@@ -222,17 +239,18 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       return selected.args;
     };
     if (slots.size) {
-      const prefix: Point[] = [];
-      for (let index = 0; index < claim.arguments.length; index++) {
-        const value = getArgument(index, new Map());
-        if (value === undefined) break;
-        prefix.push(value);
-      }
-      const admission = formed.admitsPrefix(prefix);
-      if (admission.kind !== "admission" || !admission.admitted) reject("shape", "Known claim argument admission failed");
-      pending.push({ kind: "claim-admission" });
-    }
-    else validateArguments(new Map());
+      preflight(() => {
+        const prefix: Point[] = [];
+        for (let index = 0; index < claim.arguments.length; index++) {
+          const value = getArgument(index, new Map());
+          if (value === undefined) break;
+          prefix.push(value);
+        }
+        const admission = formed.admitsPrefix(prefix);
+        if (admission.kind !== "admission" || !admission.admitted) rejectJudgment("shape", "Known claim argument admission failed", admission);
+      }, deferClaim);
+      deferClaim();
+    } else preflight(() => { validateArguments(new Map()); }, deferClaim);
     const digest = `unvibe-refinement-v1:${hash(JSON.stringify([id, refKey(abstract.descriptor), refKey(concrete.descriptor),
       concrete.kind === "artifact" ? [concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,
         concrete.adapter.id, concrete.adapter.digest, concrete.adapter.target] : null,
@@ -242,6 +260,7 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
     registry.set(result, (values = [], scope, observed) => {
       const accepted = new Map<string, AnnotationPrerequisite>();
       return withAnnotationPrerequisites((premise) => { accepted.set(JSON.stringify(premise), premise); }, () => {
+        for (const end of [abstract, concrete]) admitReference(end.descriptor, scope, "shape", "Inadmissible endpoint valuation");
         const supplied = new Map<string, SlotValue>();
         for (const value of values) {
           const slot = slots.get(value.name) ?? reject("slot", "Unexpected supplied evidence slot");
