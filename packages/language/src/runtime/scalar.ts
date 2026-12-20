@@ -74,7 +74,8 @@ export type FormedDeclaration = Readonly<{
   descriptorIsPoint: boolean;
   descriptorSorts?: readonly PointSort[];
   parameterSorts(index: number): readonly PointSort[] | undefined;
-  descriptorRankFloor(args?: readonly Point[]): Judgment<{ kind: "rank"; minimum: bigint }>;
+  descriptorFacts(args?: readonly Point[], view?: "point" | "quote"):
+    Judgment<{ kind: "descriptor-facts"; rankFloor: bigint; candidate?: Point }>;
   admitsKnown(args: readonly (Point | undefined)[], quoteLevelFloors?: ReadonlyMap<number, bigint>): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
@@ -1826,6 +1827,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     const previous = checkingPartialAdmission;
     checkingPartialAdmission = true;
     let deferred = false;
+    const canDefer = (error: unknown) => error === missingPartialArgument || error instanceof SemanticStop &&
+      ["incomplete", "undefined", "unsupported", "exhausted"].includes(error.diagnostic.kind);
     try {
       for (const [index, { name, domain, node }] of target.formals.entries()) {
         const property = Object.getOwnPropertyDescriptor(args, index);
@@ -1834,8 +1837,18 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         if (value === undefined) {
           deferred = true;
           const rank = quoteLevelFloors.get(index);
-          if (rank !== undefined && (!allowsSort(domain, { bound: "Quote" }) || (domain.universe !== undefined && rank > domain.universe))) {
-            return { kind: "partial-admission" as const, admitted: false, deferred };
+          if (rank !== undefined) {
+            if (!allowsSort(domain, { bound: "Quote" }) || (domain.universe !== undefined && rank > domain.universe)) {
+              return { kind: "partial-admission" as const, admitted: false, deferred };
+            }
+            // Earlier known arguments can decode a narrower universe than
+            // the unspecialized parameter shape advertises.
+            try {
+              const resolved = domain.evaluate(env);
+              if (resolved.kind === "domain" && resolved.universe !== undefined && rank > resolved.universe) {
+                return { kind: "partial-admission" as const, admitted: false, deferred };
+              }
+            } catch (error) { if (!canDefer(error)) throw error; }
           }
           continue;
         }
@@ -1846,7 +1859,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         try {
           if (!member(value, domain.evaluate(env))) return { kind: "partial-admission" as const, admitted: false, deferred };
         } catch (error) {
-          if (error !== missingPartialArgument && !(error instanceof SemanticStop && ["incomplete", "undefined", "unsupported", "exhausted"].includes(error.diagnostic.kind))) throw error;
+          if (!canDefer(error)) throw error;
           deferred = true;
         }
         env.set(name, point(value));
@@ -1929,7 +1942,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       descriptorIsPoint: body.point,
       descriptorSorts: possibleSorts(body),
       parameterSorts: (index) => formals[index] && possibleSorts(formals[index].domain),
-      descriptorRankFloor: (args) => attempt(() => {
+      descriptorFacts: (args, view) => attempt(() => {
         // Rank is conditional on the supplied valuation being admitted. Reading
         // these points here neither discharges admission nor accepts a premise.
         // If a computation needs a carrier, retain only the structural floor.
@@ -1940,10 +1953,15 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         }
         const previous = formingConstant;
         formingConstant = true;
-        try { return { kind: "rank", minimum: descriptorLevel(body.evaluate(env)) }; }
-        catch (error) {
+        try {
+          const computed = body.evaluate(env);
+          const rankFloor = descriptorLevel(computed);
+          const candidate = view === "quote" ? quoteDescriptor(computed, body)
+            : view === "point" && computed.kind === "point" ? computed.value : undefined;
+          return { kind: "descriptor-facts", rankFloor, candidate };
+        } catch (error) {
           if (error !== notStatic && !(error instanceof SemanticStop && ["undefined", "incomplete", "unsupported", "exhausted"].includes(error.diagnostic.kind))) throw error;
-          return { kind: "rank", minimum: body.rank?.minimum ?? 0n };
+          return { kind: "descriptor-facts", rankFloor: body.rank?.minimum ?? 0n };
         }
         finally { formingConstant = previous; }
       }),

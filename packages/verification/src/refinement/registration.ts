@@ -213,14 +213,14 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       const result = descriptor(ref, scope)[kind]();
       return result.kind === "point" ? result.value : rejectJudgment("shape", `Cannot resolve ${kind} claim argument`, result);
     }
-    function checkEndpoint(name: "abstract" | "concrete", supplied: ReadonlyMap<string, SlotValue>, scope?: EvaluationScope, observed?: Point): boolean {
+    function checkEndpoint(name: "abstract" | "concrete", supplied: ReadonlyMap<string, SlotValue>, scope?: EvaluationScope, observed?: Point, candidate?: Point): boolean {
       const endpoint = declaration[name], role = roles[name], arg = claim.arguments[role.index] ?? reject("correspondence", "Missing endpoint operand");
       if (role.kind === "quote" && !role.path?.length) {
         if ((arg.kind === "quote" && arg.endpoint === name) || (arg.kind === "descriptor-quote" && sameReference(arg.descriptor, endpoint.descriptor))) return true;
         return reject("correspondence", `Claim quote is not the registered ${name} endpoint`);
       }
       if (endpoint.kind === "artifact" && arg.kind !== "evidence-point") reject("slot", "Nested artifact endpoint requires a witness assembled from acquired observations");
-      let value = getArgument(role.index, supplied, scope);
+      let value = candidate === undefined ? getArgument(role.index, supplied, scope) : candidate;
       if (value === undefined) return false;
       for (const label of role.path ?? []) {
         if (!(value instanceof RecordPoint) || !Object.hasOwn(value.fields, label)) return reject("correspondence", `Missing nested ${name} endpoint`);
@@ -234,10 +234,6 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
         if (accepted.kind !== "membership" || !accepted.member) rejectJudgment("correspondence", "Concrete observation is outside the registered descriptor", accepted);
       }
       return true;
-    }
-    for (const name of ["abstract", "concrete"] as const) {
-      const defer = () => { pending.push({ kind: "endpoint-correspondence", endpoint: name }); };
-      preflight(() => { if (!checkEndpoint(name, new Map())) defer(); }, defer);
     }
     const validateArguments = (supplied: ReadonlyMap<string, SlotValue>, scope?: EvaluationScope) => {
       const args = claim.arguments.map((_, index) => getArgument(index, supplied, scope));
@@ -253,13 +249,19 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       preflight(() => { value = getArgument(index, new Map()); }, deferClaim);
       return value;
     });
+    // These are conditional values for mismatch detection only. They neither
+    // fill evidence slots nor establish endpoint or argument admission.
+    const candidates = [...known];
     const quoteLevelFloors = new Map<number, bigint>();
     for (const [index, argument] of claim.arguments.entries()) {
       if (known[index] !== undefined || argument.kind === "point") continue;
       if (argument.kind === "quote" || argument.kind === "descriptor-quote") {
         const ref = argument.kind === "quote" ? declaration[argument.endpoint].descriptor : argument.descriptor;
-        const rank = descriptor(ref).descriptorRankFloor();
-        if (rank.kind === "rank") quoteLevelFloors.set(index, rank.minimum);
+        const facts = descriptor(ref).descriptorFacts("quote");
+        if (facts.kind === "descriptor-facts") {
+          candidates[index] = facts.candidate;
+          quoteLevelFloors.set(index, facts.rankFloor);
+        }
         continue;
       }
       const pointSource = argument.kind === "model-point" ? descriptor(argument.descriptor)
@@ -273,21 +275,27 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       if (supplied && (supplied.length === 0 || (required && !supplied.some((sort) => required.includes(sort))))) {
         reject("shape", "Point source cannot supply the required claim argument sort");
       }
-      if (supplied?.length === 1 && supplied[0] === "Quote") {
-        const rank = pointSource.descriptorRankFloor();
-        // Both a model-point and a singleton evidence slot supply the code
-        // itself. Its descriptor rank includes one extra universe level.
-        if (rank.kind === "rank" && rank.minimum > 0n) quoteLevelFloors.set(index, rank.minimum - 1n);
+      const facts = pointSource.descriptorFacts("point");
+      if (facts.kind !== "descriptor-facts") continue;
+      candidates[index] = facts.candidate;
+      if (supplied?.length === 1 && supplied[0] === "Quote" && facts.rankFloor > 0n) {
+        // A singleton code's descriptor rank includes one extra universe level.
+        quoteLevelFloors.set(index, facts.rankFloor - 1n);
       }
     }
+    for (const name of ["abstract", "concrete"] as const) {
+      const defer = () => { pending.push({ kind: "endpoint-correspondence", endpoint: name }); };
+      preflight(() => { if (!checkEndpoint(name, new Map(), undefined, undefined, candidates[roles[name].index])) defer(); }, defer);
+    }
+    if (slots.size) deferClaim();
     preflight(() => {
-      const admission = formed.admitsKnown(known, quoteLevelFloors);
+      const admission = formed.admitsKnown(candidates, quoteLevelFloors);
       if (admission.kind !== "partial-admission" || !admission.admitted) rejectJudgment("shape", "Known claim argument admission failed", admission);
       if (admission.deferred) deferClaim();
     }, deferClaim);
     // H/G direction depends on the known witness and its embedded endpoints,
     // not on the admission of unrelated quote operands.
-    if (roles === builtinRoles.get("Operation.Refines") && known[4] !== undefined) checkOperationOrientation(known[4]);
+    if (roles === builtinRoles.get("Operation.Refines") && candidates[4] !== undefined) checkOperationOrientation(candidates[4]);
     const digest = `unvibe-refinement-v1:${hash(JSON.stringify([id, refKey(abstract.descriptor), refKey(concrete.descriptor),
       concrete.kind === "artifact" ? [concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,
         concrete.adapter.id, concrete.adapter.digest, concrete.adapter.target] : null,

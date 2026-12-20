@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import fc from "fast-check";
 import { createUnvibe, RefinementError, type RefinementDeclaration } from "@archeonis/unvibe-verification";
-import { recordPoint, setPoint } from "@archeonis/unvibe-language";
+import { recordPoint, resolveModelDescriptor, setPoint } from "@archeonis/unvibe-language";
 
 const source = { id: "main.uv", text: `import "./refinement.uv" import "./operation.uv"
 module M requires Refinement.* Operation.* end requires
@@ -16,6 +16,7 @@ module M requires Refinement.* Operation.* end requires
   type Left = record domain:set[1],outcomes:set[record first:1,second:2 end record] end record end type
   type WrongLeft = record domain:set[9],outcomes:set[record first:9,second:2 end record] end record end type
   type Right = record domain:set[3],outcomes:set[record first:3,second:4 end record] end record end type
+  type WitnessDomain = Operation.RefinementRecord(Quote(Int),Quote(Int),Quote(Int),Quote(Int)) end type
   type Record = record abstract:Left,concrete:Right,H:set[record first:1,second:3 end record],
     G:set[record first:record first:3,second:4 end record,second:record first:1,second:2 end record end record] end record end type
 end module` };
@@ -104,9 +105,11 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   const build = (id: string, name: string) => uv.refinement({ id, abstract: { kind: "model", descriptor: ref(name) }, concrete, claim, evidenceSlots: [] });
   assert.equal(uv.instantiate(build("matching", "Left")).args.length, 5);
   assert.throws(() => build("wrong", "WrongLeft"), { code: "correspondence" });
-  const deferred = uv.refinement({ id: "deferred", abstract: {kind: "model", descriptor: ref("WrongLeft")}, concrete,
+  const withSlot = (type: string) => uv.refinement({ id: "deferred", abstract: {kind: "model", descriptor: ref("WrongLeft")}, concrete,
     claim: { ...claim, arguments: [...claim.arguments.slice(0, 4), {kind: "evidence-point", slot: "w"}] },
-    evidenceSlots: [{name: "w", origin: "witness", type: ref("Record")}] });
+    evidenceSlots: [{name: "w", origin: "witness", type: ref(type)}] });
+  assert.throws(() => withSlot("Record"), {status:"invalid", code:"correspondence"});
+  const deferred = withSlot("WitnessDomain");
   assert.ok(deferred.obligations.some(({kind}) => kind === "endpoint-correspondence"));
   const witness = uv.instantiate(build("witness", "Left")).args[4];
   assert.throws(() => uv.instantiate(deferred, [{name: "w", origin: "witness", value: witness}]), {code: "correspondence"});
@@ -222,6 +225,50 @@ test("deferred model-point operands reject known incompatible shapes and quote l
   const selected = runtime.instantiate(deferred,[],{carrier:setPoint([1n])});
   assert.equal(selected.args.length,3);
   assert.equal(runtime.instantiate(broad,[{name:"cover",origin:"witness",value:selected.args[2]}]).args.length,3);
+});
+
+test("singleton slots are checked against exact dependent domains before evidence exists", async () => {
+  const roots = [{id:"singleton-slot.uv",text:`import "./refinement.uv"
+    module Slots requires Refinement.* end requires
+      type A=Int end type
+      type Limit=Quote(U₀) end type
+      type ScopedLimit(x:Restricted(Int,n=>n in Members(Int))) = U₀ end type
+      type WrongCode=Quote(U₁) end type
+      type RightCode=Quote(Int) end type
+      type WrongScopedCode(x:Restricted(Int,n=>n in Members(Int))) = if x in Members(Int) then Quote(U₀) else Quote(U₁) end type
+      type WrongSet=set["not Int"] end type
+      type RightSet=set[1] end type
+      type Bound(a:U₀,c:U₀,lim:U₂,w:El(lim))=Unit end type
+    end module`}];
+  const loaded = await createUnvibe().load({roots,resolver});
+  assert.equal(loaded.status,"loaded");
+  const model = loaded.model.digest;
+  const family = {module:"Slots",name:"Bound"};
+  const runtime = createUnvibe({trustedClaims:[{model,family,justification:"Fixture exercises a dependent witness bound",
+    roles:{abstract:{kind:"quote",index:0},concrete:{kind:"quote",index:1},slotOrigins:{3:"witness"}}}]});
+  assert.equal((await runtime.load({roots,resolver})).status,"loaded");
+  const ref = (name:string, args:readonly bigint[] = []) => ({model,symbol:{module:"Slots",name},arguments:args});
+  const limit = {kind:"model-point",descriptor:ref("Limit")} as const;
+  const endpoint = {kind:"model",descriptor:ref("A")} as const;
+  const register = (name:string, origin:"witness"|"observation", args:readonly bigint[] = [],
+    bound:RefinementDeclaration["claim"]["arguments"][number] = limit) => runtime.refinement({id:name,abstract:endpoint,concrete:endpoint,
+    claim:{model,family:origin==="witness" ? family : {module:"Refinement",name:"ActualIncluded"},arguments:[{kind:"quote",endpoint:"abstract"},
+      {kind:"quote",endpoint:"concrete"},...(origin==="witness" ? [bound] : []),{kind:"evidence-point",slot:"actual"}]},
+    evidenceSlots:[{name:"actual",origin,type:ref(name,args)}]});
+  assert.throws(() => register("WrongCode","witness"), {status:"invalid", code:"shape"});
+  assert.throws(() => register("WrongScopedCode","witness",[1n]), {status:"invalid", code:"shape"});
+  assert.throws(() => register("WrongScopedCode","witness",[1n],
+    {kind:"descriptor-quote",descriptor:ref("ScopedLimit",[1n])}), {status:"invalid", code:"shape"});
+  assert.throws(() => register("WrongSet","observation"), {status:"invalid", code:"shape"});
+  const rightCode = register("RightCode","witness"), rightSet = register("RightSet","observation");
+  for (const binding of [rightCode,rightSet]) {
+    assert.deepEqual(binding.obligations.map(({kind})=>kind),["slot-admission","claim-admission"]);
+    assert.throws(() => runtime.instantiate(binding), {code:"slot"});
+  }
+  const code = resolveModelDescriptor(loaded.model,ref("RightCode")).point();
+  assert.equal(code.kind,"point");
+  assert.equal(runtime.instantiate(rightCode,[{name:"actual",origin:"witness",value:code.value}]).args.length,4);
+  assert.equal(runtime.instantiate(rightSet,[{name:"actual",origin:"observation",value:setPoint([1n])}]).args.length,3);
 });
 
 test("refinement cannot discard a recursive point premise when quoting an endpoint", async () => {
