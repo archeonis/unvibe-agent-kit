@@ -1,6 +1,6 @@
 # Executable Unvibe subset
 
-The [candidate semantics](reference/semantics.md) define the language. This implementation executes scalars and flat collections of scalar points. Parsing and linkage support more constructs than execution; unsupported formation or evaluation never establishes a claim.
+The [candidate semantics](reference/semantics.md) define the language. This implementation executes scalars, flat collections of scalar points, and record points. Parsing and linkage support more constructs than execution; unsupported formation or evaluation never establishes a claim.
 
 ## Formation and judgments
 
@@ -22,8 +22,14 @@ No finite sample implies universal point-contract validity. `validateFormation` 
 
 `forall` and `exists` support ordered `in` binders over supplied finite lists and sets with a known common scalar element bound. A later source may use an earlier binding. No ambient carrier is inferred: typed binders and `Members` are not implemented. Both quantifiers propagate hard evaluation diagnostics rather than masking them with a decisive earlier operand.
 
+## Records and products
+
+`record ... end record` constructs an exact point. Field order does not affect equality, and exact point membership rejects additional fields. `product ... end product` is an open domain: required fields must belong to their descriptors, and additional fields are allowed. Fields may contain supported records, collections or scalars. A projection `value.field` is formed only when the point's shape guarantees the named field. `keys(record)` returns the set of actual labels. Use `recordPoint({ ... })` to construct a record observation for the point oracle.
+
+Product fields that reference another field of the same product are not executable yet. They are reported as unsupported rather than being interpreted as references to surrounding bindings.
+
 ## Execution limits
 
 `Int` uses JavaScript `bigint`, `Bool` uses `boolean`, and `Unit` is the exported `unit` singleton. Exact point literals also describe their singleton domains. Captured restrictions are evaluated for membership, but normalized equality of captured descriptions is unsupported. Integer and execution budgets are bounded. Unsupported constructs, invalid formation, evaluation errors, and exhaustion are distinct diagnostics with source spans.
 
-Nested collections, records/products, maps, sums, pattern matching, comprehensions, `Quote`/`El`, universes, guarded recursion, semantic undefinedness, and finite-scope enumeration are not implemented. In particular, syntax and linkage of the bundled libraries are not guarantees that they can yet execute.
+Collections of records, nested collections, dependent product fields, maps, sums, pattern matching, comprehensions, `Quote`/`El`, universes, guarded recursion, semantic undefinedness, and finite-scope enumeration are not implemented. In particular, syntax and linkage of the bundled libraries are not guarantees that they can yet execute.

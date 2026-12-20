@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import fc from "fast-check";
-import { compileDeclaration, findDeclaration, loadSpecification, listPoint, pointsEqual, setPoint, unit } from "@archeonis/unvibe-language";
+import { compileDeclaration, findDeclaration, loadSpecification, listPoint, pointsEqual, recordPoint, setPoint, unit } from "@archeonis/unvibe-language";
 
 async function compile(t: TestContext, source: string) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-semantics-"));
@@ -130,4 +130,37 @@ test("finite collection expressions agree with independent set and list models",
   checkSet(formed("Literal").point([]), [1n, 2n]);
   assert.deepEqual(formed("Empty").truth([]), { kind: "truth", value: true });
   assert.equal(prepare("Unsupported").kind, "unsupported");
+});
+
+
+test("record points are exact, product domains are open, and projections use guaranteed fields", async (t) => {
+  const prepare = await compile(t, `type Counter = product n:Int, meta:product tag:String end product end product end type
+  type Increment(x:Counter):Counter = record meta:record tag:x.meta.tag end record, n:x.n + 1 end record end type
+  type Exact = record n:1 end record end type
+  type Labels(x:Counter):Set(String) = keys(x) end type
+  type Extra(x:Counter):Int = x.extra end type
+  type BadPoint = record n:Int end record end type
+  type Dependent = product n:Int, same:n end product end type`);
+  const formed = (name: string) => {
+    const result = prepare(name);
+    assert.equal(result.kind, "formed");
+    return result;
+  };
+  const counter = formed("Counter"), increment = formed("Increment"), exact = formed("Exact"), labels = formed("Labels");
+  fc.assert(fc.property(fc.bigInt({ min: -100n, max: 100n }), fc.string(), (n, tag) => {
+    const before = recordPoint({ n, meta: recordPoint({ tag }), ["__proto__"]: unit });
+    assert.deepEqual(counter.member([], before), { kind: "membership", member: true });
+    assert.deepEqual(counter.member([], recordPoint({ n })), { kind: "membership", member: false });
+    assert.deepEqual(counter.member([], recordPoint({ n: tag, meta: recordPoint({ tag }) })), { kind: "membership", member: false });
+    const result = increment.point([before]);
+    assert.equal(result.kind, "point");
+    assert.ok(pointsEqual(result.value, recordPoint({ n: n + 1n, meta: recordPoint({ tag }) })));
+    const keys = labels.point([before]);
+    assert.equal(keys.kind, "point");
+    assert.ok(pointsEqual(keys.value, setPoint(["n", "meta", "__proto__"])));
+    assert.deepEqual(exact.member([], recordPoint({ n: 1n, extra: tag })), { kind: "membership", member: false });
+  }));
+  assert.equal(prepare("Extra").kind, "invalid-model");
+  assert.equal(prepare("BadPoint").kind, "invalid-model");
+  assert.equal(prepare("Dependent").kind, "unsupported");
 });
