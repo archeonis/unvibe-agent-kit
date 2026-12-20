@@ -48,7 +48,9 @@ export type FormedDeclaration = Readonly<{
   /** The result domain's shape, if this declaration has a point contract. */
   resultSort?: Bound;
   annotationKind?: "point" | "inclusion";
+  truthDomain: boolean;
   verifyAnnotation(args: readonly Point[]): Judgment<{ kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point }>;
+  admitsPrefix(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
   quote(args: readonly Point[]): Judgment<{ kind: "point"; value: QuotedPoint }>;
@@ -1658,10 +1660,11 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       } finally { self = outerSelf; frames.delete(target.id); active.delete(target.id); }
     });
   }
-  function admit(target: Family, args: readonly Point[]): Env | undefined {
-    if (!Array.isArray(args) || args.length !== target.formals.length) return stop("evaluation-error", `Expected ${target.formals.length} positional arguments`, target.node.span);
+  function admit(target: Family, args: readonly Point[], prefix = false): Env | undefined {
+    if (!Array.isArray(args) || (prefix ? args.length > target.formals.length : args.length !== target.formals.length)) return stop("evaluation-error", `Expected ${target.formals.length} positional arguments`, target.node.span);
     const env = new Map<string, Descriptor>();
     for (const [index, { name, domain, node }] of target.formals.entries()) {
+      if (prefix && index === args.length) break;
       const property = Object.getOwnPropertyDescriptor(args, index);
       if (!property || !("value" in property) || sortOf(property.value) === undefined) return stop("evaluation-error", "Expected a point argument", node.span);
       const value = property.value as Point;
@@ -1734,6 +1737,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     }
     return {
       kind: "formed" as const,
+      truthDomain: body.bound === "Unit" || body.bound === "Never",
       parameters: formals.map(({ name, domain }) => ({ name, ...publicShape(domain) })),
       ...(result && annotationKind ? { annotationKind, ...(annotationKind === "point" ? { resultSort: result.bound } : {}) } : {}),
       verifyAnnotation: (args) => attempt(() => {
@@ -1742,6 +1746,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         try { return observeAnnotation(args); }
         finally { checkingAnnotation = previous; }
       }),
+      admitsPrefix: (args) => attempt(() => ({ kind: "admission", admitted: admit(formed, args, true) !== undefined })),
       admits: (args) => attempt(() => ({ kind: "admission", admitted: admitSpecialized(args) !== undefined })),
       point: (args) => attempt(() => {
         requirePoint(node, body);
