@@ -91,7 +91,7 @@ export const recordPoint = (fields: Readonly<Record<string, Point>>) => new Reco
 export const listPoint = (items: Iterable<Point>) => new CollectionPoint("List", items);
 export const setPoint = (items: Iterable<Point>) => new CollectionPoint("Set", items);
 
-function isPoint(value: unknown): value is Point {
+export function isPoint(value: unknown): value is Point {
   return value === null || value === unit || typeof value === "boolean" || typeof value === "string" || typeof value === "bigint" ||
     value instanceof CollectionPoint || value instanceof RecordPoint || value instanceof MapPoint || value instanceof VariantPoint || value instanceof QuotedPoint;
 }

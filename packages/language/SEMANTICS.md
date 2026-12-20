@@ -50,7 +50,7 @@ Missing indexes, unmatched variants, negative `repeat` counts and out-of-range U
 
 `fold` traverses ordered list, set or map points; map items are `{ key, value }` records. `repeat` binds indices from zero. The accumulator body must preserve the admitted seed shape. `codeUnits` and `fromCodeUnits` convert between strings and exact UTF-16 units.
 
-Explicit `recursive` descriptors support positive structural guard positions. Direct self-calls require a result annotation and must descend into the first parameter through a field, index or match payload (including a lexical alias). Mutually recursive calls, recursive type-parameter specialization, general recursive descriptor normalization, and some contextual shape inference are not supported.
+Explicit `recursive` descriptors support positive structural guard positions. Direct and mutual calls in annotated point families use the first parameter as their common measure. Each call within the group must descend through a field, index or match payload (including a lexical alias). Non-decreasing forwarding, recursive type-parameter specialization, named mutually recursive descriptor types, general recursive descriptor normalization, and some contextual shape inference are not supported.
 
 ## Execution limits
 

@@ -414,3 +414,22 @@ test("annotated self-calls must descend structurally rather than reuse the argum
     assert.deepEqual(length.point([chain]), { kind: "point", value: BigInt(count) });
   }));
 });
+
+
+test("mutually recursive families share a structural measure", async (t) => {
+  const prepare = await compile(t, `type Chain = recursive X . sum End:Unit, Next:X end sum end type
+  type Even(xs:Chain):Bool = match xs case End then true end case case Next(tail) then Odd(tail) end case end match end type
+  type Odd(xs:Chain):Bool = match xs case End then false end case case Next(tail) then let rest=tail in Even(rest) end case end match end type
+  type WrongA(xs:Chain):Bool = WrongB(xs) end type
+  type WrongB(xs:Chain):Bool = match xs case End then false end case case Next(tail) then WrongA(tail) end case end match end type`);
+  const even = prepare("Even"), odd = prepare("Odd");
+  assert.equal(even.kind, "formed");
+  assert.equal(odd.kind, "formed");
+  for (const name of ["WrongA", "WrongB"]) assert.equal(prepare(name).kind, "invalid-model");
+  fc.assert(fc.property(fc.nat({ max: 20 }), (count) => {
+    let chain = variantPoint("End", unit);
+    for (let i = 0; i < count; i++) chain = variantPoint("Next", chain);
+    assert.deepEqual(even.point([chain]), { kind: "point", value: count % 2 === 0 });
+    assert.deepEqual(odd.point([chain]), { kind: "point", value: count % 2 !== 0 });
+  }));
+});
