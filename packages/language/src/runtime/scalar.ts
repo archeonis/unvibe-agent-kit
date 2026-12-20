@@ -29,14 +29,16 @@ type Formal = { name: string; domain: Plan; node: Located };
 type Family = { formals: Formal[]; body: Plan; result?: Plan; annotationKind?: "point" | "inclusion"; node: Located };
 type Judgment<T> = T | SemanticDiagnostic;
 /** The host attests that the exact carrier (including required quoted points) is complete. */
-export type EvaluationScope = Readonly<{ carrier: CollectionPoint<"Set">; provenance?: string; completeness?: "complete" | "incomplete" }>;
+export type QuoteCatalog = Readonly<{ universe: bigint; codes: CollectionPoint<"Set"> }>;
+export type EvaluationScope = Readonly<{ carrier: CollectionPoint<"Set">; quoteCatalogs?: readonly QuoteCatalog[]; provenance?: string; completeness?: "complete" | "incomplete" }>;
 export type ScopeEvidence = Readonly<{ identity: string; provenance: string; candidates: number }>;
 export function identifyScope(scope: EvaluationScope): ScopeEvidence {
   if (!(scope.carrier instanceof CollectionPoint) || scope.carrier.sort !== "Set") throw new TypeError("Expected an explicit set carrier");
   const provenance = scope.provenance ?? "caller-supplied carrier";
   if (typeof provenance !== "string" || !provenance.trim()) throw new TypeError("Expected nonempty scope provenance");
-  const identity = createHash("sha256").update(frameKey("unvibe-scope-v1", [semanticIdentityVersion, provenance, scope.completeness ?? "complete", pointKey(scope.carrier)])).digest("hex");
-  return { identity: `unvibe-scope-v1:${identity}`, provenance, candidates: scope.carrier.items.length };
+  const catalogs = checkedCatalogs(scope).map(({ universe, codes }) => frameKey("catalog", [universe.toString(), pointKey(codes)]));
+  const identity = createHash("sha256").update(frameKey("unvibe-scope-v2", [semanticIdentityVersion, provenance, scope.completeness ?? "complete", pointKey(scope.carrier), ...catalogs])).digest("hex");
+  return { identity: `unvibe-scope-v2:${identity}`, provenance, candidates: scope.carrier.items.length };
 }
 export type AnnotationPrerequisite = Readonly<{ declarationId: string; arguments: readonly string[]; kind: "point" }>;
 export type EvaluationOptions = Readonly<{ onAcceptedPrerequisite?: (premise: AnnotationPrerequisite) => void }>;
@@ -172,6 +174,23 @@ function computeDescriptorLevel(value: Descriptor, graph: Set<symbol>): bigint {
     if (part) level = max(level, descriptorLevel(part, graph));
   }
   return level;
+}
+function checkedCatalogs(scope: EvaluationScope): readonly QuoteCatalog[] {
+  const catalogs = [...(scope.quoteCatalogs ?? [])];
+  const levels = new Set<bigint>();
+  const candidates = catalogs.length ? new Set(scope.carrier.items.filter((value) => value instanceof QuotedPoint).map(pointKey)) : undefined;
+  for (const { universe, codes } of catalogs) {
+    if (typeof universe !== "bigint" || universe < 0n || levels.has(universe) || !(codes instanceof CollectionPoint) || codes.sort !== "Set") {
+      throw new TypeError("Invalid or duplicated quote catalog");
+    }
+    levels.add(universe);
+    for (const code of codes.items) {
+      if (!(code instanceof QuotedPoint) || !quotedDescriptors.has(code) || code.level > universe || !candidates?.has(pointKey(code))) {
+        throw new TypeError("Quote catalog contains a code outside its universe or the scope carrier");
+      }
+    }
+  }
+  return catalogs.sort((a, b) => a.universe < b.universe ? -1 : a.universe > b.universe ? 1 : 0);
 }
 function quoteDescriptor(descriptor: Descriptor, shape: DescriptorShape): QuotedPoint {
   const identity = shape.comparable ? () => frameKey(semanticIdentityVersion, [descriptorKey(descriptor)]) : undefined;
@@ -1076,6 +1095,10 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     if (!(scope.carrier instanceof CollectionPoint) || scope.carrier.sort !== "Set") return invalid(node, "Expected an explicit set carrier");
     if (scope.completeness === "incomplete") return stop("incomplete", "The declared carrier is incomplete", node.span);
     if (scope.provenance !== undefined && (typeof scope.provenance !== "string" || !scope.provenance.trim())) return invalid(node, "Expected nonempty scope provenance");
+    try { checkedCatalogs(scope); } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      return invalid(node, error.message);
+    }
     return scope;
   }
   function enumerate(node: Located, descriptor: Descriptor): readonly Point[] {
