@@ -19,19 +19,20 @@ const selections = Object.entries(expected.declarations).flatMap(([name, value])
 });
 const migration = deltas.changes.map(({check}) => check);
 const termination = ["recursion/dense-matrix-oracle"];
-const required = [...expected.registry, ...selections, ...migration, ...termination];
+const behavioral = ["refinement/behavior-input-preservation", "refinement/assignment-is-not-refinement"];
+const required = [...expected.registry, ...selections, ...migration, ...termination, ...behavioral];
 assert.equal(new Set(required).size, required.length, "Duplicate required acceptance ID");
-const run = spawnSync(process.execPath, ["--test", "--test-reporter=tap", ...["equivalence", "registry", "semantic-acceptance", "semantics", "link", "migration-deltas", "size-change"].map((file) => `tests/${file}.test.ts`)],
+const run = spawnSync(process.execPath, ["--test", "--test-reporter=tap", ...["equivalence", "registry", "semantic-acceptance", "semantics", "link", "migration-deltas", "size-change", "refinement-library"].map((file) => `tests/${file}.test.ts`)],
   {cwd: fileURLToPath(language), encoding: "utf8", maxBuffer: 8 * 1024 * 1024});
 assert.equal(run.status, 0, (run.stdout ?? "") + (run.stderr ?? ""));
 assert.doesNotMatch(run.stdout, /^\s*ok \d+ - .* # (?:SKIP|TODO)/im, "No skipped or todo acceptance tests");
 assert.match(run.stdout, /^# skipped 0$/m);
 const passed = [...run.stdout.matchAll(/^\s*ok \d+ - (.+)$/gm)].map(([,name]) => name);
 for (const name of required) assert.equal(passed.filter((id) => id === name).length, 1, `Missing or duplicated executable acceptance check: ${name}`);
-const seenRegistry = passed.filter((name) => /^(?:registry|selection|migration|recursion)\//.test(name));
+const seenRegistry = passed.filter((name) => /^(?:registry|selection|migration|recursion|refinement)\//.test(name));
 assert.deepEqual(seenRegistry.sort(), [...required].sort(), "Runnable registry cases must be listed in the gate");
 for (let index = 1; index <= expected.minimumCases; index++) {
   assert.equal(passed.filter((name) => name.startsWith(`semantics §12/${index}:`)).length, 1, `Missing or duplicated normative case ${index}`);
 }
 assert.equal(passed.filter((name) => name.startsWith("semantics §12/")).length, expected.minimumCases);
-console.log(`Acceptance inventory passed: ${expected.minimumCases} normative cases, ${expected.registry.length} registry boundaries, ${selections.length} executable selections, ${migration.length} exact deltas, ${termination.length} independent termination oracle, and ${declarations.length} classified declarations.`);
+console.log(`Acceptance inventory passed: ${expected.minimumCases} normative cases, ${expected.registry.length} registry boundaries, ${selections.length} executable selections, ${migration.length} exact deltas, ${termination.length} independent termination oracle, ${behavioral.length} behavioral distinctions, and ${declarations.length} classified declarations.`);

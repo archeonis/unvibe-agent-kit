@@ -1,0 +1,36 @@
+import "../../stdlib/behavior.uv"
+import "../../stdlib/session.uv"
+import "../../stdlib/role.uv"
+
+module AssignmentFixture
+    requires
+        Behavior.Project Session.ValidSpec Role.Project Role.ToLTS Role.Initial
+    end requires
+
+    type IntCode = Quote(Int) end type
+    type UnitCode = Quote(Unit) end type
+    type StringCode = Quote(String) end type
+
+    type Meeting: point Session.ValidSpec(IntCode) = record
+        id:"empty-session",participants:set["Alice","Bob"],wires:map end map,protocol:Variant("Seq",[])
+    end record end type
+
+    type Idle = record states:set[0],initial:set[0],terminal:set[0],inputLabels:set[],actions:map end map end record end type
+
+    type Witness(self:String) = match Role.Project(IntCode,Meeting,self)
+        case Ok(role) then
+            let a=Role.ToLTS(IntCode,role) in
+            let c=Behavior.Project(IntCode,UnitCode,StringCode,IntCode,UnitCode,Idle) in
+            let i=Role.Initial(role.view) in
+            record role:role,machine:c,refinement:record
+                abstract:a,concrete:c,gluing:set[record first:0,second:i end record],
+                actions:map end map,observations:set[],inputs:set[],translations:set[],requiredInitial:set[i]
+            end record end record
+        end case
+    end match end type
+
+    type Assignment(self:String) = record
+        machineId:self,refinementId:self,machine:Idle,roleRefinement:Witness(self)
+    end record end type
+
+end module
