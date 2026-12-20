@@ -1,0 +1,46 @@
+import "../stdlib/session.uv8"
+import "../stdlib/role.uv8"
+
+module ChoiceExample
+
+    requires
+        Session.* Role.*
+    end requires
+
+    provides
+        Protocol ObserverClaim Coordinator Client Bystander
+    end provides
+
+    type Payload="go"
+    end type
+
+    type Protocol:Session.ValidSpec(Quote(String)) = record
+        id:"ChoiceExample.Protocol",
+        participants:set["Coordinator","Client","Bystander"],
+        wires:map "prepare" -> Session.InputWire(Quote(String),Quote(Payload),set["go"]),
+                  "left" -> Session.InputWire(Quote(String),Quote(Payload),set["go"]),
+                  "right" -> Session.InputWire(Quote(String),Quote(Payload),set["go"])
+        end map,
+        protocol:Variant("Seq", [
+            Variant("Send", record sender:"Coordinator",receiver:"Bystander",operation:"prepare" end record),
+            Variant("Branch", record decider:"Coordinator",cases:map
+                "left" -> Variant("Send", record sender:"Coordinator",receiver:"Client",operation:"left" end record),
+                "right" -> Variant("Send", record sender:"Coordinator",receiver:"Client",operation:"right" end record)
+        end map
+        end record)
+        ])
+        end record
+    end type
+
+    type ObserverClaim:Restricted(Unit,u => Role.SessionProjectable(Quote(String),ChoiceExample.Protocol)) = unit
+    end type
+
+    type Coordinator:Role.ProjectionResult(Quote(String)) = Role.Project(Quote(String),ChoiceExample.Protocol,"Coordinator")
+    end type
+
+    type Client:Role.ProjectionResult(Quote(String)) = Role.Project(Quote(String),ChoiceExample.Protocol,"Client")
+    end type
+
+    type Bystander:Role.ProjectionResult(Quote(String)) = Role.Project(Quote(String),ChoiceExample.Protocol,"Bystander")
+    end type
+end module

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep, win32 } from "node:path";
 import { atStart, SpecificationError, SpecificationSyntaxError, type LoadedDocument, type Span, type Specification } from "../core/model.ts";
-import { parseSpecification } from "./parse.ts";
+import { parseSpecification, parseV8Specification } from "./parse.ts";
 import { resolveDocuments } from "./resolve.ts";
 
 const loadedSnapshots = new WeakMap<Specification, Specification>();
@@ -57,7 +57,19 @@ function preferSyntaxFailure(first: LoadFailure | undefined, error: unknown): Lo
   return first;
 }
 
-export async function loadSpecification({ projectRoot, specification, moduleSources, alternate, onFile }: LoadOptions): Promise<Specification> {
+export function loadSpecification(options: LoadOptions): Promise<Specification> {
+  return load(options, "v7");
+}
+
+/** Load a v8 candidate graph and link its visible declarations. Does not elaborate descriptors. */
+export function loadV8Specification(options: LoadOptions): Promise<Specification & { revision: "v8" }>;
+export function loadV8Specification(options: LoadOptions): Promise<Specification> {
+  return load(options, "v8");
+}
+
+async function load({ projectRoot, specification, moduleSources, alternate, onFile }: LoadOptions, revision: "v7" | "v8"): Promise<Specification> {
+  const extension = revision === "v8" ? ".uv8" : ".uv";
+  const parse = revision === "v8" ? parseV8Specification : parseSpecification;
   const roots = typeof specification === "string" ? [specification] : specification;
   const entrySpan = atStart(roots[0] ?? ".");
   if (!roots.length) throw new SpecificationError("Expected at least one specification entry", entrySpan);
@@ -80,7 +92,7 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
 
   async function canonical(requested: string, span: Span): Promise<{ absolute: string; path: string }> {
     const requestedPath = withinRoot(requested, span);
-    if (!requestedPath.endsWith(".uv")) throw new SpecificationError("Specification paths must use the .uv extension", span);
+    if (!requestedPath.endsWith(extension)) throw new SpecificationError(`Specification paths must use the ${extension} extension`, span);
     let absolute: string;
     try {
       absolute = await realpath(requested);
@@ -109,7 +121,7 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
       } catch (error) {
         throw new SpecificationError(`Cannot read specification ${JSON.stringify(path)}`, span, { cause: error });
       }
-      const document = parseSpecification(source, path);
+      const document = parse(source, path);
       const imports: LoadedDocument["imports"][number][] = [];
       // Register before descending so cyclic file discovery is harmless.
       const sourceDigest = createHash("sha256").update(source, "utf8").digest("hex");
@@ -157,7 +169,7 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
   if (replacement && !files.has(replacement.replaces)) {
     throw new SpecificationError("Alternate must replace a file in the specification graph", entrySpan);
   }
-  const spec = resolveDocuments([...entries], [...files.values()]);
+  const spec = resolveDocuments([...entries], [...files.values()], revision);
   loadedSnapshots.set(spec, snapshotSpecification(spec));
   return spec;
 }

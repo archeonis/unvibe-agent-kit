@@ -1,0 +1,48 @@
+module Collection
+    provides
+        NonEmptyList NonEmptySet UniqueList Indices ToSet
+        Count ContainsAll Disjoint Subset FieldSet
+    end provides
+
+    // A structural requirement on the actual field-name set, not a second
+    // product constructor. Intersect with any product type to close its shape.
+    type FieldSet(names:Set(String)) =
+        Restricted(product end product, r=>keys(r)=names)
+    end type
+
+    type NonEmptyList(A:U₀) =
+        Restricted(List(El(A)),xs => cardinality(xs)>0)
+    end type
+
+    type NonEmptySet(A:U₀) =
+        Restricted(Set(El(A)),xs => cardinality(xs)>0)
+    end type
+
+    type ToSet(A:U₀,xs:List(El(A))):Set(El(A)) =
+        collect set x in xs yield x end collect
+    end type
+
+    type UniqueList(A:U₀) =
+        Restricted(List(El(A)),xs => cardinality(ToSet(A,xs))=cardinality(xs))
+    end type
+
+    type Indices(A:U₀,xs:List(El(A))):Set(Int) =
+        repeat(cardinality(xs),set[],(i,acc)=>acc union set[i])
+    end type
+
+    type Count(A:U₀,xs:List(El(A)),x:El(A)):Int =
+        cardinality(collect list v in xs where v=x yield v end collect)
+    end type
+
+    type ContainsAll(A:U₀,xs:List(El(A)),ys:Set(El(A))) =
+        forall y in ys where y in xs end forall
+    end type
+
+    type Disjoint(A:U₀,xs:Set(El(A)),ys:Set(El(A))) =
+        cardinality(xs intersection ys)=0
+    end type
+
+    type Subset(A:U₀,xs:Set(El(A)),ys:Set(El(A))) =
+        forall x in xs where x in ys end forall
+    end type
+end module

@@ -55,6 +55,8 @@ export type ModuleContract = Readonly<{
   provides: readonly ContractLink[];
 }>;
 export type Specification = Readonly<{
+  /** Absent for the original v7 API. */
+  revision?: "v8";
   entry: string;
   entries: readonly string[];
   files: readonly LoadedDocument[];

@@ -45,6 +45,7 @@ function unsupported(node: RuleNode, reason = `Executable semantics do not suppo
 
 /** Compile a declaration from a loaded, resolved specification, without running it. */
 export function compileExecutable(spec: Specification, declarationId: string): Compilation {
+  if (spec.revision === "v8") return { kind: "unsupported", reason: "The scalar compiler does not implement v8 descriptor semantics", span: atStart(spec.entry) };
   const { declarations, references } = indexSpecification(spec);
   const root = declarations.get(declarationId);
   if (!root) return { kind: "invalid-model", reason: `Unknown declaration ${declarationId}`, span: atStart(spec.entry) };

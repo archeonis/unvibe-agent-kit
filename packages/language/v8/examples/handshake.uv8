@@ -1,0 +1,97 @@
+import "../stdlib/operation.uv8"
+import "../stdlib/behavior.uv8"
+import "../stdlib/session.uv8"
+import "../stdlib/role.uv8"
+import "../stdlib/composition.uv8"
+
+module HandshakeExample
+
+    requires
+        Operation.* Behavior.* Session.* Role.* Composition.*
+    end requires
+
+    provides
+        Protocol Plan Validated Graph
+    end provides
+
+    type Payload=7
+    end type
+
+    // Transfer is the canonical input declaration in this self-contained example.
+    type Protocol:Session.ValidSpec(Quote(Int)) = record
+        id:"HandshakeExample.Protocol",
+        participants:set["Client","Service"],
+        wires:map "Transfer" -> Session.InputWire(Quote(Int),Quote(Payload),set[7]) end map,
+        protocol:Variant("Send", record sender:"Client",receiver:"Service",operation:"Transfer" end record)
+        end record
+    end type
+
+
+    // One finite operation for each endpoint, with one actual argument and
+    // outcome. This is intentionally a small complete model value.
+    type EndpointMachine(alias:String,isReceiver:Bool):
+        Behavior.ValidMachine(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) =
+        record states:set[0,1],initial:set[0],terminal:set[1],
+         inputLabels:if isReceiver=true then set[alias] else set[],
+         actions:map alias -> record
+            silent:false,
+            contract:record
+                domain:set[record context:record state:0,environment:unit end record,input:7 end record],
+                outcomes:set[record first:record context:record state:0,environment:unit end record,input:7 end record,
+                           second:record next:Variant("Replace", 1),output:unit end record
+        end record]
+        end record
+        end record
+        end map
+        end record
+    end type
+
+
+    // Explicit, authored mapping; no inference from alias/phase names.
+    type MakeBinding(self:Restricted(String,p=>p in HandshakeExample.Protocol.participants)):
+                    Composition.Binding(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) =
+        let receiver=if self="Service" then true else false in
+        let alias=if receiver=true then "accept" else "submit" in
+        let label=if receiver=true then Variant("Receive", record peer:"Client",operation:"Transfer" end record)
+                  else Variant("Send", record peer:"Service",operation:"Transfer" end record) in
+        let machine=EndpointMachine(alias,receiver) in
+        match Role.Project(Quote(Int),HandshakeExample.Protocol,self)
+            case Ok(role) then let concrete=Behavior.Project(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit),machine) in
+                let abstract=Role.ToLTS(Quote(Int),role) in
+                record machineId:self++".machine",refinementId:self++".refinement",
+                 machine:machine,
+                 realization:record
+                    role:role,machine:concrete,
+                    refinement:record
+                        concrete:concrete,abstract:abstract,
+                        gluing:set[record first:0,second:set[[]] end record,
+                                record first:1,second:set[[Variant("Slot", "halt")]] end record],
+                        actions:map alias -> Variant("Label", label) end map,
+                        observations:set[record first:record label:alias,input:7,output:unit end record,
+                                       second:record label:label,input:7,output:unit end record
+        end record],
+                        inputs:if receiver=true then
+                            set[record first:record label:alias,input:7 end record,second:record label:label,input:7 end record end record]
+                            else set[],
+                        requiredInitial:set[],translations:set[]
+        end record
+        end record
+        end record end case
+        end match
+    end type
+
+    type Plan:Composition.BoundPlan(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) =
+        record session:HandshakeExample.Protocol,
+         bindings:map "Client" -> MakeBinding("Client"), "Service" -> MakeBinding("Service") end map
+        end record
+    end type
+
+
+    // This annotation is the compatibility claim. Plan is not filtered.
+    type Validated:Composition.ValidComposition(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) = HandshakeExample.Plan
+    end type
+
+    type Graph:Behavior.ValidLTS(Quote(Composition.State(Quote(Int))),Quote(Session.Message),Quote(Int),Quote(Unit)) =
+        Composition.ToLTS(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit),Validated)
+    end type
+end module

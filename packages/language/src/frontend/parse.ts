@@ -1,6 +1,8 @@
 import { BaseErrorListener, CharStream, CommonTokenStream, ParserRuleContext, TerminalNode, Token } from "antlr4ng";
 import { UnvibeLexer } from "../generated/UnvibeLexer.ts";
 import { UnvibeParser } from "../generated/UnvibeParser.ts";
+import { Unvibe_v8Lexer } from "../generated/Unvibe_v8Lexer.ts";
+import { Unvibe_v8Parser } from "../generated/Unvibe_v8Parser.ts";
 import { atStart, declarationId, nameOf, rules, SpecificationSyntaxError, tokens, tokenValue, type Comment, type Declaration, type Document, type MemberKind, type Position, type RuleNode, type Span, type SyntaxNode, type TokenNode } from "../core/model.ts";
 
 const memberKinds: Readonly<Record<string, MemberKind>> = {
@@ -8,6 +10,15 @@ const memberKinds: Readonly<Record<string, MemberKind>> = {
 };
 
 export function parseSpecification(source: string, file: string): Document {
+  return parse(source, file, "v7");
+}
+
+/** Parse v8 candidate syntax only. The result is not resolved or semantically validated. */
+export function parseV8Specification(source: string, file: string): Document {
+  return parse(source, file, "v8");
+}
+
+function parse(source: string, file: string, version: "v7" | "v8"): Document {
   // ANTLR indexes the code-point stream; public locations index the JS string.
   const offsets = [0];
   const lineStarts = [0];
@@ -33,7 +44,8 @@ export function parseSpecification(source: string, file: string): Document {
     return { file, start: position(first.start), end: position(Math.max(first.start, (last?.stop ?? first.stop) + 1)) };
   }
   const input = CharStream.fromString(source);
-  const lexer = new UnvibeLexer(input);
+  const Lexer = version === "v8" ? Unvibe_v8Lexer : UnvibeLexer;
+  const lexer = new Lexer(input);
   const errors = new class extends BaseErrorListener {
     override syntaxError(_recognizer: unknown, symbol: Token | null, _line: number, _column: number, message: string): never {
       const location = symbol ? span(symbol, symbol)
@@ -44,7 +56,7 @@ export function parseSpecification(source: string, file: string): Document {
   lexer.removeErrorListeners();
   lexer.addErrorListener(errors);
   const stream = new CommonTokenStream(lexer);
-  const parser = new UnvibeParser(stream);
+  const parser = version === "v8" ? new Unvibe_v8Parser(stream) : new UnvibeParser(stream);
   parser.removeErrorListeners();
   parser.addErrorListener(errors);
 
@@ -76,8 +88,8 @@ export function parseSpecification(source: string, file: string): Document {
   const program = convert(parser.program());
   const comments: Comment[] = [];
   for (const token of stream.getTokens()) {
-    const type = token.type === UnvibeLexer.LINE_COMMENT ? "LINE_COMMENT"
-      : token.type === UnvibeLexer.BLOCK_COMMENT ? "BLOCK_COMMENT" : undefined;
+    const type = token.type === Lexer.LINE_COMMENT ? "LINE_COMMENT"
+      : token.type === Lexer.BLOCK_COMMENT ? "BLOCK_COMMENT" : undefined;
     if (!type) continue;
     const location = span(token, token);
     comments.push({ type, text: source.slice(location.start.offset, location.end.offset), span: location });
@@ -96,9 +108,9 @@ export function parseSpecification(source: string, file: string): Document {
     const id = declarationId(segments);
     declarations.push({ name, segments, id, ownerId: null, syntax, kind: "module", ...description(rules(topLevel, "metadata")[0]) });
     for (const member of rules(syntax, "moduleMember")) {
-      const [declaration] = rules(member, "declaration");
+      const [declaration] = rules(member, version === "v8" ? "typeDecl" : "declaration");
       if (!declaration) continue;
-      const body = declaration.children[0] as RuleNode;
+      const body = version === "v8" ? declaration : declaration.children[0] as RuleNode;
       const memberName = tokens(body)[1].text;
       const memberSegments = [name, memberName] as const;
       declarations.push({

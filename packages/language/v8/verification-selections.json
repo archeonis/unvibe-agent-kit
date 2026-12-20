@@ -1,0 +1,33 @@
+{
+  "format": "illustrative-unvibe-host-claim-selection",
+  "semanticRevision": "8-candidate-0.2",
+  "status": "Specification example, not executable API or evidence",
+  "selection": {
+    "formation": "all loaded definitions",
+    "pointContracts": "all annotated declarations; parameterized contracts require admitted valuations or sound proof",
+    "truthClaims": [
+      {
+        "symbol": "CoreExample.Narrow",
+        "arguments": [],
+        "checks": ["endpoint and pair admission", "membership definedness", "scoped coverage"],
+        "scope": "host-supplied-common-carrier"
+      },
+      {
+        "symbol": "CoreExample.IdentityRefinement",
+        "arguments": "every admitted A in the host-selected U₀ catalog",
+        "checks": ["endpoint and pair admission", "IdentityAbstraction definedness and actual result membership", "scoped coverage"],
+        "scope": "host-supplied-common-carrier"
+      }
+    ],
+    "empiricalClaims": [
+      {
+        "requirement": "QualityExample.TimingRequirement",
+        "illustrativeObservation": "QualityExample.SampleObservation",
+        "pointContract": "QualityExample.Acceptable",
+        "evidencePolicy": "supplied fictional example only; do not report measured runtime acceptance"
+      }
+    ]
+  },
+  "requiredExternalInputs": ["explicit loaded source roots", "admitted finite carriers and quote catalogs or sound proof", "trusted verification identity", "applicable independent artifact evidence"],
+  "verdict": "not executed"
+}

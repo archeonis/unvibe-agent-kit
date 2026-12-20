@@ -1,0 +1,110 @@
+import "./collection.uv8"
+import "./relation.uv8"
+
+module Operation
+
+    requires
+        Collection.FieldSet
+        Relation.*
+    end requires
+
+    provides
+        Arguments Results Step Contract Admissible NonVacuous
+        Deterministic FromSteps ToSteps Applies Outcomes Integrity
+        Total RefinementRecord Refines ValidRefinement
+    end provides
+
+    type Arguments(C:U₀,I:U₀) =
+        Intersect(product context:El(C), input:El(I) end product, Collection.FieldSet(set["context","input"]))
+    end type
+
+    type Results(N:U₀,O:U₀) =
+        Intersect(product next:El(N), output:El(O) end product, Collection.FieldSet(set["next","output"]))
+    end type
+
+    type Step(C:U₀,I:U₀,N:U₀,O:U₀) =
+        Intersect(product context:El(C), input:El(I), next:El(N), output:El(O) end product, Collection.FieldSet(set["context","input","next","output"]))
+    end type
+
+
+    // A and B may themselves be dependent product types.
+    type Contract(A:U₀,B:U₀) =
+        Intersect(product domain:Set(El(A)), outcomes:Relation.Value(A,B) end product, Collection.FieldSet(set["domain","outcomes"]))
+    end type
+
+    type Integrity(A:U₀,B:U₀,m:Contract(A,B)) =
+        forall p in m.outcomes where p.first in m.domain end forall
+    end type
+
+    type Total(A:U₀,B:U₀,m:Contract(A,B)) =
+        Relation.Total(A,B,m.domain,m.outcomes)
+    end type
+
+    type Admissible(A:U₀,B:U₀) =
+        Restricted(Contract(A,B), m => Integrity(A,B,m) and Operation.Total(A,B,m))
+    end type
+
+
+    // Non-vacuity and deterministic choice are separate policies.
+    type NonVacuous(A:U₀,B:U₀,m:Contract(A,B)) =
+        cardinality(m.domain)>0
+    end type
+
+    type Deterministic(A:U₀,B:U₀,m:Contract(A,B)) =
+        Relation.Functional(A,B,m.outcomes)
+    end type
+
+    type FromSteps(C:U₀,I:U₀,N:U₀,O:U₀,
+                   d:Set(Arguments(C,I)),r:Set(Step(C,I,N,O))):
+                   Contract(Quote(Arguments(C,I)),Quote(Results(N,O))) =
+        record domain:d,
+          outcomes:collect set t in r yield record first:record context:t.context,input:t.input end record,
+                      second:record next:t.next,output:t.output end record
+        end record end collect
+        end record
+    end type
+
+    type ToSteps(C:U₀,I:U₀,N:U₀,O:U₀,
+                 m:Contract(Quote(Arguments(C,I)),Quote(Results(N,O)))):
+                 Set(Step(C,I,N,O)) =
+        collect set p in m.outcomes yield record context:p.first.context,input:p.first.input,
+           next:p.second.next,output:p.second.output
+        end record end collect
+    end type
+
+    type Applies(A:U₀,B:U₀,m:Contract(A,B),a:El(A)) = a in m.domain
+    end type
+
+    type Outcomes(A:U₀,B:U₀,m:Contract(A,B),a:El(A)):Set(El(B)) =
+        collect set p in m.outcomes where p.first=a yield p.second end collect
+    end type
+
+
+    // H: abstract argument -> concrete argument.
+    // G: complete concrete argument/result pair -> abstract pair.
+    type RefinementRecord(AA:U₀,AR:U₀,CA:U₀,CR:U₀) =
+        Intersect(product
+            abstract:Admissible(AA,AR),
+            concrete:Admissible(CA,CR),
+            H:Relation.Value(AA,CA),
+            G:Relation.Value(Quote(Relation.Pair(CA,CR)),Quote(Relation.Pair(AA,AR)))
+        end product, Collection.FieldSet(set["abstract","concrete","H","G"]))
+    end type
+
+    type Refines(AA:U₀,AR:U₀,CA:U₀,CR:U₀,
+                      r:RefinementRecord(AA,AR,CA,CR)) =
+        Relation.Domain(AA,CA,r.H)=r.abstract.domain
+        and Relation.Range(AA,CA,r.H)=r.concrete.domain
+        and (forall g in r.G where g.first in r.concrete.outcomes
+            and g.second in r.abstract.outcomes
+            and record first:g.second.first,second:g.first.first end record in r.H end forall)
+        and (forall h in r.H where exists c in r.concrete.outcomes where c.first=h.second end exists end forall)
+        and (forall h in r.H, c in r.concrete.outcomes where c.first=h.second implies
+                exists a in r.abstract.outcomes where a.first=h.first and record first:c,second:a end record in r.G end exists end forall)
+    end type
+
+    type ValidRefinement(AA:U₀,AR:U₀,CA:U₀,CR:U₀) =
+        Restricted(RefinementRecord(AA,AR,CA,CR),
+            r => Refines(AA,AR,CA,CR,r))
+    end type
+end module
