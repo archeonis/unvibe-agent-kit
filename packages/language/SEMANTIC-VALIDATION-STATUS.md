@@ -7,7 +7,7 @@ This record evaluates the [completion plan](SEMANTIC-VALIDATION-PLAN.md) against
 - All 30 minimum cases in `reference/semantics.md` §12 execute with their expected outcomes. The strict bundle audit and the test suite form all 346 declarations across 19 standard-library and example sources without diagnostics (baseline: 249 of 346).
 - The selected examples exercise finite `CoreExample.Narrow` coverage, `CoreExample.IdentityRefinement` for selected Int and String codes, and the fictional `QualityExample.Acceptable` point contract. They do not establish measured runtime acceptance, validity at every admitted valuation, or an unbounded theorem.
 - The clean consumer uses the installed CLI for formation-only JSON and explicit claim verification. The graph progress tests compare the finite-model checker with a separate closure matrix and validate returned paths and cycles. MBT trace observations and bounded implementation progress observations are separate evidence.
-- Parser regeneration check, build, 146 workspace tests, `pack:check`, the clean-consumer `test:pack`, and `git diff --check` passed. No tests were skipped. Run `node scripts/audit-semantics.mjs --strict` after building the libraries to repeat the formation gate.
+- Final verification through `340f872`: parser regeneration check, build, 178 workspace tests (101 language, 5 CLI, 66 Check, 6 scenarios), `pack:check`, the clean-consumer `test:pack`, and `git diff --check` passed. No tests were skipped. Run `node scripts/audit-semantics.mjs --strict` after building the libraries to repeat the formation gate.
 
 ## Progress after the closure run
 
