@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { createObligationWorkflow, createUnvibe, formatObligationStatus, nodeBuildDigest, type ArtifactClaimBinding, type CoverageBasis,
+  type VerificationPlan, type VerificationPolicy } from "@archeonis/unvibe-check";
+import { decodePoint, setPoint } from "@archeonis/unvibe-language";
+
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+const resolver = {
+  async byPath(_: string, path: string) { return {id: path.slice(2), text: await readFile(new URL(import.meta.resolve(`@archeonis/unvibe-language/stdlib/${path.slice(2)}`)), "utf8")}; },
+  async byModule() { return []; },
+};
+
+test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "unvibe-refinement-evidence-"));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const scope = { carrier: setPoint([1n, 2n]), provenance: "scope one" };
+  const required = [1n, 2n] as const;
+  const ordinaryPlan = {kind: "complete-finite", inputs: required, scope} as const;
+  const js = `export function invoke(x) { return x; }`;
+  const source = `export function invoke(x: bigint): bigint { return x; }`;
+  for (const id of ["affected", "independent"]) {
+    await writeFile(join(root, `${id}.mjs`), js);
+    await writeFile(join(root, `${id}.ts`), source);
+    await writeFile(join(root, `${id}.evidence.mjs`), "// pinned verification input");
+  }
+  let plan: VerificationPlan = ordinaryPlan, sourceChange = "", endpoint = "Abstract";
+  let adapterRevision = "one", verifierRevision = "one", policyRevision = "one", assumptions = ["fixture"], coverageRevision = "one", authorityNote = "finite catalog";
+  let revision = "build one", mutateDuringObservation = false, observedBias = 0n;
+  const create = async (id: string) => {
+    const changing = id === "affected";
+    const inventory = {source: [{path:`${id}.ts`,digest:hash(source)}], output: [{path:`${id}.mjs`,digest:hash(js)}], targets: {invoke:`${id}.mjs`}};
+    const artifact = {locator: `${id}.ts`, revision: changing ? revision : "fixed", contentDigest: nodeBuildDigest(inventory)};
+    const adapter = {id, digest: changing ? adapterRevision : "fixed", target: "invoke"};
+    const policy: VerificationPolicy = {digest: changing ? policyRevision : "fixed", verifierId: "fixture", verifierDigest: changing ? verifierRevision : "fixed",
+      acceptedArtifactAdapters: [adapter], requiredCoverage: "complete", allowScopedProof: true};
+    const runtime = createUnvibe({node: {mode: "trusted-local", builds: [{root, artifact, ...inventory}], adapters: [{ ...adapter,
+      arguments: (input) => [input], observe(_input, outcome) {
+        if (changing && mutateDuringObservation) writeFileSync(join(root, `${id}.ts`), `${source}\n// mid-run drift`);
+        assert.equal(outcome.kind, "returned"); assert.equal(typeof outcome.value, "bigint"); return outcome.value + (changing ? observedBias : 0n);
+      } }]}, policies: [{policy, assumptions: changing ? assumptions : ["fixed"], coverage: {
+        id, digest: changing ? coverageRevision : "fixed", analyze: (): CoverageBasis => ({inputs: required, outcomes: {kind:"deterministic"}, justification: changing ? authorityNote : "fixed"}),
+      }}]});
+    const loaded = await runtime.load({ roots: [{ id: "model.uv", text: `import "./refinement.uv"
+module Fixture requires Refinement.* end requires
+  type Abstract = Int end type type Alternative = Int end type type Concrete = Int end type type Observations = Set(Int) end type
+end module ${changing ? sourceChange : ""}`}], resolver });
+    assert.equal(loaded.status, "loaded");
+    const ref = (name: string) => ({model: loaded.model.digest, symbol: {module:"Fixture",name}, arguments:[]});
+    const refinement = runtime.refinement({id, abstract:{kind:"model",descriptor:ref(changing ? endpoint : "Abstract")}, concrete:{kind:"artifact",descriptor:ref("Concrete"),artifact,adapter},
+      claim:{model:loaded.model.digest, family:{module:"Refinement",name:"ActualIncluded"}, arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"},{kind:"evidence-point",slot:"actual"}]},
+      evidenceSlots:[{name:"actual",type:ref("Observations"),origin:"observation"}]});
+    return {runtime, refinement, request: {policy, plan: changing ? plan : ordinaryPlan}};
+  };
+  const artifact = (id: string): ArtifactClaimBinding => () => create(id);
+  const workflow = createObligationWorkflow({projectRoot:root, relations:[{id:"checks",relation:"Example artifact refinements",obligations:[
+    ...["affected","independent"].map((id) => ({id,kind:"artifact" as const,statement:`Verify ${id}`, bindings:[{id:"run",files:[`${id}.evidence.mjs`],artifact:artifact(id)}]})),
+  ]}]});
+  const reviews = ["affected","independent"].map((obligationId)=>({relationId:"checks",obligationId,bindingId:"run"}));
+  const lock = join(root, "proof-obligations.lock");
+  const verifyCurrent = async () => {
+    await workflow.evaluate(); await workflow.review(reviews);
+    const status = await workflow.status();
+    assert.deepEqual(status.obligations.map((obligation) => obligation.assessment), ["verified-artifact","verified-artifact"]);
+    assert.match(formatObligationStatus(status), /2 scoped artifact verifications/);
+    return status;
+  };
+  const initial = await verifyCurrent();
+  const evidence = initial.obligations[0].bindings[0].artifact!;
+  assert.match(evidence.digest!, /^unvibe-verification-v2:/);
+  assert.equal(evidence.observations?.length, 2);
+  assert.equal(decodePoint(evidence.observations![0].concrete!), 1n);
+  assert.match(evidence.observations![0].receipt!, /^unvibe-node-receipt-v1:/);
+  const before = await readFile(lock, "utf8");
+  await verifyCurrent();
+  assert.equal(await readFile(lock, "utf8"), before);
+  async function drift(mutator: () => void | Promise<void>, restore: () => void | Promise<void>, field: string) {
+    await mutator();
+    try {
+      const {obligations:[affected, independent]} = await workflow.status();
+      assert.equal(affected.assessment,"unknown");
+      assert.ok(affected.bindings[0].evaluationDrift.includes(field), affected.bindings[0].evaluationDrift.join(","));
+      assert.ok(affected.bindings[0].reviewDrift.includes(field));
+      assert.equal(independent.assessment,"verified-artifact");
+    } finally { await restore(); }
+  }
+  await drift(() => {sourceChange="// model change";}, () => {sourceChange="";}, "reference");
+  await drift(() => {endpoint="Alternative";}, () => {endpoint="Abstract";}, "definition");
+  await drift(() => writeFile(join(root,"affected.ts"), `${source}\n// changed`), () => writeFile(join(root,"affected.ts"),source), "subject");
+  await drift(() => writeFile(join(root,"affected.mjs"), `${js}\n// changed`), () => writeFile(join(root,"affected.mjs"),js), "subject");
+  await drift(() => {revision="different";}, () => {revision="build one";}, "subject");
+  await drift(() => {adapterRevision="two";}, () => {adapterRevision="one";}, "verifier");
+  await drift(() => {verifierRevision="two";}, () => {verifierRevision="one";}, "verifier");
+  await drift(() => {policyRevision="two";}, () => {policyRevision="one";}, "verifier");
+  await drift(() => {plan={...ordinaryPlan, inputs:[1n]};}, () => {plan=ordinaryPlan;}, "definition");
+  await drift(() => {plan={...ordinaryPlan, scope:{...scope,provenance:"scope two"}};}, () => {plan=ordinaryPlan;}, "verifier");
+  await drift(() => {assumptions=["other premise"];}, () => {assumptions=["fixture"];}, "verifier");
+  await drift(() => {coverageRevision="two";}, () => {coverageRevision="one";}, "verifier");
+  await drift(() => {authorityNote="different basis";}, () => {authorityNote="finite catalog";}, "verifier");
+  await drift(() => writeFile(join(root,"affected.evidence.mjs"), "// changed verifier"), () => writeFile(join(root,"affected.evidence.mjs"), "// pinned verification input"), "verifier");
+  mutateDuringObservation = true;
+  await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation/);
+  mutateDuringObservation = false;
+  await writeFile(join(root,"affected.ts"),source);
+  assert.equal(await readFile(lock, "utf8"), before);
+  observedBias = 1n;
+  await workflow.evaluate();
+  const changedEvidence = (await workflow.status()).obligations[0];
+  assert.equal(changedEvidence.assessment, "unknown");
+  assert.deepEqual(changedEvidence.bindings[0].reviewDrift, ["evidence"]);
+  assert.deepEqual(changedEvidence.bindings[0].evaluationDrift, []);
+  observedBias = 0n;
+  plan = {kind:"sample",inputs:required,scope};
+  await workflow.evaluate(); await workflow.review(reviews);
+  const empirical = await workflow.status();
+  assert.equal(empirical.obligations[0].assessment,"unknown");
+  assert.match(formatObligationStatus(empirical), /not-falsified/);
+  assert.equal(empirical.obligations[1].assessment,"verified-artifact");
+  await writeFile(lock, before.replace("unvibe-relation-lock-v3","unvibe-relation-lock-v2"));
+  await assert.rejects(() => workflow.status(), /Unsupported obligation lock format/);
+});

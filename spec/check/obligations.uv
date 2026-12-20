@@ -1,8 +1,8 @@
-describe "Obligations relate canonical declarations to the code that implements them. A reasoned obligation concerns the specification itself and is closed by a review that holds the declaration's fingerprint. A verified obligation relates a declaration to code and exists only where a test attaches to it; a binding names the mechanism that collects evidence. Results describe evidence, not proofs."
+describe "Obligations relate canonical declarations to the code that implements them. A reasoned obligation concerns the specification itself and is closed by a review that holds the declaration's fingerprint. A test-backed obligation relates a declaration to code where a test attaches to it. An artifact obligation binds a registered refinement and trusted verification request to independently acquired evidence; a binding names the mechanism that collects evidence. Results describe evidence, not proofs."
 module Obligations
-    describe "For candidate entry declarations, derive a reasoned obligation for every explicit point contract and a separate reasoned obligation for each explicitly selected truth claim. An unselected unannotated declaration is not treated as a truth claim. Selection never evaluates the descriptor or establishes truth."
-    type DerivesReasonedObligation(pointContract : Bool, selectedTruth : Bool) =
-        pointContract = true or selectedTruth = true
+    describe "For candidate entry declarations, derive a reasoned obligation for every explicit inclusion or point result contract and a separate reasoned obligation for each explicitly selected truth claim. An unselected unannotated declaration is not treated as a truth claim. Selection never evaluates the descriptor or establishes truth."
+    type DerivesReasonedObligation(resultContract : Bool, selectedTruth : Bool) =
+        resultContract = true or selectedTruth = true
     end type
 
     describe "A verified obligation is corroborated only when at least one binding exists, every binding passed, every review matches the current definition, subject, reference and verifier, and the latest evaluation was made against the same inputs. A violation challenges it. A skipped, missing, timed-out or stale result never corroborates, and a changed input is drift, not a violation."
@@ -13,6 +13,11 @@ module Obligations
     describe "A selected semantic judgment is executed by the canonical evaluator and has no implementation subject. Its review depends on the selected declaration and transitive definitions, judgment, positional arguments, explicit scope and its provenance, evaluator revision and tracked observer inputs. The result only concerns that selection; it is not artifact conformance. Undefined, incomplete, invalid and fault outcomes are inconclusive. A changed input invalidates both the review and the evaluation."
     type AdmitsSemanticSelection(verified : Bool, reviewed : Bool, sameSelection : Bool) =
         verified = true and reviewed = true and sameSelection = true
+    end type
+
+    describe "A scoped artifact verification closes an artifact obligation only if the review matches current inputs and the actual evidence identity. An empirical sample may be not-falsified and remains open. Missing coverage, stale review, operational failures and the absence of a run do not establish conformance."
+    type AdmitsArtifactEvidence(scopedVerification:Bool, independentlyComplete:Bool, reviewedEvidence:Bool, currentInputs:Bool) =
+        scopedVerification=true and independentlyComplete=true and reviewedEvidence=true and currentInputs=true
     end type
 
     describe "A Node test binding requires each selected exact test name to execute once. Assertion failures challenge the obligation; selection gaps, skips, setup failures and process errors do not corroborate it. An Oxlint binding passes only when the effective configuration, the exact processed files and rule counts, and every diagnostic agree with the selection, with no inline override or tool error. A rule contract passes only when each selected fixture has exactly its expected file and rule diagnostics."
