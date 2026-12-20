@@ -6,6 +6,8 @@ export { analyzeModel, analyzeRefinementMembership, createSpecificationOracle } 
 export type { AnalysisOptions, ModelAnalysis, OracleProvenance, RefinementMembershipAnalysis, SpecificationOracle } from "./analysis/model-analysis.ts";
 export type { Compilation, Evaluation, Executable, SemanticValue } from "./scalar/executable-model.ts";
 export { validateProject, validateV8Project, type ValidationOptions } from "./frontend/validate.ts";
+export { validateV8Formation } from "./runtime/v8-validation.ts";
+export { compileV8Declaration, type V8FormedDeclaration, type V8ScalarPoint, type V8ScalarSort } from "./runtime/v8-scalar.ts";
 export { createInterpreter, describeType, shapeOf } from "./runtime/interpret.ts";
 export type { HostResult, Interpretation, Interpreter, MemberResult, Shape, SignatureResult, TypeDescriptor, TypeResult } from "./runtime/interpret.ts";
 export {
