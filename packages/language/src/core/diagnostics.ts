@@ -1,7 +1,7 @@
 import type { Span } from "./model.ts";
 
 export type SemanticDiagnostic = Readonly<{
-  kind: "unsupported" | "invalid-model" | "evaluation-error" | "exhausted";
+  kind: "unsupported" | "invalid-model" | "evaluation-error" | "undefined" | "incomplete" | "exhausted";
   reason: string;
   span: Span;
 }>;

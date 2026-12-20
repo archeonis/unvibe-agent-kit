@@ -66,6 +66,7 @@ export class MapPoint {
   }
 
   has(key: Point): boolean { return this.#keys.has(pointKey(key)); }
+  get(key: Point): Point | undefined { return this.#keys.get(pointKey(key)); }
 }
 
 export class VariantPoint {
@@ -103,6 +104,7 @@ const frame = (part: string) => `${part.length}:${part}`;
 
 /** A structural key with disjoint tags and length-delimited fields. */
 export function pointKey(value: Point): string {
+  if (!isPoint(value)) throw new TypeError("Expected an Unvibe point");
   return keyAt(value, 0);
 }
 function keyAt(value: Point, depth: number): string {

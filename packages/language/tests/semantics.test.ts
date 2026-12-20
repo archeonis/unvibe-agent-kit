@@ -6,12 +6,12 @@ import { test, type TestContext } from "node:test";
 import fc from "fast-check";
 import { compileDeclaration, findDeclaration, loadSpecification, listPoint, mapPoint, pointsEqual, recordPoint, setPoint, unit, variantPoint } from "@archeonis/unvibe-language";
 
-async function compile(t: TestContext, source: string) {
+async function compile(t: TestContext, source: string, carrier?: ReturnType<typeof setPoint>) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-semantics-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await writeFile(join(projectRoot, "main.uv"), `module Demo\n${source}\nend module`);
   const spec = await loadSpecification({ projectRoot, specification: "main.uv" });
-  return (name: string) => compileDeclaration(spec, findDeclaration(spec, name).id);
+  return (name: string) => compileDeclaration(spec, findDeclaration(spec, name).id, undefined, carrier && { carrier });
 }
 
 test("formation distinguishes points, domains and truth before execution", async (t) => {
@@ -19,7 +19,7 @@ test("formation distinguishes points, domains and truth before execution", async
   type InvalidDeadBranch : Int = if Unit then 1 else Bool + 1 end type
   type BoolCondition : Int = if true then 1 else 0 end type
   type Distinct = Null != null end type
-  type Unknown = recursive X . List(X) end type`);
+  type Unknown = recursive X . Restricted(List(X), xs => Unit) end type`);
   for (const name of ["Wrong", "InvalidDeadBranch", "BoolCondition"]) assert.equal(prepare(name).kind, "invalid-model");
   const equality = prepare("Distinct");
   assert.equal(equality.kind, "formed");
@@ -100,7 +100,7 @@ test("finite collection expressions agree with independent set and list models",
   type Same(a:Set(Int), b:Set(Int)) = a = b end type
   type Literal = set[1, 1, 2] end type
   type Empty = forall x in [] where x >= 0 end forall end type
-  type Unsupported = Map(Int, k => Int) end type`);
+  type Unsupported = recursive X . Restricted(List(X), xs => Unit) end type`);
   const formed = (name: string) => {
     const result = prepare(name);
     assert.equal(result.kind, "formed");
@@ -162,7 +162,7 @@ test("record points are exact, product domains are open, and projections use gua
   }));
   assert.equal(prepare("Extra").kind, "invalid-model");
   assert.equal(prepare("BadPoint").kind, "invalid-model");
-  assert.equal(prepare("Dependent").kind, "unsupported");
+  assert.equal(formed("Dependent").kind, "formed");
 });
 
 
@@ -244,7 +244,7 @@ test("sum membership and match preserve labels and bind the selected payload", a
     assert.deepEqual(apply.point([current, result.value]), { kind: "point", value: n < 0n ? current : n });
     assert.deepEqual(changes.truth([result.value]), { kind: "truth", value: n >= 0n });
   }));
-  assert.equal(prepare("Missing").kind, "unsupported");
+  assert.equal(formed("Missing").point([variantPoint("Replace", recordPoint({ count: 1n }))]).kind, "undefined");
 });
 
 
@@ -324,4 +324,93 @@ test("bundled Behavior checks and projects a concretely typed machine", async (t
       labels: shape.inputLabels, inputLabels: shape.inputLabels, edges: setPoint([recordPoint({ source: start, target: finish,
         observation: variantPoint("Visible", recordPoint({ label, input: unit, output: finish })) })]) })));
   }), { numRuns: 20 });
+});
+
+
+test("dependent domains, guarded membership, iteration and partial lookups", async (t) => {
+  const prepare = await compile(t, `type Dep = product same:n, n:Int end product end type
+  type Box = product value:El(T), T:U₀ end product end type
+  type Code:U₀ = Quote(Int) end type
+  type Identity(T:U₀,x:El(T)):El(T) = x end type
+  type Diagonal = Map(Int,k => k) end type
+  type Tree = recursive T . sum Leaf:Int, Branch:List(T) end sum end type
+  type Bad = recursive T . Intersect(T,Int) end type
+  type Get(a:List(Int),i:Int):Int = a[i] end type
+  type GetMap(m:Map(Int,Int),k:Int):Int = m[k] end type
+  type Has(a:List(Int),i:Int) = defined(a[i]) end type
+  type Kleene(a:List(Int),i:Int) = a[i] = 0 and Never end type
+  type Sum(a:List(Int)):Int = fold(a,0,(x,n)=>n+x) end type
+  type Triangular(n:Int):Int = repeat(n,0,(i,s)=>i+s) end type
+  type Text(s:String):String = fromCodeUnits(codeUnits(s)) end type`);
+  const formed = (name: string) => {
+    const result = prepare(name);
+    assert.equal(result.kind, "formed", "reason" in result ? result.reason : undefined);
+    return result;
+  };
+  const dep=formed("Dep"), box=formed("Box"), identity=formed("Identity"), diagonal=formed("Diagonal"), tree=formed("Tree");
+  const code=formed("Code").point([]);
+  assert.equal(code.kind, "point");
+  const get=formed("Get"), getMap=formed("GetMap"), has=formed("Has"), kleene=formed("Kleene"), sum=formed("Sum"), triangular=formed("Triangular"), text=formed("Text");
+  fc.assert(fc.property(fc.array(fc.bigInt({ min: -10n, max: 10n }), { maxLength: 10 }), fc.integer({ min: -5, max: 12 }), fc.string(), (xs,i,s) => {
+    const n=BigInt(i), list=listPoint(xs), present=i>=0 && i<xs.length;
+    assert.deepEqual(dep.member([],recordPoint({ n, same:n })),{ kind:"membership",member:true });
+    assert.deepEqual(dep.member([],recordPoint({ n, same:n+1n })),{ kind:"membership",member:false });
+    assert.deepEqual(box.member([],recordPoint({ T:code.value, value:n })),{ kind:"membership",member:true });
+    assert.deepEqual(box.member([],recordPoint({ T:code.value, value:s })),{ kind:"membership",member:false });
+    assert.deepEqual(identity.point([code.value,n]),{ kind:"point",value:n });
+    assert.deepEqual(diagonal.member([],mapPoint([[n,n]])),{ kind:"membership",member:true });
+    assert.deepEqual(diagonal.member([],mapPoint([[n,n+1n]])),{ kind:"membership",member:false });
+    const branches=xs.map((num)=>variantPoint("Leaf",num));
+    assert.deepEqual(tree.member([],variantPoint("Branch",listPoint(branches))),{kind:"membership",member:true});
+    assert.deepEqual(tree.member([],variantPoint("Branch",listPoint([...branches,variantPoint("Leaf",s)]))),{kind:"membership",member:false});
+    assert.equal(get.point([list,n]).kind,present?"point":"undefined");
+    assert.equal(getMap.point([mapPoint([[0n,1n]]),n]).kind,i===0?"point":"undefined");
+    assert.deepEqual(has.truth([list,n]),{kind:"truth",value:present});
+    assert.deepEqual(kleene.truth([list,n]),{kind:"truth",value:false});
+    assert.deepEqual(sum.point([list]),{kind:"point",value:xs.reduce((a,b)=>a+b,0n)});
+    if (i<0) assert.equal(triangular.point([n]).kind,"undefined");
+    else assert.deepEqual(triangular.point([n]),{kind:"point",value:n*(n-1n)/2n});
+    assert.deepEqual(text.point([s]),{kind:"point",value:s});
+  }));
+  assert.equal(prepare("Bad").kind,"invalid-model");
+});
+
+test("scoped enumeration is complete for the supplied carrier, never an implicit sample", async (t) => {
+  const source = `type Positive = Restricted(Int,x=>x>0) end type
+  type Gather:Set(Int) = Members(Positive) end type
+  type All(limit:Int) = forall n:Positive where n <= limit end forall end type
+  type Safe = defined(Members(Int)) end type
+  type Select = collect list Some(n) matches [Variant("None",unit),Variant("Some",5)] yield n end collect end type`;
+  const missing = await compile(t, source);
+  const safe = missing("Safe");
+  assert.equal(safe.kind,"formed");
+  assert.equal(safe.truth([]).kind,"incomplete");
+  await fc.assert(fc.asyncProperty(fc.uniqueArray(fc.bigInt({ min:-10n,max:10n })),fc.bigInt(),async (carrier,limit)=>{
+    const prepare=await compile(t,source,setPoint(carrier));
+    const gather=prepare("Gather"), all=prepare("All"), select=prepare("Select");
+    assert.equal(gather.kind,"formed"); assert.equal(all.kind,"formed"); assert.equal(select.kind,"formed");
+    const members=gather.point([]);
+    assert.equal(members.kind,"point");
+    assert.ok(pointsEqual(members.value,setPoint(carrier.filter((n)=>n>0n))));
+    assert.deepEqual(all.truth([limit]),{kind:"truth",value:carrier.filter((n)=>n>0n).every((n)=>n<=limit)});
+    assert.deepEqual(select.point([]),{kind:"point",value:listPoint([5n])});
+  }),{numRuns:20});
+});
+
+
+test("annotated self-calls must descend structurally rather than reuse the argument", async (t) => {
+  const prepare = await compile(t, `type Chain = recursive X . sum End:Unit, Next:X end sum end type
+  type Length(xs:Chain):Int = match xs case End then 0 end case case Next(tail) then 1 + Length(tail) end case end match end type
+  type Loop(xs:Chain):Int = Loop(xs) end type
+  type Normalized = Quote(Intersect(Bool, Intersect(Int,Bool))) = Quote(Intersect(Int,Bool)) end type`);
+  const length = prepare("Length"), normalized = prepare("Normalized");
+  assert.equal(length.kind, "formed");
+  assert.equal(normalized.kind, "formed");
+  assert.deepEqual(normalized.truth([]), { kind: "truth", value: true });
+  assert.equal(prepare("Loop").kind, "invalid-model");
+  fc.assert(fc.property(fc.nat({ max: 20 }), (count) => {
+    let chain = variantPoint("End", unit);
+    for (let i=0; i<count; i++) chain = variantPoint("Next", chain);
+    assert.deepEqual(length.point([chain]), { kind: "point", value: BigInt(count) });
+  }));
 });
