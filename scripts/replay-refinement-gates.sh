@@ -81,6 +81,21 @@ freeze
 npm run check:unvibe-parser -w @archeonis/unvibe-language
 npm run build:libraries
 node --test packages/language/tests/ast.test.ts
+node --input-type=module <<'JS'
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parseSpecification } from "@archeonis/unvibe-language";
+const { files } = JSON.parse(readFileSync("packages/language/tests/fixtures/refinement-migration/constructive-baseline.json", "utf8"));
+let count = 0;
+for (const { path, declarations } of files) {
+  const actual = parseSpecification(readFileSync(path, "utf8"), path).ast.modules.flatMap((m) =>
+    m.declarations.filter((d) => d.result?.kind === "point").map((d) => `${m.name.name}.${d.name.name}`));
+  assert.deepEqual(actual, declarations, path);
+  count += actual.length;
+}
+assert.equal(count, 112);
+console.log(`Preserved ${count} constructive annotations before bundle replacement.`);
+JS
 checkpoint 'Task 02: split annotations and preserve constructive syntax'
 
 git read-tree --reset -u f6a1175
@@ -94,6 +109,8 @@ bundle_checks
 npm run build
 node scripts/audit-semantics.mjs --strict > /tmp/uv-ordered-task04-formation.tsv
 node --test packages/language/tests/{link,migration-deltas,refinement-library}.test.ts
+npm run prepare:pack-cache
+npm run test:pack
 checkpoint 'Task 04: accept candidate bundle with exact deltas and executable behavioral distinctions'
 
 git read-tree --reset -u 07cd3c3
