@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
-import type { SemanticValue } from "@archeonis/unvibe-language";
-import { createTermOracle, OracleError, show, type OracleOptions, type OracleSort } from "./oracle.ts";
+import type { Value } from "@archeonis/unvibe-language";
+import { createTermOracle, OracleError, show, type OracleOptions } from "./oracle.ts";
 
 export type PropertyTestOptions = OracleOptions & Readonly<{
-  /** The implementation of the term. It receives the arguments in specification encoding unless mapped. */
+  /** The implementation of the term. It receives the arguments in the JavaScript encoding of specification values. */
   implementation: (...args: never[]) => unknown;
-  /** Map specification Int values to numbers and numbers back. Overflow and non-integers are errors. */
+  /** Use JavaScript numbers for Int in arguments and results, at any depth. Unsafe integers and non-integers are errors. */
   numbers?: boolean;
-  /** Custom mapping of each argument to the implementation's representation. */
-  input?: (value: SemanticValue, index: number) => unknown;
-  /** Custom mapping of the implementation's result to a specification value. */
-  output?: (observed: unknown) => unknown;
+  /** Custom mapping of each argument to the implementation's representation, instead of the standard encoding. */
+  input?: (value: Value, index: number) => unknown;
+  /** Custom mapping of the implementation's result to a specification value, instead of the standard encoding. */
+  output?: (observed: unknown) => Value;
   /** Number of generated cases. Default 200. */
   runs?: number;
   /** Seed. Defaults to the oracle's fixed seed, so that an evaluation is reproducible. */
@@ -21,32 +21,6 @@ export type PropertyTestOptions = OracleOptions & Readonly<{
   /** Candidates sampled per parameter before filtering by the type's constraints. Default 2000. */
   samples?: number;
 }>;
-
-function mapper(options: PropertyTestOptions, resultSort: OracleSort) {
-  if (options.numbers && (options.input || options.output)) throw new TypeError("Use either numbers or custom input and output mappings");
-  const input = options.input ?? (options.numbers
-    ? (value: SemanticValue) => {
-      if (typeof value !== "bigint") return value;
-      if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) throw new OracleError(`Int ${value} does not fit a safe JavaScript integer`);
-      return Number(value);
-    }
-    : (value: SemanticValue) => value);
-  const output = options.output ?? (options.numbers
-    ? (observed: unknown) => {
-      if (typeof observed !== "number") return observed;
-      if (resultSort !== "Int" || !Number.isSafeInteger(observed)) throw new OracleError(`The implementation returned ${observed}, which is not a ${resultSort} specification value`);
-      return BigInt(observed);
-    }
-    : (observed: unknown) => observed);
-  return { input, output };
-}
-
-function specificationValue(observed: unknown, sort: OracleSort): SemanticValue {
-  const matches = (sort === "Int" && typeof observed === "bigint") || (sort === "String" && typeof observed === "string") ||
-    (sort === "Bool" && typeof observed === "boolean") || (sort === "Null" && observed === null);
-  if (!matches) throw new OracleError(`The implementation returned ${show(observed)} where a ${sort} is expected; supply numbers or an output mapping`);
-  return observed as SemanticValue;
-}
 
 /**
  * Verify that an implementation of a specification term conforms to it, with cases generated from the specification.
@@ -59,31 +33,34 @@ function specificationValue(observed: unknown, sort: OracleSort): SemanticValue 
 export async function propertyTest(options: PropertyTestOptions): Promise<void> {
   const runs = options.runs ?? 200;
   if (!Number.isSafeInteger(runs) || runs < 1 || runs > 100_000) throw new TypeError("Invalid runs");
+  if (options.numbers && (options.input || options.output)) throw new TypeError("Use either numbers or custom input and output mappings");
   const oracle = await createTermOracle(options);
   const seed = options.seed ?? oracle.defaultSeed;
   const domains = oracle.candidates({ bounds: options.bounds, samples: options.samples, seed });
   const pools = domains.map(({ pool }) => pool);
-  const { input, output } = mapper(options, oracle.result.sort);
+  const host = { int: options.numbers ? "number" as const : "bigint" as const };
+  const input = options.input ?? ((value: Value) => oracle.toHost(value, host));
+  const output = options.output ?? ((observed: unknown) => oracle.fromHost(observed, host));
 
-  const judge = async (args: readonly SemanticValue[]) => {
+  const judge = async (args: readonly Value[]) => {
     let raw: unknown;
     try { raw = await Reflect.apply(options.implementation, undefined, args.map((value, index) => input(value, index))); }
     catch (error) {
       if (error instanceof OracleError) throw error;
       return { ok: false as const, reason: `the implementation threw ${error instanceof Error ? error.message : String(error)}` };
     }
-    return oracle.judge(args, specificationValue(output(raw), oracle.result.sort));
+    return oracle.judge(args, output(raw));
   };
 
   const arbitrary = domains.length ? fc.tuple(...domains.map(({ pool, edges }) => fc.oneof(
-    { arbitrary: fc.constantFrom(...edges), weight: 1 }, { arbitrary: fc.constantFrom(...pool), weight: 2 }))) : fc.constant([] as SemanticValue[]);
+    { arbitrary: fc.constantFrom(...edges), weight: 1 }, { arbitrary: fc.constantFrom(...pool), weight: 2 }))) : fc.constant([] as Value[]);
   const details = await fc.check(fc.asyncProperty(arbitrary, async (args) => (await judge(args)).ok), { numRuns: runs, seed });
   if (details.failed) {
-    const failure = details as { error?: unknown; counterexample?: readonly (readonly SemanticValue[])[] | null };
+    const failure = details as { error?: unknown; counterexample?: readonly (readonly Value[])[] | null };
     if (failure.error instanceof OracleError) throw failure.error;
     // The pools are ordered simplest first, so the first candidate that still fails is the simplest one.
     // This bounded descent reaches a smaller counterexample than bisection, which a non-monotone failure set defeats.
-    let counterexample: readonly SemanticValue[] = failure.counterexample?.[0] ?? [];
+    let counterexample: readonly Value[] = failure.counterexample?.[0] ?? [];
     let budget = 20_000;
     for (let changed = true; changed && budget > 0;) {
       changed = false;
