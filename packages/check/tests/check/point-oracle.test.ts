@@ -1,3 +1,4 @@
+import { mapPoint } from "@archeonis/unvibe-language";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,6 +14,8 @@ test("the oracle checks membership and exact point equality independently of cod
     type Next(n:Int):Above(n) = n + 1 end type
     type Broken(n:Int):Above(n) = n end type
     type Data = 1 end type
+    type Partial(m:Map(Int,Int),k:Int):Int = m[k] end type
+    type Scoped:Int = cardinality(Members(Int)) end type
     type Unsupported : Int = cardinality(El(Quote(recursive X . Restricted(List(X), xs => Unit)))) end type
   end module`);
   const derive = (name: string) => createPointOracle({ projectRoot, specification: "model.uv", declaration: ["Model", name] });
@@ -27,5 +30,10 @@ test("the oracle checks membership and exact point equality independently of cod
   const broken = await derive("Broken");
   assert.throws(() => broken.judge([3n], 3n), /specification's own point violates/);
   await assert.rejects(derive("Data"), /requires an explicit point contract/);
-  await assert.rejects(derive("Unsupported"), /unsupported/);
+  await assert.rejects(derive("Unsupported"), (error) => error instanceof OracleError && error.details?.judgment === "formation" && error.details.diagnostic.kind === "unsupported");
+  const partial = await derive("Partial");
+  assert.throws(() => partial.expected([mapPoint([]), 2n]), (error) => error instanceof OracleError &&
+    error.details?.judgment === "point" && error.details.diagnostic.kind === "undefined" && error.details.declarationId === '["Model","Partial"]');
+  const scoped = await derive("Scoped");
+  assert.throws(() => scoped.expected([]), (error) => error instanceof OracleError && error.details?.diagnostic.kind === "incomplete");
 });

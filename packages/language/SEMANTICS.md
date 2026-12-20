@@ -54,6 +54,6 @@ Explicit `recursive` descriptors and named groups of unparameterized declaration
 
 ## Execution limits
 
-`Int` uses JavaScript `bigint`, `Bool` uses `boolean`, and `Unit` is the exported `unit` singleton. Exact point literals also describe their singleton domains. Integer and execution budgets are bounded. Unsupported constructs, invalid formation, semantic undefinedness, incomplete scopes, evaluation errors, and exhaustion are distinct diagnostics.
+`Int` uses JavaScript `bigint`, `Bool` uses `boolean`, and `Unit` is the exported `unit` singleton. Exact point literals also describe their singleton domains. Integer and execution budgets are bounded. Structural membership and descriptors captured from another compiled declaration share the active judgment’s work and depth budget. Unsupported constructs, invalid formation, semantic undefinedness, incomplete scopes, evaluation errors, and exhaustion are distinct diagnostics.
 
 Syntax and linkage of the bundled libraries do not guarantee that all their declarations can execute. No automatic carrier construction or exhaustive test-coverage claim is provided.

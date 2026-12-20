@@ -46,3 +46,28 @@ test("validate selects all canonical paths in deterministic order without granti
   assert.equal(badSyntax.status, 1);
   assert.match(badSyntax.stderr, /spec\/nested\/z\.uv:1:\d+: Syntax error/);
 });
+
+
+test("formation JSON separates invalid definitions from evaluation and reports dependency locations", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "unvibe-semantics-cli-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const run = () => spawnSync(process.execPath, [cli, "validate", "--semantics", "--json", "--root", root, "--entry", "main.uv"], { encoding: "utf8" });
+  await writeFile(join(root, "main.uv"), `import "base.uv" module M requires B.Value end requires type Use:Int = B.Value end type end module`);
+  await writeFile(join(root, "base.uv"), `module B provides Value end provides type Value:Int = map 0->1 end map[9] end type end module`);
+  const success = run();
+  assert.equal(success.status, 0, success.stderr);
+  assert.deepEqual(JSON.parse(success.stdout), { phase: "formation", status: "formed", entries: ["main.uv"], formed: 2, diagnostics: [] });
+  await writeFile(join(root, "base.uv"), `module B provides Value end provides type Value:Int = Bool+1 end type end module`);
+  const failure = run();
+  assert.equal(failure.status, 1);
+  const result = JSON.parse(failure.stdout);
+  assert.equal(result.phase, "formation");
+  assert.equal(result.status, "diagnostics");
+  const propagated = result.diagnostics.find(({ declarationId }: { declarationId: string }) => declarationId === '["M","Use"]');
+  assert.equal(propagated.diagnostic.kind, "invalid-model");
+  assert.equal(propagated.diagnostic.span.file, "base.uv");
+  await writeFile(join(root, "base.uv"), "module Broken");
+  const syntax = run();
+  assert.equal(syntax.status, 1);
+  assert.equal(JSON.parse(syntax.stdout).phase, "syntax");
+});

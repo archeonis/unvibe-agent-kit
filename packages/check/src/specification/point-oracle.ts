@@ -11,8 +11,15 @@ export type OracleOptions = Readonly<{
   scope?: EvaluationScope;
 }>;
 export type Verdict = Readonly<{ ok: true }> | Readonly<{ ok: false; reason: string }>;
+export type OracleJudgment = "formation" | "admission" | "point" | "result-membership";
+export type OracleDiagnostic = Readonly<{ declarationId: string; judgment: OracleJudgment; diagnostic: SemanticDiagnostic }>;
 export class OracleError extends Error {
-  constructor(message: string, options?: ErrorOptions) { super(message, options); this.name = "OracleError"; }
+  readonly details?: OracleDiagnostic;
+  constructor(message: string, options?: ErrorOptions & { details?: OracleDiagnostic }) {
+    super(message, options);
+    this.name = "OracleError";
+    if (options?.details) this.details = options.details;
+  }
 }
 
 export type PointOracle = Readonly<{
@@ -25,13 +32,9 @@ export type PointOracle = Readonly<{
   judge(args: readonly Point[], observed: Point): Verdict;
 }>;
 
-function diagnostic(error: SemanticDiagnostic): OracleError {
-  const { span, kind, reason } = error;
-  return new OracleError(`${span.file}:${span.start.line}:${span.start.column}: ${kind}: ${reason}`);
-}
-function unwrap<T extends { kind: string }>(result: T | SemanticDiagnostic): T {
-  if ("reason" in result) throw diagnostic(result);
-  return result;
+function diagnostic(details: OracleDiagnostic): OracleError {
+  const { span, kind, reason } = details.diagnostic;
+  return new OracleError(`${span.file}:${span.start.line}:${span.start.column}: ${kind}: ${reason}`, { details });
 }
 
 /** Derive an exact oracle for a point contract in the executable fragment. */
@@ -44,13 +47,18 @@ export async function createPointOracle(options: OracleOptions): Promise<PointOr
     throw new OracleError(`${name}: a point oracle requires an explicit point contract`);
   }
   const formed = compileDeclaration(spec, target.id, undefined, options.scope);
-  if (formed.kind !== "formed") throw diagnostic(formed);
+  const declarationId = target.id;
+  const unwrap = <T extends { kind: string }>(result: T | SemanticDiagnostic, judgment: OracleJudgment): T => {
+    if ("reason" in result) throw diagnostic({ declarationId, judgment, diagnostic: result });
+    return result;
+  };
+  if (formed.kind !== "formed") throw diagnostic({ declarationId, judgment: "formation", diagnostic: formed });
   const { resultSort, parameters } = formed;
   if (resultSort === undefined) throw new OracleError(`${name}: missing result domain`);
-  const admits: PointOracle["admits"] = (args) => unwrap(formed.admits(args)).admitted;
-  const accepts: PointOracle["accepts"] = (args, value) => unwrap(formed.accepts(args, value)).member;
+  const admits: PointOracle["admits"] = (args) => unwrap(formed.admits(args), "admission").admitted;
+  const accepts: PointOracle["accepts"] = (args, value) => unwrap(formed.accepts(args, value), "result-membership").member;
   const expected: PointOracle["expected"] = (args) => {
-    const value = unwrap(formed.point(args)).value;
+    const value = unwrap(formed.point(args), "point").value;
     if (!accepts(args, value)) throw new OracleError(`${name}: the specification's own point violates its result contract`);
     return value;
   };
