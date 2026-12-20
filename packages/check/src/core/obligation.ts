@@ -1,5 +1,7 @@
 import type { VerificationSelection } from "@archeonis/unvibe-language";
 import type { DeclarationReference } from "../specification/declaration-reference.ts";
+import type { RefinementRuntime, VerificationRequest } from "../refinement/verification.ts";
+import type { Refinement } from "../refinement/registration.ts";
 import type { CheckObservation } from "./observation.ts";
 
 export type ObligationOutcome = "passed" | "violation" | "inconclusive" | "not-run";
@@ -8,6 +10,9 @@ export type SemanticClaimBinding = Readonly<{
   args?: VerificationSelection["args"];
   scope?: VerificationSelection["scope"];
 }>;
+export type ArtifactClaimBinding = (context: Readonly<{ projectRoot: string }>) => Promise<Readonly<{
+  runtime: RefinementRuntime; refinement: Refinement; request: VerificationRequest;
+}>>;
 export type ObligationBinding = Readonly<{
   id: string;
   /** Tracked verifier inputs, such as the test file, harness and configuration. */
@@ -18,8 +23,16 @@ export type ObligationBinding = Readonly<{
   selection?: CheckObservation;
   run: (context: Readonly<{ projectRoot: string }>) => ObligationOutcome | Promise<ObligationOutcome>;
   semantic?: never;
+  artifact?: never;
 } | {
   semantic: SemanticClaimBinding;
+  artifact?: never;
+  subject?: never;
+  selection?: never;
+  run?: never;
+} | {
+  artifact: ArtifactClaimBinding;
+  semantic?: never;
   subject?: never;
   selection?: never;
   run?: never;
@@ -33,7 +46,7 @@ export type ObligationCorrespondence = Readonly<{
   reference?: string;
   comparison?: string;
 }>;
-export type ObligationKind = "verified" | "reasoned" | "semantic";
+export type ObligationKind = "verified" | "reasoned" | "semantic" | "artifact";
 export type ObligationDefinition = Readonly<{
   id: string;
   statement: string;

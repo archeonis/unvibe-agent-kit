@@ -65,7 +65,7 @@ export async function run([command, ...args], help) {
       : { inventoryChanged: false, obligations: command === "evaluate" ? await workflow.evaluate() : await workflow.review([{ relationId, obligationId, bindingId }]) };
     console.log(values.json ? JSON.stringify(status, null, 2) : formatObligationStatus(status));
     if (command === "status") {
-      const open = status.obligations.some(({ assessment, bindings }) => assessment !== "corroborated" && assessment !== "verified-selection" && assessment !== "reasoned" && (bindings.length > 0 || !values["allow-unbound"]));
+      const open = status.obligations.some(({ assessment, bindings }) => assessment !== "corroborated" && assessment !== "verified-selection" && assessment !== "verified-artifact" && assessment !== "reasoned" && (bindings.length > 0 || !values["allow-unbound"]));
       if (status.inventoryChanged || open) process.exitCode = 1;
     }
   } catch (error) {

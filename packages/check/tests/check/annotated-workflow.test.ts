@@ -76,7 +76,7 @@ test("specifications give reasoned obligations and annotations attach verified o
     [oid("conformance", "Deposit")]: "corroborated", [oid("conformance", "Open")]: "corroborated",
     [oid("reasoning", "Deposit")]: "reasoned", [oid("reasoning", "Open")]: "unknown", [oid("truth", "Scaled")]: "unknown",
   });
-  assert.match(await readFile(join(projectRoot, "proof-obligations.lock"), "utf8"), /unvibe-relation-lock-v2/);
+  assert.match(await readFile(join(projectRoot, "proof-obligations.lock"), "utf8"), /unvibe-relation-lock-v3/);
 
   await writeFile(join(projectRoot, "src/deposit.ts"), "export const deposit = (n: number): number => n + 2;");
   const drifted = (await (await api.createAutoWorkflow({ projectRoot, truthClaims: ["Accounts.Scaled"] })).status()).obligations;

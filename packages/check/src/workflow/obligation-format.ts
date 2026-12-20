@@ -46,7 +46,7 @@ export function formatObligationList(inventory: Inventory, { details = false } =
 
 /** Show actionable outcomes and drift without serializing hashes or repeating healthy bindings. */
 export function formatObligationStatus({ inventoryChanged, obligations, uncovered = [] }: Omit<Status, "uncovered"> & Partial<Pick<Status, "uncovered">>): string {
-  const counts = { corroborated: 0, "verified-selection": 0, reasoned: 0, challenged: 0, unknown: 0 };
+  const counts = { corroborated: 0, "verified-selection": 0, "verified-artifact": 0, reasoned: 0, challenged: 0, unknown: 0 };
   const relations = new Map<string, Item[]>();
   for (const item of obligations) {
     counts[item.assessment]++;
@@ -56,6 +56,7 @@ export function formatObligationStatus({ inventoryChanged, obligations, uncovere
   }
   const summary = [`${counts.corroborated} corroborated`,
     ...(counts["verified-selection"] ? [`${counts["verified-selection"]} verified selections`] : []),
+    ...(counts["verified-artifact"] ? [`${counts["verified-artifact"]} scoped artifact verifications`] : []),
     `${counts.reasoned} reasoned`, `${counts.challenged} challenged`, `${counts.unknown} unknown`];
   const lines = [`Inventory: ${inventoryChanged ? "changed or missing" : "current"} | Obligations: ${obligations.length} (${summary.join(", ")})`];
   for (const [relation, items] of relations) {
@@ -69,13 +70,13 @@ export function formatObligationStatus({ inventoryChanged, obligations, uncovere
       lines.push(`  ${line(obligationId)}: ${state.reviewed ? `reasoning outdated (${joined(state.reviewDrift)} changed)` : "needs reasoning"}`);
     }
     for (const { obligationId, assessment, bindings } of verified) {
-      if (!bindings.length || assessment === "corroborated" || assessment === "verified-selection") continue;
+      if (!bindings.length || assessment === "corroborated" || assessment === "verified-selection" || assessment === "verified-artifact") continue;
       lines.push(`  ${line(obligationId)}: ${assessment}`);
-      for (const { id, outcome, reviewed, reviewDrift, evaluationDrift } of bindings) {
+      for (const { id, outcome, reviewed, reviewDrift, evaluationDrift, artifact } of bindings) {
         const details = [!reviewed ? "not reviewed" : reviewDrift.length ? `review drift: ${joined(reviewDrift)}` : "",
           evaluationDrift.length && outcome !== "not-run" ? `evaluation drift: ${joined(evaluationDrift)}` : ""].filter(Boolean);
         const suffix = details.length ? `; ${details.join("; ")}` : "";
-        lines.push(`    ${line(id)}: ${outcome}${outcome !== "not-run" && evaluationDrift.length ? " (recorded)" : ""}${suffix}`);
+        lines.push(`    ${line(id)}: ${artifact?.status ?? outcome}${outcome !== "not-run" && evaluationDrift.length ? " (recorded)" : ""}${suffix}`);
       }
     }
     const reasoned = items.filter(({ assessment }) => assessment === "reasoned").map(({ obligationId }) => obligationId);
@@ -84,6 +85,8 @@ export function formatObligationStatus({ inventoryChanged, obligations, uncovere
     if (passing.length) lines.push(`  Corroborated: ${joined(passing)}`);
     const selections = items.filter(({ assessment }) => assessment === "verified-selection").map(({ obligationId }) => obligationId);
     if (selections.length) lines.push(`  Verified selections: ${joined(selections)}`);
+    const scoped = items.filter(({ assessment }) => assessment === "verified-artifact").map(({ obligationId }) => obligationId);
+    if (scoped.length) lines.push(`  Scoped artifact verifications: ${joined(scoped)}`);
   }
   for (const { relationId, files } of uncovered) lines.push(`${line(relationId)}: uncovered subject files: ${joined(files)}`);
   return lines.join("\n");

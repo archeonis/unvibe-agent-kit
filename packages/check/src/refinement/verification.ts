@@ -41,7 +41,7 @@ export type VerificationEvidence = Readonly<{
   digest: string; refinementDigest: string; modelDigest: string; evaluatorRevision: string; semanticRevision: typeof languageRevision;
   verifierId: string; verifierDigest: string; policyDigest: string; scopeIdentity?: string;
   artifactDigest?: string; adapterDigest?: string; receipts: readonly string[]; dependencies: readonly string[];
-  assumptions: readonly string[]; observations: readonly NodeObservation[]; prerequisites: NonNullable<VerificationReport["prerequisites"]>;
+  inputs: VerificationSnapshot; assumptions: readonly string[]; observations: readonly NodeObservation[]; prerequisites: NonNullable<VerificationReport["prerequisites"]>;
 }>;
 export type VerificationResult =
   | Readonly<{ status: "verified"; strength: "scoped"; evidence: VerificationEvidence; coverage: Coverage }>
@@ -54,6 +54,7 @@ export type VerificationConfiguration = Readonly<{
   policies?: readonly TrustedVerificationPolicy[];
   node?: Readonly<{ mode: "trusted-local"; builds: readonly NodeBuild[]; adapters: readonly NodeObservationAdapter[] }>;
 }>;
+export type VerificationSnapshot = Readonly<{ definition: string; subject: string; reference: string; verifier: string }>;
 export type VerificationRequest = Readonly<{ plan: VerificationPlan; policy: VerificationPolicy; slots?: readonly SlotValue[] }>;
 const digest = (tag: string, value: unknown) => `${tag}:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
 const adapterKey = ({id, digest, target}: AdapterRef) => JSON.stringify([id, digest, target]);
@@ -76,7 +77,54 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
     policies.set(policy.digest, { policy: {...policy, acceptedArtifactAdapters: policy.acceptedArtifactAdapters.map((adapter) => ({...adapter}))},
       assumptions: Object.freeze([...(trusted.assumptions ?? [])]), coverage: trusted.coverage && {...trusted.coverage} });
   }
+  async function prepare(refinement: Refinement, request: VerificationRequest): Promise<{ snapshot: VerificationSnapshot; basis?: CoverageBasis }> {
+    if (!registration.owns(refinement)) throw new RefinementError("claim", "Unknown refinement registration");
+    const trusted = policies.get(request.policy.digest);
+    if (!trusted || policyKey(trusted.policy) !== policyKey(request.policy)) throw new RefinementError("claim", "Policy does not match the trusted registry");
+    const { declaration } = refinement, { plan } = request;
+    const { concrete } = declaration;
+    const scope = "scope" in plan ? plan.scope : undefined;
+    let scopeIdentity: string | undefined;
+    try { if (scope) scopeIdentity = identifyScope(scope).identity; }
+    catch { throw new RefinementError("shape", "Invalid verification carrier or quote catalog"); }
+    const source = plan.kind === "complete-finite" && scope && scope.completeness !== "incomplete" && concrete.kind === "artifact"
+      ? trusted.coverage?.analyze(refinement, scope) : undefined;
+    const basis = source && { inputs: [...source.inputs], justification: source.justification,
+      outcomes: source.outcomes.kind === "deterministic" ? {kind: "deterministic" as const} : {kind: "enumerated" as const,
+        entries: source.outcomes.entries.map(({ input, outcomes }) => ({ input, outcomes: [...outcomes] })) } };
+    const coverage = basis && [basis.justification, basis.inputs.map(pointKey).sort(), basis.outcomes.kind,
+      basis.outcomes.kind === "enumerated" ? basis.outcomes.entries.map(({ input, outcomes }) => [pointKey(input), outcomes.map(pointKey).sort()]).sort() : null];
+    const artifactState = concrete.kind === "artifact" ? await node?.fingerprint(concrete.artifact) : undefined;
+    const planKey = "inputs" in plan ? [plan.kind, plan.inputs.map(pointKey), plan.timeoutMs, "seed" in plan ? plan.seed : null] :
+      plan.kind === "proof" ? [plan.kind, plan.certificate] : [plan.kind, plan.rubric];
+    return { basis, snapshot: Object.freeze({
+      definition: digest("unvibe-claim-v2", [refinement.digest, planKey, (request.slots ?? []).map(({name, origin, value}) => [name, origin, pointKey(value)]).sort()]),
+      reference: digest("unvibe-model-refs-v2", [declaration.claim.model, declaration.abstract.descriptor.model, concrete.descriptor.model, languageRevision, semanticEvaluatorRevision]),
+      subject: digest("unvibe-subject-v2", [artifactState, concrete.kind === "artifact" ? concrete.artifact.contentDigest : null]),
+      verifier: digest("unvibe-verifier-v2", [policyKey(trusted.policy), scopeIdentity, trusted.assumptions, trusted.coverage?.id, trusted.coverage?.digest, coverage,
+        concrete.kind === "artifact" ? adapterKey(concrete.adapter) : null]),
+    }) };
+  }
+  function copyRequest(request: VerificationRequest): VerificationRequest {
+    const { plan, policy, slots } = request;
+    return { slots: slots?.map((slot) => ({...slot})), policy: { ...policy, acceptedArtifactAdapters: policy.acceptedArtifactAdapters.map((adapter) => ({...adapter})) },
+      plan: "inputs" in plan ? { ...plan, inputs: [...plan.inputs], scope: plan.scope && { ...plan.scope,
+        quoteCatalogs: plan.scope.quoteCatalogs?.map((catalog) => ({...catalog})) } } as VerificationPlan : {...plan} };
+  }
   async function verify(refinement: Refinement, request: VerificationRequest): Promise<VerificationResult> {
+    try {
+      const stable = copyRequest(request);
+      const before = await prepare(refinement, stable);
+      const result = await evaluate(refinement, stable, before.snapshot, before.basis);
+      const after = await prepare(refinement, request);
+      if (JSON.stringify(before.snapshot) !== JSON.stringify(after.snapshot)) return failure("invalid", "Tracked refinement inputs changed during evaluation");
+      return result;
+    } catch (error) {
+      if (error instanceof RefinementError) return failure("invalid", error.message);
+      return failure("execution-fault", "Could not verify or snapshot refinement inputs");
+    }
+  }
+  async function evaluate(refinement: Refinement, request: VerificationRequest, currentInputs: VerificationSnapshot, expected?: CoverageBasis): Promise<VerificationResult> {
     if (!registration.owns(refinement)) return failure("invalid", "Unknown refinement registration");
     const trusted = policies.get(request.policy.digest);
     if (!trusted || policyKey(trusted.policy) !== policyKey(request.policy)) return failure("invalid", "Policy does not match the trusted registry");
@@ -111,9 +159,9 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
         refinementDigest: refinement.digest, modelDigest: declaration.claim.model, evaluatorRevision: semanticEvaluatorRevision,
         semanticRevision: languageRevision, verifierId: trusted?.policy.verifierId ?? policy.verifierId, verifierDigest: trusted?.policy.verifierDigest ?? policy.verifierDigest, policyDigest: trusted?.policy.digest ?? policy.digest,
         scopeIdentity, ...(concrete.kind === "artifact" ? { artifactDigest: concrete.artifact.contentDigest, adapterDigest: concrete.adapter.digest } : {}),
-        receipts, dependencies, assumptions: trusted?.assumptions ?? Object.freeze([]), observations, prerequisites,
+        receipts, dependencies, inputs: currentInputs, assumptions: trusted?.assumptions ?? Object.freeze([]), observations, prerequisites,
       };
-      const identity = digest("unvibe-verification-v1", [refinement.digest, semanticEvaluatorRevision, languageRevision, policyKey(trusted?.policy ?? policy),
+      const identity = digest("unvibe-verification-v2", [refinement.digest, currentInputs, semanticEvaluatorRevision, languageRevision, policyKey(trusted?.policy ?? policy),
         scopeIdentity, plan.kind, "seed" in plan ? plan.seed : undefined, timeoutMs, inputs.map(encodePoint),
         slots.map(({name, origin, value}) => [name, origin, pointKey(value)]), dependencies, prerequisites, snapshot.assumptions,
         observations.map((o) => [pointKey(o.input), o.kind, "receipt" in o ? o.receipt : o.reason]),
@@ -150,12 +198,6 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       }
       if (!node) return failure("incomplete", "No independent Node acquisition is configured");
       if (!inputs.length) return failure("incomplete", "No nonempty observation attempts were selected");
-      // Obtain independent coverage before acquiring observations. The authority cannot derive a domain from successful outcomes.
-      const basis = plan.kind === "complete-finite" && evidenceScope ? trusted.coverage?.analyze(refinement, evidenceScope) : undefined;
-      const expected = basis && {
-        ...basis, inputs: [...basis.inputs],
-        outcomes: basis.outcomes.kind === "deterministic" ? basis.outcomes : { kind: "enumerated" as const, entries: basis.outcomes.entries.map(({ input, outcomes }) => ({ input, outcomes: [...outcomes] })) },
-      };
       const acquired = await node.acquire({ artifact: concrete.artifact, adapter: concrete.adapter, inputs, timeoutMs: timeoutMs });
       observations = acquired.observations;
       if (acquired.artifactDigest !== concrete.artifact.contentDigest || acquired.adapterDigest !== concrete.adapter.digest || observations.length !== inputs.length) return failure("invalid", "Acquisition identity or attempts do not match the registered artifact");
@@ -266,5 +308,8 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
     }
   }
   return Object.freeze({ load: (request: ModelLoadRequest) => registration.load(request), refinement: registration.refinement,
-    list: registration.list, instantiate: registration.instantiate, verify });
+    list: registration.list, instantiate: registration.instantiate, verify,
+    async snapshot(refinement: Refinement, request: VerificationRequest) { return (await prepare(refinement, copyRequest(request))).snapshot; } });
 }
+
+export type RefinementRuntime = ReturnType<typeof createUnvibe>;

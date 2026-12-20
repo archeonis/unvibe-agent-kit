@@ -90,7 +90,7 @@ test("declaration obligations derive their correspondence and reject divergent t
   assert.throws(() => api.createObligationWorkflow({ projectRoot, relations: [{ id: "r", relation: "r", obligations: [{ id: "x", statement: "x", correspondence: { subject: "s" } }] }] }), /declaration or a relation reference/);
   await workflow.evaluate();
   const lock = JSON.parse(await readFile(join(projectRoot, "proof-obligations.lock"), "utf8"));
-  assert.equal(lock.format, "unvibe-relation-lock-v2");
+  assert.equal(lock.format, "unvibe-relation-lock-v3");
   assert.match(lock.relations[0].obligations[0].correspondence.comparison, /descriptor Scaled = concrete < 10/);
   await writeFile(join(projectRoot, "proof-obligations.lock"), JSON.stringify({ format: "unvibe-relation-lock-v1", relations: [], records: {} }));
   await assert.rejects(workflow.status(), /Delete proof-obligations\.lock/);

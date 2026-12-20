@@ -101,7 +101,23 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
     if (!adapter.id || !adapter.digest || adapters.has(key)) artifactError("Missing or duplicate trusted adapter identity");
     adapters.set(key, {...adapter});
   }
-  return Object.freeze({ async acquire(request: AcquisitionRequest): Promise<AcquisitionResult> {
+  async function fingerprint(artifact: ArtifactRef): Promise<string> {
+    const build = builds.get(artifact.locator);
+    if (!build) return digest(JSON.stringify([artifact.locator, "unregistered"]));
+    const root = await realpath(build.root).catch(() => undefined);
+    async function fileState(file: BuildFile): Promise<readonly [string, string]> {
+      if (!root) return [file.path, "root-unavailable"];
+      try {
+        const path = await realpath(resolve(root, file.path));
+        const within = relative(root, path);
+        if (within === ".." || within.startsWith(`..${sep}`) || isAbsolute(within)) return [file.path, "outside-root"];
+        return [file.path, digest(await readFile(path))];
+      } catch { return [file.path, "unavailable"]; }
+    }
+    return digest(JSON.stringify([artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
+      build.artifact.contentDigest, process.version, await Promise.all(sorted(build.source).map(fileState)), await Promise.all(sorted(build.output).map(fileState))]));
+  }
+  return Object.freeze({ fingerprint, async acquire(request: AcquisitionRequest): Promise<AcquisitionResult> {
     const artifact = { ...request.artifact }, adapter = { ...request.adapter }, inputs = [...request.inputs];
     const timeoutMs = request.timeoutMs ?? 1000;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000 || inputs.length > 10_000) artifactError("Invalid Node observation budget");
