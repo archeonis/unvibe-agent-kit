@@ -71,10 +71,11 @@ export type FormedDeclaration = Readonly<{
   annotationKind?: "point" | "inclusion";
   truthDomain: boolean;
   verifyAnnotation(args: readonly Point[]): Judgment<{ kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point }>;
+  descriptorIsPoint: boolean;
   descriptorSorts?: readonly PointSort[];
   parameterSorts(index: number): readonly PointSort[] | undefined;
   descriptorRankFloor(args?: readonly Point[]): Judgment<{ kind: "rank"; minimum: bigint }>;
-  admitsKnown(args: readonly (Point | undefined)[], quoteRanks?: ReadonlyMap<number, bigint>): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
+  admitsKnown(args: readonly (Point | undefined)[], quoteLevelFloors?: ReadonlyMap<number, bigint>): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
   defines(args: readonly Point[]): Judgment<{ kind: "defined" }>;
@@ -1819,7 +1820,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     return env;
   }
 
-  function admitKnown(target: Family, args: readonly (Point | undefined)[], quoteRanks: ReadonlyMap<number, bigint>) {
+  function admitKnown(target: Family, args: readonly (Point | undefined)[], quoteLevelFloors: ReadonlyMap<number, bigint>) {
     if (!Array.isArray(args) || args.length !== target.formals.length) return stop("evaluation-error", "Incorrect partial argument count", target.node.span);
     const env = new Map<string, Descriptor>();
     const previous = checkingPartialAdmission;
@@ -1832,7 +1833,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const value = property.value as Point | undefined;
         if (value === undefined) {
           deferred = true;
-          const rank = quoteRanks.get(index);
+          const rank = quoteLevelFloors.get(index);
           if (rank !== undefined && (!allowsSort(domain, { bound: "Quote" }) || (domain.universe !== undefined && rank > domain.universe))) {
             return { kind: "partial-admission" as const, admitted: false, deferred };
           }
@@ -1925,6 +1926,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         try { return observeAnnotation(args); }
         finally { checkingAnnotation = previous; }
       }),
+      descriptorIsPoint: body.point,
       descriptorSorts: possibleSorts(body),
       parameterSorts: (index) => formals[index] && possibleSorts(formals[index].domain),
       descriptorRankFloor: (args) => attempt(() => {
@@ -1945,7 +1947,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         }
         finally { formingConstant = previous; }
       }),
-      admitsKnown: (args, quoteRanks = new Map()) => attempt(() => admitKnown(formed, args, quoteRanks)),
+      admitsKnown: (args, quoteLevelFloors = new Map()) => attempt(() => admitKnown(formed, args, quoteLevelFloors)),
       admits: (args) => attempt(() => ({ kind: "admission", admitted: admitSpecialized(args) !== undefined })),
       point: (args) => attempt(() => {
         requirePoint(node, body);
