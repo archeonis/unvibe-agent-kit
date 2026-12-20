@@ -243,11 +243,17 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       preflight(() => { value = getArgument(index, new Map()); }, deferClaim);
       return value;
     });
+    const quoteRanks = new Map<number, bigint>();
+    for (const [index, argument] of claim.arguments.entries()) {
+      if (known[index] !== undefined || (argument.kind !== "quote" && argument.kind !== "descriptor-quote")) continue;
+      const ref = argument.kind === "quote" ? declaration[argument.endpoint].descriptor : argument.descriptor;
+      const rank = descriptor(ref).closedDescriptorRank();
+      if (rank.kind === "rank" && rank.level !== undefined) quoteRanks.set(index, rank.level);
+    }
     preflight(() => {
-      const admission = formed.admitsKnown(known);
+      const admission = formed.admitsKnown(known, quoteRanks);
       if (admission.kind !== "partial-admission" || !admission.admitted) rejectJudgment("shape", "Known claim argument admission failed", admission);
       if (admission.deferred) deferClaim();
-
     }, deferClaim);
     // H/G direction depends on the known witness and its embedded endpoints,
     // not on the admission of unrelated quote operands.

@@ -57,7 +57,8 @@ export type FormedDeclaration = Readonly<{
   annotationKind?: "point" | "inclusion";
   truthDomain: boolean;
   verifyAnnotation(args: readonly Point[]): Judgment<{ kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point }>;
-  admitsKnown(args: readonly (Point | undefined)[]): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
+  closedDescriptorRank(): Judgment<{ kind: "rank"; level?: bigint }>;
+  admitsKnown(args: readonly (Point | undefined)[], quoteRanks?: ReadonlyMap<number, bigint>): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
   defines(args: readonly Point[]): Judgment<{ kind: "defined" }>;
@@ -1687,7 +1688,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     return env;
   }
 
-  function admitKnown(target: Family, args: readonly (Point | undefined)[]) {
+  function admitKnown(target: Family, args: readonly (Point | undefined)[], quoteRanks: ReadonlyMap<number, bigint>) {
     if (!Array.isArray(args) || args.length !== target.formals.length) return stop("evaluation-error", "Incorrect partial argument count", target.node.span);
     const env = new Map<string, Descriptor>();
     const previous = checkingPartialAdmission;
@@ -1698,7 +1699,14 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const property = Object.getOwnPropertyDescriptor(args, index);
         if (!property || !("value" in property)) return stop("evaluation-error", "Expected a positional argument or an explicit unknown", node.span);
         const value = property.value as Point | undefined;
-        if (value === undefined) { deferred = true; continue; }
+        if (value === undefined) {
+          deferred = true;
+          const rank = quoteRanks.get(index);
+          if (rank !== undefined && (!allowsSort(domain, { bound: "Quote" }) || (domain.universe !== undefined && rank > domain.universe))) {
+            return { kind: "partial-admission" as const, admitted: false, deferred };
+          }
+          continue;
+        }
         const sort = sortOf(value);
         if (sort === undefined) return stop("evaluation-error", "Expected a point argument", node.span);
         if (typeof value === "bigint") boundedInteger(node, value);
@@ -1786,7 +1794,16 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         try { return observeAnnotation(args); }
         finally { checkingAnnotation = previous; }
       }),
-      admitsKnown: (args) => attempt(() => admitKnown(formed, args)),
+      closedDescriptorRank: () => attempt(() => {
+        // Observe rank only if the body can be evaluated without reading any
+        // caller argument or carrier. This does not admit a valuation or create a point.
+        const previous = formingConstant;
+        formingConstant = true;
+        try { return { kind: "rank", level: descriptorLevel(body.evaluate(new Map())) }; }
+        catch (error) { if (error !== notStatic) throw error; return { kind: "rank" }; }
+        finally { formingConstant = previous; }
+      }),
+      admitsKnown: (args, quoteRanks = new Map()) => attempt(() => admitKnown(formed, args, quoteRanks)),
       admits: (args) => attempt(() => ({ kind: "admission", admitted: admitSpecialized(args) !== undefined })),
       point: (args) => attempt(() => {
         requirePoint(node, body);

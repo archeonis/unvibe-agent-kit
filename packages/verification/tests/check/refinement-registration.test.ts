@@ -136,6 +136,7 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
       type A = Int end type
       type High = U₀ end type
       type Scoped(x:Restricted(Int,n=>n in Members(Int))) = x end type
+      type ScopedHigh(x:Restricted(Int,n=>n in Members(Int))) = U₀ end type
       type Strict(x:Restricted(Int,n=>n>1)) = x end type
     end module` }], resolver });
   assert.equal(loaded.status, "loaded");
@@ -144,6 +145,7 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
   const register = (name: string) => runtime.refinement({ id: name, abstract, concrete: {kind:"model",descriptor:{model,symbol:{module:"M",name},arguments:[1n]}},
     claim: {model,family:{module:"Refinement",name:"Included"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"}]}, evidenceSlots:[] });
   assert.throws(() => register("Strict"), {status:"invalid"});
+  assert.throws(() => register("ScopedHigh"), {status:"invalid", code:"shape"});
   const refinement = register("Scoped");
   const high = {...abstract, descriptor:{...abstract.descriptor,symbol:{module:"M",name:"High"}}};
   for (const [left, right] of [[high, refinement.declaration.concrete], [refinement.declaration.concrete, high]]) {
