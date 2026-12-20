@@ -66,10 +66,18 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Build and validate
+        shell: bash
+        env:
+          UNVIBE_TEST_OXLINT: ${{ github.workspace }}/node_modules/.bin/oxlint
         run: |
+          set -o pipefail
+          test -x "$UNVIBE_TEST_OXLINT"
+          npm run check:unvibe-parser -w @archeonis/unvibe-language
           npm run build
           git diff --exit-code HEAD
-          npm test
+          node scripts/audit-semantics.mjs --strict > "$RUNNER_TEMP/unvibe-formation.tsv"
+          npm test | tee "$RUNNER_TEMP/unvibe-workspace-tests.log"
+          node scripts/audit-test-run.mjs "$RUNNER_TEMP/unvibe-workspace-tests.log"
           npm run pack:check
       - name: Test clean tarball installation
         run: |
