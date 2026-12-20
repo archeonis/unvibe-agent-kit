@@ -63,6 +63,32 @@ test("registration and slot-admission: validate claims, endpoints and evidence s
   ] as const) assert.throws(() => register(overrides), (error) => error instanceof RefinementError && error.code === code);
 });
 
+test("registration does not reach the bound artifact acquisition capability", async (t) => {
+  // Use the same host assembly as createUnvibe, before an observation backend
+  // is needed. The spy replaces the capability that verification would use.
+  const { createRefinementHost } = await import(new URL("../../dist/refinement/registration.js", import.meta.url).href) as
+    typeof import("../../src/refinement/registration.ts");
+  const acquire = t.mock.fn(() => undefined);
+  const fingerprint = t.mock.fn(() => undefined);
+  const { registration, acquisition } = createRefinementHost({}, { acquire, fingerprint });
+  const loaded = await registration.load({ roots: [source], resolver });
+  assert.equal(loaded.status, "loaded");
+  const model = loaded.model.digest;
+  const ref = (name: string) => ({ model, symbol: {module:"M",name}, arguments:[] });
+  const abstract = {kind:"model",descriptor:ref("A")} as const;
+  const concrete = {kind:"artifact",descriptor:ref("C"),artifact:{locator:"never-executed.mjs",revision:"fixture",contentDigest:"fixture"},
+    adapter:{id:"fixture",digest:"fixture",target:"run"}} as const;
+  const binding = registration.refinement({ id:"artifact-before-acquisition", abstract, concrete,
+    claim:{model,family:{module:"Refinement",name:"ActualIncluded"},arguments:[{kind:"quote",endpoint:"abstract"},
+      {kind:"quote",endpoint:"concrete"},{kind:"evidence-point",slot:"actual"}]},
+    evidenceSlots:[{name:"actual",origin:"observation",type:ref("Observation")}] });
+  assert.deepEqual(registration.list(),[binding]);
+  assert.equal(acquire.mock.callCount(),0);
+  assert.equal(fingerprint.mock.callCount(),0);
+  acquisition.acquire();
+  assert.equal(acquire.mock.callCount(),1,"The host exposes the same acquisition capability to verification");
+});
+
 test("claim-correspondence: nested operation witnesses must use the registered endpoints", async () => {
   const uv = createUnvibe();
   const loaded = await uv.load({ roots: [source], resolver });
@@ -141,6 +167,9 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
       type BranchHigh(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else U₁ end type
       type BranchMixed(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else Int end type
       type NestedList(x:Restricted(Int,n=>n in Members(Int))) = List(if x=0 then U₀ else U₁) end type
+      type NestedVariant(x:Restricted(Int,n=>n in Members(Int))) = Variant("tag", if x=0 then Quote(U₀) else Quote(U₁)) end type
+      type NestedCarrier(x:Restricted(Int,n=>n in Members(Int))) = Variant("tag", if x in Members(Int) then Quote(U₀) else Quote(U₁)) end type
+      type NestedLet(x:Restricted(Int,n=>n in Members(Int))) = let value=if x=0 then Quote(U₀) else Quote(U₁) in Variant("tag",value) end type
       type NestedSet(x:Restricted(Int,n=>n in Members(Int))) = Set(if x=0 then U₀ else U₁) end type
       type NestedMap(x:Restricted(Int,n=>n in Members(Int))) = Map(Int,List(if x=0 then U₀ else U₁)) end type
       type NestedProduct(x:Restricted(Int,n=>n in Members(Int))) = product f:List(if x=0 then U₀ else U₁) end product end type
@@ -153,14 +182,15 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
   assert.equal(loaded.status, "loaded");
   const model = loaded.model.digest;
   const abstract = {kind:"model",descriptor:{model,symbol:{module:"M",name:"A"},arguments:[]}} as const;
-  const register = (name: string) => runtime.refinement({ id: name, abstract, concrete: {kind:"model",descriptor:{model,symbol:{module:"M",name},arguments:[1n]}},
+  const register = (name: string, value = 1n) => runtime.refinement({ id: name, abstract, concrete: {kind:"model",descriptor:{model,symbol:{module:"M",name},arguments:[value]}},
     claim: {model,family:{module:"Refinement",name:"Included"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"}]}, evidenceSlots:[] });
   assert.throws(() => register("Strict"), {status:"invalid"});
   assert.throws(() => register("ScopedHigh"), {status:"invalid", code:"shape"});
   assert.throws(() => register("BranchHigh"), {status:"invalid", code:"shape"});
-  for (const wrapper of ["List", "Set", "Map", "Product", "Sum", "Restricted", "Recursive", "Union"]) {
+  for (const wrapper of ["List", "Set", "Map", "Product", "Sum", "Restricted", "Recursive", "Union", "Variant", "Carrier", "Let"]) {
     assert.throws(() => register(`Nested${wrapper}`), {status:"invalid", code:"shape"}, wrapper);
   }
+  assert.throws(() => register("BranchMixed", 0n), {status:"invalid", code:"shape"});
   const mixed = register("BranchMixed");
   assert.ok(mixed.obligations.some(({kind}) => kind === "claim-admission"));
   assert.equal((await runtime.verify(mixed,{policy,plan:{kind:"complete-finite",inputs:[],scope:{carrier:setPoint([1n])}}})).status,"verified");

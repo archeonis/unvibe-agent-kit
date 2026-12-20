@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { encodePoint, identifyScope, languageRevision, pointKey, pointsEqual, RecordPoint, recordPoint, semanticEvaluatorRevision, setPoint, verifySelection,
   type EvaluationScope, type ModelLoadRequest, type Point, type VerificationReport } from "@archeonis/unvibe-language";
 import { createNodeAcquisition, validateAcquisitionResult, type NodeObservation, type NodeBuild, type NodeObservationAdapter } from "./node-acquisition.ts";
-import { createRegistration, RefinementError, type AdapterRef, type Refinement, type SlotValue, type TrustedClaim } from "./registration.ts";
+import { createRefinementHost, RefinementError, type AdapterRef, type Refinement, type SlotValue, type TrustedClaim } from "./registration.ts";
 
 export type VerificationPlan = Readonly<{ kind: "sample"; inputs: readonly Point[]; scope?: EvaluationScope; seed?: string; timeoutMs?: number }> |
   Readonly<{ kind: "complete-finite"; inputs: readonly Point[]; scope: EvaluationScope; timeoutMs?: number }> |
@@ -67,8 +67,7 @@ const resultKind = (report: VerificationReport) => report.status === "fault" ? "
 
 /** Host refinement and verification through the canonical Language evaluator. */
 export function createUnvibe(config: VerificationConfiguration = {}) {
-  const registration = createRegistration(config);
-  const node = config.node && createNodeAcquisition(config.node);
+  const { registration, acquisition: node } = createRefinementHost(config, config.node && createNodeAcquisition(config.node));
   const policies = new Map<string, TrustedVerificationPolicy>();
   for (const trusted of config.policies ?? []) {
     const { policy } = trusted;
