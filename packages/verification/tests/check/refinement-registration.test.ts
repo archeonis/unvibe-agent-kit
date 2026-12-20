@@ -55,6 +55,7 @@ test("registration and slot-admission: validate claims, endpoints and evidence s
     [{ claim: { ...claim, model: "wrong" } }, "model"],
     [{ abstract: { ...abstract, descriptor: ref("High") } }, "shape"],
     [{ evidenceSlots: [] }, "slot"],
+    [{ evidenceSlots: [{ ...base.declaration.evidenceSlots[0], type: ref("A") }] }, "slot"],
     [{ evidenceSlots: [...base.declaration.evidenceSlots, ...base.declaration.evidenceSlots] }, "slot"],
     [{ evidenceSlots: [{ ...base.declaration.evidenceSlots[0], origin: "witness" }] }, "slot"],
     [{ claim: { ...claim, arguments: [claim.arguments[1], claim.arguments[0], claim.arguments[2]] } }, "correspondence"],
@@ -139,6 +140,14 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
       type ScopedHigh(x:Restricted(Int,n=>n in Members(Int))) = U₀ end type
       type BranchHigh(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else U₁ end type
       type BranchMixed(x:Restricted(Int,n=>n in Members(Int))) = if x=0 then U₀ else Int end type
+      type NestedList(x:Restricted(Int,n=>n in Members(Int))) = List(if x=0 then U₀ else U₁) end type
+      type NestedSet(x:Restricted(Int,n=>n in Members(Int))) = Set(if x=0 then U₀ else U₁) end type
+      type NestedMap(x:Restricted(Int,n=>n in Members(Int))) = Map(Int,List(if x=0 then U₀ else U₁)) end type
+      type NestedProduct(x:Restricted(Int,n=>n in Members(Int))) = product f:List(if x=0 then U₀ else U₁) end product end type
+      type NestedSum(x:Restricted(Int,n=>n in Members(Int))) = sum Low:Int, High:List(if x=0 then U₀ else U₁) end sum end type
+      type NestedRestricted(x:Restricted(Int,n=>n in Members(Int))) = Restricted(List(if x=0 then U₀ else U₁),items=>Unit) end type
+      type NestedRecursive(x:Restricted(Int,n=>n in Members(Int))) = recursive R . sum Stop:List(if x=0 then U₀ else U₁),Next:R end sum end type
+      type NestedUnion(x:Restricted(Int,n=>n in Members(Int))) = Union(Int,List(if x=0 then U₀ else U₁)) end type
       type Strict(x:Restricted(Int,n=>n>1)) = x end type
     end module` }], resolver });
   assert.equal(loaded.status, "loaded");
@@ -149,6 +158,9 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
   assert.throws(() => register("Strict"), {status:"invalid"});
   assert.throws(() => register("ScopedHigh"), {status:"invalid", code:"shape"});
   assert.throws(() => register("BranchHigh"), {status:"invalid", code:"shape"});
+  for (const wrapper of ["List", "Set", "Map", "Product", "Sum", "Restricted", "Recursive", "Union"]) {
+    assert.throws(() => register(`Nested${wrapper}`), {status:"invalid", code:"shape"}, wrapper);
+  }
   const mixed = register("BranchMixed");
   assert.ok(mixed.obligations.some(({kind}) => kind === "claim-admission"));
   assert.equal((await runtime.verify(mixed,{policy,plan:{kind:"complete-finite",inputs:[],scope:{carrier:setPoint([1n])}}})).status,"verified");
