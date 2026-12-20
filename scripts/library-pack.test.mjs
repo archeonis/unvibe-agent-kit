@@ -73,11 +73,13 @@ test("install the public packages and validate and check canonical entries in a 
       assert.deepEqual(error.failure, { kind: "mismatch", stage, expected: false, observed: true });
       return true;
     };
-    const leaves = (node) => node.kind === "token" ? [node.text] : node.children.flatMap(leaves);
     const observations = (accept) => ({
       expected: () => false,
-      specification: ({ spec, target }) => {
-        assert.deepEqual(leaves(target.syntax), ["type", "Admit", "(", "input", ":", "Int", ")", "=", "input", "belongs", "to", "Bounds", ".", "Size", "end", "type"]);
+      specification: ({ spec, targetAst }) => {
+        assert.equal(targetAst.kind, "type");
+        assert.equal(targetAst.name.name, "Admit");
+        assert.equal(targetAst.body.kind, "binary");
+        assert.equal(targetAst.body.operator, "belongs to");
         const oracle = compileV8Declaration(spec, findDeclaration(spec, ["Bounds", "Size"]).id);
         assert.equal(oracle.kind, "formed");
         const result = oracle.member([], 5n);

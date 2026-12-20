@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { loadSpecification, type Declaration } from "@archeonis/unvibe-language";
+import { loadSpecification, type AstDeclaration } from "@archeonis/unvibe-language";
 import { scanVerificationAnnotations, type VerificationAnnotation } from "./annotation-scanner.ts";
 import { describeComparison } from "../specification/declaration-reference.ts";
 import { bindNodeTest } from "../bindings/node/node-test-binding.ts";
@@ -40,11 +40,12 @@ export async function deriveAnnotatedRelations(settings: AnnotatedSettings = {})
   const specification = { projectRoot: specificationRoot, specification: entries, moduleSources: new Map(Object.entries(settings.moduleSources ?? {})) };
   const model = await loadSpecification(specification);
   const entryFiles = new Set(model.entries);
-  const declarations = new Map<string, { declaration: Declaration; entry: string }>();
+  const declarations = new Map<string, { declaration: AstDeclaration; entry: string; segments: readonly [string, string] }>();
   for (const file of model.files) {
     if (!entryFiles.has(file.path)) continue;
-    for (const declaration of file.declarations) {
-      if (declaration.kind !== "module") declarations.set(declaration.segments.join("."), { declaration, entry: file.path });
+    for (const module of file.ast.modules) for (const declaration of module.declarations) {
+      const segments = [module.name.name, declaration.name.name] as const;
+      declarations.set(segments.join("."), { declaration, entry: file.path, segments });
     }
   }
   const byModule = new Map<string, { obligations: ObligationDefinition[]; subject: Set<string> }>();
@@ -73,8 +74,8 @@ export async function deriveAnnotatedRelations(settings: AnnotatedSettings = {})
       if (!found) throw new Error(`${annotation.file}:${annotation.line}: @unvibe-verifies ${target} names no declaration in the specification entries`);
       const id = `conformance:${found.declaration.id}`;
       if (!conformance.has(id)) {
-        conformance.set(id, { module: found.declaration.segments[0], definition: { id, statement: `Observed behavior corresponds to ${target}: ${describeComparison(found.declaration)}`,
-          declaration: { ...specification, specification: entries, entry: found.entry, target: found.declaration.segments as [string, string] } } });
+        conformance.set(id, { module: found.segments[0], definition: { id, statement: `Observed behavior corresponds to ${target}: ${describeComparison(found.declaration)}`,
+          declaration: { ...specification, specification: entries, entry: found.entry, target: found.segments } } });
       }
       collect(id, annotation);
     }

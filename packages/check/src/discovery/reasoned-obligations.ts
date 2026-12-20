@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { loadSpecification, rules, type Specification } from "@archeonis/unvibe-language";
+import { loadSpecification, type Specification } from "@archeonis/unvibe-language";
 import type { DeclarationReference } from "../specification/declaration-reference.ts";
 import type { ObligationDefinition } from "../core/obligation.ts";
 
@@ -29,12 +29,12 @@ export function reasonedObligationsFor(model: Specification, options: ReasonedOb
   const result: ObligationDefinition[] = [];
   for (const file of model.files) {
     if (!entries.has(file.path)) continue;
-    for (const declaration of file.declarations) {
-      if (declaration.kind === "module") continue;
-      const reference = { projectRoot, specification: model.entries, moduleSources, entry: file.path, target: declaration.segments };
-      if (rules(declaration.syntax, "valueExpression").length) result.push({ id: `reasoning:${declaration.id}`, kind: "reasoned", declaration: reference,
+    for (const module of file.ast.modules) for (const declaration of module.declarations) {
+      const segments = [module.name.name, declaration.name.name] as const;
+      const reference = { projectRoot, specification: model.entries, moduleSources, entry: file.path, target: segments };
+      if (declaration.result) result.push({ id: `reasoning:${declaration.id}`, kind: "reasoned", declaration: reference,
         statement: "For every admitted argument assignment, the body denotes a defined point that belongs to the annotated result domain." });
-      if (pending.delete(declaration.segments.join("."))) result.push({ id: `truth:${declaration.id}`, kind: "reasoned", declaration: reference,
+      if (pending.delete(segments.join("."))) result.push({ id: `truth:${declaration.id}`, kind: "reasoned", declaration: reference,
         statement: "Review that the selected declaration denotes a true truth domain for the intended arguments and scope." });
     }
   }
