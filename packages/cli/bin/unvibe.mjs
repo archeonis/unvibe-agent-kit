@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 
 const help = `Usage: unvibe <command>
 
-  validate [--semantics] [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
+  validate [--semantics] [--json] [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
   parse FILE ...  (syntax only)
   obligations list [--json] [--details]
   obligations status [--json] [--allow-unbound]
@@ -17,16 +17,17 @@ verification. Use truthClaims to select truth claims.
 An obligations.config.{mjs,js,mts,ts} module, if present, replaces this derivation.`;
 
 const [command, ...args] = process.argv.slice(2);
+let validationFailure;
 try {
   if (command === undefined || command === "--help" || command === "-h") console.log(help);
   else if (command === "validate") {
     const { values } = parseArgs({ args, options: {
-      semantics: { type: "boolean" }, root: { type: "string" }, entry: { type: "string", multiple: true },
+      semantics: { type: "boolean" }, json: { type: "boolean" }, root: { type: "string" }, entry: { type: "string", multiple: true },
       "module-source": { type: "string", multiple: true }, help: { type: "boolean", short: "h" },
     } });
     if (values.help) console.log(help);
     else {
-      const { validateProject, validateFormation } = await import("@archeonis/unvibe-language");
+      const { validateProject, validateFormation, SpecificationError, SpecificationSyntaxError } = await import("@archeonis/unvibe-language");
       const moduleSources = new Map();
       for (const mapping of values["module-source"] ?? []) {
         const separator = mapping.indexOf("=");
@@ -34,15 +35,28 @@ try {
         if (separator <= 0 || !mapping.slice(separator + 1) || moduleSources.has(name)) throw new Error(`Invalid or repeated --module-source: ${mapping}`);
         moduleSources.set(name, mapping.slice(separator + 1));
       }
-      const graph = await validateProject({ projectRoot: values.root, entries: values.entry, moduleSources });
+      let graph;
+      try { graph = await validateProject({ projectRoot: values.root, entries: values.entry, moduleSources }); }
+      catch (error) {
+        if (values.json) validationFailure = { phase: error instanceof SpecificationSyntaxError ? "syntax" : "load-or-link", status: "error",
+          diagnostic: { kind: error instanceof SpecificationError ? "invalid-source" : "execution-fault",
+            reason: error instanceof Error ? error.message : String(error), ...(error instanceof SpecificationError ? { span: error.span } : {}) } };
+        throw error;
+      }
       if (values.semantics) {
         const { formed, diagnostics } = validateFormation(graph);
-        for (const { diagnostic: { kind, reason, span } } of diagnostics) {
-          console.error(`${span.file}:${span.start.line}:${span.start.column}: ${kind}: ${reason}`);
+        if (values.json) {
+          console.log(JSON.stringify({ phase: "formation", status: diagnostics.length ? "diagnostics" : "formed", entries: graph.entries, formed, diagnostics }));
+          if (diagnostics.length) process.exitCode = 1;
+        } else {
+          for (const { diagnostic: { kind, reason, span } } of diagnostics) {
+            console.error(`${span.file}:${span.start.line}:${span.start.column}: ${kind}: ${reason}`);
+          }
+          if (diagnostics.length) throw new Error(`formation incomplete: ${formed} formed, ${diagnostics.length} diagnostic(s).`);
+          console.log(`Formed ${formed} declaration(s) in the supported fragment (contracts and claims not evaluated).`);
         }
-        if (diagnostics.length) throw new Error(`formation incomplete: ${formed} formed, ${diagnostics.length} diagnostic(s).`);
-        console.log(`Formed ${formed} declaration(s) in the supported fragment (contracts and claims not evaluated).`);
-      } else {
+      } else if (values.json) console.log(JSON.stringify({ phase: "linkage", status: "linked", entries: graph.entries }));
+      else {
         const checks = "syntax, linkage and structural checks only";
         console.log(`Validated ${graph.entries.length} specification entr${graph.entries.length === 1 ? "y" : "ies"} (${checks}).`);
       }
@@ -63,6 +77,7 @@ try {
   } else throw new Error(`Unknown command: ${command}`);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
-  console.error(command === "validate" ? message : `unvibe: ${message}`);
+  if (validationFailure) console.log(JSON.stringify(validationFailure));
+  else console.error(command === "validate" ? message : `unvibe: ${message}`);
   process.exitCode = 1;
 }

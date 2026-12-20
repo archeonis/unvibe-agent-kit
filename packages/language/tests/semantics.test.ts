@@ -494,3 +494,27 @@ test("fold infers the element shape of an empty accumulator and retains order", 
     assert.deepEqual(gather.point([listPoint(items)]), { kind: "point", value: BigInt(new Set(items).size) });
   }));
 });
+
+
+test("nested membership shares its budget and resets between judgments", async (t) => {
+  const prepare = await compile(t, `type Matrix = List(List(Int)) end type
+  type Sized(xs:Matrix):Int = cardinality(xs) end type
+  type Safe(xs:Matrix) = Never and 0=cardinality(xs) end type`);
+  const matrix = prepare("Matrix"), sized = prepare("Sized"), safe = prepare("Safe");
+  assert.equal(matrix.kind, "formed");
+  assert.equal(sized.kind, "formed");
+  assert.equal(safe.kind, "formed");
+  fc.assert(fc.property(fc.bigInt({ min: -10n, max: 10n }), (n) => {
+    const inner = listPoint(Array<bigint>(1000).fill(n));
+    const large = listPoint(Array(201).fill(inner));
+    const failure = matrix.member([], large);
+    assert.equal(failure.kind, "exhausted");
+    assert.equal(failure.span.file, "main.uv");
+    assert.equal(safe.truth([large]).kind, "exhausted");
+    assert.deepEqual(matrix.member([], listPoint([inner])), { kind: "membership", member: true });
+  }), { numRuns: 4 });
+  const faulty = new Proxy([listPoint([])], { getOwnPropertyDescriptor() { throw new Error("host fault"); } });
+  assert.equal(sized.point(faulty).kind, "execution-fault");
+  assert.equal(sized.point([true]).kind, "evaluation-error");
+  assert.deepEqual(sized.point([listPoint([])]), { kind: "point", value: 0n });
+});

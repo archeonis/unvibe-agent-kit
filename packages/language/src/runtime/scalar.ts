@@ -3,6 +3,7 @@ import { SemanticStop, stop, type SemanticDiagnostic } from "../core/diagnostics
 import { atStart, type Span, type Specification } from "../core/model.ts";
 import { indexSpecification, referenceKey } from "../core/specification-index.ts";
 import { CollectionPoint, DuplicateMapKeyError, MapPoint, OpaqueQuoteError, QuotedPoint, PointKeyBudgetError, RecordPoint, VariantPoint, listPoint, pointKey, pointsEqual, setPoint, unit, type Point } from "../core/values.ts";
+import { charge, currentLocation, withBudget } from "./budget.ts";
 
 export type { ScalarPoint } from "../core/values.ts";
 export type ScalarSort = "Int" | "String" | "Bool" | "Null" | "Unit";
@@ -72,22 +73,26 @@ function truthResult(node: Located, result: Truth): Descriptor {
 function allMembers<T>(items: Iterable<T>, check: (item: T) => boolean): boolean {
   let result: Truth = true;
   for (const item of items) result = and(result, observeTruth(() => check(item)));
-  return result === undefined ? stop("undefined", "Membership is undefined", membershipSpan) : result;
+  return result === undefined ? stop("undefined", "Membership is undefined", currentLocation(membershipSpan)) : result;
 }
 const membershipSpan = atStart("<membership>");
 function member(value: Point, descriptor: Descriptor): boolean {
+  return charge(undefined, () => checkMember(value, descriptor));
+}
+function checkMember(value: Point, descriptor: Descriptor): boolean {
+  if (typeof value === "bigint") boundedInteger({ span: currentLocation(membershipSpan) }, value);
   if (descriptor.kind === "point") return pointsEqual(value, descriptor.value);
   if (descriptor.unfold) return descriptor.unfold(value);
   if (descriptor.parts) {
     if (descriptor.combine === "union") {
       let verdict: Truth = false;
       for (const part of descriptor.parts) verdict = or(verdict, observeTruth(() => member(value, part)));
-      return verdict === undefined ? undefinedAt({ span: membershipSpan }, "Union membership is undefined") : verdict;
+      return verdict === undefined ? undefinedAt({ span: currentLocation(membershipSpan) }, "Union membership is undefined") : verdict;
     }
     if (descriptor.combine === "difference") {
       const [base, excluded] = descriptor.parts;
       const verdict = and(observeTruth(() => member(value, base)), not(observeTruth(() => member(value, excluded))));
-      return verdict === undefined ? undefinedAt({ span: membershipSpan }, "Difference membership is undefined") : verdict;
+      return verdict === undefined ? undefinedAt({ span: currentLocation(membershipSpan) }, "Difference membership is undefined") : verdict;
     }
     return allMembers(descriptor.parts, (part) => member(value, part));
   }
@@ -110,6 +115,9 @@ const quotedDescriptors = new WeakMap<QuotedPoint, { descriptor: Descriptor; sha
 const max = (a: bigint, b: bigint) => a > b ? a : b;
 const pointLevels = new WeakMap<object, bigint>();
 function pointLevel(value: Point, depth = 0): bigint {
+  return charge(undefined, () => computePointLevel(value, depth));
+}
+function computePointLevel(value: Point, depth: number): bigint {
   if (depth >= 192) throw new PointKeyBudgetError();
   if (value === null || typeof value !== "object") return 0n;
   const known = pointLevels.get(value);
@@ -125,6 +133,9 @@ function pointLevel(value: Point, depth = 0): bigint {
   return level;
 }
 function descriptorLevel(value: Descriptor, graph = new Set<symbol>()): bigint {
+  return charge(undefined, () => computeDescriptorLevel(value, graph));
+}
+function computeDescriptorLevel(value: Descriptor, graph: Set<symbol>): bigint {
   if (value.kind === "point") return pointLevel(value.value);
   if (value.recursive) {
     const { id, resolve } = value.recursive;
@@ -152,6 +163,9 @@ function frameKey(tag: string, parts: readonly string[]): string {
   return tag + encoded.join("");
 }
 function descriptorKey(value: Descriptor, graph: readonly symbol[] = []): string {
+  return charge(undefined, () => computeDescriptorKey(value, graph));
+}
+function computeDescriptorKey(value: Descriptor, graph: readonly symbol[]): string {
   const childKey = (child: Descriptor) => descriptorKey(child, graph);
   if (value.kind === "domain" && value.recursive) {
     const index = graph.lastIndexOf(value.recursive.id);
@@ -402,6 +416,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   }
   function expressionIdentity(root: CallArgument, env: Env, parameters: readonly string[], key: (value: Descriptor) => string): string {
     function encode(node: CallArgument, bindings: readonly string[]): string {
+      return charge(node.span, () => encodeNode(node, bindings));
+    }
+    function encodeNode(node: CallArgument, bindings: readonly string[]): string {
       const child = (value: CallArgument) => encode(value, bindings);
       if (node.kind === "identifier" || node.kind === "projection") {
         const head = node.kind === "identifier" ? node : node.base;
@@ -466,22 +483,24 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   function descendant(plan: Plan, parent: Plan): Plan {
     return parent.origin ? { ...plan, origin: { family: parent.origin.family, strict: true } } : plan;
   }
-  let depth = 0;
-  let steps = 0;
   function budget<T>(node: Located, run: () => T): T {
-    if (++steps > 200_000 || depth >= 192) return stop("exhausted", "Formation or evaluation budget exhausted", node.span);
-    depth++;
-    try { return run(); } finally { depth--; }
+    return charge(node.span, () => {
+      try { return run(); } catch (error) {
+        if (error instanceof OpaqueQuoteError) return stop("unsupported", error.message, node.span);
+        if (error instanceof DuplicateMapKeyError) return stop("invalid-model", error.message, node.span);
+        if (error instanceof PointKeyBudgetError) return stop("exhausted", error.message, node.span);
+        throw error;
+      }
+    });
   }
   function attempt<T>(work: () => T): Judgment<T> {
-    steps = 0;
-    try { return work(); } catch (error) {
-      if (error instanceof SemanticStop) return error.diagnostic.span === membershipSpan ? { ...error.diagnostic, span } : error.diagnostic;
-      if (error instanceof OpaqueQuoteError) return { kind: "unsupported", reason: error.message, span };
-      if (error instanceof DuplicateMapKeyError) return { kind: "invalid-model", reason: error.message, span };
-      if (error instanceof PointKeyBudgetError) return { kind: "exhausted", reason: error.message, span };
-      throw error;
-    }
+    const location = declarations.get(declarationId)?.span ?? span;
+    return withBudget(location, () => {
+      try { return budget({ span: location }, work); } catch (error) {
+        if (error instanceof SemanticStop) return error.diagnostic;
+        return { kind: "execution-fault", reason: "Unexpected failure while evaluating the judgment or reading a host value", span: location };
+      }
+    });
   }
   function plan(node: Located, bound: Bound, isPoint: boolean, comparable: boolean, run: Plan["evaluate"], element?: Shape["element"], fields?: Shape["fields"], key?: Shape, quoted?: DescriptorShape, universe?: bigint, ceiling?: bigint): Plan {
     return { bound, point: isPoint, comparable, element, fields, key, quoted, universe, ceiling, evaluate: (env) => budget(node, () => run(env)) };
