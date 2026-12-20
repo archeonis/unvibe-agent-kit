@@ -1,6 +1,6 @@
 # Refinement migration acceptance record
 
-The implementation and installed distribution were audited at `22f40e9` (candidate 0.3 migration). The audit started and ended with a clean worktree. This records the repository checks, not publication or independent approval. See the [implementation plan](REFINEMENT-IMPLEMENTATION-PLAN.md), [language reference](packages/language/reference/README.md), [migration instructions](packages/language/reference/migration.md), and [host API](packages/language/reference/typescript-api.md). The [earlier validation report](packages/language/SEMANTIC-VALIDATION-STATUS.md) is historical.
+The implementation and installed distribution were audited at `b1c5572` (candidate 0.3 migration). The audit started and ended with a clean worktree. This records the repository checks, not publication or independent approval. See the [implementation plan](REFINEMENT-IMPLEMENTATION-PLAN.md), [language reference](packages/language/reference/README.md), [migration instructions](packages/language/reference/migration.md), and [host API](packages/language/reference/typescript-api.md). The [earlier validation report](packages/language/SEMANTIC-VALIDATION-STATUS.md) is historical.
 
 ## Acceptance by task
 
@@ -10,7 +10,7 @@ The commit column identifies the implementation or test change; the fixture colu
 | --- | --- | --- |
 | 01 — Inventory | `2ec1150` | [Migration inventory](packages/language/tests/fixtures/refinement-migration/INVENTORY.md), [candidate manifest](packages/language/tests/fixtures/refinement-migration/bundle.json), and [constructive baseline](packages/language/tests/fixtures/refinement-migration/constructive-baseline.json): 15 sources, 240 declarations, 165 library exports, 112 old annotations, and recorded trust/claim boundaries. |
 | 02 — Syntax | `9d72b27` | [AST tests](packages/language/tests/ast.test.ts) distinguish annotation kinds and spans, preserve binder syntax, and reject the versioned suffix. Comparison with the old AST accounted for all 112 constructive annotations before library replacement. ANTLR regeneration passed. |
-| 03 — Annotation judgments | `f6a1175` | [Annotation fixtures](packages/language/tests/annotation-contracts.test.ts) check actual counterexamples outside the carrier, scope-relative inclusion, vacuity, dependent admission, budget/undefinedness, and smaller recursive prerequisites. CLI scaffold and point oracle reject inclusion-only annotations. |
+| 03 — Annotation judgments | `f6a1175`, `8275603` | [Annotation fixtures](packages/language/tests/annotation-contracts.test.ts) check actual counterexamples outside the carrier, scope-relative inclusion, vacuity, dependent admission, budget/undefinedness, and smaller recursive prerequisites. [Endpoint quote regressions](packages/verification/tests/check/refinement-registration.test.ts) preserve the same prerequisites through claim instantiation and report them for valid cases. CLI scaffold and point oracle reject inclusion-only annotations. |
 | 04 — Candidate bundle | `5aef55d` | `node scripts/audit-semantics.mjs --strict` matches the shipped paths, counts and exports and reports 240/240 formed. [Generated refinement fixtures](packages/language/tests/refinement-library.test.ts) check witness orientation, outcome coverage and exact assignment labels. Removed modules are absent from installed tarballs. |
 | 05 — Contextual formation | `07cd3c3` | [Semantic regressions](packages/language/tests/semantics.test.ts) check conflicting and inferred contexts, typed consumers, conditional branches, accumulators, dependent projections, quote ranks and carrier-independent formation. |
 | 06 — Termination and identity | `beb3695` | [Generated size-change tests](packages/language/tests/size-change.test.ts) exercise permutations, independently decreasing threads and unsafe cycles. Semantic tests exercise structural graph equivalence and changed labels/closures; evaluation and identity budget exhaustion are non-conclusive. |
@@ -18,23 +18,27 @@ The commit column identifies the implementation or test change; the fixture colu
 | 08 — Point transport and scope | `9a92e6b` | [Point transport properties](packages/language/tests/point-codec.test.ts) cover exact integers and UTF-16, canonical unordered structures, malformed/duplicate input, quote identity and rank, and scope/catalog identity independent of actual membership. |
 | 09 — Registration | `6be6e39` | [Registration tests](packages/verification/tests/check/refinement-registration.test.ts) register model and artifact endpoints without executing them, reject wrong arity, rank, slots and operation orientation, and re-check nested endpoint correspondence when evidence arrives. |
 | 10 — Node acquisition | `9fe591d` | [Acquisition tests](packages/verification/tests/check/node-acquisition.test.ts) execute pinned synchronous and asynchronous builds, compare real results independently, reproduce receipts, reject source/build/adapter/export drift, and distinguish target throws, timeouts and harness faults. |
-| 11 — Policy verification | `b0cdd24` | [Live refinement tests](packages/verification/tests/check/refinement-verification.test.ts) show sample, refutation, incomplete, invalid, fault and scoped verdicts; omissions and unavailable providers fail closed. Operation witnesses use acquired outcomes, not supplied concrete outcomes. |
+| 11 — Policy verification | `b0cdd24`, `8275603` | [Live refinement tests](packages/verification/tests/check/refinement-verification.test.ts) show sample, refutation, incomplete, invalid, fault and scoped verdicts; omissions and unavailable providers fail closed. Operation witnesses use acquired outcomes, not supplied concrete outcomes. The runtime cannot verify a claim by losing an unaccepted premise while materializing a quoted operand. |
 | 12 — Equivalence and coverage | `54f6745` | [Equivalence tests](packages/language/tests/equivalence.test.ts) confirm both directions and check distinguishing points independently. `npm run test:acceptance` requires 34 normative cases, 32 boundary checks and five named selections; [the manifest](packages/language/tests/fixtures/refinement-migration/acceptance.json) classifies all 240 declarations. |
 | 13 — Evidence lifecycle | `57931e0` | [Evidence drift tests](packages/verification/tests/check/refinement-evidence.test.ts) mutate each tracked input independently, preserve unrelated reviews, bind the review to receipts, reject legacy locks, and avoid writing a current record after mid-run drift. Sample evidence remains open. |
-| 14 — Public cutover | `47e7e6f` | The [installed consumer](scripts/library-pack.test.mjs) type-checks retained public subpaths, compiles and executes a TS export, compares CLI and library reports, and proves the former package cannot resolve and Language has one runtime instance. `npm run validate` scans the workspace, generated code, skills and CI for old package identities. |
-| 15 — Distribution audit | `22f40e9` | [Final command results](#reproduce-the-final-audit): 241 workspace tests and one offline tarball integration test, zero failures or skips. The installed consumer distinguishes a successful sample from a scoped verification and reviews recorded receipts. |
+| 14 — Public cutover | `47e7e6f`, `b1c5572` | The [installed consumer](scripts/library-pack.test.mjs) type-checks retained public subpaths, compiles and executes synchronous and asynchronous TS exports, compares all seven CLI and library reports (including sample and scoped completion), and proves the former package cannot resolve and Language has one runtime instance. `npm run validate` scans the workspace, generated code, skills and CI for old package identities. |
+| 15 — Distribution audit | `22f40e9`, `b1c5572` | [Final command results](#reproduce-the-final-audit): 242 workspace tests and one offline tarball integration test, zero failures or skips. The installed consumer distinguishes all required verdicts and reviews recorded receipts. CI provisions the lock-pinned Oxlint and runs an audit that rejects a missing suite, duplicate statistic or any skipped test. |
 | 16 — Closure | [This record](#acceptance-by-task) | The record's own commit is discoverable with `git log -1 -- REFINEMENT-ACCEPTANCE.md`. The 16 rows, repository links, historical report pointer, and clean worktree were checked after writing. |
 
 ## Reproduce the final audit
 
-The audit used Node.js 26.15.0 and an installed Oxlint 1.98.0 binary. Set `UNVIBE_TEST_OXLINT` to the absolute path of that binary so the Oxlint integration runs rather than skips. On a prepared offline cache, use:
+The audit used Node.js 26.15.0 and the lock-pinned Oxlint 1.98.0 binary. CI and the local audit set `UNVIBE_TEST_OXLINT` to the workspace binary. On a prepared offline cache, use:
 
 ```sh
+set -euo pipefail
 npm ci --offline --ignore-scripts --no-audit --no-fund
 npm run check:unvibe-parser -w @archeonis/unvibe-language
 npm run build
 node scripts/audit-semantics.mjs --strict
-UNVIBE_TEST_OXLINT=/absolute/path/to/oxlint npm test
+export UNVIBE_TEST_OXLINT="$PWD/node_modules/.bin/oxlint"
+test -x "$UNVIBE_TEST_OXLINT"
+npm test | tee /tmp/unvibe-workspace-tests.log
+node scripts/audit-test-run.mjs /tmp/unvibe-workspace-tests.log
 npm run pack:check
 npm run prepare:pack-cache
 npm run test:pack
@@ -42,7 +46,7 @@ git diff --check
 git status --porcelain
 ```
 
-All commands succeeded in the final audit (`bb585b278`). `npm test` comprises 159 language tests, 5 CLI tests, 71 verification tests and 6 scenarios. The independent acceptance inventory run within it reported all 34 minimum cases, 32 registry boundaries and five selected bundled declarations; it rejects missing, skipped or duplicate required test IDs. `npm run test:pack` installed the four local tarballs and passed its integration test, including an independently supported finite verification and a reviewed artifact obligation. The published package names and exact dependency pins were inspected locally; nothing was pushed or published.
+All commands succeeded in the final audit (`bbb084c02`). `npm test` comprises 159 language tests, 5 CLI tests, 72 verification tests and 6 scenarios. The independent acceptance inventory run within it reported all 34 minimum cases, 32 registry boundaries and five selected bundled declarations; it rejects missing, skipped or duplicate required test IDs. `npm run test:pack` installed the four local tarballs and passed its integration test, including an independently supported finite verification and a reviewed artifact obligation. The published package names and exact dependency pins were inspected locally; nothing was pushed or published.
 
 ## Evidence boundaries and deferred work
 
