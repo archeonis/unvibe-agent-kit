@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import fc from "fast-check";
-import { compileDeclaration, findDeclaration, loadSpecification, listPoint, pointsEqual, recordPoint, setPoint, unit } from "@archeonis/unvibe-language";
+import { compileDeclaration, findDeclaration, loadSpecification, listPoint, mapPoint, pointsEqual, recordPoint, setPoint, unit, variantPoint } from "@archeonis/unvibe-language";
 
 async function compile(t: TestContext, source: string) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-semantics-"));
@@ -100,7 +100,7 @@ test("finite collection expressions agree with independent set and list models",
   type Same(a:Set(Int), b:Set(Int)) = a = b end type
   type Literal = set[1, 1, 2] end type
   type Empty = forall x in [] where x >= 0 end forall end type
-  type Unsupported = Map(Int,Int) end type`);
+  type Unsupported = Map(Int, k => Int) end type`);
   const formed = (name: string) => {
     const result = prepare(name);
     assert.equal(result.kind, "formed");
@@ -193,4 +193,56 @@ test("structured comprehensions, set operations and nested membership use point 
     assert.deepEqual(matrix.member([], listPoint([listPoint(ns)])), { kind: "membership", member: true });
     assert.deepEqual(matrix.member([], listPoint([setPoint(ns)])), { kind: "membership", member: false });
   }));
+});
+
+
+test("maps use structural keys and expose typed entries", async (t) => {
+  const prepare = await compile(t, `type Key = product id:Int end product end type
+  type State = Map(Key,Int) end type
+  type Has(m:State,k:Key) = k in m end type
+  type Increment(m:State):State = collect map e in entries(m) yield e.key -> e.value + 1 end collect end type
+  type Keys(m:State):Set(Key) = keys(m) end type
+  type Dup = map record id:1 end record -> 1, record id:1 end record -> 2 end map end type`);
+  const formed = (name: string) => {
+    const result = prepare(name);
+    assert.equal(result.kind, "formed");
+    return result;
+  };
+  const has = formed("Has"), increment = formed("Increment"), keys = formed("Keys");
+  fc.assert(fc.property(fc.uniqueArray(fc.bigInt({ min: -50n, max: 50n })), fc.bigInt(), (ids, sought) => {
+    const input = mapPoint(ids.map((id) => [recordPoint({ id }), -id]));
+    assert.deepEqual(has.truth([input, recordPoint({ id: sought })]), { kind: "truth", value: ids.includes(sought) });
+    const changed = increment.point([input]);
+    assert.equal(changed.kind, "point");
+    assert.ok(pointsEqual(changed.value, mapPoint(ids.toReversed().map((id) => [recordPoint({ id }), 1n-id]))));
+    const actualKeys = keys.point([input]);
+    assert.equal(actualKeys.kind, "point");
+    assert.ok(pointsEqual(actualKeys.value, setPoint(ids.map((id) => recordPoint({ id })))));
+  }));
+  assert.equal(formed("Dup").point([]).kind, "invalid-model");
+});
+
+test("sum membership and match preserve labels and bind the selected payload", async (t) => {
+  const prepare = await compile(t, `type Next = sum Keep:Unit, Replace:product count:Int end product end sum end type
+  type Action(n:Int):Next = if n < 0 then Variant("Keep",unit) else Variant("Replace",record count:n end record) end type
+  type Apply(n:Int, move:Next):Int = match move case Keep then n end case case Replace(state) then state.count end case end match end type
+  type Changes(move:Next) = TagIs(move,"Replace") end type
+  type Missing(move:Next) = match move case Keep then 0 end case end match end type`);
+  const formed = (name: string) => {
+    const result = prepare(name);
+    assert.equal(result.kind, "formed");
+    return result;
+  };
+  const action = formed("Action"), apply = formed("Apply"), changes = formed("Changes");
+  fc.assert(fc.property(fc.bigInt({ min: -100n, max: 100n }), fc.bigInt(), (n, current) => {
+    const result = action.point([n]);
+    assert.equal(result.kind, "point");
+    const expected = n < 0n ? variantPoint("Keep", unit) : variantPoint("Replace", recordPoint({ count: n }));
+    assert.ok(pointsEqual(result.value, expected));
+    assert.deepEqual(action.accepts([n], result.value), { kind: "membership", member: true });
+    assert.deepEqual(action.accepts([n], variantPoint("Replace", recordPoint({ count: "wrong" }))), { kind: "membership", member: false });
+    assert.deepEqual(apply.point([current, result.value]), { kind: "point", value: n < 0n ? current : n });
+    assert.deepEqual(changes.truth([result.value]), { kind: "truth", value: n >= 0n });
+  }));
+  assert.equal(prepare("Missing").kind, "unsupported");
 });
