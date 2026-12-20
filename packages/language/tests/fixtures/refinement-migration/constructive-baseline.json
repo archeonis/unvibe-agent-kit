@@ -1,0 +1,280 @@
+{
+  "baseline": "23ea1dc",
+  "files": [
+    {
+      "path": "evals/fixtures/checkout/spec/checkout.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": []
+    },
+    {
+      "path": "evals/fixtures/models/spec/contradiction.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": []
+    },
+    {
+      "path": "evals/fixtures/wallet/spec/wallet.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": []
+    },
+    {
+      "path": "packages/check/examples/alternates/bounds-tightened.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": []
+    },
+    {
+      "path": "packages/check/examples/spec/bounds.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": []
+    },
+    {
+      "path": "packages/check/examples/spec/queue.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": []
+    },
+    {
+      "path": "packages/language/examples/account.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "AccountExample.Withdrawal",
+        "AccountExample.Inc",
+        "AccountExample.AccountGraph",
+        "AccountExample.ProgressClaim"
+      ]
+    },
+    {
+      "path": "packages/language/examples/choice.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "ChoiceExample.Protocol",
+        "ChoiceExample.ObserverClaim",
+        "ChoiceExample.Coordinator",
+        "ChoiceExample.Client",
+        "ChoiceExample.Bystander"
+      ]
+    },
+    {
+      "path": "packages/language/examples/component.uv",
+      "disposition": "remove-in-task-04",
+      "declarations": [
+        "ComponentExample.Inventory",
+        "ComponentExample.API",
+        "ComponentExample.Snapshot",
+        "ComponentExample.Design",
+        "ComponentExample.Model",
+        "ComponentExample.Checked"
+      ]
+    },
+    {
+      "path": "packages/language/examples/core.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "CoreExample.Identity",
+        "CoreExample.SelectType",
+        "CoreExample.ExtendedPerson",
+        "CoreExample.PositiveClaim",
+        "CoreExample.IdentityAbstraction"
+      ]
+    },
+    {
+      "path": "packages/language/examples/handshake.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "HandshakeExample.Protocol",
+        "HandshakeExample.EndpointMachine",
+        "HandshakeExample.MakeBinding",
+        "HandshakeExample.Plan",
+        "HandshakeExample.Validated",
+        "HandshakeExample.Graph"
+      ]
+    },
+    {
+      "path": "packages/language/examples/quality.uv",
+      "disposition": "remove-in-task-04",
+      "declarations": [
+        "QualityExample.TimingRequirement",
+        "QualityExample.SampleObservation",
+        "QualityExample.Acceptable"
+      ]
+    },
+    {
+      "path": "packages/language/stdlib/architecture.uv",
+      "disposition": "remove-in-task-04",
+      "declarations": [
+        "Architecture.Hierarchy",
+        "Architecture.OriginArtifact",
+        "Architecture.Owner",
+        "Architecture.LayerOf"
+      ]
+    },
+    {
+      "path": "packages/language/stdlib/behavior.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "Behavior.Underlying",
+        "Behavior.SilentGraph",
+        "Behavior.ReachableStates",
+        "Behavior.PreterminalGraph",
+        "Behavior.PreterminalReachable",
+        "Behavior.EffectiveNext",
+        "Behavior.Project",
+        "Behavior.WeakVisible",
+        "Behavior.GreatestSimulation",
+        "Behavior.OfferedInputs"
+      ]
+    },
+    {
+      "path": "packages/language/stdlib/collection.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "Collection.ToSet",
+        "Collection.Indices",
+        "Collection.Count"
+      ]
+    },
+    {
+      "path": "packages/language/stdlib/composition.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "Composition.Put",
+        "Composition.Initial",
+        "Composition.Raw",
+        "Composition.SilentGraph",
+        "Composition.WeakRaw",
+        "Composition.SendLabel",
+        "Composition.ReceiveLabel",
+        "Composition.Outgoing",
+        "Composition.Bound",
+        "Composition.Reachable",
+        "Composition.ToLTS"
+      ]
+    },
+    {
+      "path": "packages/language/stdlib/graph.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "Graph.PositiveClosure",
+        "Graph.Closure",
+        "Graph.Reach",
+        "Graph.Induced"
+      ]
+    },
+    {
+      "path": "packages/language/stdlib/operation.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "Operation.FromSteps",
+        "Operation.ToSteps",
+        "Operation.Outcomes"
+      ]
+    },
+    {
+      "path": "packages/language/stdlib/quality.uv",
+      "disposition": "remove-in-task-04",
+      "declarations": []
+    },
+    {
+      "path": "packages/language/stdlib/refinement.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": []
+    },
+    {
+      "path": "packages/language/stdlib/relation.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "Relation.MakePair",
+        "Relation.Domain",
+        "Relation.Range",
+        "Relation.Converse",
+        "Relation.Compose",
+        "Relation.Image"
+      ]
+    },
+    {
+      "path": "packages/language/stdlib/role.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "Role.NormalizeSequence",
+        "Role.Erase",
+        "Role.Conjugate",
+        "Role.Classify",
+        "Role.BuildView",
+        "Role.HiddenGraph",
+        "Role.Close",
+        "Role.Initial",
+        "Role.Advance",
+        "Role.Events",
+        "Role.ObserverBound",
+        "Role.Discover",
+        "Role.States",
+        "Role.ResidualPairs",
+        "Role.Project",
+        "Role.Peers",
+        "Role.Fresh",
+        "Role.Lift",
+        "Role.Explicit",
+        "Role.OperationOf",
+        "Role.WireValues",
+        "Role.ToLTS",
+        "Role.Simulation"
+      ]
+    },
+    {
+      "path": "packages/language/stdlib/session.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "Session.InputWire",
+        "Session.EmptyFragment",
+        "Session.Join",
+        "Session.Arc",
+        "Session.Indices",
+        "Session.Expand",
+        "Session.Control",
+        "Session.Underlying",
+        "Session.Payloads",
+        "Session.ToLTS"
+      ]
+    },
+    {
+      "path": "packages/language/stdlib/source.uv",
+      "disposition": "remove-in-task-04",
+      "declarations": [
+        "Source.Indices",
+        "Source.DependencyGraph",
+        "Source.DependenciesFrom",
+        "Source.PublicSurface",
+        "Source.ExportShapes"
+      ]
+    },
+    {
+      "path": "packages/language/stdlib/strings.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "Strings.Units",
+        "Strings.FromUnits"
+      ]
+    },
+    {
+      "path": "packages/language/tests/fixtures/semantic-acceptance.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": [
+        "Acceptance.DomainBody",
+        "Acceptance.WrongResult"
+      ]
+    },
+    {
+      "path": "spec/check/model-based-testing.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": []
+    },
+    {
+      "path": "spec/check/obligations.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": []
+    },
+    {
+      "path": "spec/check/specification-freshness.uv",
+      "disposition": "preserve-point-in-task-02",
+      "declarations": []
+    }
+  ]
+}
