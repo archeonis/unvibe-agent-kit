@@ -68,7 +68,7 @@ test("what cannot be judged is never a violation", async (t) => {
   const attempts: [string, () => Promise<void>, RegExp][] = [
     ["an empty parameter type", () => verify(projectRoot, "Never", () => 0), /No value of Empty was admitted/],
     ["an unsupported parameter type", () => verify(projectRoot, "Collection", () => 0), /only a primitive type or a named type is supported/],
-    ["a declaration that is not a term", () => verify(projectRoot, "Marker", () => 0), /is a type; a property test verifies a term/],
+    ["a declaration that is not a term", () => verify(projectRoot, "Marker", () => 0), /is a type; an oracle describes a term/],
     ["a number where the specification has no mapping", () => propertyTest({ projectRoot, specification: "accounts.uv", declaration: ["Accounts", "Double"], implementation: (n: bigint) => Number(n) * 2 }), /expected; supply numbers or an output mapping/],
     ["a non-integer result", () => verify(projectRoot, "Double", (n: number) => n * 2 + 0.5), /not a Int specification value/],
     ["conflicting mappings", () => verify(projectRoot, "Double", (n: number) => n * 2, { input: (value: unknown) => value }), /either numbers or custom/],
