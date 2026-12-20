@@ -158,6 +158,33 @@ test("fixed selections check their own rank in generated heterogeneous collectio
   }), {numRuns:16, examples:[[2,1,false],[2,1,true]]});
 });
 
+test("variant joins retain rank per reachable tag, including across family calls", async () => {
+  await fc.assert(fc.asyncProperty(fc.boolean(), fc.integer({min: 1, max: 30}), async (sameTag, value) => {
+    const right = sameTag ? "Left" : "Right";
+    const alternatives = sameTag ? "Left:U₂" : "Left:U₂,Right:U₂";
+    const arms = sameTag ? "case Left(q) then q end case" : "case Left(q) then q end case case Right(q) then q end case";
+    const runtime = createUnvibe();
+    const loaded = await runtime.load({ roots: [{ id:"tag-rank.uv",text:`import "./refinement.uv"
+      module Tagged requires Refinement.* end requires
+        type A=Int end type
+        type Open(v:sum ${alternatives} end sum) = match v ${arms} end match end type
+        type High(x:Restricted(Int,n=>n in Members(Int))) =
+          Open(if x in Members(Int) then Variant("Left",Quote(U₀)) else Variant("${right}",Quote(U₁))) end type
+        type Mixed(x:Restricted(Int,n=>n in Members(Int))) =
+          El(Open(if x in Members(Int) then Variant("Left",Quote(${value})) else Variant("${right}",Quote(U₁)))) end type
+      end module` }], resolver });
+    assert.equal(loaded.status,"loaded");
+    const model = loaded.model.digest;
+    const endpoint = (name:string, args:readonly bigint[]) => ({kind:"model" as const,descriptor:{model,symbol:{module:"Tagged",name},arguments:args}});
+    const register = (name:string) => runtime.refinement({id:name,abstract:endpoint("A",[]),concrete:endpoint(name,[1n]),
+      claim:{model,family:{module:"Refinement",name:"Included"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"}]},evidenceSlots:[]});
+    assert.throws(() => register("High"), {status:"invalid", code:"shape"});
+    const deferred = register("Mixed");
+    assert.ok(deferred.obligations.some(({kind}) => kind === "claim-admission"));
+    assert.equal(runtime.instantiate(deferred,[],{carrier:setPoint([1n])}).args.length,2);
+  }), {numRuns:12, examples:[[false,1],[true,1]]});
+});
+
 test("refinement cannot discard a recursive point premise when quoting an endpoint", async () => {
   const policy = { digest: "recursive-premise", verifierId: "fixture", verifierDigest: "revision", requiredCoverage: "complete", allowScopedProof: true, acceptedArtifactAdapters: [] } as const;
   const runtime = createUnvibe({ policies: [{ policy }] });
@@ -208,6 +235,23 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
       type LowIndex(x:Restricted(Int,n=>n in Members(Int))) = let values=if x in Members(Int) then [Quote(U₀),1] else [Quote(U₁),1] in values[1] end type
       type LowMapKey(x:Restricted(Int,n=>n in Members(Int))) = let values=if x in Members(Int) then map "high"->Quote(U₀), "low"->1 end map else map "low"->1, "high"->Quote(U₁) end map in values["low"] end type
       type NestedMatch(x:Restricted(Int,n=>n in Members(Int))) = let tag=Variant("Box",if x in Members(Int) then Quote(U₀) else Quote(U₁)) in match tag case Box(q) then q end case end match end type
+      type NestedDisjointMatch(x:Restricted(Int,n=>n in Members(Int))) =
+        let t=if x in Members(Int) then Variant("Left",Quote(U₀)) else Variant("Right",Quote(U₁)) in
+        match t case Left(q) then q end case case Right(q) then q end case end match end type
+      type NestedDisjointEl(x:Restricted(Int,n=>n in Members(Int))) =
+        let t=if x in Members(Int) then Variant("Left",Quote(U₀)) else Variant("Right",Quote(U₁)) in
+        El(match t case Left(q) then q end case case Right(q) then q end case end match) end type
+      type Payload(v:sum Left:U₂,Right:U₂ end sum) = match v case Left(q) then q end case case Right(q) then q end case end match end type
+      type NestedCalledMatch(x:Restricted(Int,n=>n in Members(Int))) =
+        Payload(if x in Members(Int) then Variant("Left",Quote(U₀)) else Variant("Right",Quote(U₁))) end type
+      type LowCalledMatch(x:Restricted(Int,n=>n in Members(Int))) =
+        El(Payload(if x in Members(Int) then Variant("Left",Quote(Int)) else Variant("Right",Quote(U₁)))) end type
+      type MixedDisjointMatch(x:Restricted(Int,n=>n in Members(Int))) =
+        let t=if x in Members(Int) then Variant("Left",1) else Variant("Right",Quote(U₁)) in
+        match t case Left(q) then q end case case Right(q) then q end case end match end type
+      type MixedSameTag(x:Restricted(Int,n=>n in Members(Int))) =
+        let t=if x in Members(Int) then Variant("Box",1) else Variant("Box",Quote(U₁)) in
+        match t case Box(q) then q end case end match end type
       type MixedProjection(x:Restricted(Int,n=>n in Members(Int))) = let r=if x in Members(Int) then record q:1 end record else record q:Quote(U₁) end record in r.q end type
       type NestedLet(x:Restricted(Int,n=>n in Members(Int))) = let value=if x=0 then Quote(U₀) else Quote(U₁) in Variant("tag",value) end type
       type NestedSet(x:Restricted(Int,n=>n in Members(Int))) = Set(if x=0 then U₀ else U₁) end type
@@ -227,11 +271,11 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
   assert.throws(() => register("Strict"), {status:"invalid"});
   assert.throws(() => register("ScopedHigh"), {status:"invalid", code:"shape"});
   assert.throws(() => register("BranchHigh"), {status:"invalid", code:"shape"});
-  for (const wrapper of ["List", "Set", "Map", "Product", "Sum", "Restricted", "Recursive", "Union", "Variant", "Carrier", "Let", "Projection", "JoinedProjection", "Index", "MapIndex", "Match"]) {
+  for (const wrapper of ["List", "Set", "Map", "Product", "Sum", "Restricted", "Recursive", "Union", "Variant", "Carrier", "Let", "Projection", "JoinedProjection", "Index", "MapIndex", "Match", "DisjointMatch", "DisjointEl", "CalledMatch"]) {
     assert.throws(() => register(`Nested${wrapper}`), {status:"invalid", code:"shape"}, wrapper);
   }
   assert.throws(() => register("BranchMixed", 0n), {status:"invalid", code:"shape"});
-  for (const name of ["MixedProjection", "LowIndex", "LowMapKey"]) {
+  for (const name of ["MixedProjection", "LowIndex", "LowMapKey", "MixedDisjointMatch", "MixedSameTag", "LowCalledMatch"]) {
     const deferred = register(name);
     assert.ok(deferred.obligations.some(({kind}) => kind === "claim-admission"), name);
     assert.equal(runtime.instantiate(deferred, [], {carrier:setPoint([1n])}).args.length,2,name);
