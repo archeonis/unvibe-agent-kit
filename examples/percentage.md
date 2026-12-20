@@ -4,7 +4,7 @@ This illustrative example demonstrates the expected artifact flow, not a pre-exe
 
 User request: "Add a percentage type." Ask only if the existing contract does not establish whether values are integers or fractional and whether endpoints are included. Suppose the user explicitly confirms integers from 0 through 100 inclusive.
 
-Canonical spec (spec/domain.uv):
+Canonical spec (spec/domain.uv8):
 
 ```unvibe
 module Domain
@@ -13,7 +13,7 @@ provides Percentage end provides
 end module
 ```
 
-Validate the source with the relevant v7 tools. For a TypeScript consumer whose public operation accepts `bigint`, a native test needs no toolkit integration. The predicate follows both inclusive inequalities; the production operation is the observed target.
+Validate the source with the v8 validator. For a TypeScript consumer whose public operation accepts `bigint`, a native test needs no toolkit integration. The predicate follows both inclusive inequalities; the production operation is the observed target.
 
 ```ts
 import assert from "node:assert/strict";

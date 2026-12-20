@@ -18,7 +18,7 @@ Agent kit 0.4.0 documents optional check and language 0.3.0 integrations. Node
 JSON observation comparisons, explicit traceability and native tests continue to
 work; no layout-only migration is required. Optional report metadata does not
 establish coverage. Source-derived oracles, bounded analysis and scalar
-abstraction checks cover a subset of v7; [the subset](packages/language/SEMANTICS.md)
+scalar judgments cover a subset of v8; [the subset](packages/language/SEMANTICS.md)
 does not change the grammar, introduce a full evaluator, or obsolete manual oracles.
 Publish the language version before the exactly pinned check release, only after
 the release is approved. Local tarballs are sufficient for pre-release testing.

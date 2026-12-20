@@ -1,6 +1,6 @@
 ---
 name: unvibe-implementation
-description: "Implement or refactor software against canonical .uv specifications and previously derived verification tests, without changing required behavior to satisfy tests."
+description: "Implement or refactor software against canonical .uv8 specifications and previously derived verification tests, without changing required behavior to satisfy tests."
 ---
 
 # Implementation

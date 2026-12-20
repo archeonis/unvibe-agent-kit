@@ -2,7 +2,7 @@
 
 Unvibe Agent Kit helps developers use coding agents in Pi and Claude Code
 without leaving the intended behavior implicit in a chat thread or in generated
-code. Unvibe records that behavior in version-controlled `.uv` specifications,
+code. Unvibe records that behavior in version-controlled `.uv8` specifications,
 then derives executable tests from the specification before implementing a change.
 Those artifacts let reviewers compare what was agreed, what was tested, and what
 was built.
@@ -25,7 +25,7 @@ questions; a passing test is evidence for its actual scope, not proof of all fou
 Start with the manual [percentage walkthrough](examples/percentage.md), an
 [architecture check on actual sources](examples/architecture.md), or a
 [justified refinement with a counterexample](examples/refinement.md). The optional
-language library can interpret [a documented v7 subset](packages/language/SEMANTICS.md)
+language library can interpret [a documented v8 scalar subset](packages/language/SEMANTICS.md)
 for callable oracles and bounded model analysis. Unsupported semantics remain
 explicit; retain manual checks where appropriate.
 
@@ -34,8 +34,8 @@ explicit; retain manual checks where appropriate.
 This repository contains the agent distribution and two independently installable
 npm libraries: [`@archeonis/unvibe-language`](packages/language/README.md) for parsing,
 linking and validation, and [`@archeonis/unvibe-check`](packages/check/README.md) for
-specification-linked tests. The language package includes the twelve v7 standard library
-modules as ordinary `.uv` sources. See the [language guide](packages/language/README.md#standard-library)
+specification-linked tests. The language package includes the thirteen v8 standard library
+modules as ordinary `.uv8` sources. See the [language guide](packages/language/README.md#standard-library)
 for imports and validation.
 
 ```text
@@ -62,9 +62,9 @@ unvibe-agent-kit/
 
 `@archeonis/unvibe-agents` includes seven shared skills, eight assessment rubrics,
 and three specialist roles for Pi and Claude Code. Use
-[`unvibe-syntax`](packages/agents/skills/unvibe-syntax/SKILL.md) for `.uv` syntax
+[`unvibe-syntax`](packages/agents/skills/unvibe-syntax/SKILL.md) for `.uv8` syntax
 examples and parser errors without starting the development workflow. The skills
-reference check 0.10.0 and language v7, as recorded in
+reference check 0.10.0 and language v8, as recorded in
 [`compatibility.json`](packages/agents/compatibility.json). See the
 [specification layout](packages/agents/skills/unvibe-specification/references/project-layout.md)
 and [test layout](packages/agents/skills/unvibe-verification/references/test-layout.md)
@@ -139,7 +139,7 @@ in its exact language dependency; tests that only import check do not need a
 separate language dependency. See the [language guide](packages/language/README.md)
 and [check guide](packages/check/README.md) for CLI options, bindings, and examples.
 Manually derived Node tests can opt into a [specification freshness guard](packages/check/README.md#guard-a-manually-derived-test-against-specification-changes)
-that flags changes to the reviewed `.uv` sources in the normal test run.
+that flags changes to the reviewed `.uv8` sources in the normal test run.
 [Relation obligation workflows](packages/check/README.md#relation-obligations-with-the-cli)
 track obligations and their bindings, with a reviewable lock and the latest
 recorded evaluation. The optional Oxlint adapter uses a linter
