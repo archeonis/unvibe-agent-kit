@@ -95,7 +95,7 @@ Product means open product domain, never a record literal. All product, record a
 ## Modules
 
 ```uv
-import "../stdlib/collection.uv8"
+import "../stdlib/collection.uv"
 module Client
     requires
         Collection.*

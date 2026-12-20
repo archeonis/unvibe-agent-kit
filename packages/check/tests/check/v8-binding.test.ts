@@ -10,9 +10,9 @@ const source = "module Example type Point : Int = 1 end type end module";
 test("explicit v8 bindings link manual checks and workflows with revision-tagged review fingerprints", async (t) => {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-v8-binding-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
-  const file = join(projectRoot, "main.uv8");
+  const file = join(projectRoot, "main.uv");
   await writeFile(file, source);
-  const declaration = { projectRoot, specification: "main.uv8", target: ["Example", "Point"] } as const;
+  const declaration = { projectRoot, specification: "main.uv", target: ["Example", "Point"] } as const;
   const definition: CheckDefinition = { ...declaration, method: "consistency", oracle: "independent-model", scope: {} };
   const reviewedSpecificationFingerprint = await readSpecificationFingerprint(definition);
   assert.match(reviewedSpecificationFingerprint, /^uv8-source-v1:[0-9a-f]{64}$/);
@@ -22,10 +22,10 @@ test("explicit v8 bindings link manual checks and workflows with revision-tagged
   await assert.rejects(check({ ...definition, reviewedSpecificationFingerprint: reviewedSpecificationFingerprint.replace("uv8-", "uv-") }, callback),
     (error) => error instanceof CheckError && error.failure.stage === "definition");
   const workflow = createObligationWorkflow({ projectRoot, relations: [{ id: "rel", relation: "Manual v8 example", obligations: [
-    { id: "point", statement: "Observe the point", declaration, bindings: [{ id: "verifier", files: ["main.uv8"], run: () => "passed" }] },
+    { id: "point", statement: "Observe the point", declaration, bindings: [{ id: "verifier", files: ["main.uv"], run: () => "passed" }] },
   ] }] });
   const [inventory] = await workflow.inventory();
-  assert.equal(inventory.obligations[0].declaration?.entry, "main.uv8");
+  assert.equal(inventory.obligations[0].declaration?.entry, "main.uv");
   await workflow.evaluate();
   await workflow.review([{ relationId: "rel", obligationId: "point", bindingId: "verifier" }]);
   assert.equal((await workflow.status()).obligations[0].assessment, "corroborated");
@@ -40,7 +40,7 @@ test("v8 discovery distinguishes point contracts, selected truth claims and arti
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-v8-discovery-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await mkdir(join(projectRoot, "spec"));
-  await writeFile(join(projectRoot, "spec/main.uv8"), `module Example
+  await writeFile(join(projectRoot, "spec/main.uv"), `module Example
     type Point : Int = 1 end type
     type Selected = Never end type
     type Reusable = Unit end type
@@ -55,7 +55,7 @@ test("point", () => {});
   assert.deepEqual(inventory.obligations.map(({ id }) => id), [
     'conformance:["Example","Point"]', 'reasoning:["Example","Point"]', 'truth:["Example","Selected"]',
   ]);
-  assert.ok(inventory.obligations.every(({ declaration }) => declaration?.entry === "spec/main.uv8"));
+  assert.ok(inventory.obligations.every(({ declaration }) => declaration?.entry === "spec/main.uv"));
   assert.match(inventory.obligations[1].statement, /annotated result domain/);
   const evaluated = await workflow.evaluate();
   assert.equal(evaluated[0].bindings[0].outcome, "passed");

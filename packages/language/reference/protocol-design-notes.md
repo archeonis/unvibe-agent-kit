@@ -109,7 +109,7 @@ Typestate-to-composition refinement is the same Behavior.ValidRefinement over th
 
 ## 5. Review and unresolved gates
 
-The included independent Python review exercises structural control fixtures (including nested loops), observation derivatives and residual equivalence, a simplified atomic product against a full-product enumeration oracle, and directed witnesses for blocking, extra receiver acceptance, multiple initials, silent receiver readiness, three parties and branch knowledge. It does not interpret .uv8 source, test the full typed realizer or translation records, prove a theorem for arbitrary size, or reproduce every old behavioral verdict. It does not cover all concrete legacy projection/loop cases. All old four-library review checks can also be rerun.
+The included independent Python review exercises structural control fixtures (including nested loops), observation derivatives and residual equivalence, a simplified atomic product against a full-product enumeration oracle, and directed witnesses for blocking, extra receiver acceptance, multiple initials, silent receiver readiness, three parties and branch knowledge. It does not interpret .uv source, test the full typed realizer or translation records, prove a theorem for arbitrary size, or reproduce every old behavioral verdict. It does not cover all concrete legacy projection/loop cases. All old four-library review checks can also be rerun.
 
 This is a proof-of-expressibility **candidate**: the equations use only generic core forms, but the following open items are release blocking for D5/D6 and the language grammar:
 

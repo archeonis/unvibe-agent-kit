@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { bindOxlint } from "@archeonis/unvibe-check/oxlint";
 
-// Contract: spec/check/obligations.uv8, AdmitsSelectedObservation.
+// Contract: spec/check/obligations.uv, AdmitsSelectedObservation.
 async function project(t: TestContext) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-oxlint-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));

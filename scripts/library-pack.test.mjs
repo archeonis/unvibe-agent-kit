@@ -35,11 +35,11 @@ test("install the public packages and validate and check canonical entries in a 
   assert.match(agentGuide, /^claude plugin install unvibe@archeonis$/m);
 
   mkdirSync(join(consumer, "spec"));
-  writeFileSync(join(consumer, "spec/bounds.uv8"), "module Bounds type Size = Restricted(Int, x => x < 5) end type provides Size end provides end module");
-  writeFileSync(join(consumer, "spec/example.uv8"), 'import "./bounds.uv8" module Baseline requires Bounds.Size end requires type Admit(input:Int) = input belongs to Bounds.Size end type end module');
-  writeFileSync(join(consumer, "alternate.uv8"), "module Bounds type Size = Restricted(Int, x => x <= 5) end type provides Size end provides end module");
-  writeFileSync(join(consumer, "broken.uv8"), "module Broken type Missing");
-  writeFileSync(join(consumer, "unresolved.uv8"), "module Unresolved type Value = Missing end type end module");
+  writeFileSync(join(consumer, "spec/bounds.uv"), "module Bounds type Size = Restricted(Int, x => x < 5) end type provides Size end provides end module");
+  writeFileSync(join(consumer, "spec/example.uv"), 'import "./bounds.uv" module Baseline requires Bounds.Size end requires type Admit(input:Int) = input belongs to Bounds.Size end type end module');
+  writeFileSync(join(consumer, "alternate.uv"), "module Bounds type Size = Restricted(Int, x => x <= 5) end type provides Size end provides end module");
+  writeFileSync(join(consumer, "broken.uv"), "module Broken type Missing");
+  writeFileSync(join(consumer, "unresolved.uv"), "module Unresolved type Value = Missing end type end module");
   const cli = (...args) => {
     const bin = process.platform === "win32"
       ? [process.execPath, "./node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs"]
@@ -49,10 +49,10 @@ test("install the public packages and validate and check canonical entries in a 
   const valid = cli();
   assert.equal(valid.status, 0, valid.stderr);
   assert.match(valid.stdout, /Validated 2 specification entries/);
-  const selected = cli("--entry", "spec/example.uv8");
+  const selected = cli("--entry", "spec/example.uv");
   assert.equal(selected.status, 0, selected.stderr);
   assert.match(selected.stdout, /Validated 1 specification entry/);
-  for (const [path, diagnostic] of [["broken.uv8", /broken\.uv8:\d+:\d+: Syntax error: .*<EOF>/], ["unresolved.uv8", /^unresolved\.uv8:\d+:\d+: Unknown name "Missing"$/m]]) {
+  for (const [path, diagnostic] of [["broken.uv", /broken\.uv:\d+:\d+: Syntax error: .*<EOF>/], ["unresolved.uv", /^unresolved\.uv:\d+:\d+: Unknown name "Missing"$/m]]) {
     const invalid = cli("--entry", path);
     assert.equal(invalid.status, 1, invalid.stdout + invalid.stderr);
     assert.match(invalid.stderr, diagnostic);
@@ -66,7 +66,7 @@ test("install the public packages and validate and check canonical entries in a 
     import { challenge, check, CheckError, createObligationWorkflow, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-check";
     import { bindOxlint } from "@archeonis/unvibe-check/oxlint";
     import { compileV8Declaration, validateProject, parseSpecification, loadSpecification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
-    const specification = "spec/example.uv8";
+    const specification = "spec/example.uv";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
     const mismatch = (stage) => (error) => {
       assert.ok(error instanceof CheckError);
@@ -96,17 +96,20 @@ test("install the public packages and validate and check canonical entries in a 
       const grammar = (packageName) => readFileSync(new URL(import.meta.resolve(packageName + "/Unvibe.g4")));
       assert.deepEqual(grammar("@archeonis/unvibe-check"), grammar("@archeonis/unvibe-language"));
       const v8Grammar = new URL(import.meta.resolve("@archeonis/unvibe-language/Unvibe.g4"));
-      const v8Example = new URL(import.meta.resolve("@archeonis/unvibe-language/v8/examples/core.uv8"));
+      const v8Example = new URL(import.meta.resolve("@archeonis/unvibe-language/examples/core.uv"));
+      assert.throws(() => import.meta.resolve("@archeonis/unvibe-language/v8/examples/core.uv"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+      const semantics = new URL(import.meta.resolve("@archeonis/unvibe-language/reference/semantics.md"));
+      assert.ok(readFileSync(semantics, "utf8").includes("The extension does not identify a language revision."));
       assert.match(readFileSync(v8Grammar, "utf8"), /^grammar Unvibe_v8;/);
-      assert.ok(parseSpecification(readFileSync(v8Example, "utf8"), "core.uv8").declarations.some(({ kind }) => kind === "type"));
-      const v8Graph = await loadSpecification({ projectRoot: fileURLToPath(new URL("../", v8Example)), specification: "examples/core.uv8" });
-      assert.ok(v8Graph.files.some(({ path }) => path === "stdlib/refinement.uv8"));
+      assert.ok(parseSpecification(readFileSync(v8Example, "utf8"), "core.uv").declarations.some(({ kind }) => kind === "type"));
+      const v8Graph = await loadSpecification({ projectRoot: fileURLToPath(new URL("../", v8Example)), specification: "examples/core.uv" });
+      assert.ok(v8Graph.files.some(({ path }) => path === "stdlib/refinement.uv"));
       assert.deepEqual(readFileSync("node_modules/@archeonis/unvibe-agents/skills/unvibe-specification/references/Unvibe.g4"), grammar("@archeonis/unvibe-language"));
-      const example = new URL(import.meta.resolve("@archeonis/unvibe-language/v8/examples/handshake.uv8"));
-      const library = new URL(import.meta.resolve("@archeonis/unvibe-language/v8/stdlib/session.uv8"));
+      const example = new URL(import.meta.resolve("@archeonis/unvibe-language/examples/handshake.uv"));
+      const library = new URL(import.meta.resolve("@archeonis/unvibe-language/stdlib/session.uv"));
       assert.match(readFileSync(library, "utf8"), /^module Session$/m);
-      const bundled = await validateProject({ projectRoot: fileURLToPath(new URL("../", example)), entries: ["examples/handshake.uv8"] });
-      assert.ok(bundled.files.some(({ path }) => path === "stdlib/session.uv8"));
+      const bundled = await validateProject({ projectRoot: fileURLToPath(new URL("../", example)), entries: ["examples/handshake.uv"] });
+      assert.ok(bundled.files.some(({ path }) => path === "stdlib/session.uv"));
       const spec = await validateProject({ entries: [specification] });
       const declaration = findDeclaration(spec, "Admit");
       let checked = false;
@@ -117,9 +120,9 @@ test("install the public packages and validate and check canonical entries in a 
     test("installed check blocks a stale review after an imported file changes", async () => {
       const reviewedSpecificationFingerprint = await readSpecificationFingerprint(definition);
       await check({ ...definition, reviewedSpecificationFingerprint }, ({ target }) => assert.equal(target.name, "Admit"));
-      const path = "spec/bounds.uv8";
+      const path = "spec/bounds.uv";
       const baseline = readFileSync(path, "utf8");
-      writeFileSync(path, readFileSync("alternate.uv8", "utf8"));
+      writeFileSync(path, readFileSync("alternate.uv", "utf8"));
       try {
         await assert.rejects(check({ ...definition, reviewedSpecificationFingerprint }, () => assert.fail("stale check executed")), (error) => {
           assert.ok(error instanceof CheckError);
@@ -143,7 +146,7 @@ test("install the public packages and validate and check canonical entries in a 
     });
     test("installed check reports the module selected from an explicit root", async () => {
       const reports = [];
-      await check({ ...definition, specification: ["spec/bounds.uv8", specification], entry: specification,
+      await check({ ...definition, specification: ["spec/bounds.uv", specification], entry: specification,
         target: { module: ["Baseline"] } }, ({ target }) => assert.equal(target.kind, "module"),
         { onReport: (report) => reports.push(report) });
       assert.deepEqual(reports, [{ entry: specification, targetId: '["Baseline"]', method: "regression",
@@ -152,17 +155,17 @@ test("install the public packages and validate and check canonical entries in a 
     test("installed challenge distinguishes the boundary alternate explicitly", async () => {
       const opts = observations(() => assert.fail("challenge must not run a realization"));
       const result = await challenge(definition, { project: opts.specification, expected: opts.expected,
-        alternate: { replaces: "spec/bounds.uv8", file: "alternate.uv8" } });
+        alternate: { replaces: "spec/bounds.uv", file: "alternate.uv" } });
       assert.deepEqual(result, { kind: "compared", entry: specification, targetId: '["Baseline","Admit"]',
         changed: true, baselineMatches: true, alternateMatches: false, distinguishes: true });
     });
     test("broken canonical input fails before execution; off-by-one fails at actual comparison", async () => {
       let called = false;
-      await assert.rejects(check({ ...definition, specification: "broken.uv8" }, () => { called = true; }), (error) => {
+      await assert.rejects(check({ ...definition, specification: "broken.uv" }, () => { called = true; }), (error) => {
         assert.ok(error instanceof CheckError);
         assert.deepEqual(error.failure, { kind: "setup", stage: "load" });
         assert.ok(error.cause instanceof SpecificationSyntaxError);
-        assert.match(error.cause.message, /broken\\.uv8:\\d+:\\d+: Syntax error: .*<EOF>/);
+        assert.match(error.cause.message, /broken\\.uv:\\d+:\\d+: Syntax error: .*<EOF>/);
         return true;
       });
       assert.equal(called, false);
@@ -182,7 +185,7 @@ test("install the public packages and validate and check canonical entries in a 
   };
   mkdirSync(join(consumer, "src"));
   mkdirSync(join(consumer, "tests"));
-  writeFileSync(join(consumer, "spec/domain.uv8"), "module Domain type Percentage = Restricted(Int, x => x >= 0 and x <= 100) end type end module");
+  writeFileSync(join(consumer, "spec/domain.uv"), "module Domain type Percentage = Restricted(Int, x => x >= 0 and x <= 100) end type end module");
   writeFileSync(join(consumer, "src/percentage.ts"), "export const isPercentage = (x: number) => Number.isInteger(x) && x >= 0 && x <= 100;");
   writeFileSync(join(consumer, "tests/documentation.test.ts"), extractExample("unvibe-verification/references/check-api.md", "ts"));
   writeFileSync(join(consumer, "documentation.mjs"), extractExample("unvibe-specification/references/tooling.md", "js"));
@@ -204,7 +207,7 @@ test("install the public packages and validate and check canonical entries in a 
   writeFileSync(join(consumer, "obligations.config.mjs"), `
     import { bindNodeTest, createObligationWorkflow } from "@archeonis/unvibe-check";
     export default createObligationWorkflow({ projectRoot: "spec", relations: [{
-      id: "example", relation: "Correspondence", subject: ["example.uv8"], reference: ["bounds.uv8"],
+      id: "example", relation: "Correspondence", subject: ["example.uv"], reference: ["bounds.uv"],
       obligations: [{ id: "admission", statement: "Inputs correspond", bindings: [bindNodeTest({ id: "example-observer", file: "observation.test.mjs", tests: ["admits value"] })] }],
     }] });
   `);

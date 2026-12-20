@@ -48,7 +48,7 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
 
   async function canonical(requested: string, span: Span): Promise<{ absolute: string; path: string }> {
     const requestedPath = withinRoot(requested, span);
-    if (!requestedPath.endsWith(".uv8")) throw new SpecificationError("Specification paths must use the .uv8 extension", span);
+    if (!requestedPath.endsWith(".uv")) throw new SpecificationError("Specification paths must use the .uv extension", span);
     let absolute: string;
     try {
       absolute = await realpath(requested);

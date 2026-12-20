@@ -6,20 +6,20 @@ One type algebra for the description of arbitrary agent-produced artifacts. Ever
 
 This package supersedes the v7 language/stdlib specification. It contains the complete revised candidate grammar and semantics, all twelve migrated standard libraries plus a generic Refinement library, six migrated examples, an exported-symbol reference, migration guidance, and repeatable review tools. It is not a compiler or verification implementation.
 
-**Repository integration:** The bundled `.uv8` examples and libraries explicitly qualify references where module-local definitions collide with imported names. This applies the ambiguity rule in `semantics.md` without changing the referenced definitions. The grammar and semantic text are unchanged.
+**Repository integration:** The bundled `.uv` examples and libraries explicitly qualify references where module-local definitions collide with imported names. This applies the ambiguity rule in `semantics.md` without changing the referenced definitions. The grammar and semantic text are unchanged.
 
 ## Reading order
 
 1. [language.md](language.md) — practical notation and one-algebra reference.
 2. [semantics.md](semantics.md) — normative candidate semantic judgments, construct definitions, host obligations, acceptance cases.
 3. [grammar/Unvibe_v8.g4](../grammar/Unvibe_v8.g4) — complete combined ANTLR4 grammar.
-4. [stdlib-reference.md](stdlib-reference.md) and [stdlib/](stdlib/) — complete ordinary-source library inventory and responsibility boundaries.
-5. [examples/](examples/) — six complete examples of use.
+4. [stdlib-reference.md](stdlib-reference.md) and [stdlib/](../stdlib/) — complete ordinary-source library inventory and responsibility boundaries.
+5. [examples/](../examples/) — six complete examples of use.
 6. [migration.md](migration.md), [verification-selections.json](verification-selections.json) — migration and preservation of explicitly selected claims, not an executable host API.
-7. [reference/](reference/) — supporting library design rationale (non-normative where it discusses migration history).
+7. [design notes](design-notes.md) — supporting library design rationale (non-normative where it discusses migration history).
 8. Review scripts and recorded results are available in the original specification bundle.
 
-All language source files and literal source imports use `.uv8`. The grammar retains keyword-delimited blocks, no braces, mandatory modules, symbol-only requires/provides, and import of source files or a module wildcard. The host must explicitly select v8 semantics; the extension alone is not a provenance guarantee.
+All language source files and literal source imports use `.uv`. The grammar retains keyword-delimited blocks, no braces, mandatory modules, symbol-only requires/provides, and import of source files or a module wildcard. The host must explicitly select v8 semantics; the extension alone is not a provenance guarantee.
 
 ## Standard library inventory
 

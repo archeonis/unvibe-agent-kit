@@ -1,5 +1,5 @@
-import "./collection.uv8"
-import "./relation.uv8"
+import "./collection.uv"
+import "./relation.uv"
 
 module Graph
 

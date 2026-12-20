@@ -81,7 +81,7 @@ function checkDispatch(spec, order, id, requiredOutcome) {
 }
 
 test("stateful checkout: cancellation and dispatch reach their allowed terminal states", async () => {
-  const spec = await loadFixture("checkout/spec/checkout.uv8");
+  const spec = await loadFixture("checkout/spec/checkout.uv");
   const inventory = new Inventory();
   const order = new Checkout(inventory);
   order.reserve("a");
@@ -115,7 +115,7 @@ async function checkFailureAndRecovery(spec, Implementation) {
 }
 
 test("checkout composition: unavailable Inventory preserves reservation until acknowledged release", async () => {
-  const spec = await loadFixture("checkout/spec/checkout.uv8");
+  const spec = await loadFixture("checkout/spec/checkout.uv");
   await checkFailureAndRecovery(spec, Checkout);
   await assert.rejects(checkFailureAndRecovery(spec, IgnoreReleaseCheckout), /unavailable Inventory must not be reported/);
 });
@@ -133,7 +133,7 @@ test("allocation: observe two permitted implementations without picking an arbit
 });
 
 test("contradictory canonical restriction: clause argument and bounded execution are separate evidence", async () => {
-  const path = "models/spec/contradiction.uv8";
+  const path = "models/spec/contradiction.uv";
   const spec = await loadFixture(path);
   const { target } = selectDeclaration(spec, ["Contradiction", "Impossible"]);
   const { start, end } = target.syntax.span;
@@ -146,7 +146,7 @@ test("contradictory canonical restriction: clause argument and bounded execution
 });
 
 test("wallet refinement: ledger abstraction preserves initialization and withdrawal, or exposes overdraft", async () => {
-  const spec = await loadFixture("wallet/spec/wallet.uv8");
+  const spec = await loadFixture("wallet/spec/wallet.uv");
   const project = ({ opening, entries }) => opening + entries.reduce((sum, entry) => sum + entry, 0n);
   const ensure = (claim, args, label) => assert.deepEqual(oracle(spec, "Wallet", claim).truth(args), { kind: "truth", value: true }, label);
   const correct = new Wallet(100n);

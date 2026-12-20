@@ -1,9 +1,9 @@
-import "./collection.uv8"
-import "./relation.uv8"
-import "./graph.uv8"
-import "./behavior.uv8"
-import "./session.uv8"
-import "./role.uv8"
+import "./collection.uv"
+import "./relation.uv"
+import "./graph.uv"
+import "./behavior.uv"
+import "./session.uv"
+import "./role.uv"
 
 module Composition
 

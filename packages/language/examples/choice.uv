@@ -1,5 +1,5 @@
-import "../stdlib/session.uv8"
-import "../stdlib/role.uv8"
+import "../stdlib/session.uv"
+import "../stdlib/role.uv"
 
 module ChoiceExample
 

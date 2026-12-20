@@ -34,7 +34,7 @@ export async function scaffoldPropertyTest(options: PropertyScaffoldOptions): Pr
     throw new TypeError("Expected --implementation path/to/file.ts#exportName inside the project");
   }
   if (!existsSync(join(root, file)) || !statSync(join(root, file)).isFile()) throw new Error(`Implementation file not found: ${file}`);
-  const entries = expandTrackedPaths(root, options.specification ?? ["spec/**/*.uv8"]);
+  const entries = expandTrackedPaths(root, options.specification ?? ["spec/**/*.uv"]);
   const moduleSources = new Map(Object.entries(options.moduleSources ?? {}));
   const model = await loadSpecification({ projectRoot: root, specification: entries, moduleSources });
   const entry = new Set(model.entries);

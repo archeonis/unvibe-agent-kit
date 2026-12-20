@@ -4,7 +4,7 @@ This illustrative example demonstrates the expected artifact flow, not a pre-exe
 
 User request: "Add a percentage type." Ask only if the existing contract does not establish whether values are integers or fractional and whether endpoints are included. Suppose the user explicitly confirms integers from 0 through 100 inclusive.
 
-Canonical spec (spec/domain.uv8):
+Canonical spec (spec/domain.uv):
 
 ```unvibe
 module Domain

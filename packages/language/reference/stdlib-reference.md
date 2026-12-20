@@ -6,7 +6,7 @@ All definitions below are ordinary type families. A colon on a signature is a co
 
 Ordinary models describe ownership, component and connector roles, bindings, capabilities, source mapping, dependency/export policies and independently verified behavioral contracts. U₀ capability contract fields hold quotes; the corresponding actual contract point must belong to El(contract). Plugins are components; external libraries are external participants, not first-party components. No new DSL syntax for adapters or external modules.
 
-Source: [stdlib/architecture.uv8](stdlib/architecture.uv8)
+Source: [stdlib/architecture.uv](../stdlib/architecture.uv)
 Requires: `Collection.FieldSet Source.* Graph.* Operation.* Behavior.* Session.* Role.* Composition.*`
 
 | Export | Parameters / result point contract |
@@ -53,7 +53,7 @@ Requires: `Collection.FieldSet Source.* Graph.* Operation.* Behavior.* Session.*
 
 Full LTS retains all nodes, initials, terminals, visible and input vocabulary. Machine projection retains authored operations and distinguishes Keep from Replace. Progress, deadlock, silent divergence and termination are distinct checks. GreatestSimulation is weak observation correspondence over finite pairs; Refines additionally checks explicit translation maps, external initial preservation, input and terminal correspondence and selected progress.
 
-Source: [stdlib/behavior.uv8](stdlib/behavior.uv8)
+Source: [stdlib/behavior.uv](../stdlib/behavior.uv)
 Requires: `Collection.FieldSet Relation.* Operation.* Graph.*`
 
 | Export | Parameters / result point contract |
@@ -102,7 +102,7 @@ Requires: `Collection.FieldSet Relation.* Operation.* Graph.*`
 
 NonEmptyList/Set and UniqueList are domains, not constructors which pick witnesses. FieldSet restricts the actual field-name set; intersect it with an open product to constrain exact shape. Collection operations inspect actual finite data without scope truncation.
 
-Source: [stdlib/collection.uv8](stdlib/collection.uv8)
+Source: [stdlib/collection.uv](../stdlib/collection.uv)
 Requires: `None`
 
 | Export | Parameters / result point contract |
@@ -122,7 +122,7 @@ Requires: `None`
 
 BoundPlan verifies exact participant bindings and independent realization witnesses. Product state preserves global control, machine and belief states. Sends/receives synchronize atomically on authorized equal raw payloads. Reachable explores all admitted state combinations; WireSafe and Receptive independently detect out-of-contract offers and blocked sends; Compatible adds progress.
 
-Source: [stdlib/composition.uv8](stdlib/composition.uv8)
+Source: [stdlib/composition.uv](../stdlib/composition.uv)
 Requires: `Collection.FieldSet Relation.* Graph.* Behavior.* Session.* Role.*`
 
 | Export | Parameters / result point contract |
@@ -148,7 +148,7 @@ Requires: `Collection.FieldSet Relation.* Graph.* Behavior.* Session.* Role.*`
 
 Valid checks all edge endpoints. PositiveClosure uses monotone finite relation growth bounded by the square of node count; Closure adds all node identities. Reachable includes length-zero paths; Acyclic checks positive cycles. Induced deliberately selects a subgraph.
 
-Source: [stdlib/graph.uv8](stdlib/graph.uv8)
+Source: [stdlib/graph.uv](../stdlib/graph.uv)
 Requires: `Collection.FieldSet Relation.*`
 
 | Export | Parameters / result point contract |
@@ -168,7 +168,7 @@ Requires: `Collection.FieldSet Relation.*`
 
 Admissible checks integrity and totality on an independently supplied argument set, not a projection of successful outcomes. Arguments/Results/Step use exact named tuple fields. Refines checks H from abstract arguments to concrete arguments, G from concrete outcomes to abstract outcomes, with coverage for every related concrete outcome. Deterministic and NonVacuous remain separate.
 
-Source: [stdlib/operation.uv8](stdlib/operation.uv8)
+Source: [stdlib/operation.uv](../stdlib/operation.uv)
 Requires: `Collection.FieldSet Relation.*`
 
 | Export | Parameters / result point contract |
@@ -194,7 +194,7 @@ Requires: `Collection.FieldSet Relation.*`
 
 Typed requirement and sample points identify subject/revision/profile/acquisition. accepted:U₀ holds quoted admissible measurements. Applicability precedes acceptance; acceptance tests actual observed point membership in El(accepted). Empty samples can vacuously satisfy MeetsAll; NonEmptySample and HasViolation are independent. Not-falsified is not proof of universal runtime behavior.
 
-Source: [stdlib/quality.uv8](stdlib/quality.uv8)
+Source: [stdlib/quality.uv](../stdlib/quality.uv)
 Requires: `Collection.FieldSet`
 
 | Export | Parameters / result point contract |
@@ -217,7 +217,7 @@ Requires: `Collection.FieldSet`
 
 Included checks scoped concrete-to-abstract inclusion in a common carrier. Covers checks pair admission, defined truth of gluing on relevant scoped pairs, and existence of an abstract witness for each scoped concrete member. Actual gluing relation entries must be admitted independently; nonvacuity, constructive mappings and domain-specific substitutability are separate.
 
-Source: [stdlib/refinement.uv8](stdlib/refinement.uv8)
+Source: [stdlib/refinement.uv](../stdlib/refinement.uv)
 Requires: `None`
 
 | Export | Parameters / result point contract |
@@ -231,7 +231,7 @@ Requires: `None`
 
 Pair uses exact field names first/second; Value describes actual finite sets of pairs. FunctionOn requires exact input domain and single-valuedness. Domain, Range and Compose preserve admitted actual relation points. No implicit function execution.
 
-Source: [stdlib/relation.uv8](stdlib/relation.uv8)
+Source: [stdlib/relation.uv](../stdlib/relation.uv)
 Requires: `Collection.FieldSet`
 
 | Export | Parameters / result point contract |
@@ -252,7 +252,7 @@ Requires: `Collection.FieldSet`
 
 Local shape and projected observation residuals are distinct; projectability verifies choices and knowledge, including loops. Explicit roles and projected roles are ordinary tagged values. Realized links concrete machines to belief-LTS behavior with explicit refinement. No hidden name-based inference.
 
-Source: [stdlib/role.uv8](stdlib/role.uv8)
+Source: [stdlib/role.uv](../stdlib/role.uv)
 Requires: `Collection.FieldSet Relation.* Graph.* Behavior.* Session.*`
 
 | Export | Parameters / result point contract |
@@ -293,7 +293,7 @@ Requires: `Collection.FieldSet Relation.* Graph.* Behavior.* Session.*`
 
 Guarded inductive global syntax is ordinary sum data. Wire stores inputType:U₀ as a quote plus its complete scoped extension. InputWire and WellFormed use Members(El(T)); no projection from successful outcomes. Control compiles source trees by structural recursion; ToLTS emits observable messages and tau edges.
 
-Source: [stdlib/session.uv8](stdlib/session.uv8)
+Source: [stdlib/session.uv](../stdlib/session.uv)
 Requires: `Collection.FieldSet Relation.* Operation.* Graph.* Behavior.*`
 
 | Export | Parameters / result point contract |
@@ -323,7 +323,7 @@ Requires: `Collection.FieldSet Relation.* Operation.* Graph.* Behavior.*`
 
 Source snapshot observes resolved artifacts, declarations, dependencies and reexports/signature references. Independent inventory defines expected coverage, with explicit exclusions. ValidObservation validates snapshot against inventory, not vice versa. A model does not read or authenticate real files; host observations must carry trusted provenance.
 
-Source: [stdlib/source.uv8](stdlib/source.uv8)
+Source: [stdlib/source.uv](../stdlib/source.uv)
 Requires: `Collection.FieldSet Graph.*`
 
 | Export | Parameters / result point contract |
@@ -365,7 +365,7 @@ Requires: `Collection.FieldSet Graph.*`
 
 Uses UTF-16 code units, not Unicode scalar counting or locale collation. Prefix tests indices only after checking length. CodeUnit admits integers from 0 to 65535.
 
-Source: [stdlib/strings.uv8](stdlib/strings.uv8)
+Source: [stdlib/strings.uv](../stdlib/strings.uv)
 Requires: `Collection.*`
 
 | Export | Parameters / result point contract |

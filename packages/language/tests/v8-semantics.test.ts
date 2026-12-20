@@ -8,8 +8,8 @@ import { compileV8Declaration, findDeclaration, loadSpecification, unit } from "
 async function compile(t: TestContext, source: string) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-v8-semantics-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
-  await writeFile(join(projectRoot, "main.uv8"), `module Demo\n${source}\nend module`);
-  const spec = await loadSpecification({ projectRoot, specification: "main.uv8" });
+  await writeFile(join(projectRoot, "main.uv"), `module Demo\n${source}\nend module`);
+  const spec = await loadSpecification({ projectRoot, specification: "main.uv" });
   return (name: string) => compileV8Declaration(spec, findDeclaration(spec, name).id);
 }
 
