@@ -715,8 +715,27 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   function extend(scope: ReadonlyMap<string, Plan>, name: string, value: Plan): ReadonlyMap<string, Plan> {
     return new Map([...scope, [name, value]]);
   }
+  const notStatic = Symbol();
+  let formingConstant = false;
+  function staticLabel(node: Located, label: Plan): string {
+    if (label.staticString !== undefined) return label.staticString;
+    const previous = formingConstant;
+    formingConstant = true;
+    try {
+      const value = label.evaluate(new Map());
+      if (value.kind === "point" && typeof value.value === "string") return value.value;
+    } catch (error) {
+      if (error !== notStatic && !(error instanceof SemanticStop && error.diagnostic.kind !== "exhausted" && error.diagnostic.kind !== "execution-fault")) throw error;
+    } finally { formingConstant = previous; }
+    return invalid(node, "Expected a statically known string label independent of scope and arguments");
+  }
   function slot(node: Located, name: string, bound: Bound, isPoint = true, comparable = true, element?: Shape["element"], fields?: Shape["fields"], key?: Shape, quoted?: DescriptorShape, universe?: bigint, ceiling?: bigint): Plan {
-    return plan(node, bound, isPoint, comparable, (env) => env.get(name)!, element, fields, key, quoted, universe, ceiling);
+    return plan(node, bound, isPoint, comparable, (env) => {
+      const value = env.get(name);
+      if (value) return value;
+      if (formingConstant) throw notStatic;
+      return invalid(node, `Missing binding ${JSON.stringify(name)}`);
+    }, element, fields, key, quoted, universe, ceiling);
   }
   function form(node: Expression, scope: ReadonlyMap<string, Plan>, expected?: Shape): Plan {
     return budget(node, () => {
@@ -940,6 +959,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling), staticString: shape.staticString };
   }
   function completeScope(node: Located): EvaluationScope {
+    if (formingConstant) throw notStatic;
     if (!scope?.carrier) return stop("incomplete", "Complete scoped enumeration requires an explicit finite carrier", node.span);
     if (!(scope.carrier instanceof CollectionPoint) || scope.carrier.sort !== "Set") return invalid(node, "Expected an explicit set carrier");
     if (scope.completeness === "incomplete") return stop("incomplete", "The declared carrier is incomplete", node.span);
@@ -1377,7 +1397,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const labelNode = args[construct ? 0 : 1];
       const label = argument(labelNode);
       requirePoint(labelNode, label, "String");
-      const tag = label.staticString ?? invalid(labelNode, `${name} requires a statically known string label`);
+      const tag = staticLabel(labelNode, label);
       const payload = argument(args[construct ? 1 : 0], construct ? expected?.fields?.get(tag) : undefined);
       if (construct) {
         requirePoint(args[1], payload);
