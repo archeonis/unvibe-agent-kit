@@ -23,7 +23,7 @@ export class CollectionPoint<K extends "List" | "Set" = "List" | "Set"> {
   }
 }
 
-export type Point = ScalarPoint | CollectionPoint | RecordPoint | MapPoint | VariantPoint;
+export type Point = ScalarPoint | CollectionPoint | RecordPoint | MapPoint | VariantPoint | QuotedPoint;
 
 /** An exact record point. Field labels are ordinary data, including prototype names. */
 export class RecordPoint {
@@ -75,6 +75,15 @@ export class VariantPoint {
   }
 }
 
+export class OpaqueQuoteError extends Error {
+  constructor() { super("Structural equality of this quoted descriptor is unsupported"); }
+}
+
+/** An exact type code; its descriptor is available only to the evaluator. */
+export class QuotedPoint {
+  constructor(readonly level: bigint, readonly normalizedKey?: string) { Object.freeze(this); }
+}
+
 export const mapPoint = (entries: Iterable<readonly [Point, Point]>) => new MapPoint(entries);
 export const variantPoint = (tag: string, payload: Point) => new VariantPoint(tag, payload);
 export const recordPoint = (fields: Readonly<Record<string, Point>>) => new RecordPoint(Object.entries(fields));
@@ -83,7 +92,7 @@ export const setPoint = (items: Iterable<Point>) => new CollectionPoint("Set", i
 
 function isPoint(value: unknown): value is Point {
   return value === null || value === unit || typeof value === "boolean" || typeof value === "string" || typeof value === "bigint" ||
-    value instanceof CollectionPoint || value instanceof RecordPoint || value instanceof MapPoint || value instanceof VariantPoint;
+    value instanceof CollectionPoint || value instanceof RecordPoint || value instanceof MapPoint || value instanceof VariantPoint || value instanceof QuotedPoint;
 }
 
 export class PointKeyBudgetError extends RangeError {
@@ -123,6 +132,10 @@ function keyAt(value: Point, depth: number): string {
       add(label);
       add(keyAt(value.fields[label], depth + 1));
     }
+  } else if (value instanceof QuotedPoint) {
+    if (value.normalizedKey === undefined) throw new OpaqueQuoteError();
+    tag = "q";
+    add(value.normalizedKey);
   } else if (value instanceof MapPoint) {
     tag = "m";
     for (const [key, item] of value.entries) { add(keyAt(key, depth + 1)); add(keyAt(item, depth + 1)); }
@@ -142,7 +155,7 @@ function keyAt(value: Point, depth: number): string {
 export const pointsEqual = (left: Point, right: Point): boolean => left === right || pointKey(left) === pointKey(right);
 
 const order = (value: Point): number => value === unit ? 0 : value === null ? 1 : typeof value === "boolean" ? 2
-  : typeof value === "bigint" ? 3 : typeof value === "string" ? 4 : value instanceof RecordPoint ? 5 : value instanceof CollectionPoint && value.sort === "List" ? 6 : value instanceof CollectionPoint ? 7 : value instanceof MapPoint ? 8 : 9;
+  : typeof value === "bigint" ? 3 : typeof value === "string" ? 4 : value instanceof RecordPoint ? 5 : value instanceof CollectionPoint && value.sort === "List" ? 6 : value instanceof CollectionPoint ? 7 : value instanceof MapPoint ? 8 : value instanceof VariantPoint ? 9 : 10;
 const compare = <T extends number | bigint | string>(a: T, b: T) => a < b ? -1 : a > b ? 1 : 0;
 function compareSequence<T>(a: readonly T[], b: readonly T[], compareItem: (x: T, y: T) => number): number {
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
@@ -165,10 +178,12 @@ function comparePoints(a: Point, b: Point): number {
   if (a instanceof CollectionPoint && b instanceof CollectionPoint) return compareSequence(a.items, b.items, comparePoints);
   if (a instanceof MapPoint && b instanceof MapPoint) return compareSequence(a.entries, b.entries, ([ak, av], [bk, bv]) => comparePoints(ak, bk) || comparePoints(av, bv));
   if (a instanceof VariantPoint && b instanceof VariantPoint) return compare(a.tag, b.tag) || comparePoints(a.payload, b.payload);
+  if (a instanceof QuotedPoint && b instanceof QuotedPoint) return compare(pointKey(a), pointKey(b));
   return 0;
 }
 
 export function describeValue(value: Point): string {
+  if (value instanceof QuotedPoint) return `Quote(<level ${value.level} descriptor>)`;
   if (value instanceof MapPoint) return `map ${value.entries.map(([key, item]) => `${describeValue(key)} -> ${describeValue(item)}`).join(", ")} end map`;
   if (value instanceof VariantPoint) return `Variant(${JSON.stringify(value.tag)}, ${describeValue(value.payload)})`;
   if (value instanceof RecordPoint) return `record ${Object.keys(value.fields).sort().map((label) => `${JSON.stringify(label)}: ${describeValue(value.fields[label])}`).join(", ")} end record`;

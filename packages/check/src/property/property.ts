@@ -25,6 +25,7 @@ function scalarArbitrary(sort: ScalarSort, bounds: { min: bigint; max: bigint })
 }
 function arbitrary(parameter: PointShape, bounds: { min: bigint; max: bigint }): fc.Arbitrary<Point> {
   const { sort, element, key } = parameter;
+  if (sort === "Quote") throw new OracleError("Cannot sample arbitrary quoted descriptors");
   if (sort === "Never") throw new OracleError("Cannot sample a point from Never");
   if (sort === "Map") {
     if (key?.sort === "Never" || element?.sort === "Never") return fc.constant(new MapPoint([]));

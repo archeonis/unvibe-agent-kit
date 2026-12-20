@@ -2,15 +2,16 @@ import type { AstDeclaration, CallArgument, Expression, IterationBinding } from 
 import { SemanticStop, stop, type SemanticDiagnostic } from "../core/diagnostics.ts";
 import { atStart, type Span, type Specification } from "../core/model.ts";
 import { indexSpecification, referenceKey } from "../core/specification-index.ts";
-import { CollectionPoint, DuplicateMapKeyError, MapPoint, PointKeyBudgetError, RecordPoint, VariantPoint, listPoint, pointKey, pointsEqual, setPoint, unit, type Point } from "../core/values.ts";
+import { CollectionPoint, DuplicateMapKeyError, MapPoint, OpaqueQuoteError, QuotedPoint, PointKeyBudgetError, RecordPoint, VariantPoint, listPoint, pointKey, pointsEqual, setPoint, unit, type Point } from "../core/values.ts";
 
 export type { ScalarPoint } from "../core/values.ts";
 export type ScalarSort = "Int" | "String" | "Bool" | "Null" | "Unit";
-export type PointSort = ScalarSort | "List" | "Set" | "Record" | "Map" | "Sum";
+export type PointSort = ScalarSort | "List" | "Set" | "Record" | "Map" | "Sum" | "Quote";
 type Bound = PointSort | "Never";
-type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bound; restriction?: (value: Point) => boolean; element?: Descriptor; key?: Descriptor; fields?: ReadonlyMap<string, Descriptor> };
+type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bound; restriction?: (value: Point) => boolean; element?: Descriptor; key?: Descriptor; fields?: ReadonlyMap<string, Descriptor>; universe?: bigint; parts?: readonly Descriptor[]; level?: bigint };
 type Env = ReadonlyMap<string, Descriptor>;
-type Shape = { bound: Bound; element?: Shape; key?: Shape; fields?: ReadonlyMap<string, Shape> };
+type Shape = { bound: Bound; element?: Shape; key?: Shape; fields?: ReadonlyMap<string, Shape>; quoted?: DescriptorShape };
+type DescriptorShape = Shape & { point: boolean; comparable: boolean };
 export type PointShape = Readonly<{ sort: Bound; element?: PointShape; key?: PointShape; fields?: readonly Readonly<{ name: string; shape: PointShape }>[] }>;
 type Plan = Shape & {
   fieldDependency?: true;
@@ -41,6 +42,7 @@ const truth = (value: boolean): Descriptor => value ? point(unit) : domain("Neve
 function sortOf(value: unknown): PointSort | undefined {
   if (value instanceof CollectionPoint) return value.sort;
   if (value instanceof RecordPoint) return "Record";
+  if (value instanceof QuotedPoint && quotedDescriptors.has(value)) return "Quote";
   if (value instanceof MapPoint) return "Map";
   if (value instanceof VariantPoint) return "Sum";
   if (value === unit) return "Unit";
@@ -53,6 +55,8 @@ function sortOf(value: unknown): PointSort | undefined {
 }
 function member(value: Point, descriptor: Descriptor): boolean {
   if (descriptor.kind === "point") return pointsEqual(value, descriptor.value);
+  if (descriptor.parts) return descriptor.parts.every((part) => member(value, part));
+  if (descriptor.universe !== undefined) return value instanceof QuotedPoint && quotedDescriptors.has(value) && value.level <= descriptor.universe;
   if (sortOf(value) !== descriptor.bound || !(descriptor.restriction?.(value) ?? true)) return false;
   if (value instanceof CollectionPoint && descriptor.element) return value.items.every((item) => member(item, descriptor.element!));
   if (value instanceof MapPoint && descriptor.key && descriptor.element) return value.entries.every(([key, item]) => member(key, descriptor.key!) && member(item, descriptor.element!));
@@ -64,15 +68,73 @@ function member(value: Point, descriptor: Descriptor): boolean {
     Object.hasOwn(value.fields, label) && member(value.fields[label], field));
   return true;
 }
+const quotedDescriptors = new WeakMap<QuotedPoint, { descriptor: Descriptor; shape: DescriptorShape }>();
+const max = (a: bigint, b: bigint) => a > b ? a : b;
+const pointLevels = new WeakMap<object, bigint>();
+function pointLevel(value: Point, depth = 0): bigint {
+  if (depth >= 192) throw new PointKeyBudgetError();
+  if (value === null || typeof value !== "object") return 0n;
+  const known = pointLevels.get(value);
+  if (known !== undefined) return known;
+  let level = 0n;
+  const include = (item: Point) => { level = max(level, pointLevel(item, depth + 1)); };
+  if (value instanceof QuotedPoint) level = value.level + 1n;
+  else if (value instanceof RecordPoint) Object.values(value.fields).forEach(include);
+  else if (value instanceof CollectionPoint) value.items.forEach(include);
+  else if (value instanceof MapPoint) for (const [key, item] of value.entries) { include(key); include(item); }
+  else if (value instanceof VariantPoint) include(value.payload);
+  pointLevels.set(value, level);
+  return level;
+}
+function descriptorLevel(value: Descriptor): bigint {
+  if (value.kind === "point") return pointLevel(value.value);
+  if (value.level !== undefined) return value.level;
+  if (value.universe !== undefined) return value.universe + 1n;
+  let level = 0n;
+  for (const part of [value.element, value.key, ...(value.fields?.values() ?? []), ...(value.parts ?? [])]) {
+    if (part) level = max(level, descriptorLevel(part));
+  }
+  return level;
+}
+function descriptorKey(value: Descriptor): string {
+  if (value.kind === "point") return `p${pointKey(value.value)}`;
+  if (value.restriction || value.parts) throw new OpaqueQuoteError();
+  const parts: string[] = ["d"];
+  let size = 1;
+  const add = (part: string) => {
+    const encoded = `${part.length}:${part}`;
+    size += encoded.length;
+    if (size > 1_000_000) throw new PointKeyBudgetError();
+    parts.push(encoded);
+  };
+  add(value.bound);
+  add(value.universe?.toString() ?? "");
+  add(value.element ? descriptorKey(value.element) : "");
+  add(value.key ? descriptorKey(value.key) : "");
+  add(value.fields?.size.toString() ?? "");
+  for (const label of [...(value.fields?.keys() ?? [])].sort()) {
+    add(label);
+    add(descriptorKey(value.fields!.get(label)!));
+  }
+  return parts.join("");
+}
 function sameDomain(a: Descriptor, b: Descriptor): boolean {
   if (a.kind === "point") return b.kind === "point" && pointsEqual(a.value, b.value);
-  return b.kind === "domain" && a.bound === b.bound &&
-    (a.element && b.element ? sameDomain(a.element, b.element) : a.element === b.element) &&
-    (a.key && b.key ? sameDomain(a.key, b.key) : a.key === b.key) &&
-    (a.fields && b.fields ? a.fields.size === b.fields.size && [...a.fields].every(([label, field]) => {
-      const corresponding = b.fields!.get(label);
-      return corresponding !== undefined && sameDomain(field, corresponding);
-    }) : a.fields === b.fields);
+  return b.kind === "domain" && descriptorKey(a) === descriptorKey(b);
+}
+function intersectShape(a: Shape, b: Shape): Shape {
+  if (a.bound !== b.bound || a.bound === "Never") return { bound: "Never" };
+  let fields: Shape["fields"];
+  if (a.bound === "Record") {
+    const merged = new Map(a.fields);
+    for (const [label, shape] of b.fields ?? []) merged.set(label, merged.has(label) ? intersectShape(merged.get(label)!, shape) : shape);
+    fields = merged;
+  } else if (a.bound === "Sum" && a.fields && b.fields) {
+    fields = new Map([...a.fields].flatMap(([label, shape]) => b.fields!.has(label) ? [[label, intersectShape(shape, b.fields!.get(label)!)] as const] : []));
+  }
+  const element = a.element && b.element ? intersectShape(a.element, b.element) : a.element ?? b.element;
+  const key = a.key && b.key ? intersectShape(a.key, b.key) : a.key ?? b.key;
+  return { bound: a.bound, fields, element, key };
 }
 function commonShape(a: Shape, b: Shape): Shape | undefined {
   if (a.bound === "Never") return b;
@@ -95,7 +157,9 @@ function commonShape(a: Shape, b: Shape): Shape | undefined {
   })) : undefined;
   const element = a.element && b.element ? commonShape(a.element, b.element) : undefined;
   const key = a.key && b.key ? commonShape(a.key, b.key) : undefined;
-  return { bound: a.bound, fields, element, key };
+  const shape = a.quoted && b.quoted ? commonShape(a.quoted, b.quoted) : undefined;
+  const quoted = shape && { ...shape, point: a.quoted!.point && b.quoted!.point, comparable: a.quoted!.comparable && b.quoted!.comparable };
+  return { bound: a.bound, fields, element, key, quoted };
 }
 const joinElements = (a: Shape, b: Shape) => a.element && b.element ? commonShape(a.element, b.element) : undefined;
 function collectionPoint(node: Located, sort: "Set" | "List", items: readonly Point[]): CollectionPoint {
@@ -120,8 +184,10 @@ function boundedInteger(node: Located, value: bigint): bigint {
   return value;
 }
 
-/** Form one declaration and its transitive dependencies before exposing executable judgments. */
-export function compileDeclaration(spec: Specification, declarationId: string): FormedDeclaration | SemanticDiagnostic {
+/** Form one declaration and its transitive dependencies before exposing executable judgments.
+ * Optional type arguments pin parameter positions to exact quotes produced by this evaluator.
+ */
+export function compileDeclaration(spec: Specification, declarationId: string, typeArguments: ReadonlyMap<number, QuotedPoint> = new Map()): FormedDeclaration | SemanticDiagnostic {
   const span = atStart(spec.entry);
   const { declarations, references } = indexSpecification(spec);
   const compiled = new Map<string, Family>();
@@ -137,13 +203,14 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
     steps = 0;
     try { return work(); } catch (error) {
       if (error instanceof SemanticStop) return error.diagnostic;
+      if (error instanceof OpaqueQuoteError) return { kind: "unsupported", reason: error.message, span };
       if (error instanceof DuplicateMapKeyError) return { kind: "invalid-model", reason: error.message, span };
       if (error instanceof PointKeyBudgetError) return { kind: "exhausted", reason: error.message, span };
       throw error;
     }
   }
-  function plan(node: Located, bound: Bound, isPoint: boolean, comparable: boolean, run: Plan["evaluate"], element?: Shape["element"], fields?: Shape["fields"], key?: Shape): Plan {
-    return { bound, point: isPoint, comparable, element, fields, key, evaluate: (env) => budget(node, () => run(env)) };
+  function plan(node: Located, bound: Bound, isPoint: boolean, comparable: boolean, run: Plan["evaluate"], element?: Shape["element"], fields?: Shape["fields"], key?: Shape, quoted?: DescriptorShape): Plan {
+    return { bound, point: isPoint, comparable, element, fields, key, quoted, evaluate: (env) => budget(node, () => run(env)) };
   }
   const literal = (node: Located, value: Point) => plan(node, sortOf(value)!, true, true, () => point(value));
   function requirePoint(node: Located, part: Plan, sort?: PointSort): void {
@@ -155,8 +222,8 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
   function extend(scope: ReadonlyMap<string, Plan>, name: string, value: Plan): ReadonlyMap<string, Plan> {
     return new Map([...scope, [name, value]]);
   }
-  function slot(node: Located, name: string, bound: Bound, isPoint = true, comparable = true, element?: Shape["element"], fields?: Shape["fields"], key?: Shape): Plan {
-    return plan(node, bound, isPoint, comparable, (env) => env.get(name)!, element, fields, key);
+  function slot(node: Located, name: string, bound: Bound, isPoint = true, comparable = true, element?: Shape["element"], fields?: Shape["fields"], key?: Shape, quoted?: DescriptorShape): Plan {
+    return plan(node, bound, isPoint, comparable, (env) => env.get(name)!, element, fields, key, quoted);
   }
   function form(node: Expression, scope: ReadonlyMap<string, Plan>): Plan {
     return budget(node, () => {
@@ -174,7 +241,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
             const value = actual(node.base, base.evaluate(env));
             if (!(value instanceof RecordPoint) || !Object.hasOwn(value.fields, node.label)) return invalid(node, "Expected the projected record field");
             return point(value.fields[node.label]);
-          }, field.element, field.fields, field.key);
+          }, field.element, field.fields, field.key, field.quoted);
         }
         case "call": return application(node, node.callee, node.arguments, scope);
         case "group": return form(node.expression, scope);
@@ -187,8 +254,8 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
         case "let": {
           const { name } = node.name;
           const initial = form(node.value, scope);
-          const body = form(node.body, extend(scope, name, slot(node, name, initial.bound, initial.point, initial.comparable, initial.element, initial.fields, initial.key)));
-          return plan(node, body.bound, body.point, body.comparable, (env) => body.evaluate(new Map([...env, [name, initial.evaluate(env)]])), body.element, body.fields, body.key);
+          const body = form(node.body, extend(scope, name, slot(node, name, initial.bound, initial.point, initial.comparable, initial.element, initial.fields, initial.key, initial.quoted)));
+          return plan(node, body.bound, body.point, body.comparable, (env) => body.evaluate(new Map([...env, [name, initial.evaluate(env)]])), body.element, body.fields, body.key, body.quoted);
         }
         case "if": {
           const test = form(node.condition, scope), yes = form(node.consequent, scope), no = form(node.alternative, scope);
@@ -196,7 +263,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
           const shape = commonShape(yes, no);
           if (!shape) return unsupported(node, "Formation needs a common branch bound");
           return plan(node, shape.bound, yes.point && no.point, yes.comparable && no.comparable,
-            (env) => (member(unit, test.evaluate(env)) ? yes : no).evaluate(env), shape.element, shape.fields, shape.key);
+            (env) => (member(unit, test.evaluate(env)) ? yes : no).evaluate(env), shape.element, shape.fields, shape.key, shape.quoted);
         }
         case "unary": {
           const operand = form(node.operand, scope);
@@ -259,7 +326,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
       const { tag, payload } = branch.pattern;
       const shape = subject.fields!.get(tag);
       if (!shape) return invalid(branch.pattern, `Unknown match tag ${JSON.stringify(tag)}`);
-      const local = payload ? extend(scope, payload.name, slot(payload, payload.name, shape.bound, true, true, shape.element, shape.fields, shape.key)) : scope;
+      const local = payload ? extend(scope, payload.name, slot(payload, payload.name, shape.bound, true, true, shape.element, shape.fields, shape.key, shape.quoted)) : scope;
       return [tag, { payload, body: form(branch.body, local) }] as const;
     }));
     if ([...subject.fields.keys()].some((tag) => !branches.has(tag))) return unsupported(node, "Non-exhaustive match requires semantic undefinedness");
@@ -272,7 +339,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
       const branch = branches.get(value.tag);
       if (!branch) return invalid(node, "Unexpected variant tag after admission");
       return branch.body.evaluate(branch.payload ? new Map([...env, [branch.payload.name, point(value.payload)]]) : env);
-    }, shape.element, shape.fields, shape.key);
+    }, shape.element, shape.fields, shape.key, shape.quoted);
   }
   function iterate(node: Extract<Expression, { kind: "forall" | "exists" | "collect" }>, scope: ReadonlyMap<string, Plan>): Plan {
     const binders = node.bindings.map((binding: IterationBinding) => {
@@ -281,7 +348,7 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
       requireCollection(binding.source, source);
       if (!source.element) return unsupported(binding, "The collection needs a common element shape");
       const { name } = binding.name;
-      scope = extend(scope, name, slot(binding, name, source.element.bound, true, true, source.element.element, source.element.fields, source.element.key));
+      scope = extend(scope, name, slot(binding, name, source.element.bound, true, true, source.element.element, source.element.fields, source.element.key, source.element.quoted));
       return { source, name };
     });
     const traverse = (initial: Env, leaf: (local: Env) => void) => {
@@ -425,9 +492,9 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
     const argument = (arg: CallArgument) => arg.kind === "binder" ? invalid(arg, "Expected a descriptor expression, not a binder") : form(arg, scope);
     if (link) {
       const target = declarations.get(link.targetId) ?? invalid(node, "Unresolved declaration identity");
-      const callee = family(target);
-      if (args.length !== callee.formals.length) return invalid(node, `Expected ${callee.formals.length} arguments to ${name}`);
+      if (args.length !== target.parameters.length) return invalid(node, `Expected ${target.parameters.length} arguments to ${name}`);
       const actuals = args.map(argument);
+      const callee = family(target, actuals.map((value) => value.quoted));
       actuals.forEach((value, index) => {
         requirePoint(args[index], value);
         const bound = callee.formals[index].domain.bound;
@@ -436,12 +503,43 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
       return plan(node, callee.body.bound, callee.body.point, callee.body.comparable, (env) => {
         const values = actuals.map((value) => actual(node, value.evaluate(env)));
         return callee.body.evaluate(admit(callee, values) ?? invalid(node, "Inadmissible family argument"));
-      }, callee.body.element, callee.body.fields, callee.body.key);
+      }, callee.body.element, callee.body.fields, callee.body.key, callee.body.quoted);
     }
     if (primitive.has(name)) {
       if (arguments_) return invalid(node, `${name} is not a family`);
       if (name === "Unit" || name === "Null") return literal(node, name === "Unit" ? unit : null);
       return plan(node, name as Bound, false, true, () => domain(name as Bound));
+    }
+    if (/^U(?:₀|[₁-₉][₀-₉]*)$/.test(name)) {
+      if (arguments_) return invalid(node, "A universe is not a family");
+      const universe = BigInt(Array.from(name.slice(1), (digit) => digit.charCodeAt(0) - 0x2080).join(""));
+      return plan(node, "Quote", false, true, () => ({ kind: "domain", bound: "Quote", universe }));
+    }
+    if (name === "Quote" || name === "El") {
+      if (args.length !== 1) return invalid(node, `${name} requires one argument`);
+      const input = argument(args[0]);
+      if (name === "Quote") return plan(node, "Quote", true, input.comparable, (env) => {
+        const descriptor = input.evaluate(env);
+        const value = new QuotedPoint(descriptorLevel(descriptor), input.comparable ? descriptorKey(descriptor) : undefined);
+        quotedDescriptors.set(value, { descriptor, shape: input });
+        return point(value);
+      }, undefined, undefined, undefined, input);
+      requirePoint(args[0], input, "Quote");
+      const shape = input.quoted;
+      if (!shape) return unsupported(node, "El requires a statically known quoted descriptor shape; specialize the type arguments");
+      return plan(node, shape.bound, shape.point, shape.comparable, (env) => {
+        const value = actual(node, input.evaluate(env));
+        const quote = value instanceof QuotedPoint && quotedDescriptors.get(value);
+        return quote ? quote.descriptor : invalid(node, "Expected a quoted descriptor");
+      }, shape.element, shape.fields, shape.key, shape.quoted);
+    }
+    if (name === "Intersect") {
+      if (!args.length) return invalid(node, "Intersect requires at least one descriptor");
+      const operands = args.map(argument);
+      if (operands.length === 1) return operands[0];
+      const shape = operands.reduce<Shape>((a, b) => intersectShape(a, b), operands[0]);
+      return plan(node, shape.bound, false, false, (env) => ({ kind: "domain", bound: shape.bound,
+        parts: operands.map((operand) => operand.evaluate(env)) }), shape.element, shape.fields, shape.key);
     }
     if (name === "List" || name === "Set") {
       if (args.length !== 1) return invalid(node, `${name} requires one element descriptor`);
@@ -518,17 +616,18 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
       const base = argument(args[0]);
       const variable = binder.parameters[0].name;
       const predicateNode = binder.body;
-      const predicate = form(predicateNode, extend(scope, variable, slot(binder, variable, base.bound, true, true, base.element, base.fields, base.key)));
+      const predicate = form(predicateNode, extend(scope, variable, slot(binder, variable, base.bound, true, true, base.element, base.fields, base.key, base.quoted)));
       requireTruth(predicateNode, predicate);
       return plan(node, base.bound, false, false, (env) => {
         const descriptor = base.evaluate(env);
-        return { kind: "domain", bound: base.bound, restriction: (value) => member(value, descriptor) && member(unit, predicate.evaluate(new Map([...env, [variable, point(value)]]))) };
-      }, base.element, base.fields, base.key);
+        return { kind: "domain", bound: base.bound, level: descriptorLevel(descriptor), restriction: (value) => member(value, descriptor) && member(unit, predicate.evaluate(new Map([...env, [variable, point(value)]]))) };
+      }, base.element, base.fields, base.key, base.quoted);
     }
     return unsupported(node, `Executable semantics do not cover ${name}`);
   }
-  function family(target: AstDeclaration): Family {
-    const known = compiled.get(target.id);
+  function family(target: AstDeclaration, types: readonly (DescriptorShape | undefined)[] = []): Family {
+    const ordinary = !types.some(Boolean);
+    const known = ordinary && compiled.get(target.id);
     if (known) return known;
     const node = target;
     return budget(node, () => {
@@ -537,19 +636,19 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
       try {
         let scope: ReadonlyMap<string, Plan> = new Map();
         const formals: Formal[] = [];
-        for (const parameter of node.parameters) {
+        for (const [index, parameter] of node.parameters.entries()) {
           const { name } = parameter.name;
           if (scope.has(name)) return invalid(parameter, `Duplicate parameter ${name}`);
           const domain = form(parameter.domain, scope);
           if (domain.bound === "Never") return unsupported(parameter.domain, "An empty parameter bound has no scalar sort");
-          scope = extend(scope, name, slot(parameter, name, domain.bound, true, true, domain.element, domain.fields, domain.key));
+          scope = extend(scope, name, slot(parameter, name, domain.bound, true, true, domain.element, domain.fields, domain.key, domain.bound === "Quote" ? types[index] ?? domain.quoted : undefined));
           formals.push({ name, domain, node: parameter });
         }
         const result = node.result && form(node.result, scope);
         const body = form(node.body, scope);
         if (result) requirePoint(node.body, body);
         const value = { formals, body, result, node };
-        compiled.set(target.id, value);
+        if (ordinary) compiled.set(target.id, value);
         return value;
       } finally { active.delete(target.id); }
     });
@@ -575,14 +674,24 @@ export function compileDeclaration(spec: Specification, declarationId: string): 
   const target = declarations.get(declarationId);
   if (!target) return { kind: "invalid-model", reason: `Unknown declaration ${declarationId}`, span };
   return attempt<FormedDeclaration>(() => {
-    const formed = family(target);
+    const supplied = new Map(typeArguments);
+    const shapes: (DescriptorShape | undefined)[] = [];
+    for (const [index, value] of supplied) {
+      const quote = quotedDescriptors.get(value);
+      if (!Number.isSafeInteger(index) || index < 0 || index >= target.parameters.length || !quote) return invalid(target, "Invalid quoted type argument specialization");
+      shapes[index] = quote.shape;
+    }
+    const formed = family(target, shapes);
+    for (const [index] of supplied) if (formed.formals[index].domain.bound !== "Quote") return invalid(target, "Specialization requires a quoted type parameter");
+    const admitSpecialized = (args: readonly Point[]) => (!Array.isArray(args) || args.length !== formed.formals.length || [...supplied].every(([index, value]) => Object.getOwnPropertyDescriptor(args, index)?.value === value))
+      ? admit(formed, args) : undefined;
     const { node, body, result, formals } = formed;
-    const admitted = (args: readonly Point[]): Env => admit(formed, args) ?? stop("evaluation-error", "Arguments do not belong to their parameter domains", node.span);
+    const admitted = (args: readonly Point[]): Env => admitSpecialized(args) ?? stop("evaluation-error", "Arguments do not belong to their parameter domains", node.span);
     return {
       kind: "formed" as const,
       parameters: formals.map(({ name, domain }) => ({ name, ...publicShape(domain) })),
       ...(result ? { resultSort: result.bound } : {}),
-      admits: (args) => attempt(() => ({ kind: "admission", admitted: admit(formed, args) !== undefined })),
+      admits: (args) => attempt(() => ({ kind: "admission", admitted: admitSpecialized(args) !== undefined })),
       point: (args) => attempt(() => {
         requirePoint(node, body);
         return { kind: "point", value: actual(node, body.evaluate(admitted(args))) };
