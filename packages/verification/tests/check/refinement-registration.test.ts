@@ -169,6 +169,12 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
       type NestedList(x:Restricted(Int,n=>n in Members(Int))) = List(if x=0 then U₀ else U₁) end type
       type NestedVariant(x:Restricted(Int,n=>n in Members(Int))) = Variant("tag", if x=0 then Quote(U₀) else Quote(U₁)) end type
       type NestedCarrier(x:Restricted(Int,n=>n in Members(Int))) = Variant("tag", if x in Members(Int) then Quote(U₀) else Quote(U₁)) end type
+      type NestedProjection(x:Restricted(Int,n=>n in Members(Int))) = let r=record q:if x in Members(Int) then Quote(U₀) else Quote(U₁) end record in r.q end type
+      type NestedJoinedProjection(x:Restricted(Int,n=>n in Members(Int))) = let r=if x in Members(Int) then record q:Quote(U₀) end record else record q:Quote(U₁) end record in r.q end type
+      type NestedIndex(x:Restricted(Int,n=>n in Members(Int))) = let values=if x in Members(Int) then [Quote(U₀)] else [Quote(U₁)] in values[0] end type
+      type NestedMapIndex(x:Restricted(Int,n=>n in Members(Int))) = let values=if x in Members(Int) then map 0->Quote(U₀) end map else map 0->Quote(U₁) end map in values[0] end type
+      type NestedMatch(x:Restricted(Int,n=>n in Members(Int))) = let tag=Variant("Box",if x in Members(Int) then Quote(U₀) else Quote(U₁)) in match tag case Box(q) then q end case end match end type
+      type MixedProjection(x:Restricted(Int,n=>n in Members(Int))) = let r=if x in Members(Int) then record q:1 end record else record q:Quote(U₁) end record in r.q end type
       type NestedLet(x:Restricted(Int,n=>n in Members(Int))) = let value=if x=0 then Quote(U₀) else Quote(U₁) in Variant("tag",value) end type
       type NestedSet(x:Restricted(Int,n=>n in Members(Int))) = Set(if x=0 then U₀ else U₁) end type
       type NestedMap(x:Restricted(Int,n=>n in Members(Int))) = Map(Int,List(if x=0 then U₀ else U₁)) end type
@@ -187,10 +193,13 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
   assert.throws(() => register("Strict"), {status:"invalid"});
   assert.throws(() => register("ScopedHigh"), {status:"invalid", code:"shape"});
   assert.throws(() => register("BranchHigh"), {status:"invalid", code:"shape"});
-  for (const wrapper of ["List", "Set", "Map", "Product", "Sum", "Restricted", "Recursive", "Union", "Variant", "Carrier", "Let"]) {
+  for (const wrapper of ["List", "Set", "Map", "Product", "Sum", "Restricted", "Recursive", "Union", "Variant", "Carrier", "Let", "Projection", "JoinedProjection", "Index", "MapIndex", "Match"]) {
     assert.throws(() => register(`Nested${wrapper}`), {status:"invalid", code:"shape"}, wrapper);
   }
   assert.throws(() => register("BranchMixed", 0n), {status:"invalid", code:"shape"});
+  const mixedProjection = register("MixedProjection");
+  assert.ok(mixedProjection.obligations.some(({kind}) => kind === "claim-admission"));
+  assert.equal(runtime.instantiate(mixedProjection, [], {carrier:setPoint([1n])}).args.length,2);
   const mixed = register("BranchMixed");
   assert.ok(mixed.obligations.some(({kind}) => kind === "claim-admission"));
   assert.equal((await runtime.verify(mixed,{policy,plan:{kind:"complete-finite",inputs:[],scope:{carrier:setPoint([1n])}}})).status,"verified");
