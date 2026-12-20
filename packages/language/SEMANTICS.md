@@ -1,6 +1,6 @@
 # Executable Unvibe subset
 
-The [candidate semantics](reference/semantics.md) define the language. This implementation executes only its scalar fragment. Parsing and linkage support more constructs than execution; unsupported formation or evaluation never establishes a claim.
+The [candidate semantics](reference/semantics.md) define the language. This implementation executes scalars and flat collections of scalar points. Parsing and linkage support more constructs than execution; unsupported formation or evaluation never establishes a claim.
 
 ## Formation and judgments
 
@@ -16,8 +16,14 @@ A formed declaration exposes independent, argument-scoped judgments:
 
 No finite sample implies universal point-contract validity. `validateFormation` checks formation of loaded definitions, not their contract or truth obligations. The CLI enables it with `unvibe validate --semantics`.
 
+## Finite collections
+
+`List(T)` and `Set(T)` admit flat collections whose elements belong to `T`, including scalar restrictions. Use `listPoint` and `setPoint` to supply collection arguments from TypeScript. Lists preserve order and duplicates; sets deduplicate and compare independently of order. Lists concatenate with `++`; sets support `union`, `intersection`, and `difference`. `cardinality` counts actual members (or UTF-16 code units for strings). `in` tests containment in an actual collection point, whereas `belongs to` checks descriptor membership.
+
+`forall` and `exists` support ordered `in` binders over supplied finite lists and sets with a known common scalar element bound. A later source may use an earlier binding. No ambient carrier is inferred: typed binders and `Members` are not implemented. Both quantifiers propagate hard evaluation diagnostics rather than masking them with a decisive earlier operand.
+
 ## Execution limits
 
 `Int` uses JavaScript `bigint`, `Bool` uses `boolean`, and `Unit` is the exported `unit` singleton. Exact point literals also describe their singleton domains. Captured restrictions are evaluated for membership, but normalized equality of captured descriptions is unsupported. Integer and execution budgets are bounded. Unsupported constructs, invalid formation, evaluation errors, and exhaustion are distinct diagnostics with source spans.
 
-Structured descriptor execution, `Quote`/`El`, universes, guarded recursion, semantic undefinedness, and finite-scope enumeration are not implemented. In particular, syntax and linkage of the bundled libraries are not guarantees that they can yet execute.
+Nested collections, records/products, maps, sums, pattern matching, comprehensions, `Quote`/`El`, universes, guarded recursion, semantic undefinedness, and finite-scope enumeration are not implemented. In particular, syntax and linkage of the bundled libraries are not guarantees that they can yet execute.

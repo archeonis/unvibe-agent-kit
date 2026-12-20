@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import fc from "fast-check";
-import { compileDeclaration, findDeclaration, loadSpecification, unit } from "@archeonis/unvibe-language";
+import { compileDeclaration, findDeclaration, loadSpecification, listPoint, pointsEqual, setPoint, unit } from "@archeonis/unvibe-language";
 
 async function compile(t: TestContext, source: string) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-semantics-"));
@@ -85,4 +85,49 @@ test("scalar formation and evaluation use the AST and linked identities without 
     assert.deepEqual(compute.point([x, y]), { kind: "point", value: -x - y });
     assert.deepEqual(checkTruth.truth([x, y]), { kind: "truth", value: !(x > y && x !== 0n) || y <= 10n });
   }));
+});
+
+
+test("finite collection expressions agree with independent set and list models", async (t) => {
+  const prepare = await compile(t, `type Merge(a:Set(Int), b:Set(Int)):Set(Int) = a union b end type
+  type Shared(a:Set(Int), b:Set(Int)):Set(Int) = a intersection b end type
+  type Without(a:Set(Int), b:Set(Int)):Set(Int) = a difference b end type
+  type Joined(a:List(Int), b:List(Int)):List(Int) = a ++ b end type
+  type Size(x:Set(Int)):Int = cardinality(x) end type
+  type Subset(a:Set(Int), b:Set(Int)) = forall x in a where x in b end forall end type
+  type HasPair(a:List(Int), b:Set(Int)) = exists x in a, y in b where x + y = 0 end exists end type
+  type Positive = Set(Restricted(Int, x => x > 0)) end type
+  type Same(a:Set(Int), b:Set(Int)) = a = b end type
+  type Literal = set[1, 1, 2] end type
+  type Empty = forall x in [] where x >= 0 end forall end type
+  type Unsupported = Set(List(Int)) end type`);
+  const formed = (name: string) => {
+    const result = prepare(name);
+    assert.equal(result.kind, "formed");
+    return result;
+  };
+  const merge = formed("Merge"), shared = formed("Shared"), without = formed("Without"), joined = formed("Joined"), size = formed("Size");
+  const subset = formed("Subset"), hasPair = formed("HasPair"), positive = formed("Positive"), same = formed("Same");
+  const checkSet = (actual: ReturnType<typeof merge.point>, expected: readonly bigint[]) => {
+    assert.equal(actual.kind, "point");
+    assert.ok(pointsEqual(actual.value, setPoint(expected)));
+  };
+  const inputs = fc.array(fc.bigInt({ min: -10n, max: 10n }), { maxLength: 15 });
+  fc.assert(fc.property(inputs, inputs, (a, b) => {
+    const left = setPoint(a), right = setPoint(b);
+    checkSet(merge.point([left, right]), [...a, ...b]);
+    checkSet(shared.point([left, right]), a.filter((x) => b.includes(x)));
+    checkSet(without.point([left, right]), a.filter((x) => !b.includes(x)));
+    assert.deepEqual(joined.point([listPoint(a), listPoint(b)]), { kind: "point", value: listPoint([...a, ...b]) });
+    assert.deepEqual(size.point([left]), { kind: "point", value: BigInt(new Set(a).size) });
+    assert.deepEqual(subset.truth([left, right]), { kind: "truth", value: a.every((x) => b.includes(x)) });
+    assert.deepEqual(hasPair.truth([listPoint(a), right]), { kind: "truth", value: a.some((x) => b.includes(-x)) });
+    assert.deepEqual(positive.member([], left), { kind: "membership", member: a.every((x) => x > 0n) });
+    assert.deepEqual(same.truth([left, setPoint(a.toReversed())]), { kind: "truth", value: true });
+  }));
+  assert.deepEqual(merge.admits([listPoint([1n]), setPoint([])]), { kind: "admission", admitted: false });
+  assert.deepEqual(merge.admits([setPoint(["1"]), setPoint([])]), { kind: "admission", admitted: false });
+  checkSet(formed("Literal").point([]), [1n, 2n]);
+  assert.deepEqual(formed("Empty").truth([]), { kind: "truth", value: true });
+  assert.equal(prepare("Unsupported").kind, "unsupported");
 });
