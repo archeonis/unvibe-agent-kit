@@ -54,8 +54,10 @@ export function formatObligationStatus({ inventoryChanged, obligations, uncovere
     if (group) group.push(item);
     else relations.set(item.relationId, [item]);
   }
-  const lines = [`Inventory: ${inventoryChanged ? "changed or missing" : "current"} | Obligations: ${obligations.length} (` +
-    `${counts.corroborated} corroborated, ${counts["verified-selection"] ? `${counts["verified-selection"]} verified selections, ` : ""} ${counts.reasoned} reasoned, ${counts.challenged} challenged, ${counts.unknown} unknown)`];
+  const summary = [`${counts.corroborated} corroborated`,
+    ...(counts["verified-selection"] ? [`${counts["verified-selection"]} verified selections`] : []),
+    `${counts.reasoned} reasoned`, `${counts.challenged} challenged`, `${counts.unknown} unknown`];
+  const lines = [`Inventory: ${inventoryChanged ? "changed or missing" : "current"} | Obligations: ${obligations.length} (${summary.join(", ")})`];
   for (const [relation, items] of relations) {
     lines.push(line(relation));
     const verified = items.filter(({ kind }) => kind !== "reasoned");
@@ -80,6 +82,8 @@ export function formatObligationStatus({ inventoryChanged, obligations, uncovere
     if (reasoned.length) lines.push(`  Reasoned: ${joined(reasoned)}`);
     const passing = items.filter(({ assessment }) => assessment === "corroborated").map(({ obligationId }) => obligationId);
     if (passing.length) lines.push(`  Corroborated: ${joined(passing)}`);
+    const selections = items.filter(({ assessment }) => assessment === "verified-selection").map(({ obligationId }) => obligationId);
+    if (selections.length) lines.push(`  Verified selections: ${joined(selections)}`);
   }
   for (const { relationId, files } of uncovered) lines.push(`${line(relationId)}: uncovered subject files: ${joined(files)}`);
   return lines.join("\n");
