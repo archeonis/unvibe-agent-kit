@@ -682,3 +682,25 @@ test("registry operations preserve strong Kleene truth and actual point admissio
     assert.deepEqual(difference.member([], n), { kind: "membership", member: n < 0n });
   }));
 });
+
+test("explicit scope judgments carry reproducible coverage without truncating actual membership", async (t) => {
+  const source = `type Positive = Restricted(Int,x=>x>0) end type
+    type All = forall x:Positive,y:Positive where x+y>=2 end forall end type
+    type Partial = Restricted(Int,x=>[0][x]=0) end type`;
+  await fc.assert(fc.asyncProperty(fc.uniqueArray(fc.bigInt({ min: -10n, max: 10n })), async (values) => {
+    const spec = await compile(t, source, setPoint(values));
+    const positive = spec("Positive"), all = spec("All"), partial = spec("Partial");
+    assert.equal(positive.kind, "formed"); assert.equal(all.kind, "formed"); assert.equal(partial.kind, "formed");
+    const found = positive.enumerate([]), inhabited = positive.inhabits([]), outside = positive.scopedMember([], 100n);
+    assert.equal(found.kind, "enumeration"); assert.equal(inhabited.kind, "inhabitation"); assert.equal(outside.kind, "scoped-membership");
+    const expected = values.filter((x) => x > 0n);
+    assert.ok(pointsEqual(found.members, setPoint(expected)));
+    assert.equal(found.scope.candidates, values.length);
+    assert.deepEqual(inhabited.scope, found.scope);
+    assert.equal(inhabited.inhabited, expected.length > 0);
+    assert.equal(outside.member, false);
+    assert.deepEqual(positive.member([], 100n), { kind: "membership", member: true });
+    assert.deepEqual(all.truth([]), { kind: "truth", value: true });
+    assert.equal(partial.enumerate([]).kind, values.some((value) => value !== 0n) ? "incomplete" : "enumeration");
+  }), { numRuns: 20 });
+});

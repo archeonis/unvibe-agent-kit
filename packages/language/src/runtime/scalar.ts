@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { AstDeclaration, CallArgument, Expression, IterationBinding } from "../core/ast.ts";
 import { SemanticStop, stop, type SemanticDiagnostic } from "../core/diagnostics.ts";
 import { atStart, type Span, type Specification } from "../core/model.ts";
@@ -27,7 +28,16 @@ type Plan = Shape & Provenance & {
 type Formal = { name: string; domain: Plan; node: Located };
 type Family = { formals: Formal[]; body: Plan; result?: Plan; node: Located };
 type Judgment<T> = T | SemanticDiagnostic;
-export type EvaluationScope = Readonly<{ carrier: CollectionPoint<"Set"> }>;
+/** The host attests that the exact carrier (including required quoted points) is complete. */
+export type EvaluationScope = Readonly<{ carrier: CollectionPoint<"Set">; provenance?: string; completeness?: "complete" | "incomplete" }>;
+export type ScopeEvidence = Readonly<{ identity: string; provenance: string; candidates: number }>;
+export function identifyScope(scope: EvaluationScope): ScopeEvidence {
+  if (!(scope.carrier instanceof CollectionPoint) || scope.carrier.sort !== "Set") throw new TypeError("Expected an explicit set carrier");
+  const provenance = scope.provenance ?? "caller-supplied carrier";
+  if (typeof provenance !== "string" || !provenance.trim()) throw new TypeError("Expected nonempty scope provenance");
+  const identity = createHash("sha256").update(frameKey("unvibe-scope-v1", [semanticIdentityVersion, provenance, scope.completeness ?? "complete", pointKey(scope.carrier)])).digest("hex");
+  return { identity: `unvibe-scope-v1:${identity}`, provenance, candidates: scope.carrier.items.length };
+}
 export type FormedDeclaration = Readonly<{
   kind: "formed";
   parameters: readonly (Readonly<{ name: string }> & PointShape)[];
@@ -38,6 +48,9 @@ export type FormedDeclaration = Readonly<{
   accepts(args: readonly Point[], value: Point): Judgment<{ kind: "membership"; member: boolean }>;
   member(args: readonly Point[], value: Point): Judgment<{ kind: "membership"; member: boolean }>;
   truth(args: readonly Point[]): Judgment<{ kind: "truth"; value: boolean }>;
+  scopedMember(args: readonly Point[], value: Point): Judgment<{ kind: "scoped-membership"; member: boolean; scope: ScopeEvidence }>;
+  enumerate(args: readonly Point[]): Judgment<{ kind: "enumeration"; members: CollectionPoint<"Set">; scope: ScopeEvidence }>;
+  inhabits(args: readonly Point[]): Judgment<{ kind: "inhabitation"; inhabited: boolean; scope: ScopeEvidence }>;
 }>;
 
 const primitive = new Set(["Int", "String", "Bool", "Null", "Unit", "Never"]);
@@ -871,10 +884,22 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       return branch.body.evaluate(branch.payload ? new Map([...env, [branch.payload.name, point(value.payload)]]) : env);
     }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling);
   }
+  function completeScope(node: Located): EvaluationScope {
+    if (!scope?.carrier) return stop("incomplete", "Complete scoped enumeration requires an explicit finite carrier", node.span);
+    if (!(scope.carrier instanceof CollectionPoint) || scope.carrier.sort !== "Set") return invalid(node, "Expected an explicit set carrier");
+    if (scope.completeness === "incomplete") return stop("incomplete", "The declared carrier is incomplete", node.span);
+    if (scope.provenance !== undefined && (typeof scope.provenance !== "string" || !scope.provenance.trim())) return invalid(node, "Expected nonempty scope provenance");
+    return scope;
+  }
   function enumerate(node: Located, descriptor: Descriptor): readonly Point[] {
-    if (!scope?.carrier || scope.carrier.sort !== "Set") return stop("incomplete", "Complete scoped enumeration requires an explicit finite carrier", node.span);
     const values: Point[] = [];
-    for (const candidate of scope.carrier.items) if (budget(node, () => member(candidate, descriptor))) values.push(candidate);
+    let incomplete = false;
+    for (const candidate of completeScope(node).carrier.items) {
+      const observation = observeTruth(() => member(candidate, descriptor));
+      if (observation === undefined) incomplete = true;
+      else if (observation) values.push(candidate);
+    }
+    if (incomplete) return stop("incomplete", "Cannot enumerate a complete carrier with undefined relevant membership", node.span);
     return values;
   }
   function iterate(node: Extract<Expression, { kind: "forall" | "exists" | "collect" }>, localScope: ReadonlyMap<string, Plan>, expected?: Shape): Plan {
@@ -1470,6 +1495,21 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       member: (args, value) => attempt(() => {
         if (!sortOf(value)) return stop("evaluation-error", "Expected a point observation", node.span);
         return { kind: "membership", member: member(value, body.evaluate(admitted(args))) };
+      }),
+      scopedMember: (args, value) => attempt(() => {
+        if (!sortOf(value)) return stop("evaluation-error", "Expected a point observation", node.span);
+        const selected = completeScope(node);
+        const descriptor = body.evaluate(admitted(args));
+        const inScope = selected.carrier.items.some((candidate) => pointsEqual(value, candidate));
+        return { kind: "scoped-membership", member: inScope && member(value, descriptor), scope: identifyScope(selected) };
+      }),
+      enumerate: (args) => attempt(() => {
+        const members = enumerate(node, body.evaluate(admitted(args)));
+        return { kind: "enumeration", members: setPoint(members), scope: identifyScope(completeScope(node)) };
+      }),
+      inhabits: (args) => attempt(() => {
+        const members = enumerate(node, body.evaluate(admitted(args)));
+        return { kind: "inhabitation", inhabited: members.length > 0, scope: identifyScope(completeScope(node)) };
       }),
       truth: (args) => attempt(() => {
         requireTruth(node, body);
