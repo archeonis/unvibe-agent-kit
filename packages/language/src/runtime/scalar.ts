@@ -776,10 +776,12 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if ("kind" in value && value.kind === "identifier" && "name" in value) return value.name === name;
       return Object.entries(value).some(([key, child]) => key !== "span" && key !== "labelSpan" && mentions(child));
     }
+    let usesBinder = false;
     function check(expression: CallArgument, guarded: boolean, shadowed: boolean): void {
       if (shadowed) return;
       if (expression.kind === "identifier" && expression.name === name) {
         if (!guarded) invalid(expression, "Recursive reference must descend through a structural constructor");
+        usesBinder = true;
         return;
       }
       if (expression.kind === "group") return check(expression.expression, guarded, false);
@@ -802,6 +804,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     const self = slot(node, name, "Recursive", false, true);
     const body = form(node.body, extend(scope, name, self));
     if (body.point) return invalid(node, "A recursive descriptor must describe a domain");
+    if (!usesBinder) return body;
     return plan(node, body.bound, false, body.comparable, (env) => {
       let root: Descriptor | undefined;
       const unfold = recursiveDomain(node, body.bound, Symbol(), () => root ?? invalid(node, "Premature recursive descriptor observation"));

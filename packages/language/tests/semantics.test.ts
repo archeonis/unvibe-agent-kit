@@ -485,13 +485,25 @@ test("descriptor equality normalizes lexical captures, field order and recursive
   type C = sum Next:D, End:Unit end sum end type
   type D = sum Next:C end sum end type
   type GraphEquality = Quote(A) = Quote(C) and Quote(A) != Quote(B) end type
-  type LocalEquality = (recursive X . sum End:Unit, Next:X end sum) = (recursive Y . sum Next:Y, End:Unit end sum) end type`);
+  type LocalEquality = (recursive X . sum End:Unit, Next:X end sum) = (recursive Y . sum Next:Y, End:Unit end sum) end type
+  type VacuousBinder(T:U₀) = Quote(recursive Unused . List(El(T))) = Quote(List(El(T))) end type
+  type IntCode:U₀ = Quote(Int) end type
+  type StringCode:U₀ = Quote(String) end type`);
   const same = prepare("Same");
   assert.equal(same.kind, "formed");
   fc.assert(fc.property(fc.bigInt(), fc.bigInt(), (n, m) => {
     assert.deepEqual(same.truth([n, m]), { kind: "truth", value: n === m });
     assert.deepEqual(same.truth([n, n]), { kind: "truth", value: true });
   }));
+  const vacuous = prepare("VacuousBinder");
+  assert.equal(vacuous.kind, "formed");
+  for (const name of ["IntCode", "StringCode"]) {
+    const code = prepare(name);
+    assert.equal(code.kind, "formed");
+    const quoted = code.point([]);
+    assert.equal(quoted.kind, "point");
+    assert.deepEqual(vacuous.truth([quoted.value]), { kind: "truth", value: true });
+  }
   for (const name of ["MapEquality", "ProductEquality", "GraphEquality", "LocalEquality", "Inline", "SetOrder"]) {
     const result = prepare(name);
     assert.equal(result.kind, "formed");
