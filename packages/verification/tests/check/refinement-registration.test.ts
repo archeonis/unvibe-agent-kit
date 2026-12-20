@@ -15,6 +15,9 @@ module M requires Refinement.* Operation.* end requires
   type Decoy(a:U₀,c:U₀) = Unit end type
   type Left = record domain:set[1],outcomes:set[record first:1,second:2 end record] end record end type
   type WrongLeft = record domain:set[9],outcomes:set[record first:9,second:2 end record] end record end type
+  type ScopedWrongLeft(n:Restricted(Int,x=>x in Members(Int))) = WrongLeft end type
+  type ScopedLeft(n:Restricted(Int,x=>x in Members(Int))) = Left end type
+  type CarrierLeft(n:Int) = if n in Members(Int) then Left else WrongLeft end type
   type Right = record domain:set[3],outcomes:set[record first:3,second:4 end record] end record end type
   type WitnessDomain = Operation.RefinementRecord(Quote(Int),Quote(Int),Quote(Int),Quote(Int)) end type
   type Record = record abstract:Left,concrete:Right,H:set[record first:1,second:3 end record],
@@ -105,6 +108,18 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   const build = (id: string, name: string) => uv.refinement({ id, abstract: { kind: "model", descriptor: ref(name) }, concrete, claim, evidenceSlots: [] });
   assert.equal(uv.instantiate(build("matching", "Left")).args.length, 5);
   assert.throws(() => build("wrong", "WrongLeft"), { code: "correspondence" });
+  const scoped = (name: string) => uv.refinement({id:name,abstract:{kind:"model",descriptor:ref(name,[1n])},concrete,claim,evidenceSlots:[]});
+  assert.throws(() => scoped("ScopedWrongLeft"), {status:"invalid", code:"correspondence"});
+  assert.throws(() => uv.refinement({id:"wrong-scoped-concrete",abstract:{kind:"model",descriptor:ref("Left")},
+    concrete:{kind:"model",descriptor:ref("ScopedWrongLeft",[1n])},claim,evidenceSlots:[]}), {status:"invalid", code:"correspondence"});
+  const scopedMatch = scoped("ScopedLeft");
+  assert.ok(scopedMatch.obligations.some(({kind,endpoint}) => kind === "endpoint-admission" && endpoint === "abstract"));
+  assert.throws(() => uv.instantiate(scopedMatch,[],{carrier:setPoint([2n])}), {status:"invalid",code:"shape"});
+  assert.equal(uv.instantiate(scopedMatch,[],{carrier:setPoint([1n])}).args.length,5);
+  const carrierDependent = scoped("CarrierLeft");
+  assert.ok(carrierDependent.obligations.some(({kind,endpoint}) => kind === "endpoint-correspondence" && endpoint === "abstract"));
+  assert.throws(() => uv.instantiate(carrierDependent,[],{carrier:setPoint([2n])}), {status:"invalid",code:"correspondence"});
+  assert.equal(uv.instantiate(carrierDependent,[],{carrier:setPoint([1n])}).args.length,5);
   const withSlot = (type: string) => uv.refinement({ id: "deferred", abstract: {kind: "model", descriptor: ref("WrongLeft")}, concrete,
     claim: { ...claim, arguments: [...claim.arguments.slice(0, 4), {kind: "evidence-point", slot: "w"}] },
     evidenceSlots: [{name: "w", origin: "witness", type: ref(type)}] });
