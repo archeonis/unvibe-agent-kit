@@ -156,7 +156,7 @@ module Architecture
         d.elements[c].parent=Variant("Inside", p)
     end type
 
-    type Hierarchy(d:LinkedDesign):Graph.Valid(Quote(String)) =
+    type Hierarchy(d:LinkedDesign): point Graph.Valid(Quote(String)) =
         record nodes:keys(d.elements),
          edges:collect set e in entries(d.elements),Inside(p) matches e.value.parent yield record first:p,second:e.key end record end collect
         end record
@@ -248,7 +248,7 @@ module Architecture
         end product, Collection.FieldSet(set["inventory","observed","design"]))
     end type
 
-    type OriginArtifact(o:Source.Origin):String =
+    type OriginArtifact(o:Source.Origin): point String =
         match o case Local(s) then s.artifact end case case External(s) then s.artifact end case case Namespace(a) then a end case end match
     end type
 
@@ -278,11 +278,11 @@ module Architecture
         forall e in entries(m.design.publicEntries) where exists a in m.observed.artifacts where a.id=e.value and TagIs(a.location, "Local") end exists end forall
     end type
 
-    type Owner(m:Mapped,artifact:Restricted(String,a=>a in keys(m.design.ownership))):String =
+    type Owner(m:Mapped,artifact:Restricted(String,a=>a in keys(m.design.ownership))): point String =
         m.design.units[m.design.ownership[artifact]].owner
     end type
 
-    type LayerOf(m:Mapped,artifact:Restricted(String,a=>a in keys(m.design.ownership))):Layer =
+    type LayerOf(m:Mapped,artifact:Restricted(String,a=>a in keys(m.design.ownership))): point Layer =
         m.design.units[m.design.ownership[artifact]].layer
     end type
 

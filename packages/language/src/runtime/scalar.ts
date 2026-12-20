@@ -640,7 +640,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         names.push(parameter.name.name);
         return result;
       });
-      const annotation = declaration.result ? visit(declaration.result, names, empty, nested) : "";
+      const annotation = declaration.result ? frameKey(declaration.result.kind, [visit(declaration.result.domain, names, empty, nested)]) : "";
       const body = visit(declaration.body, names, empty, nested);
       const cycle = [...(adjacency.get(id) ?? [])].some((target) => reaches(target, id));
       const result = !cycle && domains.length === 0 && !annotation ? body
@@ -1542,7 +1542,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           scope = parameterScope(scope, parameter, domain, types[index], { family: target.id, parameter: index, strict: false });
           formals.push({ name: parameter.name.name, domain, node: parameter });
         }
-        const result = node.result && form(node.result, scope);
+        if (node.result?.kind === "inclusion") return unsupported(node.result, "Inclusion annotation evaluation is not implemented");
+        const result = node.result && form(node.result.domain, scope);
         let value: Family | undefined;
         const guarded = guardedReferences(target);
         self = { id: target.id, key, types, formals, result, guarded, ready: () => value };

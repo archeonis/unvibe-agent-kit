@@ -15,9 +15,9 @@ async function compile(t: TestContext, source: string, carrier?: ReturnType<type
 }
 
 test("formation distinguishes points, domains and truth before execution", async (t) => {
-  const prepare = await compile(t, `type Wrong : Int = Int end type
-  type InvalidDeadBranch : Int = if Unit then 1 else Bool + 1 end type
-  type BoolCondition : Int = if true then 1 else 0 end type
+  const prepare = await compile(t, `type Wrong : point Int = Int end type
+  type InvalidDeadBranch : point Int = if Unit then 1 else Bool + 1 end type
+  type BoolCondition : point Int = if true then 1 else 0 end type
   type Distinct = Null != null end type
   type Unknown = recursive X . Restricted(List(X), xs => Unit) end type`);
   for (const name of ["Wrong", "InvalidDeadBranch", "BoolCondition"]) assert.equal(prepare(name).kind, "invalid-model");
@@ -29,9 +29,9 @@ test("formation distinguishes points, domains and truth before execution", async
 
 test("point contracts check dependent admission and actual result membership independently", async (t) => {
   const prepare = await compile(t, `type Above(n:Int) = Restricted(Int, x => x > n) end type
-  type Add(n:Int,x:Above(n)):Above(x) = let increment = 1 in x + increment end type
-  type Wrong(n:Int):Above(n) = n end type
-  type IsUnit : Unit = unit end type`);
+  type Add(n:Int,x:Above(n)): point Above(x) = let increment = 1 in x + increment end type
+  type Wrong(n:Int): point Above(n) = n end type
+  type IsUnit : point Unit = unit end type`);
   const add = prepare("Add");
   assert.equal(add.kind, "formed");
   assert.deepEqual(add.admits([5n, 6n]), { kind: "admission", admitted: true });
@@ -66,11 +66,11 @@ test("scalar formation and evaluation use the AST and linked identities without 
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await writeFile(join(projectRoot, "base.uv"), `module Base
     provides Twice end provides
-    type Twice(x:Int):Int = x * 2 end type
+    type Twice(x:Int): point Int = x * 2 end type
   end module`);
   await writeFile(join(projectRoot, "main.uv"), `import "base.uv"
   module Demo requires Base.Twice end requires
-    type Compute(x:Int, y:Int):Int = let tmp = Base.Twice(x) in tmp - y - x * 3 end type
+    type Compute(x:Int, y:Int): point Int = let tmp = Base.Twice(x) in tmp - y - x * 3 end type
     type Test(x:Int, y:Int) = x > y and not (x = 0) implies y <= 10 end type
   end module`);
   const spec = await loadSpecification({ projectRoot, specification: "main.uv" });
@@ -89,11 +89,11 @@ test("scalar formation and evaluation use the AST and linked identities without 
 
 
 test("finite collection expressions agree with independent set and list models", async (t) => {
-  const prepare = await compile(t, `type Merge(a:Set(Int), b:Set(Int)):Set(Int) = a union b end type
-  type Shared(a:Set(Int), b:Set(Int)):Set(Int) = a intersection b end type
-  type Without(a:Set(Int), b:Set(Int)):Set(Int) = a difference b end type
-  type Joined(a:List(Int), b:List(Int)):List(Int) = a ++ b end type
-  type Size(x:Set(Int)):Int = cardinality(x) end type
+  const prepare = await compile(t, `type Merge(a:Set(Int), b:Set(Int)): point Set(Int) = a union b end type
+  type Shared(a:Set(Int), b:Set(Int)): point Set(Int) = a intersection b end type
+  type Without(a:Set(Int), b:Set(Int)): point Set(Int) = a difference b end type
+  type Joined(a:List(Int), b:List(Int)): point List(Int) = a ++ b end type
+  type Size(x:Set(Int)): point Int = cardinality(x) end type
   type Subset(a:Set(Int), b:Set(Int)) = forall x in a where x in b end forall end type
   type HasPair(a:List(Int), b:Set(Int)) = exists x in a, y in b where x + y = 0 end exists end type
   type Positive = Set(Restricted(Int, x => x > 0)) end type
@@ -135,10 +135,10 @@ test("finite collection expressions agree with independent set and list models",
 
 test("record points are exact, product domains are open, and projections use guaranteed fields", async (t) => {
   const prepare = await compile(t, `type Counter = product n:Int, meta:product tag:String end product end product end type
-  type Increment(x:Counter):Counter = record meta:record tag:x.meta.tag end record, n:x.n + 1 end record end type
+  type Increment(x:Counter): point Counter = record meta:record tag:x.meta.tag end record, n:x.n + 1 end record end type
   type Exact = record n:1 end record end type
-  type Labels(x:Counter):Set(String) = keys(x) end type
-  type Extra(x:Counter):Int = x.extra end type
+  type Labels(x:Counter): point Set(String) = keys(x) end type
+  type Extra(x:Counter): point Int = x.extra end type
   type BadPoint = record n:Int end record end type
   type Dependent = product n:Int, same:n end product end type`);
   const formed = (name: string) => {
@@ -168,9 +168,9 @@ test("record points are exact, product domains are open, and projections use gua
 
 test("structured comprehensions, set operations and nested membership use point identity", async (t) => {
   const prepare = await compile(t, `type Edge = product source:Int, target:Int end product end type
-  type Edges(xs:List(Int)):Set(Edge) = collect set x in xs where x >= 0 yield record source:x, target:x+1 end record end collect end type
-  type Existing(a:Set(Edge), b:Set(Edge)):Set(Edge) = a intersection b end type
-  type Ordered(xs:Set(Int)):List(Int) = collect list x in xs yield x end collect end type
+  type Edges(xs:List(Int)): point Set(Edge) = collect set x in xs where x >= 0 yield record source:x, target:x+1 end record end collect end type
+  type Existing(a:Set(Edge), b:Set(Edge)): point Set(Edge) = a intersection b end type
+  type Ordered(xs:Set(Int)): point List(Int) = collect list x in xs yield x end collect end type
   type Forward(xs:Set(Edge)) = forall e in xs where e.source < e.target end forall end type
   type Matrix = List(List(Int)) end type`);
   const formed = (name: string) => {
@@ -200,8 +200,8 @@ test("maps use structural keys and expose typed entries", async (t) => {
   const prepare = await compile(t, `type Key = product id:Int end product end type
   type State = Map(Key,Int) end type
   type Has(m:State,k:Key) = k in m end type
-  type Increment(m:State):State = collect map e in entries(m) yield e.key -> e.value + 1 end collect end type
-  type Keys(m:State):Set(Key) = keys(m) end type
+  type Increment(m:State): point State = collect map e in entries(m) yield e.key -> e.value + 1 end collect end type
+  type Keys(m:State): point Set(Key) = keys(m) end type
   type Dup = map record id:1 end record -> 1, record id:1 end record -> 2 end map end type`);
   const formed = (name: string) => {
     const result = prepare(name);
@@ -224,8 +224,8 @@ test("maps use structural keys and expose typed entries", async (t) => {
 
 test("sum membership and match preserve labels and bind the selected payload", async (t) => {
   const prepare = await compile(t, `type Next = sum Keep:Unit, Replace:product count:Int end product end sum end type
-  type Action(n:Int):Next = if n < 0 then Variant("Keep",unit) else Variant("Replace",record count:n end record) end type
-  type Apply(n:Int, move:Next):Int = match move case Keep then n end case case Replace(state) then state.count end case end match end type
+  type Action(n:Int): point Next = if n < 0 then Variant("Keep",unit) else Variant("Replace",record count:n end record) end type
+  type Apply(n:Int, move:Next): point Int = match move case Keep then n end case case Replace(state) then state.count end case end match end type
   type Changes(move:Next) = TagIs(move,"Replace") end type
   type Missing(move:Next) = match move case Keep then 0 end case end match end type`);
   const formed = (name: string) => {
@@ -249,8 +249,8 @@ test("sum membership and match preserve labels and bind the selected payload", a
 
 
 test("explicit quotations preserve singleton identity and cumulative universe membership", async (t) => {
-  const prepare = await compile(t, `type Code(n:Int):U₀ = Quote(n) end type
-  type Decode(n:Int):Int = El(Code(n)) end type
+  const prepare = await compile(t, `type Code(n:Int): point U₀ = Quote(n) end type
+  type Decode(n:Int): point Int = El(Code(n)) end type
   type Higher = Quote(U₀) belongs to U₁ and not (Quote(U₀) belongs to U₀) end type
   type RecordRank = Quote(record x:Quote(Int) end record) belongs to U₁ end type
   type Distinct(n:Int) = Quote(n) != n and El(Quote(n)) = n end type
@@ -282,12 +282,12 @@ test("bundled Behavior checks and projects a concretely typed machine", async (t
   const types = `Quote(Int), Quote(Unit), Quote(String), Quote(Unit), Quote(Int)`;
   await writeFile(join(projectRoot, "main.uv"), `import "stdlib/behavior.uv"
   module Demo requires Behavior.Machine Behavior.ValidMachine Behavior.Project Behavior.ValidLTS end requires
-    type IntCode:U₀ = Quote(Int) end type
-    type UnitCode:U₀ = Quote(Unit) end type
-    type StringCode:U₀ = Quote(String) end type
+    type IntCode: point U₀ = Quote(Int) end type
+    type UnitCode: point U₀ = Quote(Unit) end type
+    type StringCode: point U₀ = Quote(String) end type
     type Machine = Behavior.Machine(${types}) end type
     type Valid = Behavior.ValidMachine(${types}) end type
-    type Lts(m:Valid):Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Int)) = Behavior.Project(${types},m) end type
+    type Lts(m:Valid): point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Int)) = Behavior.Project(${types},m) end type
   end module`);
   const spec = await loadSpecification({ projectRoot, specification: "main.uv" });
   const formed = (name: string) => {
@@ -330,18 +330,18 @@ test("bundled Behavior checks and projects a concretely typed machine", async (t
 test("dependent domains, guarded membership, iteration and partial lookups", async (t) => {
   const prepare = await compile(t, `type Dep = product same:n, n:Int end product end type
   type Box = product value:El(T), T:U₀ end product end type
-  type Code:U₀ = Quote(Int) end type
-  type Identity(T:U₀,x:El(T)):El(T) = x end type
+  type Code: point U₀ = Quote(Int) end type
+  type Identity(T:U₀,x:El(T)): point El(T) = x end type
   type Diagonal = Map(Int,k => k) end type
   type Tree = recursive T . sum Leaf:Int, Branch:List(T) end sum end type
   type Bad = recursive T . Intersect(T,Int) end type
-  type Get(a:List(Int),i:Int):Int = a[i] end type
-  type GetMap(m:Map(Int,Int),k:Int):Int = m[k] end type
+  type Get(a:List(Int),i:Int): point Int = a[i] end type
+  type GetMap(m:Map(Int,Int),k:Int): point Int = m[k] end type
   type Has(a:List(Int),i:Int) = defined(a[i]) end type
   type Kleene(a:List(Int),i:Int) = a[i] = 0 and Never end type
-  type Sum(a:List(Int)):Int = fold(a,0,(x,n)=>n+x) end type
-  type Triangular(n:Int):Int = repeat(n,0,(i,s)=>i+s) end type
-  type Text(s:String):String = fromCodeUnits(codeUnits(s)) end type`);
+  type Sum(a:List(Int)): point Int = fold(a,0,(x,n)=>n+x) end type
+  type Triangular(n:Int): point Int = repeat(n,0,(i,s)=>i+s) end type
+  type Text(s:String): point String = fromCodeUnits(codeUnits(s)) end type`);
   const formed = (name: string) => {
     const result = prepare(name);
     assert.equal(result.kind, "formed", "reason" in result ? result.reason : undefined);
@@ -377,7 +377,7 @@ test("dependent domains, guarded membership, iteration and partial lookups", asy
 
 test("scoped enumeration is complete for the supplied carrier, never an implicit sample", async (t) => {
   const source = `type Positive = Restricted(Int,x=>x>0) end type
-  type Gather:Set(Int) = Members(Positive) end type
+  type Gather: point Set(Int) = Members(Positive) end type
   type All(limit:Int) = forall n:Positive where n <= limit end forall end type
   type Safe = defined(Members(Int)) end type
   type Select = collect list Some(n) matches [Variant("None",unit),Variant("Some",5)] yield n end collect end type`;
@@ -400,8 +400,8 @@ test("scoped enumeration is complete for the supplied carrier, never an implicit
 
 test("annotated self-calls must descend structurally rather than reuse the argument", async (t) => {
   const prepare = await compile(t, `type Chain = recursive X . sum End:Unit, Next:X end sum end type
-  type Length(xs:Chain):Int = match xs case End then 0 end case case Next(tail) then 1 + Length(tail) end case end match end type
-  type Loop(xs:Chain):Int = Loop(xs) end type
+  type Length(xs:Chain): point Int = match xs case End then 0 end case case Next(tail) then 1 + Length(tail) end case end match end type
+  type Loop(xs:Chain): point Int = Loop(xs) end type
   type Normalized = Quote(Intersect(Bool, Intersect(Int,Bool))) = Quote(Intersect(Int,Bool)) end type`);
   const length = prepare("Length"), normalized = prepare("Normalized");
   assert.equal(length.kind, "formed");
@@ -418,20 +418,20 @@ test("annotated self-calls must descend structurally rather than reuse the argum
 
 test("mutually recursive families share a structural measure", async (t) => {
   const prepare = await compile(t, `type Chain = recursive X . sum End:Unit, Next:X end sum end type
-  type Even(xs:Chain):Bool = match xs case End then true end case case Next(tail) then Odd(tail) end case end match end type
-  type Odd(xs:Chain):Bool = match xs case End then false end case case Next(tail) then let rest=tail in Even(rest) end case end match end type
-  type WrongA(xs:Chain):Bool = WrongB(xs) end type
-  type WrongB(xs:Chain):Bool = WrongA(xs) end type
-  type ForwardA(flag:Bool,xs:Chain):Int = ForwardB(flag,xs) end type
-  type ForwardB(flag:Bool,xs:Chain):Int = match xs case End then 0 end case case Next(tail) then 1+ForwardA(flag,tail) end case end match end type
+  type Even(xs:Chain): point Bool = match xs case End then true end case case Next(tail) then Odd(tail) end case end match end type
+  type Odd(xs:Chain): point Bool = match xs case End then false end case case Next(tail) then let rest=tail in Even(rest) end case end match end type
+  type WrongA(xs:Chain): point Bool = WrongB(xs) end type
+  type WrongB(xs:Chain): point Bool = WrongA(xs) end type
+  type ForwardA(flag:Bool,xs:Chain): point Int = ForwardB(flag,xs) end type
+  type ForwardB(flag:Bool,xs:Chain): point Int = match xs case End then 0 end case case Next(tail) then 1+ForwardA(flag,tail) end case end match end type
   type Generic(xs:Chain,T:U₀) = match xs case End then Unit end case case Next(tail) then Generic(tail,T) end case end match end type
   type Switch(xs:Chain,T:U₀) = match xs case End then El(T) end case case Next(tail) then Switch(tail,Quote(String)) end case end match end type
   type Specific(xs:Chain) = Switch(xs,Quote(Int)) end type
   type Computed(xs:Chain) = match xs case End then Int end case case Next(tail) then Intersect(Int,Computed(tail)) end case end match end type
-  type Inc(n:Int):Int = n+1 end type
+  type Inc(n:Int): point Int = n+1 end type
   type Count(xs:Chain) = match xs case End then 0 end case case Next(tail) then Inc(Count(tail)) end case end match end type
-  type Swap(x:Chain,y:Chain):Int = match x case End then 0 end case case Next(tail) then Swap(y,tail) end case end match end type
-  type Code:U₀ = Quote(Int) end type`);
+  type Swap(x:Chain,y:Chain): point Int = match x case End then 0 end case case Next(tail) then Swap(y,tail) end case end match end type
+  type Code: point U₀ = Quote(Int) end type`);
   const even = prepare("Even"), odd = prepare("Odd"), forward = prepare("ForwardA");
   assert.equal(even.kind, "formed");
   assert.equal(forward.kind, "formed");
@@ -505,8 +505,8 @@ test("descriptor equality normalizes lexical captures, field order and recursive
     and Quote(recursive L . List(Union(L,L))) = Quote(recursive R . List(List(R))) end type
   type LocalEquality = (recursive X . sum End:Unit, Next:X end sum) = (recursive Y . sum Next:Y, End:Unit end sum) end type
   type VacuousBinder(T:U₀) = Quote(recursive Unused . List(El(T))) = Quote(List(El(T))) end type
-  type IntCode:U₀ = Quote(Int) end type
-  type StringCode:U₀ = Quote(String) end type`);
+  type IntCode: point U₀ = Quote(Int) end type
+  type StringCode: point U₀ = Quote(String) end type`);
   const same = prepare("Same");
   assert.equal(same.kind, "formed");
   fc.assert(fc.property(fc.bigInt(), fc.bigInt(), (n, m) => {
@@ -530,8 +530,8 @@ test("descriptor equality normalizes lexical captures, field order and recursive
 });
 
 test("fold infers the element shape of an empty accumulator and retains order", async (t) => {
-  const prepare = await compile(t, `type Copy(xs:List(Int)):List(Int) = fold(xs,[],(x,acc) => acc ++ [x]) end type
-  type Gather(xs:List(Int)):Int = cardinality(fold(xs,set[],(x,acc) => acc union set[x])) end type`);
+  const prepare = await compile(t, `type Copy(xs:List(Int)): point List(Int) = fold(xs,[],(x,acc) => acc ++ [x]) end type
+  type Gather(xs:List(Int)): point Int = cardinality(fold(xs,set[],(x,acc) => acc union set[x])) end type`);
   const copy = prepare("Copy"), gather = prepare("Gather");
   assert.equal(copy.kind, "formed");
   assert.equal(gather.kind, "formed");
@@ -544,7 +544,7 @@ test("fold infers the element shape of an empty accumulator and retains order", 
 
 test("nested membership shares its budget and resets between judgments", async (t) => {
   const prepare = await compile(t, `type Matrix = List(List(Int)) end type
-  type Sized(xs:Matrix):Int = cardinality(xs) end type
+  type Sized(xs:Matrix): point Int = cardinality(xs) end type
   type Safe(xs:Matrix) = Never and 0=cardinality(xs) end type`);
   const matrix = prepare("Matrix"), sized = prepare("Sized"), safe = prepare("Safe");
   assert.equal(matrix.kind, "formed");
@@ -569,26 +569,26 @@ test("nested membership shares its budget and resets between judgments", async (
 test("contextual constructors use proven sum labels without inferring free names", async (t) => {
   const prepare = await compile(t, `type Move = sum Keep:Unit, Replace:Int end sum end type
   type Other = sum Ignore:Unit end sum end type
-  type Build(n:Int):Move = if n<0 then Keep(unit) else Replace(n) end type
+  type Build(n:Int): point Move = if n<0 then Keep(unit) else Replace(n) end type
   type Inner = product move:Move end product end type
-  type Nested(n:Int):Inner = record move:Replace(n) end record end type
-  type Run(m:Move):Int = match m case Keep then 0 end case case Replace(x) then x end case end match end type
-  type Pass(n:Int):Int = Run(Replace(n)) end type
-  type Echo(T:U₀,x:El(T)):El(T) = x end type
-  type Generic(n:Int):Move = Echo(Quote(Move),Replace(n)) end type
+  type Nested(n:Int): point Inner = record move:Replace(n) end record end type
+  type Run(m:Move): point Int = match m case Keep then 0 end case case Replace(x) then x end case end match end type
+  type Pass(n:Int): point Int = Run(Replace(n)) end type
+  type Echo(T:U₀,x:El(T)): point El(T) = x end type
+  type Generic(n:Int): point Move = Echo(Quote(Move),Replace(n)) end type
   type Unexpected = Replace(5) end type
-  type BadLabel:Move = Ignore(unit) end type
-  type BadPayload:Move = Replace("5") end type
-  type Collision(n:Int):Move = NestedTag(n) end type
-  type NestedTag(n:Int):Move = Variant("Replace",n) end type
+  type BadLabel: point Move = Ignore(unit) end type
+  type BadPayload: point Move = Replace("5") end type
+  type Collision(n:Int): point Move = NestedTag(n) end type
+  type NestedTag(n:Int): point Move = Variant("Replace",n) end type
   type CollisionShape = sum NestedTag:Int end sum end type
-  type Ambiguous:CollisionShape = NestedTag(5) end type
-  type Consume(s:CollisionShape):Unit = unit end type
-  type AmbiguousArgument:Unit = Consume(NestedTag(5)) end type
-  type Empty(n:Never):Int = n+1 end type
-  type UnionOperand(n:Union(Int,String)):Int = n+1 end type
-  type UntaggedLookup(k:Union(Int,String)):Int = map 0->1,"zero"->2 end map[k] end type
-  type WrongKey: Int = map 0->1,"zero"->2 end map[true] end type`);
+  type Ambiguous: point CollisionShape = NestedTag(5) end type
+  type Consume(s:CollisionShape): point Unit = unit end type
+  type AmbiguousArgument: point Unit = Consume(NestedTag(5)) end type
+  type Empty(n:Never): point Int = n+1 end type
+  type UnionOperand(n:Union(Int,String)): point Int = n+1 end type
+  type UntaggedLookup(k:Union(Int,String)): point Int = map 0->1,"zero"->2 end map[k] end type
+  type WrongKey: point Int = map 0->1,"zero"->2 end map[true] end type`);
   const build = prepare("Build"), nested = prepare("Nested"), pass = prepare("Pass"), empty = prepare("Empty"), generic = prepare("Generic");
   assert.equal(build.kind, "formed"); assert.equal(nested.kind, "formed"); assert.equal(pass.kind, "formed");
   assert.equal(empty.kind, "formed");
@@ -609,13 +609,13 @@ test("contextual constructors use proven sum labels without inferring free names
 
 
 test("ranks follow quote branches, dependent containers and exact record extras", async (t) => {
-  const prepare = await compile(t, `type Select(flag:Bool):U₁ = if flag=true then Quote(U₀) else Quote(Int) end type
+  const prepare = await compile(t, `type Select(flag:Bool): point U₁ = if flag=true then Quote(U₀) else Quote(Int) end type
   type Stateful(flag:Bool) = product key:Bool, value:El(Select(key)) end product end type
-  type Capture(p:product n:Int end product):U₁ = Quote(p) end type
-  type CaptureAtZero(p:product n:Int end product):U₀ = Quote(p) end type
+  type Capture(p:product n:Int end product): point U₁ = Quote(p) end type
+  type CaptureAtZero(p:product n:Int end product): point U₀ = Quote(p) end type
   type RankedMap = Quote(Map(Int,k=>record data:k end record)) belongs to U₀ end type
   type WrongUniverse = U₀₁ end type
-  type Code:U₀ = Quote(Int) end type`);
+  type Code: point U₀ = Quote(Int) end type`);
   const capture = prepare("Capture"), captureLow = prepare("CaptureAtZero"), ranked = prepare("RankedMap"), code = prepare("Code"), stateful = prepare("Stateful");
   assert.equal(capture.kind, "formed"); assert.equal(captureLow.kind, "formed"); assert.equal(ranked.kind, "formed");
   assert.equal(code.kind, "formed"); assert.equal(stateful.kind, "formed");
@@ -654,15 +654,15 @@ test("linked descriptor identity includes transitive definitions, not paths or n
     const original = await quote("original.uv", "Code", `module M
       type Bound = ${limit} end type
       type F(x:Int) = x>Bound end type
-      type Code:U₀ = Quote(Restricted(Int,n=>F(n))) end type end module`);
+      type Code: point U₀ = Quote(Restricted(Int,n=>F(n))) end type end module`);
     const renamed = await quote("renamed.uv", "Code", `module Renamed
       type Alias = ${limit} end type
       type Body(value:Int) = value>Alias end type
-      type Code:U₀ = Quote(Restricted(Int,item=>Body(item))) end type end module`);
+      type Code: point U₀ = Quote(Restricted(Int,item=>Body(item))) end type end module`);
     const changed = await quote("changed.uv", "Code", `module M
       type Bound = ${limit + 1} end type
       type F(x:Int) = x>Bound end type
-      type Code:U₀ = Quote(Restricted(Int,n=>F(n))) end type end module`);
+      type Code: point U₀ = Quote(Restricted(Int,n=>F(n))) end type end module`);
     assert.deepEqual(same.truth([original, renamed]), { kind: "truth", value: true });
     assert.deepEqual(same.truth([original, changed]), { kind: "truth", value: false });
   }), { numRuns: 20 });
@@ -676,13 +676,13 @@ test("registry operations preserve strong Kleene truth and actual point admissio
   type Iff(a:Int,b:Int) = Observe(a) iff Observe(b) end type
   type Not(a:Int) = not Observe(a) end type
   type Hard = Never and fromCodeUnits([65536])="" end type
-  type Units(xs:List(Int)):String = fromCodeUnits(xs) end type
+  type Units(xs:List(Int)): point String = fromCodeUnits(xs) end type
   type Tag = "Item" end type
   type Tagged(n:Int) = let label=Tag in TagIs(Variant(label,n),label) end type
   type Domain = Difference(Int,Restricted(Int,x=>x>=0)) end type
   type EqualCodes(A:U₀,B:U₀) = El(A)=El(B) end type
-  type IntegerCode:U₀ = Quote(Int) end type
-  type StringCode:U₀ = Quote(String) end type`);
+  type IntegerCode: point U₀ = Quote(Int) end type
+  type StringCode: point U₀ = Quote(String) end type`);
   const get = (name: string) => {
     const subject = prepare(name);
     assert.equal(subject.kind, "formed");
@@ -744,7 +744,7 @@ test("explicit scope judgments carry reproducible coverage without truncating ac
 test("static tags flow through exact string computations and admitted fields", async (t) => {
   const prepare = await compile(t, `type Label = "I" ++ "tem" end type
     type Tagged = sum Item:Int end sum end type
-    type Build(n:Int):Tagged = Variant(Label,n) end type
+    type Build(n:Int): point Tagged = Variant(Label,n) end type
     type Fields = product label:"Item" end product end type
     type Test(r:Fields,n:Int) = TagIs(Build(n),r.label) end type
     type Selector = sum Left:"I", Right:"I" end sum end type

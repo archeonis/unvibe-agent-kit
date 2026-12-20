@@ -18,7 +18,7 @@ test("model traces retain nondeterministic successors and close silent edges", a
   await cp(new URL("../../../language/stdlib/", import.meta.url), join(projectRoot, "stdlib"), { recursive: true });
   await writeFile(join(projectRoot, "main.uv"), `import "stdlib/behavior.uv"
   module Sample requires Behavior.ValidLTS end requires
-  type Model:Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Int)) = record
+  type Model: point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Int)) = record
     nodes:set[0,1,2,3,4,5], initial:set[0], terminal:set[4], labels:set["start","next","notice"], inputLabels:set["start","next"],
     edges:set[
       record source:0, target:1, observation:Variant("Tau",unit) end record,

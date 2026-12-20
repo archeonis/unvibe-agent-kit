@@ -178,7 +178,7 @@ module Source
         end match
     end type
 
-    type Indices(T:U₀,xs:List(El(T))):Set(Int) =
+    type Indices(T:U₀,xs:List(El(T))): point Set(Int) =
         repeat(cardinality(xs),set[],(i,acc)=>acc union set[i])
     end type
 
@@ -262,7 +262,7 @@ module Source
         Restricted(ValidSnapshot,s=>Covers(i,s) and NoUnresolved(s))
     end type
 
-    type DependencyGraph(s:ValidSnapshot):Graph.Valid(Quote(String)) =
+    type DependencyGraph(s:ValidSnapshot): point Graph.Valid(Quote(String)) =
         record nodes:collect set a in s.artifacts yield a.id end collect,
          edges:collect set e in s.dependencies yield record first:e.source,second:e.target end record end collect
         end record
@@ -271,15 +271,15 @@ module Source
     type Acyclic(s:ValidSnapshot) = Graph.Acyclic(Quote(String),DependencyGraph(s))
     end type
 
-    type DependenciesFrom(s:ValidSnapshot,id:String):Set(Dependency) =
+    type DependenciesFrom(s:ValidSnapshot,id:String): point Set(Dependency) =
         collect set e in s.dependencies where e.source=id yield e end collect
     end type
 
-    type PublicSurface(s:ValidSnapshot,id:String):Set(Export) =
+    type PublicSurface(s:ValidSnapshot,id:String): point Set(Export) =
         collect set e in s.exports where e.key.artifact=id yield e end collect
     end type
 
-    type ExportShapes(s:ValidSnapshot):Set(ExportShape) =
+    type ExportShapes(s:ValidSnapshot): point Set(ExportShape) =
         collect set e in s.exports yield record key:e.key,origin:e.origin,typeOnly:e.typeOnly,signatureRefs:e.signatureRefs end record end collect
     end type
 end module

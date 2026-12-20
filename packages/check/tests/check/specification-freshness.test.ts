@@ -16,7 +16,7 @@ module Support requires Limits.Maximum end requires
 type Bound = Restricted(Int, x => x <= Limits.Maximum) end type
 provides Bound end provides
 end module`;
-const limits = (max: number) => `module Limits type Maximum : Int = ${max} end type provides Maximum end provides end module`;
+const limits = (max: number) => `module Limits type Maximum : point Int = ${max} end type provides Maximum end provides end module`;
 
 async function fixture(t: TestContext): Promise<CheckDefinition> {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-freshness-"));

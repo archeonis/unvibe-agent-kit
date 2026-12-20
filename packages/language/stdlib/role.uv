@@ -38,7 +38,7 @@ module Role
         end sum
     end type
 
-    type NormalizeSequence(xs:List(Local)):Local =
+    type NormalizeSequence(xs:List(Local)): point Local =
         let nonempty=collect list x in xs where x!=Variant("Seq", []) yield x end collect in
         if cardinality(nonempty)=1 then nonempty[0] else Variant("Seq", nonempty)
     end type
@@ -46,7 +46,7 @@ module Role
 
     // A structural local shape, independent of global location identity.
     // Equal nondecider branches are compared here, never by phase strings.
-    type Erase(p:Session.Protocol,self:String):Local =
+    type Erase(p:Session.Protocol,self:String): point Local =
         match p
             case Send(m) then if m.sender=self then Variant("Send", record peer:m.receiver,operation:m.operation end record)
                        else if m.receiver=self then Variant("Receive", record peer:m.sender,operation:m.operation end record)
@@ -65,7 +65,7 @@ module Role
         end match
     end type
 
-    type Conjugate(p:Local):Local =
+    type Conjugate(p:Local): point Local =
         match p
             case Send(m) then Variant("Receive", m) end case
             case Receive(m) then Variant("Send", m) end case
@@ -94,7 +94,7 @@ module Role
         end product, Collection.FieldSet(set["control","self","edges"]))
     end type
 
-    type Classify(e:Session.Event,self:String):ViewEvent =
+    type Classify(e:Session.Event,self:String): point ViewEvent =
         match e
             case Plain(u) then Variant("Hidden", unit) end case
             case Choose(d) then if d.owner=self then Variant("Private", d) else Variant("Hidden", unit) end case
@@ -104,11 +104,11 @@ module Role
         end match
     end type
 
-    type BuildView(g:Session.ControlGraph,self:String):View =
+    type BuildView(g:Session.ControlGraph,self:String): point View =
         record control:g,self:self,edges:collect set e in g.edges yield record source:e.source,event:Classify(e.event,self),target:e.target end record end collect end record
     end type
 
-    type HiddenGraph(v:View):Graph.Value(Quote(Session.Path)) =
+    type HiddenGraph(v:View): point Graph.Value(Quote(Session.Path)) =
         record nodes:v.control.nodes,
          edges:collect set e in v.edges where TagIs(e.event, "Hidden") yield record first:e.source,second:e.target end record end collect
         end record
@@ -126,33 +126,33 @@ module Role
                        in v.control.edges end forall) end forall))
     end type
 
-    type Close(v:ValidView,seeds:Belief):Belief =
+    type Close(v:ValidView,seeds:Belief): point Belief =
         Graph.Reach(Quote(Session.Path),HiddenGraph(v),seeds)
     end type
 
-    type Initial(v:ValidView):Belief = Close(v,set[v.control.entry])
+    type Initial(v:ValidView): point Belief = Close(v,set[v.control.entry])
     end type
 
-    type Advance(v:ValidView,b:Belief,e:ViewEvent):Belief =
+    type Advance(v:ValidView,b:Belief,e:ViewEvent): point Belief =
         Close(v,collect set x in v.edges where x.source in b and x.event=e and not TagIs(e, "Hidden") yield x.target end collect)
     end type
 
-    type Events(v:ValidView,b:Belief):Set(ViewEvent) =
+    type Events(v:ValidView,b:Belief): point Set(ViewEvent) =
         collect set e in v.edges where e.source in b and not TagIs(e.event, "Hidden") yield e.event end collect
     end type
 
-    type ObserverBound(v:ValidView):Int =
+    type ObserverBound(v:ValidView): point Int =
         fold(v.control.nodes,1,(node,n)=>n*2)
     end type
 
-    type Discover(v:ValidView,seeds:Set(Belief)):Set(Belief) =
+    type Discover(v:ValidView,seeds:Set(Belief)): point Set(Belief) =
         repeat(ObserverBound(v),seeds,(i,acc) =>
             acc union collect set b in acc,e in Events(v,b) yield Advance(v,b,e) end collect)
     end type
 
 
     // Complete observer state space via finite strict-addition bound.
-    type States(v:ValidView):Set(Belief) = Discover(v,set[Initial(v)])
+    type States(v:ValidView): point Set(Belief) = Discover(v,set[Initial(v)])
     end type
 
     type CanHalt(v:ValidView,b:Belief) = v.control.halt in b
@@ -181,7 +181,7 @@ module Role
     // Exact equality of finite deterministic observation residuals for loop
     // repeat/exit only, not a replacement for behavioral refinement.
     // Include stop and hidden divergence markers and private decisions.
-    type ResidualPairs(v:ValidView):Relation.Value(Quote(Belief),Quote(Belief)) =
+    type ResidualPairs(v:ValidView): point Relation.Value(Quote(Belief),Quote(Belief)) =
         let all=Discover(v,collect set q in v.control.nodes yield Close(v,set[q]) end collect) in
         let start=collect set a in all,b in all yield record first:a,second:b end record end collect in
         repeat(cardinality(start),start,(i,acc)=>
@@ -244,7 +244,7 @@ module Role
     type ProjectionResult(V:U₀) = sum Ok:Projected(V), Ambiguous:Unit end sum
     end type
 
-    type Project(V:U₀,s:Session.ValidSpec(V),self:Restricted(String,p=>p in s.participants)):
+    type Project(V:U₀,s:Session.ValidSpec(V),self:Restricted(String,p=>p in s.participants)): point
                 ProjectionResult(V) =
         let v=BuildView(Session.Control(V,s),self) in
         if Projectable(v) then
@@ -258,7 +258,7 @@ module Role
     // Explicit roles compile through the same structural Session.Compile
     // equations. Lift uses an ordinary fresh nonparticipant ID as the
     // invisible owner of offers; it is NOT a remote system or a wire peer.
-    type Peers(p:Local):Set(String) =
+    type Peers(p:Local): point Set(String) =
         match p
             case Send(m) then set[m.peer] end case
             case Receive(m) then set[m.peer] end case
@@ -271,11 +271,11 @@ module Role
         end match
     end type
 
-    type Fresh(used:Set(String)):String =
+    type Fresh(used:Set(String)): point String =
         repeat(cardinality(used)+1,"",(i,acc)=>if acc in used then acc++"#" else acc)
     end type
 
-    type Lift(p:Local,self:String,other:String):Session.Protocol =
+    type Lift(p:Local,self:String,other:String): point Session.Protocol =
         match p
             case Send(m) then Variant("Send", record sender:self,receiver:m.peer,operation:m.operation end record) end case
             case Receive(m) then Variant("Send", record sender:m.peer,receiver:self,operation:m.operation end record) end case
@@ -291,7 +291,7 @@ module Role
     type ExplicitResult(V:U₀) = sum Ok:Model(V), Invalid:Unit, Ambiguous:Unit end sum
     end type
 
-    type Explicit(V:U₀,id:String,self:String,p:Local,wires:Session.WireTable(V)):ExplicitResult(V) =
+    type Explicit(V:U₀,id:String,self:String,p:Local,wires:Session.WireTable(V)): point ExplicitResult(V) =
         let peers=Peers(p) in
         let other=Fresh(peers union set[self]) in
         let s=record id:id,participants:peers union set[self,other],wires:wires,protocol:Lift(p,self,other) end record in
@@ -302,15 +302,15 @@ module Role
              else Variant("Ambiguous", unit)
     end type
 
-    type OperationOf(l:Label):String =
+    type OperationOf(l:Label): point String =
         match l case Send(m) then m.operation end case case Receive(m) then m.operation end case end match
     end type
 
-    type WireValues(V:U₀,m:Model(V),l:Label):Set(El(V)) =
+    type WireValues(V:U₀,m:Model(V),l:Label): point Set(El(V)) =
         collect set e in entries(m.wires),x in e.value.values where e.key=OperationOf(l) yield x end collect
     end type
 
-    type ToLTS(V:U₀,m:Model(V)):Behavior.ValidLTS(Quote(Belief),Quote(Label),V,Quote(Unit)) =
+    type ToLTS(V:U₀,m:Model(V)): point Behavior.ValidLTS(Quote(Belief),Quote(Label),V,Quote(Unit)) =
         let v=m.view in let nodes=States(v) in
         let labels=collect set e in v.edges,Action(l) matches e.event yield l end collect in
         record nodes:nodes,initial:set[Initial(v)],terminal:collect set b in nodes where CanHalt(v,b) yield b end collect,
@@ -344,7 +344,7 @@ module Role
             and r.refinement.concrete=r.machine)
     end type
 
-    type Simulation(S:U₀,L:U₀,V:U₀,O:U₀,r:Realized(S,L,V,O)):
+    type Simulation(S:U₀,L:U₀,V:U₀,O:U₀,r:Realized(S,L,V,O)): point
         Relation.Value(S,Quote(Belief)) =
         Behavior.GreatestSimulation(S,L,V,O,Quote(Belief),Quote(Label),V,Quote(Unit),r.refinement)
     end type

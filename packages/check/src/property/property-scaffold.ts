@@ -41,7 +41,7 @@ export async function scaffoldPropertyTest(options: PropertyScaffoldOptions): Pr
   const found = model.files.filter(({ path }) => entry.has(path)).flatMap(({ ast }) => ast.modules)
     .find(({ name }) => name.name === names[0])?.declarations.find(({ name }) => name.name === names[1]);
   if (!found) throw new Error(`${options.declaration} is not declared in the specification entries`);
-  if (!found.result) throw new Error(`${options.declaration} has no point contract`);
+  if (found.result?.kind !== "point") throw new Error(`${options.declaration} has no point contract`);
   const compiled = compileDeclaration(model, found.id);
   if (compiled.kind !== "formed") throw new Error(`${options.declaration}: ${compiled.kind}: ${compiled.reason}`);
 

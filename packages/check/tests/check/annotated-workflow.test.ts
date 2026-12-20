@@ -8,8 +8,8 @@ import * as api from "@archeonis/unvibe-check";
 // Contract: spec/check/obligations.uv.
 const spec = `module Accounts
   type Balance = Restricted(Int, n => n >= 0) end type
-  type Open : Balance = 0 end type
-  type Deposit(n : Balance) : Balance = n + 1 end type
+  type Open : point Balance = 0 end type
+  type Deposit(n : Balance) : point Balance = n + 1 end type
   type Positive(n : Int) = n > 0 end type
   type Small = Restricted(Int, n => n < 10) end type
   type Scaled(concrete : Int) = concrete < 10 end type

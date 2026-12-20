@@ -17,7 +17,7 @@ export type AstDeclaration = AstNode<"type", {
   name: Identifier;
   description?: string;
   parameters: readonly AstNode<"parameter", { name: Identifier; domain: Expression }>[];
-  result?: Expression;
+  result?: AstNode<"point" | "inclusion", { domain: Expression }>;
   body: Expression;
 }>;
 export type SourceAst = AstNode<"source", { imports: readonly Import[]; modules: readonly AstModule[] }>;

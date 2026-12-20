@@ -120,9 +120,11 @@ export function buildAst(document: Pick<Document, "syntax" | "declarations" | "i
         const { syntax } = declaration;
         const parameters = child(syntax, "parameters");
         const result = child(syntax, "valueExpression");
+        const colon = tokens(syntax).find(({ text }) => text === ":");
+        const resultKind = tokens(syntax).some(({ text }) => text === "point") ? "point" : "inclusion";
         return { kind: "type", id: declaration.id, name: id(tokens(syntax)[1]), span: syntax.span, description: declaration.description,
           parameters: (parameters ? children(parameters) : []).map((param) => ({ kind: "parameter", span: param.span, name: identifiers(param)[0], domain: expression(child(param, "valueExpression")) })),
-          ...(result ? { result: expression(result) } : {}), body: expression(child(syntax, "expression")) };
+          ...(result && colon ? { result: { kind: resultKind, domain: expression(result), span: { ...colon.span, end: result.span.end } } } : {}), body: expression(child(syntax, "expression")) };
       }) }];
   });
   return { kind: "source", span: document.syntax.span, imports: document.imports, modules };

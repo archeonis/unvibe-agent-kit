@@ -108,6 +108,6 @@ export function linkMember(declaration: AstDeclaration, link: (reference: Refere
     walk(parameter.domain, scope);
     scope = extend(scope, [parameter.name.name]);
   }
-  if (declaration.result) walk(declaration.result, scope);
+  if (declaration.result) walk(declaration.result.domain, scope);
   walk(declaration.body, scope);
 }

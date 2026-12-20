@@ -51,7 +51,7 @@ test("core registry: valid expressions, rejected formation, and applicable parti
     `type Fail${i} = ${invalid} end type`,
     ...(partial ? [`type Partial${i} = ${partial.source} end type`] : []),
   ]);
-  declarations.push(`type Lookup(m:Map(Int,String),k:Int):String = m[k] end type`);
+  declarations.push(`type Lookup(m:Map(Int,String),k:Int): point String = m[k] end type`);
   await writeFile(join(projectRoot, "main.uv"), `module Registry\n${declarations.join("\n")}\nend module`);
   const spec = await loadSpecification({ projectRoot, specification: "main.uv" });
   const compile = (name: string, scope?: EvaluationScope) => compileDeclaration(spec, findDeclaration(spec, name).id, undefined, scope);

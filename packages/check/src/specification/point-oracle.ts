@@ -43,7 +43,7 @@ export async function createPointOracle(options: OracleOptions): Promise<PointOr
   const spec = await loadSpecification({ ...options, projectRoot });
   const { target } = selectDeclaration(spec, options.declaration, options.entry);
   const name = target.segments.join(".");
-  if (!findAstDeclaration(spec, target.id)?.result) {
+  if (findAstDeclaration(spec, target.id)?.result?.kind !== "point") {
     throw new OracleError(`${name}: a point oracle requires an explicit point contract`);
   }
   const formed = compileDeclaration(spec, target.id, undefined, options.scope);

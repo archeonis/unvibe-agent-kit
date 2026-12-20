@@ -18,7 +18,7 @@ module HandshakeExample
     end type
 
     // Transfer is the canonical input declaration in this self-contained example.
-    type Protocol:Session.ValidSpec(Quote(Int)) = record
+    type Protocol: point Session.ValidSpec(Quote(Int)) = record
         id:"HandshakeExample.Protocol",
         participants:set["Client","Service"],
         wires:map "Transfer" -> Session.InputWire(Quote(Int),Quote(Payload),set[7]) end map,
@@ -29,7 +29,7 @@ module HandshakeExample
 
     // One finite operation for each endpoint, with one actual argument and
     // outcome. This is intentionally a small complete model value.
-    type EndpointMachine(alias:String,isReceiver:Bool):
+    type EndpointMachine(alias:String,isReceiver:Bool): point
         Behavior.ValidMachine(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) =
         record states:set[0,1],initial:set[0],terminal:set[1],
          inputLabels:if isReceiver=true then set[alias] else set[],
@@ -48,7 +48,7 @@ module HandshakeExample
 
 
     // Explicit, authored mapping; no inference from alias/phase names.
-    type MakeBinding(self:Restricted(String,p=>p in HandshakeExample.Protocol.participants)):
+    type MakeBinding(self:Restricted(String,p=>p in HandshakeExample.Protocol.participants)): point
                     Composition.Binding(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) =
         let receiver=if self="Service" then true else false in
         let alias=if receiver=true then "accept" else "submit" in
@@ -80,7 +80,7 @@ module HandshakeExample
         end match
     end type
 
-    type Plan:Composition.BoundPlan(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) =
+    type Plan: point Composition.BoundPlan(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) =
         record session:HandshakeExample.Protocol,
          bindings:map "Client" -> MakeBinding("Client"), "Service" -> MakeBinding("Service") end map
         end record
@@ -88,10 +88,10 @@ module HandshakeExample
 
 
     // This annotation is the compatibility claim. Plan is not filtered.
-    type Validated:Composition.ValidComposition(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) = HandshakeExample.Plan
+    type Validated: point Composition.ValidComposition(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) = HandshakeExample.Plan
     end type
 
-    type Graph:Behavior.ValidLTS(Quote(Composition.State(Quote(Int))),Quote(Session.Message),Quote(Int),Quote(Unit)) =
+    type Graph: point Behavior.ValidLTS(Quote(Composition.State(Quote(Int))),Quote(Session.Message),Quote(Int),Quote(Unit)) =
         Composition.ToLTS(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit),Validated)
     end type
 end module

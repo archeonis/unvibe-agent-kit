@@ -39,7 +39,7 @@ module AccountExample
 
     // independent scoped enumeration of arguments and allowed outcomes.
     // The host must enumerate an adequate common carrier for both shapes.
-    type Withdrawal:Operation.Admissible(
+    type Withdrawal: point Operation.Admissible(
             Quote(Operation.Arguments(Quote(Balance),Quote(Amount))),Quote(Operation.Results(Quote(Balance),Quote(Unit)))) =
         Operation.FromSteps(Quote(Balance),Quote(Amount),Quote(Balance),Quote(Unit),
             Members(WithdrawalArguments),Members(WithdrawalStep))
@@ -48,12 +48,12 @@ module AccountExample
 
     // Constructive operation, with dependent result contract. Actual
     // membership can be established exactly even outside the review scope.
-    type Inc(n:Int):n+1 = n+1
+    type Inc(n:Int): point n+1 = n+1
     end type
 
 
     // Explicit finite typed graph model and ordinary membership claim.
-    type AccountGraph:Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Unit)) = record
+    type AccountGraph: point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Unit)) = record
         nodes:set[0,1,2],
         initial:set[0],
         terminal:set[2],
@@ -66,7 +66,7 @@ module AccountExample
         end record
     end type
 
-    type ProgressClaim:Restricted(Unit,u =>
+    type ProgressClaim: point Restricted(Unit,u =>
         Behavior.Progress(Quote(Int),Quote(String),Quote(Unit),Quote(Unit),AccountGraph)) = unit
     end type
 end module

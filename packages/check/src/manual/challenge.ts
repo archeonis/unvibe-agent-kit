@@ -37,7 +37,7 @@ export async function challenge(definition: ChallengeDefinition, options: Challe
     if (!options.alternate) throw new TypeError("Challenge requires an explicit alternate");
     alternative = await load(options.alternate);
   } catch (cause) { return { kind: "setup-error", stage: "alternate", cause }; }
-  const hasPointContract = (target: CheckContext["targetAst"]) => target.kind === "type" && !!target.result;
+  const hasPointContract = (target: CheckContext["targetAst"]) => target.kind === "type" && target.result?.kind === "point";
   if (baseline.entry !== alternative.entry || baseline.target.id !== alternative.target.id ||
     baseline.target.kind !== alternative.target.kind ||
     hasPointContract(baseline.targetAst) !== hasPointContract(alternative.targetAst) || baseline.targetAst.span.file !== alternative.targetAst.span.file) {
