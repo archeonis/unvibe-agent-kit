@@ -428,7 +428,8 @@ test("mutually recursive families share a structural measure", async (t) => {
   type Switch(xs:Chain,T:U₀) = match xs case End then El(T) end case case Next(tail) then Switch(tail,Quote(String)) end case end match end type
   type Specific(xs:Chain) = Switch(xs,Quote(Int)) end type
   type Computed(xs:Chain) = match xs case End then Int end case case Next(tail) then Intersect(Int,Computed(tail)) end case end match end type
-  type Count(xs:Chain) = match xs case End then 0 end case case Next(tail) then 1+Count(tail) end case end match end type
+  type Inc(n:Int):Int = n+1 end type
+  type Count(xs:Chain) = match xs case End then 0 end case case Next(tail) then Inc(Count(tail)) end case end match end type
   type Swap(x:Chain,y:Chain):Int = match x case End then 0 end case case Next(tail) then Swap(y,tail) end case end match end type
   type Code:U₀ = Quote(Int) end type`);
   const even = prepare("Even"), odd = prepare("Odd"), forward = prepare("ForwardA");
@@ -584,17 +585,23 @@ test("contextual constructors use proven sum labels without inferring free names
   type Consume(s:CollisionShape):Unit = unit end type
   type AmbiguousArgument:Unit = Consume(NestedTag(5)) end type
   type Empty(n:Never):Int = n+1 end type
-  type UnionOperand(n:Union(Int,String)):Int = n+1 end type`);
+  type UnionOperand(n:Union(Int,String)):Int = n+1 end type
+  type UntaggedLookup(k:Union(Int,String)):Int = map 0->1,"zero"->2 end map[k] end type
+  type WrongKey: Int = map 0->1,"zero"->2 end map[true] end type`);
   const build = prepare("Build"), nested = prepare("Nested"), pass = prepare("Pass"), empty = prepare("Empty"), generic = prepare("Generic");
   assert.equal(build.kind, "formed"); assert.equal(nested.kind, "formed"); assert.equal(pass.kind, "formed");
   assert.equal(empty.kind, "formed");
   assert.equal(generic.kind, "formed");
   assert.deepEqual(empty.admits([0n]), { kind: "admission", admitted: false });
-  for (const name of ["Unexpected", "BadLabel", "BadPayload", "Ambiguous", "AmbiguousArgument", "UnionOperand"]) assert.equal(prepare(name).kind, "invalid-model");
+  const lookup = prepare("UntaggedLookup");
+  assert.equal(lookup.kind, "formed");
+  for (const name of ["Unexpected", "BadLabel", "BadPayload", "Ambiguous", "AmbiguousArgument", "UnionOperand", "WrongKey"]) assert.equal(prepare(name).kind, "invalid-model");
   fc.assert(fc.property(fc.bigInt({ min: -50n, max: 50n }), (n) => {
     assert.deepEqual(build.point([n]), { kind: "point", value: n < 0n ? variantPoint("Keep", unit) : variantPoint("Replace", n) });
     assert.deepEqual(pass.point([n]), { kind: "point", value: n });
     assert.deepEqual(generic.point([n]), { kind: "point", value: variantPoint("Replace", n) });
+    assert.deepEqual(lookup.point(["zero"]), { kind: "point", value: 2n });
+    assert.equal(lookup.point([n]).kind, n === 0n ? "point" : "undefined");
     assert.deepEqual(nested.point([n]), { kind: "point", value: recordPoint({ move: variantPoint("Replace", n) }) });
   }));
 });
