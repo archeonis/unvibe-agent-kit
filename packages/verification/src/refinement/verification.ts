@@ -120,7 +120,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       if (JSON.stringify(before.snapshot) !== JSON.stringify(after.snapshot)) return failure("invalid", "Tracked refinement inputs changed during evaluation");
       return result;
     } catch (error) {
-      if (error instanceof RefinementError) return failure("invalid", error.message);
+      if (error instanceof RefinementError) return failure(error.status, error.message);
       return failure("execution-fault", "Could not verify or snapshot refinement inputs");
     }
   }
@@ -170,8 +170,9 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
     }
     const reportFor = (values: readonly SlotValue[], observed?: Point) => {
       const selected = registration.instantiate(refinement, values, evidenceScope, observed);
-      return verifySelection(selected.model.specification, { target: [declaration.claim.family.module, declaration.claim.family.name],
+      const report = verifySelection(selected.model.specification, { target: [declaration.claim.family.module, declaration.claim.family.name],
         entry: selected.entry, args: selected.args, scope: evidenceScope, judgment: "truth" });
+      return { ...report, prerequisites: [...selected.prerequisites, ...(report.prerequisites ?? [])] };
     };
     try {
       if (concrete.kind === "model") {
@@ -226,7 +227,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
         try { report = reportFor([...slots, { name: observationSlot!.name, origin: "observation", value: setPoint([o.concrete]) }]); }
         catch (error) {
           if (!(error instanceof RefinementError)) throw error;
-          missing.push(o.input); issue = { status: "invalid", reason: error.message };
+          missing.push(o.input); issue = { status: error.status, reason: error.message };
           continue;
         }
         reports.push(report);
@@ -303,7 +304,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       return aggregateRefuted ? { status: "refuted", evidence: evidence(reports), coverage: coverage() }
         : { status: "verified", strength: "scoped", evidence: evidence(reports), coverage: coverage() };
     } catch (error) {
-      if (error instanceof RefinementError) return failure("invalid", error.message);
+      if (error instanceof RefinementError) return failure(error.status, error.message);
       return failure("execution-fault", "Verification or trusted provider failed");
     }
   }

@@ -42,6 +42,13 @@ export function identifyScope(scope: EvaluationScope): ScopeEvidence {
 }
 export type AnnotationPrerequisite = Readonly<{ declarationId: string; arguments: readonly string[]; kind: "point" }>;
 export type EvaluationOptions = Readonly<{ onAcceptedPrerequisite?: (premise: AnnotationPrerequisite) => void }>;
+let prerequisiteObserver: EvaluationOptions["onAcceptedPrerequisite"];
+/** Track premises across synchronous evaluations, including descriptors captured by another compilation. */
+export function withAnnotationPrerequisites<T>(observer: NonNullable<EvaluationOptions["onAcceptedPrerequisite"]>, evaluate: () => T): T {
+  const previous = prerequisiteObserver;
+  prerequisiteObserver = observer;
+  try { return evaluate(); } finally { prerequisiteObserver = previous; }
+}
 export type FormedDeclaration = Readonly<{
   kind: "formed";
   parameters: readonly (Readonly<{ name: string }> & PointShape)[];
@@ -1382,13 +1389,14 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const values = actuals.map((argument) => actual(node, argument.evaluate(env)));
           const admitted = admit(callee, values) ?? invalid(node, "Inadmissible recursive family argument");
           const answer = callee.body.evaluate(admitted);
-          if (premise && (checkingAnnotation || options?.onAcceptedPrerequisite)) {
+          const observer = prerequisiteObserver ?? options?.onAcceptedPrerequisite;
+          if (premise && (checkingAnnotation || observer)) {
             // Verification validates this concrete, structurally smaller call.
             // Plain descriptor computation does not evaluate the annotation.
             if (answer.kind !== "point" || !observeTruth(() => member(answer.value, premise.evaluate(admitted)))) {
               return stop("incomplete", `Unaccepted point annotation prerequisite for ${target.id}`, node.span);
             }
-            options?.onAcceptedPrerequisite?.({ declarationId: target.id, kind: "point", arguments: values.map(pointKey) });
+            observer?.({ declarationId: target.id, kind: "point", arguments: values.map(pointKey) });
           }
           return answer;
         }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts);
