@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { compileDeclaration, findDeclaration, loadSpecification } from "@archeonis/unvibe-language";
 
-test("the bundled candidate links all examples and stdlib files while unsupported descriptors remain explicit", async () => {
+test("the bundled candidate links all examples and stdlib files and forms the generic LTS descriptor", async () => {
   const projectRoot = fileURLToPath(new URL("../", import.meta.url));
   const specification = (await Promise.all(["examples", "stdlib"].map(async (dir) =>
     (await readdir(join(projectRoot, dir))).filter((name) => name.endsWith(".uv")).map((name) => `${dir}/${name}`)))).flat();
@@ -14,7 +14,7 @@ test("the bundled candidate links all examples and stdlib files while unsupporte
   assert.equal(spec.files.length, 19);
   const target = findDeclaration(spec, ["Behavior", "LTS"], "stdlib/behavior.uv");
   assert.ok(spec.references.some(({ targetId }) => targetId === target.id));
-  assert.equal(compileDeclaration(spec, target.id).kind, "unsupported");
+  assert.equal(compileDeclaration(spec, target.id).kind, "formed");
 });
 
 test("links qualified names and leaves ordered binders and field projections lexical", async (t) => {
