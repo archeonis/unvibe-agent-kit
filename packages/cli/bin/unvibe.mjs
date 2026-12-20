@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 
 const help = `Usage: unvibe <command>
 
-  validate [--language v7|v8] [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
+  validate [--language v7|v8] [--semantics] [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
   parse-v8 FILE ...  (syntax only)
   obligations list [--json] [--details]
   obligations status [--json] [--allow-unbound]
@@ -21,14 +21,15 @@ try {
   if (command === undefined || command === "--help" || command === "-h") console.log(help);
   else if (command === "validate") {
     const { values } = parseArgs({ args, options: {
-      language: { type: "string" }, root: { type: "string" }, entry: { type: "string", multiple: true },
+      language: { type: "string" }, semantics: { type: "boolean" }, root: { type: "string" }, entry: { type: "string", multiple: true },
       "module-source": { type: "string", multiple: true }, help: { type: "boolean", short: "h" },
     } });
     if (values.help) console.log(help);
     else {
       const revision = values.language ?? "v7";
       if (revision !== "v7" && revision !== "v8") throw new Error("--language must be v7 or v8");
-      const { validateProject, validateV8Project } = await import("@archeonis/unvibe-language");
+      if (values.semantics && revision !== "v8") throw new Error("--semantics requires --language v8");
+      const { validateProject, validateV8Project, validateV8Formation } = await import("@archeonis/unvibe-language");
       const validate = revision === "v8" ? validateV8Project : validateProject;
       const moduleSources = new Map();
       for (const mapping of values["module-source"] ?? []) {
@@ -38,8 +39,17 @@ try {
         moduleSources.set(name, mapping.slice(separator + 1));
       }
       const graph = await validate({ projectRoot: values.root, entries: values.entry, moduleSources });
-      const checks = revision === "v8" ? "v8 candidate syntax, linkage and structural checks only" : "syntax and supported static checks";
-      console.log(`Validated ${graph.entries.length} specification entr${graph.entries.length === 1 ? "y" : "ies"} (${checks}).`);
+      if (values.semantics) {
+        const { formed, diagnostics } = validateV8Formation(graph);
+        for (const { diagnostic: { kind, reason, span } } of diagnostics) {
+          console.error(`${span.file}:${span.start.line}:${span.start.column}: ${kind}: ${reason}`);
+        }
+        if (diagnostics.length) throw new Error(`V8 formation incomplete: ${formed} formed, ${diagnostics.length} diagnostic(s).`);
+        console.log(`Formed ${formed} v8 declaration(s) in the scalar fragment (contracts and claims not evaluated).`);
+      } else {
+        const checks = revision === "v8" ? "v8 candidate syntax, linkage and structural checks only" : "syntax and supported static checks";
+        console.log(`Validated ${graph.entries.length} specification entr${graph.entries.length === 1 ? "y" : "ies"} (${checks}).`);
+      }
     }
   } else if (command === "parse-v8") {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { help: { type: "boolean", short: "h" } } });
