@@ -140,7 +140,7 @@ export function resolveModelDescriptor(model: ResolvedModel, reference: Descript
   const origin = Object.freeze({ model: model.digest, symbol: Object.freeze({ ...reference.symbol }), entry: reference.entry, arguments: args });
   return Object.freeze({ model: model.digest, declarationId: target.id, args,
     descriptorSorts: formed.descriptorSorts && Object.freeze([...formed.descriptorSorts]),
-    descriptorRankFloor: formed.descriptorRankFloor,
+    descriptorRankFloor: () => formed.descriptorRankFloor(args),
     defines: () => formed.defines(args),
     admits: () => formed.admits(args), point: () => {
       const result = formed.point(args);

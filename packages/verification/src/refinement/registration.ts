@@ -107,6 +107,11 @@ function snapshot<T>(value: T): T {
   return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, child]) => [key, snapshot(child)]))) as T;
 }
 
+/** The host binds acquisition separately; registration receives only its claim configuration. */
+export function createRefinementHost<Acquisition>(config: Parameters<typeof createRegistration>[0], acquisition: Acquisition) {
+  return { registration: createRegistration(config), acquisition };
+}
+
 export function createRegistration(config: Readonly<{ trustedClaims?: readonly TrustedClaim[] }> = {}) {
   const models = new Map<string, ResolvedModel>();
   const registry = new WeakMap<Refinement, (supplied?: readonly SlotValue[], scope?: EvaluationScope, concreteObservation?: Point) => InstantiatedClaim>();

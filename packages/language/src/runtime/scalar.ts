@@ -59,7 +59,7 @@ export type FormedDeclaration = Readonly<{
   verifyAnnotation(args: readonly Point[]): Judgment<{ kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point }>;
   descriptorSorts?: readonly PointSort[];
   parameterSorts(index: number): readonly PointSort[] | undefined;
-  descriptorRankFloor(): Judgment<{ kind: "rank"; minimum: bigint }>;
+  descriptorRankFloor(args?: readonly Point[]): Judgment<{ kind: "rank"; minimum: bigint }>;
   admitsKnown(args: readonly (Point | undefined)[], quoteRanks?: ReadonlyMap<number, bigint>): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
@@ -859,7 +859,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   function letExpression(node: Extract<Expression, { kind: "let" }>, scope: ReadonlyMap<string, Plan>, expected?: Shape): Plan {
     const { name } = node.name;
     const bind = (value: Plan) => ({ ...slot(node, name, value.bound, value.point, value.comparable, value.element, value.fields,
-      value.key, value.quoted, value.universe, value.ceiling, value.sorts), ...provenance(value), staticString: value.staticString });
+      value.key, value.quoted, value.universe, value.ceiling, value.sorts), ...provenance(value), staticString: value.staticString, rankFloor: value.rankFloor });
     let initial: Plan | undefined;
     let missing: MissingContext | undefined;
     const previous = collectingContext;
@@ -1278,9 +1278,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           requirePoint(node.left, left, "List");
           requirePoint(node.right, right, "List");
           const element = joinElements(left, right);
-          return plan(node, "List", true, true, (env) => point(collectionPoint(node, "List", [
+          return compositeRank(plan(node, "List", true, true, (env) => point(collectionPoint(node, "List", [
             ...collection(node, left.evaluate(env)).items, ...collection(node, right.evaluate(env)).items,
-          ])), element);
+          ])), element), [left, right]);
         }
         requirePoint(node.left, left, "String");
         requirePoint(node.right, right, "String");
@@ -1323,8 +1323,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const payload = form(arguments_[0], scope, shape);
         requirePoint(arguments_[0], payload);
         if (shape.bound !== "Recursive" && !allowsSort(shape, payload)) return invalid(arguments_[0], "Unexpected sum payload shape");
-        return plan(node, "Sum", true, true, (env) => point(new VariantPoint(name, actual(node, payload.evaluate(env)))),
-          undefined, new Map([[name, payload]]));
+        return compositeRank(plan(node, "Sum", true, true, (env) => point(new VariantPoint(name, actual(node, payload.evaluate(env)))),
+          undefined, new Map([[name, payload]])), [payload]);
       }
       if (constructorCandidates.has(referenceKey(head))) {
         if (!expected && collectingContext) throw new MissingContext(head, name);
@@ -1572,10 +1572,10 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const payload = argument(args[construct ? 1 : 0], construct ? expected?.fields?.get(tag) : undefined);
       if (construct) {
         requirePoint(args[1], payload);
-        return plan(node, "Sum", true, true, (env) => {
+        return compositeRank(plan(node, "Sum", true, true, (env) => {
           if (actual(labelNode, label.evaluate(env)) !== tag) return invalid(labelNode, "Value did not match its formed label");
           return point(new VariantPoint(tag, actual(node, payload.evaluate(env))));
-        }, undefined, new Map([[tag, payload]]));
+        }, undefined, new Map([[tag, payload]])), [payload]);
       }
       requirePoint(args[0], payload, "Sum");
       if (!payload.fields?.has(tag)) return invalid(labelNode, `Unknown variant tag ${JSON.stringify(tag)}`);
@@ -1811,12 +1811,18 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       }),
       descriptorSorts: possibleSorts(body),
       parameterSorts: (index) => formals[index] && possibleSorts(formals[index].domain),
-      descriptorRankFloor: () => attempt(() => {
-        // Closed evaluation refines the lower bound. If a body depends on a
-        // caller or carrier, its branches still imply a conservative rank floor.
+      descriptorRankFloor: (args) => attempt(() => {
+        // Rank is conditional on the supplied valuation being admitted. Reading
+        // these points here neither discharges admission nor accepts a premise.
+        // If a computation needs a carrier, retain only the structural floor.
+        const env = new Map<string, Descriptor>();
+        if (args && args.length === formals.length) for (const [index, {name}] of formals.entries()) {
+          const property = Object.getOwnPropertyDescriptor(args, index);
+          if (property && "value" in property && sortOf(property.value) !== undefined) env.set(name, point(property.value));
+        }
         const previous = formingConstant;
         formingConstant = true;
-        try { return { kind: "rank", minimum: descriptorLevel(body.evaluate(new Map())) }; }
+        try { return { kind: "rank", minimum: descriptorLevel(body.evaluate(env)) }; }
         catch (error) {
           if (error !== notStatic && !(error instanceof SemanticStop && ["undefined", "incomplete", "unsupported", "exhausted"].includes(error.diagnostic.kind))) throw error;
           return { kind: "rank", minimum: body.rankFloor ?? 0n };
