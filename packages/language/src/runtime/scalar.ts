@@ -274,7 +274,47 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   const { declarations, references } = indexSpecification(spec);
   const compiled = new Map<string, Family>();
   const active = new Set<string>();
-  let self: { id: string; formals: readonly Formal[]; result?: Plan; ready: () => Family | undefined } | undefined;
+  type RecursiveFrame = { id: string; formals: readonly Formal[]; result?: Plan; ready: () => Family | undefined };
+  const frames = new Map<string, RecursiveFrame>();
+  let self: RecursiveFrame | undefined;
+  const adjacency = new Map<string, Set<string>>();
+  const byFile = new Map<string, AstDeclaration[]>();
+  for (const declaration of declarations.values()) {
+    const group = byFile.get(declaration.span.file) ?? [];
+    group.push(declaration);
+    byFile.set(declaration.span.file, group);
+  }
+  for (const group of byFile.values()) group.sort((a, b) => a.span.start.offset - b.span.start.offset);
+  for (const { targetId, span } of references.values()) {
+    if (!declarations.has(targetId)) continue;
+    const group = byFile.get(span.file);
+    if (!group) continue;
+    let lo = 0, hi = group.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (group[mid].span.start.offset <= span.start.offset) lo = mid + 1;
+      else hi = mid;
+    }
+    const owner = group[lo - 1];
+    if (!owner || span.end.offset > owner.span.end.offset) continue;
+    const edges = adjacency.get(owner.id) ?? new Set<string>();
+    edges.add(targetId);
+    adjacency.set(owner.id, edges);
+  }
+  const reachable = new Map<string, Set<string>>();
+  function reaches(source: string, target: string): boolean {
+    if (source === target) return true;
+    let visited = reachable.get(source);
+    if (!visited) {
+      visited = new Set([source]);
+      const pending = [source];
+      while (pending.length) for (const next of adjacency.get(pending.pop()!) ?? []) {
+        if (!visited.has(next)) { visited.add(next); pending.push(next); }
+      }
+      reachable.set(source, visited);
+    }
+    return visited.has(target);
+  }
   function descendant(plan: Plan, parent: Plan): Plan {
     return parent.origin ? { ...plan, origin: { family: parent.origin.family, strict: true } } : plan;
   }
@@ -713,12 +753,19 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const target = declarations.get(link.targetId) ?? invalid(node, "Unresolved declaration identity");
       if (args.length !== target.parameters.length) return invalid(node, `Expected ${target.parameters.length} arguments to ${name}`);
       const actuals = args.map(argument);
-      if (active.has(target.id)) {
-        const recursive = self;
-        if (recursive?.id !== target.id || !recursive.result || recursive.formals.some(({ domain }) => domain.bound === "Quote")) {
-          return unsupported(node, "Recursive calls require an explicitly annotated directly recursive family without type parameters");
+      const caller = self;
+      const recurring = caller && reaches(target.id, caller.id);
+      if (active.has(target.id) || recurring) {
+        if (!recurring || !caller.result || caller.formals.some(({ domain }) => domain.bound === "Quote")) {
+          return unsupported(node, "Recursive calls require explicitly annotated point families without type parameters");
         }
-        if (actuals[0]?.origin?.family !== target.id || !actuals[0].origin.strict) return invalid(node, "Recursive call does not descend into the first parameter");
+        if (actuals[0]?.origin?.family !== caller.id || !actuals[0].origin.strict) return invalid(node, "Recursive call does not descend into the first parameter");
+        const existing = frames.get(target.id);
+        const formed = active.has(target.id) ? undefined : family(target);
+        const recursive = existing ?? (formed && { id: target.id, formals: formed.formals, result: formed.result, ready: () => formed });
+        if (!recursive?.result || recursive.formals.some(({ domain }) => domain.bound === "Quote")) {
+          return unsupported(node, "Recursive calls require explicitly annotated point families without type parameters");
+        }
         for (const [index, actual] of actuals.entries()) {
           requirePoint(args[index], actual);
           const { bound } = recursive.formals[index].domain;
@@ -966,12 +1013,13 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const result = node.result && form(node.result, scope);
         let value: Family | undefined;
         self = { id: target.id, formals, result, ready: () => value };
+        frames.set(target.id, self);
         const body = form(node.body, scope);
         if (result) requirePoint(node.body, body);
         value = { formals, body, result, node };
         if (ordinary) compiled.set(target.id, value);
         return value;
-      } finally { self = outerSelf; active.delete(target.id); }
+      } finally { self = outerSelf; frames.delete(target.id); active.delete(target.id); }
     });
   }
   function admit(target: Family, args: readonly Point[]): Env | undefined {
