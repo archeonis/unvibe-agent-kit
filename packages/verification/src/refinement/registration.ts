@@ -173,6 +173,11 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       if (argument.kind === "evidence-point") {
         const slot = slots.get(argument.slot) ?? reject("slot", "Unknown evidence slot");
         if (used.has(slot.name) || slot.origin !== roles.slotOrigins?.[index]) reject("slot", "Duplicate or wrong-origin evidence slot");
+        const possible = descriptor(slot.type).descriptorSorts;
+        const required = formed.parameterSorts(index);
+        if (possible && (possible.length === 0 || (required && !possible.some((sort) => required.includes(sort))))) {
+          reject("slot", `Evidence slot ${slot.name} cannot supply a point of the required claim argument sort`);
+        }
         used.add(slot.name);
         return [argument.kind, slot.name, slot.origin, refKey(slot.type)];
       }
