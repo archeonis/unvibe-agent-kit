@@ -32,11 +32,12 @@ test("withdrawal-live, complete-coverage and provider-unavailable", async (t) =>
   t.after(() => rm(root, {recursive: true, force: true}));
   const ts = `export async function withdraw(balance: bigint, amount: bigint): Promise<bigint> { return balance-amount; }
 export function mixed(balance: bigint, amount: bigint): bigint { if (amount === 2n) process.exit(1); return balance+amount; }
+export function partitioned(balance: bigint, amount: bigint): bigint { return amount === 3n ? balance+amount : balance-amount; }
 export function throws(): never { throw new RangeError("withdrawal rejected"); }`;
   const js = stripTypeScriptTypes(ts);
   await writeFile(join(root, "withdraw.ts"), ts); await writeFile(join(root, "withdraw.mjs"), js);
   const files = { source: [{path: "withdraw.ts", digest: hash(ts)}], output: [{path: "withdraw.mjs", digest: hash(js)}],
-    targets: {withdraw: "withdraw.mjs", mixed: "withdraw.mjs", throws: "withdraw.mjs"} };
+    targets: {withdraw: "withdraw.mjs", mixed: "withdraw.mjs", partitioned: "withdraw.mjs", throws: "withdraw.mjs"} };
   const artifact = { locator: "withdraw.ts", revision: "test", contentDigest: nodeBuildDigest(files) };
   const adapter: NodeObservationAdapter = {
     id: "withdrawal", digest: "withdrawal-fixture", arguments(input) {
@@ -57,7 +58,7 @@ export function throws(): never { throw new RangeError("withdrawal rejected"); }
   const omit = { ...adapter, id: "omit", observe() { throw new Error("encoding failed"); } };
   const adapterRef = (target: string, a = adapter) => ({id: a.id, digest: a.digest, target});
   const policy: VerificationPolicy = {digest: "fixture-policy", verifierId: "fixture", verifierDigest: "evaluator", allowScopedProof: true,
-    acceptedArtifactAdapters: [adapterRef("withdraw"), adapterRef("mixed"), adapterRef("throws"), adapterRef("withdraw", omit), adapterRef("withdraw", operationAdapter)], requiredCoverage: "complete"};
+    acceptedArtifactAdapters: [adapterRef("withdraw"), adapterRef("mixed"), adapterRef("partitioned"), adapterRef("throws"), adapterRef("withdraw", omit), adapterRef("withdraw", operationAdapter)], requiredCoverage: "complete"};
   const input = (amount: bigint) => recordPoint({balance: 8n, amount});
   const inputs = [input(1n), input(2n)];
   const scope = { carrier: setPoint(inputs), provenance: "fixture argument domain" };
@@ -126,6 +127,14 @@ end module` }], resolver: {
     assert.equal(calls, before + 1);
     assert.deepEqual(missingReceipt, {status: "invalid", reason: "Missing required observation receipt"});
   } finally { dropReceipt = false; }
+  const partitioned = register("partitioned");
+  assert.equal((await uv.verify(partitioned,{plan:complete(inputs),policy})).status,"verified");
+  const outside = input(3n);
+  assert.equal((await uv.verify(partitioned,{plan:sample([outside]),policy})).status,"refuted");
+  const beforeUnauthorized = calls;
+  const unauthorized = await uv.verify(partitioned,{plan:{...complete([...inputs,outside]),scope:{...scope,carrier:setPoint([...inputs,outside])}},policy});
+  assert.deepEqual(unauthorized,{status:"invalid",reason:"Selected input is outside the independently authorized domain"});
+  assert.equal(calls,beforeUnauthorized,"Out-of-domain attempts cannot produce even a counterexample");
   assert.equal((await uv.verify(good, {plan: complete(inputs.slice(0, 1)), policy})).status, "incomplete");
   assert.equal((await uv.verify(good, {plan: complete(inputs), policy: nondeterministic})).status, "incomplete");
   assert.equal((await uv.verify(good, {plan: complete(inputs), policy: none})).status, "incomplete");
