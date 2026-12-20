@@ -18,17 +18,18 @@ test("model traces retain nondeterministic successors and close silent edges", a
   await writeFile(join(projectRoot, "main.uv"), `import "stdlib/behavior.uv"
   module Sample requires Behavior.ValidLTS end requires
   type Model:Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Int)) = record
-    nodes:set[0,1,2,3,4], initial:set[0], terminal:set[4], labels:set["start","next"], inputLabels:set["start","next"],
+    nodes:set[0,1,2,3,4,5], initial:set[0], terminal:set[4], labels:set["start","next"], inputLabels:set["start","next"],
     edges:set[
       record source:0, target:1, observation:Variant("Tau",unit) end record,
       record source:1, target:2, observation:Variant("Visible",record label:"start",input:unit,output:0 end record) end record,
       record source:1, target:3, observation:Variant("Visible",record label:"start",input:unit,output:0 end record) end record,
-      record source:2, target:4, observation:Variant("Visible",record label:"next",input:unit,output:2 end record) end record,
+      record source:2, target:5, observation:Variant("Tau",unit) end record,
+      record source:5, target:4, observation:Variant("Visible",record label:"next",input:unit,output:2 end record) end record,
       record source:3, target:4, observation:Variant("Visible",record label:"next",input:unit,output:3 end record) end record
     ] end record end type
   end module`);
   const options = { projectRoot, specification: "main.uv", declaration: "Sample.Model", seed: 145, runs: 40, maxSteps: 5 } as const;
-  for (const output of [2n, 3n]) {
+  for (const [output, stateObservation] of [[2n, undefined], [3n, undefined], [2n, 2n]] as const) {
     const seen: string[] = [];
     await modelBasedTest({ ...options, adapter: {
       reset: () => ({ started: false }),
@@ -38,7 +39,7 @@ test("model traces retain nondeterministic successors and close silent edges", a
         seen.push(String(command.label));
         if (state.started) return { output, state: 4n };
         state.started = true;
-        return { output: 0n };
+        return { output: 0n, ...(stateObservation === undefined ? {} : { state: stateObservation }) };
       },
     } });
     assert.ok(seen.includes("next"));

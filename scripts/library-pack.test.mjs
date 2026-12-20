@@ -91,6 +91,8 @@ test("install the public packages and validate and check canonical entries in a 
     test("public exports, CLI graph, assertion callback and independent oracle", async () => {
       assert.equal(typeof parseSpecification, "function");
       assert.equal(typeof bindOxlint, "function");
+      const modelUrl = new URL(import.meta.resolve("@archeonis/unvibe-check/model"));
+      assert.match(readFileSync(modelUrl, "utf8"), /export async function modelBasedTest/);
       assert.match(import.meta.resolve("@archeonis/unvibe-check/property"), /dist\\/property\\.js$/);
       const workflow = createObligationWorkflow({ relations: [] });
       assert.deepEqual(workflow.list(), []);
