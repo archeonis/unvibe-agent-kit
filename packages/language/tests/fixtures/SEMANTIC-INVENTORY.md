@@ -6,6 +6,10 @@ Baseline implementation: `c6fc051`. This is a formation and fixture inventory, n
 - `bundled-formation-baseline.tsv`: all 346 declarations in the 19 shipped examples and library sources; run `node scripts/audit-semantics.mjs` for a current inventory, or add `--strict` for the completion gate. Do not equate the 249 formed declarations with successful executions or update the baseline to hide regressions.
 - The five symbols listed in `reference/verification-selections.json` are checked for presence and reported without execution by the audit. §12/28–30 exercises model-level refinement and totality with an independent explicit carrier. Task 9 must execute the named core example claims and the illustrative quality case separately; the latter cannot establish measured runtime evidence. Annotated contracts that take parameters still need admitted valuations or independent proofs.
 
+## Current checkpoint
+
+After fixing contextual formation and structural recursion, `node scripts/audit-semantics.mjs --strict` reports **346/346** bundled declarations formed. `link.test.ts` now gates formation of the full bundle and independently exercises `Session.TreeOK` and `Role.Peers` over generated finite trees. Formation does not certify execution of all contracts or the selected verification claims.
+
 ## Blocked bundled declarations at baseline
 
 Every blocked declaration maps to a plan task by its first diagnostic (see the TSV for exact owners and locations). Re-run the audit after each closure; first diagnostics can conceal later gaps. `invalid-model` here is an observed diagnostic, not yet a judgment that a normative bundled declaration is invalid.

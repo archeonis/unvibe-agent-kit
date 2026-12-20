@@ -421,9 +421,21 @@ test("mutually recursive families share a structural measure", async (t) => {
   type Even(xs:Chain):Bool = match xs case End then true end case case Next(tail) then Odd(tail) end case end match end type
   type Odd(xs:Chain):Bool = match xs case End then false end case case Next(tail) then let rest=tail in Even(rest) end case end match end type
   type WrongA(xs:Chain):Bool = WrongB(xs) end type
-  type WrongB(xs:Chain):Bool = match xs case End then false end case case Next(tail) then WrongA(tail) end case end match end type`);
-  const even = prepare("Even"), odd = prepare("Odd");
+  type WrongB(xs:Chain):Bool = WrongA(xs) end type
+  type ForwardA(flag:Bool,xs:Chain):Int = ForwardB(flag,xs) end type
+  type ForwardB(flag:Bool,xs:Chain):Int = match xs case End then 0 end case case Next(tail) then 1+ForwardA(flag,tail) end case end match end type
+  type Generic(xs:Chain,T:U₀) = match xs case End then Unit end case case Next(tail) then Generic(tail,T) end case end match end type
+  type Swap(x:Chain,y:Chain):Int = match x case End then 0 end case case Next(tail) then Swap(y,tail) end case end match end type
+  type Code:U₀ = Quote(Int) end type`);
+  const even = prepare("Even"), odd = prepare("Odd"), forward = prepare("ForwardA");
   assert.equal(even.kind, "formed");
+  assert.equal(forward.kind, "formed");
+  const generic = prepare("Generic"), code = prepare("Code");
+  assert.equal(generic.kind, "formed");
+  assert.equal(code.kind, "formed");
+  const quoted = code.point([]);
+  assert.equal(quoted.kind, "point");
+  assert.equal(prepare("Swap").kind, "invalid-model");
   assert.equal(odd.kind, "formed");
   for (const name of ["WrongA", "WrongB"]) assert.equal(prepare(name).kind, "invalid-model");
   fc.assert(fc.property(fc.nat({ max: 20 }), (count) => {
@@ -431,6 +443,8 @@ test("mutually recursive families share a structural measure", async (t) => {
     for (let i = 0; i < count; i++) chain = variantPoint("Next", chain);
     assert.deepEqual(even.point([chain]), { kind: "point", value: count % 2 === 0 });
     assert.deepEqual(odd.point([chain]), { kind: "point", value: count % 2 !== 0 });
+    assert.deepEqual(forward.point([false, chain]), { kind: "point", value: BigInt(count) });
+    assert.deepEqual(generic.truth([chain, quoted.value]), { kind: "truth", value: true });
   }));
 });
 
