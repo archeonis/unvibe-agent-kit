@@ -1,6 +1,6 @@
 # Unvibe language
 
-`@archeonis/unvibe-language` implements Unvibe candidate syntax, linking, and a documented scalar execution subset. Canonical sources use `.uv`. See the [language reference and standard library](reference/README.md), [ANTLR grammar](grammar/Unvibe.g4), and [implemented semantics](SEMANTICS.md).
+`@archeonis/unvibe-language` implements Unvibe candidate syntax, linking, and a documented executable subset. Canonical sources use `.uv`. See the [language reference and standard library](reference/README.md), [ANTLR grammar](grammar/Unvibe.g4), and [implemented semantics](SEMANTICS.md).
 
 ## Parse and link
 
@@ -41,7 +41,7 @@ if (oracle.kind !== "formed") throw new Error(oracle.reason);
 const result = oracle.member([], 4n);
 ```
 
-`validateFormation(spec)` checks supported formation rules across the loaded graph; the CLI equivalent is `unvibe validate --semantics`. Point computation, result membership, and truth are distinct scoped judgments. Unsupported semantics are reported explicitly and do not pass validation. For implementation tests over annotated scalar point contracts, see [`createPointOracle`](../check/README.md#an-oracle-from-the-specification).
+`validateFormation(spec)` checks supported formation rules across the loaded graph; the CLI equivalent is `unvibe validate --semantics`. Point computation, result membership, and truth are distinct scoped judgments. Unsupported semantics are reported explicitly and do not pass validation. For implementation tests over annotated point contracts, see [`createPointOracle`](../check/README.md#an-oracle-from-the-specification).
 
 ## Standard library
 
