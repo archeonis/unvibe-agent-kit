@@ -1,0 +1,313 @@
+{
+  "revision": "8-candidate-0.3",
+  "files": [
+    {
+      "path": "stdlib/behavior.uv",
+      "module": "Behavior",
+      "declarations": 39,
+      "exports": [
+        "Action",
+        "ActionTarget",
+        "Context",
+        "DeadlockFree",
+        "Edge",
+        "EffectiveNext",
+        "ExternalInitialPreserved",
+        "GreatestSimulation",
+        "InitialCorrespondence",
+        "InputsPreserved",
+        "Integrity",
+        "LTS",
+        "Machine",
+        "MachineIntegrity",
+        "MappedRefinement",
+        "Match",
+        "Next",
+        "NoPreterminalCycles",
+        "NoSilentDivergence",
+        "Observation",
+        "Offer",
+        "OfferedInputs",
+        "PreterminalGraph",
+        "PreterminalReachable",
+        "Progress",
+        "Project",
+        "ReachableStates",
+        "RefinementRecord",
+        "Refines",
+        "SilentGraph",
+        "TerminalCorrespondence",
+        "Terminates",
+        "Underlying",
+        "ValidLTS",
+        "ValidMachine",
+        "ValidMaps",
+        "ValidRefinement",
+        "Visible",
+        "WeakVisible"
+      ]
+    },
+    {
+      "path": "stdlib/collection.uv",
+      "module": "Collection",
+      "declarations": 10,
+      "exports": [
+        "ContainsAll",
+        "Count",
+        "Disjoint",
+        "FieldSet",
+        "Indices",
+        "NonEmptyList",
+        "NonEmptySet",
+        "Subset",
+        "ToSet",
+        "UniqueList"
+      ]
+    },
+    {
+      "path": "stdlib/composition.uv",
+      "module": "Composition",
+      "declarations": 26,
+      "exports": [
+        "AdmittedState",
+        "Aligned",
+        "AssignedPlan",
+        "AssignmentsOK",
+        "Compatible",
+        "Endpoint",
+        "Initial",
+        "Outgoing",
+        "ParticipantAssignment",
+        "Plan",
+        "Reachable",
+        "Receptive",
+        "State",
+        "ToLTS",
+        "ValidComposition",
+        "WireSafe"
+      ]
+    },
+    {
+      "path": "stdlib/graph.uv",
+      "module": "Graph",
+      "declarations": 10,
+      "exports": [
+        "Acyclic",
+        "Closure",
+        "Induced",
+        "Integrity",
+        "PositiveClosure",
+        "PositiveReachable",
+        "Reach",
+        "Reachable",
+        "Valid",
+        "Value"
+      ]
+    },
+    {
+      "path": "stdlib/operation.uv",
+      "module": "Operation",
+      "declarations": 16,
+      "exports": [
+        "Admissible",
+        "Applies",
+        "Arguments",
+        "Contract",
+        "Deterministic",
+        "FromSteps",
+        "Integrity",
+        "NonVacuous",
+        "Outcomes",
+        "RefinementRecord",
+        "Refines",
+        "Results",
+        "Step",
+        "ToSteps",
+        "Total",
+        "ValidRefinement"
+      ]
+    },
+    {
+      "path": "stdlib/refinement.uv",
+      "module": "Refinement",
+      "declarations": 7,
+      "exports": [
+        "ActualIncluded",
+        "Covers",
+        "CoversActual",
+        "FieldSet",
+        "Included",
+        "Pair",
+        "Witnesses"
+      ]
+    },
+    {
+      "path": "stdlib/relation.uv",
+      "module": "Relation",
+      "declarations": 11,
+      "exports": [
+        "Compose",
+        "Converse",
+        "Domain",
+        "FunctionOn",
+        "Functional",
+        "Image",
+        "MakePair",
+        "Pair",
+        "Range",
+        "Total",
+        "Value"
+      ]
+    },
+    {
+      "path": "stdlib/role.uv",
+      "module": "Role",
+      "declarations": 42,
+      "exports": [
+        "Advance",
+        "Belief",
+        "BuildView",
+        "CanHalt",
+        "Classify",
+        "Close",
+        "Conjugate",
+        "Erase",
+        "Events",
+        "Explicit",
+        "ExplicitResult",
+        "Initial",
+        "Label",
+        "Local",
+        "Model",
+        "Project",
+        "Projectable",
+        "Projected",
+        "ProjectionResult",
+        "RefinementRecord",
+        "RoleId",
+        "SessionProjectable",
+        "Simulation",
+        "States",
+        "ToLTS",
+        "ValidRefinement",
+        "ValidView",
+        "View",
+        "ViewEdge",
+        "ViewEvent",
+        "WireValues"
+      ]
+    },
+    {
+      "path": "stdlib/session.uv",
+      "module": "Session",
+      "declarations": 28,
+      "exports": [
+        "BranchSite",
+        "Choice",
+        "Control",
+        "ControlGraph",
+        "Decision",
+        "Edge",
+        "Event",
+        "InputWire",
+        "Message",
+        "Path",
+        "Payloads",
+        "Protocol",
+        "Segment",
+        "Spec",
+        "ToLTS",
+        "Underlying",
+        "ValidSpec",
+        "WellFormed",
+        "Wire",
+        "WireTable"
+      ]
+    },
+    {
+      "path": "stdlib/strings.uv",
+      "module": "Strings",
+      "declarations": 5,
+      "exports": [
+        "CodeUnit",
+        "FromUnits",
+        "NonEmpty",
+        "Prefix",
+        "Units"
+      ]
+    },
+    {
+      "path": "examples/account.uv",
+      "module": "AccountExample",
+      "declarations": 8,
+      "exports": [
+        "AccountGraph",
+        "Amount",
+        "Balance",
+        "Inc",
+        "Withdrawal",
+        "WithdrawalArguments",
+        "WithdrawalStep"
+      ]
+    },
+    {
+      "path": "examples/choice.uv",
+      "module": "ChoiceExample",
+      "declarations": 6,
+      "exports": [
+        "Bystander",
+        "Client",
+        "Coordinator",
+        "ObserverClaim",
+        "Protocol"
+      ]
+    },
+    {
+      "path": "examples/code-refinement.uv",
+      "module": "CodeRefinementExample",
+      "declarations": 7,
+      "exports": [
+        "Accepts",
+        "Arguments",
+        "Fixture",
+        "FixtureClaim",
+        "Observation",
+        "ObservationSet",
+        "Step"
+      ]
+    },
+    {
+      "path": "examples/core.uv",
+      "module": "CoreExample",
+      "declarations": 18,
+      "exports": [
+        "Aged",
+        "Box",
+        "ClosedPerson",
+        "ExtendedPerson",
+        "Identity",
+        "IdentityRefinement",
+        "Named",
+        "Narrow",
+        "Pair",
+        "Person",
+        "Positive",
+        "PositiveClaim",
+        "PositiveWithinInt",
+        "SelectType",
+        "Small"
+      ]
+    },
+    {
+      "path": "examples/handshake.uv",
+      "module": "HandshakeExample",
+      "declarations": 7,
+      "exports": [
+        "Graph",
+        "Plan",
+        "Protocol",
+        "Validated"
+      ]
+    }
+  ]
+}
