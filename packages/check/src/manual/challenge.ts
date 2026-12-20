@@ -1,11 +1,10 @@
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { selectDeclaration } from "@archeonis/unvibe-language";
-import { specificationLoader } from "../specification/specification-fingerprint.ts";
+import { loadSpecification, rules, selectDeclaration } from "@archeonis/unvibe-language";
 import type { CheckContext, CheckDefinition } from "./check.ts";
 import { observed, type CheckObservation } from "../core/observation.ts";
 
-export type ChallengeDefinition = Pick<CheckDefinition, "specification" | "entry" | "moduleSources" | "projectRoot" | "target" | "revision">;
+export type ChallengeDefinition = Pick<CheckDefinition, "specification" | "entry" | "moduleSources" | "projectRoot" | "target">;
 export type ChallengeOptions = Readonly<{
   alternate: Readonly<{ replaces: string; file: string }>;
   project: (context: CheckContext) => CheckObservation | Promise<CheckObservation>;
@@ -21,7 +20,7 @@ export type ChallengeResult = Readonly<
 /** Compare one caller-scoped projection across two independently linked configurations. */
 export async function challenge(definition: ChallengeDefinition, options: ChallengeOptions): Promise<ChallengeResult> {
   const load = async (alternate?: ChallengeOptions["alternate"]) => {
-    const spec = await specificationLoader(definition.revision)({
+    const spec = await loadSpecification({
       projectRoot: resolve(definition.projectRoot ?? process.cwd()), specification: definition.specification,
       moduleSources: definition.moduleSources, alternate,
     });
@@ -37,8 +36,9 @@ export async function challenge(definition: ChallengeDefinition, options: Challe
     alternative = await load(options.alternate);
   } catch (cause) { return { kind: "setup-error", stage: "alternate", cause }; }
   if (baseline.entry !== alternative.entry || baseline.target.id !== alternative.target.id ||
-    baseline.target.kind !== alternative.target.kind || baseline.target.syntax.span.file !== alternative.target.syntax.span.file) {
-    return { kind: "setup-error", stage: "comparability", cause: new Error("Alternate changed the selected declaration identity, kind or source") };
+    baseline.target.kind !== alternative.target.kind ||
+    rules(baseline.target.syntax, "valueExpression").length !== rules(alternative.target.syntax, "valueExpression").length || baseline.target.syntax.span.file !== alternative.target.syntax.span.file) {
+    return { kind: "setup-error", stage: "comparability", cause: new Error("Alternate changed the selected declaration identity, contract form or source") };
   }
   let expected: CheckObservation;
   let original: CheckObservation;

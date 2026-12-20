@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import * as api from "@archeonis/unvibe-check";
 
-// Contract: spec/check/obligations.uv, AdmitsAnnotationTag.
+// Contract: spec/check/obligations.uv8, AdmitsAnnotationTag.
 async function project(t: TestContext, files: Record<string, string>) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-scan-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));

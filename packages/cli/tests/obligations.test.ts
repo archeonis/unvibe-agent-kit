@@ -37,7 +37,7 @@ test("specifications give reasoned obligations, annotations attach verified ones
   const { cwd, run } = await project("unvibe-cli-auto-");
   t.after(() => rm(cwd, { recursive: true, force: true }));
   for (const directory of ["spec", "src", "tests"]) await mkdir(join(cwd, directory));
-  await writeFile(join(cwd, "spec/counter.uv"), "module Counter term Start : Int = 0 end term term Step(n : Int) : Int = n + 1 end term end module");
+  await writeFile(join(cwd, "spec/counter.uv8"), "module Counter type Start : Int = 0 end type type Step(n : Int) : Int = n + 1 end type end module");
   await writeFile(join(cwd, "src/step.ts"), "export const step = (n: number): number => n + 1;");
   await writeFile(join(cwd, "tests/step.test.ts"), [
     'import { test } from "node:test";', 'import assert from "node:assert/strict";', 'import { step } from "../src/step.ts";',
@@ -60,14 +60,14 @@ test("specifications give reasoned obligations, annotations attach verified ones
   const closed = run("status");
   assert.equal(closed.status, 0, closed.stdout + closed.stderr);
   assert.match(closed.stdout, /\(1 corroborated, 2 reasoned, 0 challenged, 0 unknown\)/);
-  await writeFile(join(cwd, "spec/counter.uv"), "module Counter term Start : Int = 1 end term term Step(n : Int) : Int = n + 1 end term end module");
+  await writeFile(join(cwd, "spec/counter.uv8"), "module Counter type Start : Int = 1 end type type Step(n : Int) : Int = n + 1 end type end module");
   const reopened = run("status");
   assert.equal(reopened.status, 1);
   assert.match(reopened.stdout, /reasoning:\["Counter","Start"\]: reasoning outdated \(reference changed\)/);
   assert.doesNotMatch(reopened.stdout, /reasoning:\["Counter","Step"\]: (needs|outdated)/);
   await writeFile(join(cwd, "unvibe.json"), JSON.stringify({ verifcation: [] }));
   assert.match(run("status").stderr, /unknown setting verifcation/);
-  await writeFile(join(cwd, "unvibe.json"), JSON.stringify({ specification: ["other/**/*.uv"] }));
+  await writeFile(join(cwd, "unvibe.json"), JSON.stringify({ specification: ["other/**/*.uv8"] }));
   assert.match(run("status").stderr, /No specification entries found/);
 });
 
@@ -76,18 +76,18 @@ test("scaffold writes a property test from the specification that the workflow c
   t.after(() => rm(cwd, { recursive: true, force: true }));
   for (const directory of ["spec", "src", "node_modules/@archeonis"]) await mkdir(join(cwd, directory), { recursive: true });
   await symlink(check, join(cwd, "node_modules/@archeonis/unvibe-check"), "dir");
-  await writeFile(join(cwd, "spec/accounts.uv"), `module Accounts
+  await writeFile(join(cwd, "spec/accounts.uv8"), `module Accounts
     type Balance = Restricted(Int, n => n >= 0) end type
     type Amount = Restricted(Int, n => n > 0 and n <= 100) end type
-    term Deposit(balance : Balance, amount : Amount) : Balance = balance + amount end term
-    predicate Positive(n : Int) = n > 0 end predicate
+    type Deposit(balance : Balance, amount : Amount) : Balance = balance + amount end type
+    type Positive(n : Int) = n > 0 end type
   end module`);
   await writeFile(join(cwd, "src/deposit.ts"), "export const deposit = (balance: number, amount: number): number => balance + amount;");
   const scaffold = run("scaffold", "Accounts.Deposit", "--implementation", "src/deposit.ts#deposit", "--numbers");
   assert.equal(scaffold.status, 0, scaffold.stdout + scaffold.stderr);
   assert.match(scaffold.stdout, /Wrote tests\/unvibe\/accounts-deposit\.test\.ts/);
   assert.equal(run("scaffold", "Accounts.Deposit", "--implementation", "src/deposit.ts#deposit").status, 2, "an existing test is never overwritten");
-  assert.match(run("scaffold", "Accounts.Positive", "--implementation", "src/deposit.ts#deposit").stderr, /is a predicate; property tests verify terms/);
+  assert.match(run("scaffold", "Accounts.Positive", "--implementation", "src/deposit.ts#deposit").stderr, /has no point contract/);
   assert.match(run("scaffold", "Accounts.Missing", "--implementation", "src/deposit.ts#deposit").stderr, /not declared/);
   assert.match(run("scaffold", "Accounts.Deposit", "--implementation", "../outside.ts#x", "--out", "tests/x.test.ts").stderr, /inside the project/);
   assert.match(run("scaffold", "Accounts.Deposit").stderr, /Expected MODULE\.TERM --implementation/);

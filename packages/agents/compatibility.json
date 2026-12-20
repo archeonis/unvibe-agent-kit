@@ -1,6 +1,6 @@
 {
-  "languageReferenceVersion": "7",
+  "languageReferenceVersion": "8",
   "checkApiReferenceVersion": "0.10.0",
   "languageApiReferenceVersion": "0.4.0",
-  "notes": "Reference versions are descriptive, not a tested compatibility range or an npm dependency constraint. Node integrations require Node.js 26.15.0 or later at these versions. Manual checks do not require either library. Executable v7 semantics cover only the documented scalar subset."
+  "notes": "Reference versions are descriptive, not a tested compatibility range or an npm dependency constraint. Node integrations require Node.js 26.15.0 or later at these versions. Manual checks do not require either library. Executable v8 semantics cover only the documented scalar subset."
 }

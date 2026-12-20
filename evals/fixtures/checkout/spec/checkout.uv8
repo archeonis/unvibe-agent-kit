@@ -1,19 +1,19 @@
-description "The abstract cancellation contract governs public before/after status and outcome. The composed model additionally observes the Inventory connector because release acknowledgement determines whether Orders may complete cancellation."
+describe "The abstract cancellation contract governs public before/after status and outcome. The composed model additionally observes the Inventory connector because release acknowledgement determines whether Orders may complete cancellation."
 module Checkout
-    predicate Cancellation(before:String, outcome:String, after:String) =
+    type Cancellation(before:String, outcome:String, after:String) =
         (before = "reserved" and ((outcome = "cancelled" and after = "cancelled") or
             (outcome = "retry" and after = "reserved"))) or
         (before = "dispatched" and outcome = "denied" and after = "dispatched") or
         (before = "cancelled" and outcome = "cancelled" and after = "cancelled")
-    end predicate
-    predicate Dispatch(before:String, outcome:String, after:String) =
+    end type
+    type Dispatch(before:String, outcome:String, after:String) =
         (before = "reserved" and outcome = "dispatched" and after = "dispatched") or
         (before = "cancelled" and outcome = "denied" and after = "cancelled")
-    end predicate
-    predicate ComposedCancel(before:String, release:String, outcome:String, after:String) =
+    end type
+    type ComposedCancel(before:String, release:String, outcome:String, after:String) =
         Cancellation(before, outcome, after) and
         ((before = "reserved" and ((release = "released" and outcome = "cancelled") or
             (release = "unavailable" and outcome = "retry"))) or
          ((before = "cancelled" or before = "dispatched") and release = "none"))
-    end predicate
+    end type
 end module

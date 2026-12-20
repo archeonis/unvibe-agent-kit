@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatObligationList, formatObligationStatus } from "@archeonis/unvibe-check";
 
-// Contract: spec/check/obligations.uv.
+// Contract: spec/check/obligations.uv8.
 test("inventory prints paths and statements only in detail mode", () => {
-  const inventory = [{ id: "protocol", relation: "Weak simulation", subject: ["concrete.uv"], reference: ["abstract.uv"],
+  const inventory = [{ id: "protocol", relation: "Weak simulation", subject: ["concrete.uv8"], reference: ["abstract.uv8"],
     obligations: [
       { id: "initial", statement: "Initial states correspond", bindings: [] },
       { id: "reasoning:x", statement: "The refinement is valid", kind: "reasoned" as const, bindings: [] },
     ] }];
   assert.equal(formatObligationList(inventory), [
     "Relations: 1 | Obligations: 2 (0 bound, 1 unbound, 1 reasoned)", "protocol: Weak simulation", "  initial: unbound", "  reasoning:x: reasoned"].join("\n"));
-  assert.match(formatObligationList(inventory, { details: true }), /Subject: concrete\.uv\n  Reference: abstract\.uv\n  initial: unbound\n    Initial states correspond/);
+  assert.match(formatObligationList(inventory, { details: true }), /Subject: concrete\.uv8\n  Reference: abstract\.uv8\n  initial: unbound\n    Initial states correspond/);
 });
 
 test("compact status separates unbound obligations, drift, recorded outcomes and reasoning", () => {

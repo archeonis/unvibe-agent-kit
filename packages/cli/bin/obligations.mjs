@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { formatObligationList, formatObligationStatus } from "@archeonis/unvibe-check";
 
-const settingsKeys = new Set(["specificationRoot", "specification", "moduleSources", "verification", "revision", "truthClaims"]);
+const settingsKeys = new Set(["specificationRoot", "specification", "moduleSources", "verification", "truthClaims"]);
 const methods = ["list", "status", "evaluate", "review"];
 const commands = [...methods, "scaffold"];
 

@@ -1,20 +1,19 @@
 import { resolve } from "node:path";
-import { type Declaration } from "@archeonis/unvibe-language";
+import { loadSpecification, type Declaration } from "@archeonis/unvibe-language";
 import { scanVerificationAnnotations, type VerificationAnnotation } from "./annotation-scanner.ts";
 import { describeComparison } from "../specification/declaration-reference.ts";
 import { bindNodeTest } from "../bindings/node/node-test-binding.ts";
 import { createObligationWorkflow } from "../workflow/obligations.ts";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import type { ObligationDefinition, ObligationRelation } from "../core/obligation.ts";
-import { specificationLoader } from "../specification/specification-fingerprint.ts";
 import { reasonedObligationsFor, type ReasonedObligationOptions } from "./reasoned-obligations.ts";
 
-export type AnnotatedSettings = Pick<ReasonedObligationOptions, "revision" | "truthClaims"> & Readonly<{
+export type AnnotatedSettings = Pick<ReasonedObligationOptions, "truthClaims"> & Readonly<{
   /** Holds proof-obligations.lock and the verification files. Defaults to the working directory. */
   projectRoot?: string;
   /** Where specifications and module sources resolve from. Defaults to projectRoot. */
   specificationRoot?: string;
-  /** Specification entries, relative to specificationRoot. Default: spec/**\/*.uv */
+  /** Specification entries, relative to specificationRoot. Default: spec/**\/*.uv8 */
   specification?: readonly string[];
   /** Module name to source file, relative to specificationRoot. */
   moduleSources?: Readonly<Record<string, string>>;
@@ -23,24 +22,23 @@ export type AnnotatedSettings = Pick<ReasonedObligationOptions, "revision" | "tr
 }>;
 
 type Evidence = { names: Set<string>; patterns: Set<string>; subject: Set<string>; observes: Set<string> };
-const defaultSpecification = ["spec/**/*.uv"];
+const defaultSpecification = ["spec/**/*.uv8"];
 const defaultVerification = ["**/*.test.{ts,mts,cts,tsx,js,mjs,cjs,jsx}"];
 
 /**
- * Derive reasoned obligations according to the selected language revision. A verified obligation relating
+ * Derive reasoned obligations. A verified obligation relating
  * a declaration to code exists only where a test
  * names it with @unvibe-verifies, so code is never owed a check for model-only declarations.
  */
 export async function deriveAnnotatedRelations(settings: AnnotatedSettings = {}): Promise<readonly ObligationRelation[]> {
   const root = resolve(settings.projectRoot ?? process.cwd());
   const specificationRoot = resolve(settings.specificationRoot ?? root);
-  const load = specificationLoader(settings.revision);
-  const patterns = settings.specification ?? (settings.revision === "v8" ? ["spec/**/*.uv8"] : defaultSpecification);
+  const patterns = settings.specification ?? defaultSpecification;
   let entries: string[];
   try { entries = expandTrackedPaths(specificationRoot, patterns); }
   catch (cause) { throw new Error(`No specification entries found for ${(patterns).join(", ")} under ${specificationRoot}`, { cause }); }
-  const specification = { revision: settings.revision, projectRoot: specificationRoot, specification: entries, moduleSources: new Map(Object.entries(settings.moduleSources ?? {})) };
-  const model = await load(specification);
+  const specification = { projectRoot: specificationRoot, specification: entries, moduleSources: new Map(Object.entries(settings.moduleSources ?? {})) };
+  const model = await loadSpecification(specification);
   const entryFiles = new Set(model.entries);
   const declarations = new Map<string, { declaration: Declaration; entry: string }>();
   for (const file of model.files) {
@@ -75,7 +73,7 @@ export async function deriveAnnotatedRelations(settings: AnnotatedSettings = {})
       if (!found) throw new Error(`${annotation.file}:${annotation.line}: @unvibe-verifies ${target} names no declaration in the specification entries`);
       const id = `conformance:${found.declaration.id}`;
       if (!conformance.has(id)) {
-        conformance.set(id, { module: found.declaration.segments[0], definition: { id, statement: `Observed behavior corresponds to ${target}: ${describeComparison(found.declaration, model.revision)}`,
+        conformance.set(id, { module: found.declaration.segments[0], definition: { id, statement: `Observed behavior corresponds to ${target}: ${describeComparison(found.declaration)}`,
           declaration: { ...specification, specification: entries, entry: found.entry, target: found.declaration.segments as [string, string] } } });
       }
       collect(id, annotation);

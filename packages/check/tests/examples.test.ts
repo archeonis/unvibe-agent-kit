@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { analyzeModel, check, CheckError, createSpecificationOracle, evaluateIntegerMembership, findDeclaration, loadSpecification, type CheckCallback, type CheckDefinition, type CheckObservations, type SyntaxNode } from "@archeonis/unvibe-check";
+import { check, CheckError, compileV8Declaration, findDeclaration, loadSpecification, type CheckCallback, type CheckDefinition, type CheckObservations, type SyntaxNode } from "@archeonis/unvibe-check";
 import fc from "fast-check";
 import { admit, baselineAdmit, makeQueue } from "../examples/queue.ts";
 
 const definition = {
   projectRoot: fileURLToPath(new URL("../examples/", import.meta.url)),
-  specification: "spec/queue.uv",
+  specification: "spec/queue.uv8",
   target: "Admit",
   method: "regression",
   scope: { input: 5 },
@@ -23,9 +23,9 @@ function observesBoundary(realization: typeof admit): CheckObservations {
   return {
     expected: () => false, // Directly derived from the exclusive bound at 5.
     specification: ({ spec, target }) => {
-      assert.deepEqual(leaves(target.syntax), ["predicate", "Admit", "(", "input", ":", "Int", ")", "=", "input", "belongs", "to", "Bounds", ".", "Size", "end", "predicate"]);
-      const result = evaluateIntegerMembership(findDeclaration(spec, ["Bounds", "Size"]), 5n);
-      if (result.kind === "unsupported") assert.fail(result.reason);
+      assert.deepEqual(leaves(target.syntax), ["type", "Admit", "(", "input", ":", "Int", ")", "=", "input", "belongs", "to", "Bounds", ".", "Size", "end", "type"]);
+      const result = deriveSizeOracle(spec, findDeclaration(spec, ["Bounds", "Size"]).id).member([], 5n);
+      assert.equal(result.kind, "membership");
       return result.member;
     },
     actual: () => realization(5),
@@ -43,8 +43,8 @@ test("regression: the off-by-one baseline fails at the actual comparison, then t
 });
 
 function deriveSizeOracle(spec: Awaited<ReturnType<typeof loadSpecification>>, targetId: string) {
-  const oracle = createSpecificationOracle(spec, targetId);
-  assert.equal(oracle.kind, "ready");
+  const oracle = compileV8Declaration(spec, targetId);
+  assert.equal(oracle.kind, "formed");
   return oracle;
 }
 
@@ -60,7 +60,7 @@ function observeQueueSizes(pushes: number): readonly bigint[] {
 
 function assertQueueInvariant(oracle: ReturnType<typeof deriveSizeOracle>, sizes: readonly bigint[]): void {
   for (const [pushes, size] of sizes.entries()) {
-    assert.deepEqual(oracle.evaluate([size]), { kind: "evaluated", value: true },
+    assert.deepEqual(oracle.member([], size), { kind: "membership", member: true },
       `QueueSize rejected observed size ${size} after ${pushes} pushes`);
   }
 }
@@ -73,20 +73,17 @@ test("the source-derived QueueSize oracle checks model witnesses and actual queu
   const candidates = [[4n], [5n]];
   await check({ ...sizeDefinition, regressionId: "DEMO-SOURCE-BOUND", scope: { pushes: [0, 5], candidateSizes: candidates.map(([size]) => size.toString()) } }, ({ spec, target }) => {
     const oracle = deriveSizeOracle(spec, target.id);
-    const evidence = analyzeModel(oracle, candidates);
-    assert.equal(evidence.complete, true);
-    assert.deepEqual(evidence.witness, [4n]);
-    assert.deepEqual(evidence.counterexample, [5n]);
+    assert.deepEqual(candidates.map(([size]) => oracle.member([], size)), [
+      { kind: "membership", member: true }, { kind: "membership", member: false },
+    ]);
     assertQueueInvariant(oracle, sizes);
   });
   const alternate = await loadSpecification({ ...sizeDefinition, alternate: {
-    replaces: "spec/bounds.uv", file: "alternates/bounds-tightened.uv",
+    replaces: "spec/bounds.uv8", file: "alternates/bounds-tightened.uv8",
   } });
   const target = findDeclaration(alternate, sizeDefinition.target);
   const tightened = deriveSizeOracle(alternate, target.id);
-  const evidence = analyzeModel(tightened, candidates);
-  assert.equal(evidence.complete, true);
-  assert.deepEqual(evidence.counterexample, [4n]);
+  assert.deepEqual(tightened.member([], 4n), { kind: "membership", member: false });
   assert.throws(() => assertQueueInvariant(tightened, sizes), /QueueSize rejected observed size 4 after 4 pushes/);
 });
 
@@ -131,7 +128,7 @@ test("metric: measure bytes, including the newline, against the declared limit",
     const syntax = leaves(target.syntax);
     const bound = syntax[10];
     assert.match(bound, /^\d+$/);
-    assert.deepEqual(syntax, ["predicate", "ByteBudget", "(", "bytes", ":", "Int", ")", "=", "bytes", "<=", bound, "end", "predicate"]);
+    assert.deepEqual(syntax, ["type", "ByteBudget", "(", "bytes", ":", "Int", ")", "=", "bytes", "<=", bound, "end", "type"]);
     const bytes = await readFile(new URL(relativePath, import.meta.url));
     assert.ok(BigInt(bytes.length) <= BigInt(bound), "artifact exceeds declared byte budget");
   };

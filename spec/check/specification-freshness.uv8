@@ -4,10 +4,10 @@ module SpecificationFreshness
     type Fingerprint = String end type
 
     describe "An omitted marker preserves ordinary test execution; malformed markers are definition failures. Compare the supplied marker against the same loaded graph that the test would receive."
-    predicate MayExecuteAfterSelection(hasMarker : Bool, reviewed : Fingerprint, current : Fingerprint) =
+    type MayExecuteAfterSelection(hasMarker : Bool, reviewed : Fingerprint, current : Fingerprint) =
         hasMarker = false or reviewed = current
-    end predicate
+    end type
 
     describe "A stale marker fails setup with the selected entry, declaration and both fingerprints. Reading the current marker never writes or refreshes the reviewed one."
-    predicate IsStale(reviewed : Fingerprint, current : Fingerprint) = reviewed != current end predicate
+    type IsStale(reviewed : Fingerprint, current : Fingerprint) = reviewed != current end type
 end module

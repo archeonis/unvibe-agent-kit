@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { allocate, allocateWithoutAvailability } from "./fixtures/checkout/allocation.mjs";
 import { Checkout, IgnoreReleaseCheckout, Inventory } from "./fixtures/checkout/checkout.mjs";
 import { Wallet, OverdraftWallet } from "./fixtures/wallet/wallet.mjs";
-import { analyzeModel, createSpecificationOracle, loadSpecification, selectDeclaration } from "@archeonis/unvibe-language";
+import { compileV8Declaration, loadSpecification, selectDeclaration } from "@archeonis/unvibe-language";
 
 const root = fileURLToPath(new URL("./fixtures/architecture/", import.meta.url));
 async function loadFixture(path) {
@@ -16,8 +16,8 @@ async function loadFixture(path) {
 }
 function oracle(spec, module, name) {
   const { target } = selectDeclaration(spec, [module, name]);
-  const ready = createSpecificationOracle(spec, target.id);
-  assert.equal(ready.kind, "ready", ready.reason);
+  const ready = compileV8Declaration(spec, target.id);
+  assert.equal(ready.kind, "formed", ready.reason);
   return ready;
 }
 function observedEdges(label) {
@@ -66,22 +66,22 @@ async function observeCancel(checkout, inventory, id) {
 }
 
 function checkCancellation(spec, { before, after, outcome, release }, message) {
-  assert.deepEqual(oracle(spec, "Checkout", "ComposedCancel").evaluate([before, release, outcome, after]),
-    { kind: "evaluated", value: true }, message);
-  assert.deepEqual(oracle(spec, "Checkout", "Cancellation").evaluate([before, outcome, after]),
-    { kind: "evaluated", value: true });
+  assert.deepEqual(oracle(spec, "Checkout", "ComposedCancel").truth([before, release, outcome, after]),
+    { kind: "truth", value: true }, message);
+  assert.deepEqual(oracle(spec, "Checkout", "Cancellation").truth([before, outcome, after]),
+    { kind: "truth", value: true });
 }
 
 function checkDispatch(spec, order, id, requiredOutcome) {
   const before = order.status(id);
   const outcome = order.dispatch(id);
   assert.equal(outcome, requiredOutcome);
-  assert.deepEqual(oracle(spec, "Checkout", "Dispatch").evaluate([before, outcome, order.status(id)]),
-    { kind: "evaluated", value: true });
+  assert.deepEqual(oracle(spec, "Checkout", "Dispatch").truth([before, outcome, order.status(id)]),
+    { kind: "truth", value: true });
 }
 
 test("stateful checkout: cancellation and dispatch reach their allowed terminal states", async () => {
-  const spec = await loadFixture("checkout/spec/checkout.uv");
+  const spec = await loadFixture("checkout/spec/checkout.uv8");
   const inventory = new Inventory();
   const order = new Checkout(inventory);
   order.reserve("a");
@@ -115,7 +115,7 @@ async function checkFailureAndRecovery(spec, Implementation) {
 }
 
 test("checkout composition: unavailable Inventory preserves reservation until acknowledged release", async () => {
-  const spec = await loadFixture("checkout/spec/checkout.uv");
+  const spec = await loadFixture("checkout/spec/checkout.uv8");
   await checkFailureAndRecovery(spec, Checkout);
   await assert.rejects(checkFailureAndRecovery(spec, IgnoreReleaseCheckout), /unavailable Inventory must not be reported/);
 });
@@ -133,7 +133,7 @@ test("allocation: observe two permitted implementations without picking an arbit
 });
 
 test("contradictory canonical restriction: clause argument and bounded execution are separate evidence", async () => {
-  const path = "models/spec/contradiction.uv";
+  const path = "models/spec/contradiction.uv8";
   const spec = await loadFixture(path);
   const { target } = selectDeclaration(spec, ["Contradiction", "Impossible"]);
   const { start, end } = target.syntax.span;
@@ -141,18 +141,14 @@ test("contradictory canonical restriction: clause argument and bounded execution
   // Independently: x > 10 implies x >= 11; x < 5 implies x <= 4. No exact integer satisfies both.
   assert.match(source.slice(start.offset, end.offset), /Restricted\(Int, x => x > 10 and x < 5\)/);
   const candidates = [[-1n], [4n], [5n], [10n], [11n], [2n ** 80n]];
-  const evidence = analyzeModel(oracle(spec, "Contradiction", "Impossible"), candidates);
-  assert.equal(evidence.complete, true); // Only the six supplied candidates, not Int.
-  assert.equal(evidence.evaluated, candidates.length);
-  assert.equal(evidence.accepted, 0);
-  assert.equal(evidence.rejected, candidates.length);
-  assert.equal(evidence.witness, undefined);
+  const checker = oracle(spec, "Contradiction", "Impossible");
+  for (const [value] of candidates) assert.deepEqual(checker.member([], value), { kind: "membership", member: false });
 });
 
 test("wallet refinement: ledger abstraction preserves initialization and withdrawal, or exposes overdraft", async () => {
-  const spec = await loadFixture("wallet/spec/wallet.uv");
+  const spec = await loadFixture("wallet/spec/wallet.uv8");
   const project = ({ opening, entries }) => opening + entries.reduce((sum, entry) => sum + entry, 0n);
-  const ensure = (claim, args, label) => assert.deepEqual(oracle(spec, "Wallet", claim).evaluate(args), { kind: "evaluated", value: true }, label);
+  const ensure = (claim, args, label) => assert.deepEqual(oracle(spec, "Wallet", claim).truth(args), { kind: "truth", value: true }, label);
   const correct = new Wallet(100n);
   const initial = correct.snapshot();
   assert.deepEqual(initial, { opening: 100n, entries: [] });
@@ -172,6 +168,6 @@ test("wallet refinement: ledger abstraction preserves initialization and withdra
   assert.equal(defective.withdraw(101n), "withdrawn");
   const counterexample = { concrete: defective.snapshot(), mapped: project(defective.snapshot()) };
   assert.deepEqual(counterexample, { concrete: { opening: 100n, entries: [-101n] }, mapped: -1n });
-  assert.deepEqual(oracle(spec, "Wallet", "Balance").evaluate([counterexample.mapped]), { kind: "evaluated", value: false });
+  assert.deepEqual(oracle(spec, "Wallet", "Balance").member([], counterexample.mapped), { kind: "membership", member: false });
   assert.throws(() => ensure("RejectedWithdrawal", [100n, 101n, counterexample.mapped], "excessive withdrawal did not preserve balance"), /excessive withdrawal did not preserve balance/);
 });

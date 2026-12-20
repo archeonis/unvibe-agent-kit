@@ -1,12 +1,12 @@
 import { existsSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
-import { loadSpecification } from "@archeonis/unvibe-language";
+import { compileV8Declaration, loadSpecification, rules } from "@archeonis/unvibe-language";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import type { AnnotatedSettings } from "../discovery/annotated-obligations.ts";
 
 export type PropertyScaffoldOptions = AnnotatedSettings & Readonly<{
-  /** The term to verify, as `Module.name`. */
+  /** The point contract to verify, as `Module.name`. */
   declaration: string;
   /** The implementation as `path/to/file.ts#exportName`, relative to the project root. */
   implementation: string;
@@ -20,11 +20,10 @@ const kebab = (text: string) => text.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLo
 const portable = (path: string) => path.split(sep).join("/");
 
 /**
- * Write a test that derives its cases and oracle from the specification when it runs. The file names the term
+ * Write a test that derives its cases and oracle from the specification when it runs. The file names the point contract
  * it verifies and the implementation it exercises; reviewing the implementation mapping is the author's job.
  */
 export async function scaffoldPropertyTest(options: PropertyScaffoldOptions): Promise<Readonly<{ path: string; source: string }>> {
-  if (options.revision === "v8") throw new Error("Property scaffolding requires an executable term oracle; v8 is not supported yet");
   const root = resolve(options.projectRoot ?? process.cwd());
   const specificationRoot = resolve(options.specificationRoot ?? root);
   if (specificationRoot !== root) throw new Error("Generated property tests resolve specifications from the project root; move the specifications or run from their root");
@@ -35,14 +34,16 @@ export async function scaffoldPropertyTest(options: PropertyScaffoldOptions): Pr
     throw new TypeError("Expected --implementation path/to/file.ts#exportName inside the project");
   }
   if (!existsSync(join(root, file)) || !statSync(join(root, file)).isFile()) throw new Error(`Implementation file not found: ${file}`);
-  const entries = expandTrackedPaths(root, options.specification ?? ["spec/**/*.uv"]);
+  const entries = expandTrackedPaths(root, options.specification ?? ["spec/**/*.uv8"]);
   const moduleSources = new Map(Object.entries(options.moduleSources ?? {}));
   const model = await loadSpecification({ projectRoot: root, specification: entries, moduleSources });
   const entry = new Set(model.entries);
   const found = model.files.filter(({ path }) => entry.has(path)).flatMap(({ declarations }) => declarations)
     .find((declaration) => declaration.kind !== "module" && declaration.segments.join(".") === options.declaration);
   if (!found) throw new Error(`${options.declaration} is not declared in the specification entries`);
-  if (found.kind !== "term") throw new Error(`${options.declaration} is a ${found.kind}; property tests verify terms`);
+  if (!rules(found.syntax, "valueExpression").length) throw new Error(`${options.declaration} has no point contract`);
+  const compiled = compileV8Declaration(model, found.id);
+  if (compiled.kind !== "formed") throw new Error(`${options.declaration}: ${compiled.kind}: ${compiled.reason}`);
 
   const output = options.output ?? `tests/unvibe/${kebab(names[0])}-${kebab(names[1])}.test.ts`;
   const target = resolve(root, output);

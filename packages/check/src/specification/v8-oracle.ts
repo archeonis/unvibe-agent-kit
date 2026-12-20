@@ -1,7 +1,18 @@
 import { resolve } from "node:path";
-import { compileV8Declaration, describeValue, loadV8Specification, rules, selectDeclaration,
-  type SemanticDiagnostic, type V8FormedDeclaration, type V8ScalarPoint } from "@archeonis/unvibe-language";
-import { OracleError, type OracleOptions, type Verdict } from "./oracle.ts";
+import { compileV8Declaration, describeValue, loadSpecification, rules, selectDeclaration,
+  type DeclarationTarget, type SemanticDiagnostic, type V8FormedDeclaration, type V8ScalarPoint } from "@archeonis/unvibe-language";
+
+export type OracleOptions = Readonly<{
+  projectRoot?: string;
+  specification: string | readonly string[];
+  moduleSources?: ReadonlyMap<string, string>;
+  entry?: string;
+  declaration: DeclarationTarget;
+}>;
+export type Verdict = Readonly<{ ok: true }> | Readonly<{ ok: false; reason: string }>;
+export class OracleError extends Error {
+  constructor(message: string, options?: ErrorOptions) { super(message, options); this.name = "OracleError"; }
+}
 
 export type V8PointOracle = Readonly<{
   name: string;
@@ -25,7 +36,7 @@ function unwrap<T extends { kind: string }>(result: T | SemanticDiagnostic): T {
 /** Derive an exact oracle for a v8 point contract in the executable scalar fragment. */
 export async function createV8PointOracle(options: OracleOptions): Promise<V8PointOracle> {
   const projectRoot = resolve(options.projectRoot ?? process.cwd());
-  const spec = await loadV8Specification({ ...options, projectRoot });
+  const spec = await loadSpecification({ ...options, projectRoot });
   const { target } = selectDeclaration(spec, options.declaration, options.entry);
   const name = target.segments.join(".");
   if (target.kind !== "type" || !rules(target.syntax, "valueExpression").length) {

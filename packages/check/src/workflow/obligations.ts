@@ -54,7 +54,7 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
   function list() {
     return config.map(({ obligations, ...relation }) => ({ ...relation, obligations: obligations.map(({ bindings, declaration, kind, ...obligation }) => ({ ...obligation,
       ...(kind === "reasoned" ? { kind } : {}),
-      ...(declaration ? { declaration: { entry: declaration.entry, target: declaration.target, ...(declaration.revision === "v8" ? { revision: declaration.revision } : {}) } } : {}),
+      ...(declaration ? { declaration: { entry: declaration.entry, target: declaration.target } } : {}),
       bindings: bindings.map(({ id, files, subject, selection }) => ({ id, files, ...(subject ? { subject } : {}), ...(selection === undefined ? {} : { selection: observed(selection) }) })) })) }));
   }
   async function resolveAll(base: string) {
@@ -79,7 +79,7 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
       obligations: obligations.map((obligation) => {
         const correspondence = effectiveCorrespondence(obligation);
         return { id: obligation.id, statement: obligation.statement, ...(obligation.kind === "reasoned" ? { kind: "reasoned" } : {}),
-          ...(obligation.resolved ? { declaration: { entry: obligation.resolved.entry, id: obligation.resolved.id, kind: obligation.resolved.kind, ...(obligation.resolved.revision ? { revision: obligation.resolved.revision } : {}) } } : {}),
+          ...(obligation.resolved ? { declaration: { entry: obligation.resolved.entry, id: obligation.resolved.id, kind: obligation.resolved.kind } } : {}),
           ...(correspondence ? { correspondence } : {}),
           bindings: obligation.bindings.map(({ id, files, subject, selection }) => ({ id, files, ...(subject ? { subject } : {}), ...(selection === undefined ? {} : { selection }) })) };
       }) }));

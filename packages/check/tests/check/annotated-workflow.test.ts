@@ -5,18 +5,14 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import * as api from "@archeonis/unvibe-check";
 
-// Contract: spec/check/obligations.uv.
+// Contract: spec/check/obligations.uv8.
 const spec = `module Accounts
   type Balance = Restricted(Int, n => n >= 0) end type
-  term Open : Balance = 0 end term
-  term Deposit(n : Balance) : Balance = n + 1 end term
-  predicate Positive(n : Int) = n > 0 end predicate
+  type Open : Balance = 0 end type
+  type Deposit(n : Balance) : Balance = n + 1 end type
+  type Positive(n : Int) = n > 0 end type
   type Small = Restricted(Int, n => n < 10) end type
-  refinement Scaled
-    abstract: Small
-    concrete: Balance
-    gluing concrete < 10 end gluing
-  end refinement
+  type Scaled(concrete : Int) = concrete < 10 end type
 end module`;
 
 const accountTests = (second = "adds one") => [
@@ -41,7 +37,7 @@ async function project(t: TestContext) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-auto-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   const files: Record<string, string> = {
-    "spec/accounts.uv": spec,
+    "spec/accounts.uv8": spec,
     "src/deposit.ts": "export const deposit = (n: number): number => n + 1;",
     "src/open.ts": "export const open = 0;",
     "tests/accounts.test.ts": accountTests(),
@@ -57,12 +53,12 @@ const oid = (kind: string, name: string) => `${kind}:["Accounts","${name}"]`;
 
 test("specifications give reasoned obligations and annotations attach verified ones without authored configuration", async (t) => {
   const projectRoot = await project(t);
-  const workflow = await api.createAutoWorkflow({ projectRoot });
+  const workflow = await api.createAutoWorkflow({ projectRoot, truthClaims: ["Accounts.Scaled"] });
   const [relation] = await workflow.inventory();
   assert.equal(relation.id, "Accounts");
   assert.deepEqual(relation.subject, ["src/deposit.ts", "src/open.ts"]);
   assert.deepEqual(relation.obligations.map(({ id }) => id).sort(), [
-    oid("conformance", "Deposit"), oid("conformance", "Open"), oid("reasoning", "Deposit"), oid("reasoning", "Open"), oid("reasoning", "Scaled")]);
+    oid("conformance", "Deposit"), oid("conformance", "Open"), oid("reasoning", "Deposit"), oid("reasoning", "Open"), oid("truth", "Scaled")]);
   const bound = Object.fromEntries(relation.obligations.map(({ id, bindings }) => [id, bindings.map(({ id }) => id)]));
   assert.deepEqual(bound[oid("conformance", "Deposit")], ["tests:tests/accounts.test.ts"]);
   assert.deepEqual(bound[oid("reasoning", "Deposit")], [], "a reasoned obligation has no verifier");
@@ -78,18 +74,18 @@ test("specifications give reasoned obligations and annotations attach verified o
   const after = Object.fromEntries((await workflow.status()).obligations.map(({ obligationId, assessment }) => [obligationId, assessment]));
   assert.deepEqual(after, {
     [oid("conformance", "Deposit")]: "corroborated", [oid("conformance", "Open")]: "corroborated",
-    [oid("reasoning", "Deposit")]: "reasoned", [oid("reasoning", "Open")]: "unknown", [oid("reasoning", "Scaled")]: "unknown",
+    [oid("reasoning", "Deposit")]: "reasoned", [oid("reasoning", "Open")]: "unknown", [oid("truth", "Scaled")]: "unknown",
   });
   assert.match(await readFile(join(projectRoot, "proof-obligations.lock"), "utf8"), /unvibe-relation-lock-v2/);
 
   await writeFile(join(projectRoot, "src/deposit.ts"), "export const deposit = (n: number): number => n + 2;");
-  const drifted = (await (await api.createAutoWorkflow({ projectRoot })).status()).obligations;
+  const drifted = (await (await api.createAutoWorkflow({ projectRoot, truthClaims: ["Accounts.Scaled"] })).status()).obligations;
   const state = (obligationId: string) => drifted.find((item) => item.obligationId === obligationId)!.bindings[0];
   assert.deepEqual(state(oid("conformance", "Deposit")).evaluationDrift, ["subject"]);
   assert.deepEqual(state(oid("conformance", "Open")).evaluationDrift, []);
   assert.deepEqual(state(oid("reasoning", "Deposit")).reviewDrift, [], "implementation changes do not reopen reasoning about the specification");
   await writeFile(join(projectRoot, "tests/accounts.test.ts"), accountTests("adds two"));
-  const renamed = (await (await api.createAutoWorkflow({ projectRoot })).status()).obligations;
+  const renamed = (await (await api.createAutoWorkflow({ projectRoot, truthClaims: ["Accounts.Scaled"] })).status()).obligations;
   const renamedState = renamed.find((item) => item.obligationId === oid("conformance", "Deposit"))!.bindings[0];
   assert.ok(renamedState.evaluationDrift.includes("verifier") && renamedState.reviewDrift.includes("verifier"));
 });
@@ -97,16 +93,16 @@ test("specifications give reasoned obligations and annotations attach verified o
 test("a failing assertion challenges the obligation and unknown targets are errors", async (t) => {
   const projectRoot = await project(t);
   await writeFile(join(projectRoot, "src/deposit.ts"), "export const deposit = (n: number): number => n + 5;");
-  const workflow = await api.createAutoWorkflow({ projectRoot });
+  const workflow = await api.createAutoWorkflow({ projectRoot, truthClaims: ["Accounts.Scaled"] });
   await workflow.evaluate();
   await workflow.review([{ relationId: "Accounts", obligationId: oid("conformance", "Deposit"), bindingId: "tests:tests/accounts.test.ts" }]);
   const deposit = (await workflow.status()).obligations.find(({ obligationId }) => obligationId === oid("conformance", "Deposit"))!;
   assert.equal(deposit.assessment, "challenged");
   await writeFile(join(projectRoot, "tests/accounts.test.ts"), accountTests().replace("Accounts.Deposit", "Accounts.Nothing"));
-  await assert.rejects(api.createAutoWorkflow({ projectRoot }), /Accounts\.Nothing names no declaration/);
+  await assert.rejects(api.createAutoWorkflow({ projectRoot, truthClaims: ["Accounts.Scaled"] }), /Accounts\.Nothing names no declaration/);
   await writeFile(join(projectRoot, "tests/accounts.test.ts"), accountTests().replace("@unvibe-verifies Accounts.Deposit", "@unvibe-verifies Accounts.Positive"));
-  const predicate = (await (await api.createAutoWorkflow({ projectRoot })).inventory())[0].obligations.find(({ id }) => id === 'conformance:["Accounts","Positive"]')!;
-  assert.equal(predicate.declaration?.kind, "predicate");
-  assert.match(predicate.correspondence?.comparison ?? "", /satisfies the predicate Positive/);
-  await assert.rejects(api.createAutoWorkflow({ projectRoot, specification: ["missing/**/*.uv"] }), /No specification entries found/);
+  const predicate = (await (await api.createAutoWorkflow({ projectRoot, truthClaims: ["Accounts.Scaled"] })).inventory())[0].obligations.find(({ id }) => id === 'conformance:["Accounts","Positive"]')!;
+  assert.equal(predicate.declaration?.kind, "type");
+  assert.match(predicate.correspondence?.comparison ?? "", /descriptor Positive/);
+  await assert.rejects(api.createAutoWorkflow({ projectRoot, specification: ["missing/**/*.uv8"] }), /No specification entries found/);
 });
