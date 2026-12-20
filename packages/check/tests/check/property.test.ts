@@ -12,6 +12,8 @@ const source = `module Counter
   type Broken(n:Int):Restricted(Int, x => x > n) = n end type
   type Empty(n:Restricted(Int, x => x < 0 and x >= 0)):Int = n end type
   type Add(a:Set(Int), x:Int):Set(Int) = a union set[x] end type
+  type State = product n:Int, meta:product ready:Bool end product end product end type
+  type Move(x:State):State = record n:x.n + 1, meta:x.meta end record end type
   type NonScalar(x:List(List(Int))):Int = cardinality(x) end type
 end module`;
 
@@ -42,7 +44,7 @@ test("unavailable oracle judgments never count as a conformance violation or suc
     ["Counter.Broken", () => assert.fail("must not execute an implementation for an inconsistent specification")],
     ["Counter.Empty", () => assert.fail("no sample is admitted")],
     ["Counter.NonScalar", () => assert.fail("unsupported declaration")],
-    ["Counter.Next", () => ({ malformed: true })],
+    ["Counter.Next", () => new Date()],
   ] as const) await assert.rejects(propertyTest({ ...config, declaration, implementation }), OracleError);
 });
 
@@ -67,4 +69,13 @@ test("collection property cases use structural equality and encode Set arguments
     return new Set([x, ...a]);
   } });
   await assert.rejects(propertyTest({ ...config, declaration: "Counter.Add", implementation: (a: Set<bigint>) => a }), assert.AssertionError);
+});
+
+
+test("record properties generate plain nested objects and compare exact points", async (t) => {
+  const config = await project(t);
+  type State = { n: number; meta: { ready: boolean } };
+  await propertyTest({ ...config, declaration: "Counter.Move", numbers: true, implementation: (state: State) => ({ meta: state.meta, n: state.n + 1 }) });
+  await assert.rejects(propertyTest({ ...config, declaration: "Counter.Move", numbers: true,
+    implementation: (state: State) => ({ ...state, n: state.n + 1, extra: true }) }), assert.AssertionError);
 });
