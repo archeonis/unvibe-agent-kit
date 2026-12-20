@@ -58,6 +58,16 @@ test("install the public packages and validate and check canonical entries in a 
     assert.match(invalid.stderr, diagnostic);
   }
 
+  writeFileSync(join(consumer, "claim.uv"), "module Claims type Selected = 1 in Members(Int) end type end module");
+  writeFileSync(join(consumer, "claim.json"), JSON.stringify({ target: "Claims.Selected", judgment: "truth",
+    scope: { carrier: [{ int: "1" }], provenance: "clean consumer fixture" } }));
+  const semantics = cli("--semantics", "--json", "--entry", "claim.uv");
+  assert.equal(semantics.status, 0, semantics.stderr);
+  assert.equal(JSON.parse(semantics.stdout).phase, "formation");
+  const verification = spawnSync(process.execPath, ["./node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs", "verify", "--entry", "claim.uv", "--request", "claim.json"], { cwd: consumer, encoding: "utf8" });
+  assert.equal(verification.status, 0, verification.stdout + verification.stderr);
+  assert.equal(JSON.parse(verification.stdout).status, "verified");
+
   writeFileSync(join(consumer, "consumer.test.mjs"), `
     import assert from "node:assert/strict";
     import { readFileSync, writeFileSync } from "node:fs";
