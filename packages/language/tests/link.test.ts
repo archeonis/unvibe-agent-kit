@@ -70,9 +70,9 @@ end module`);
     await writeFile(join(projectRoot, "main.uv"), `import "base.uv"\nmodule Demo\n${requires}\n${definition}\nend module`);
     return loadSpecification({ projectRoot, specification: "main.uv" });
   };
-  const graph = await load(`type F(A:U₀, x:El(A)):Base.Value = let y = x in y end type
+  const graph = await load(`type F(A:U₀, x:El(A)): point Base.Value = let y = x in y end type
   type Box = product y: Restricted(Int, n => n = x), x: Int end product end type
-  type P(r:Box):Int = r.x end type`);
+  type P(r:Box): point Int = r.x end type`);
   assert.ok(graph.references.some(({ segments }) => segments.join(".") === "Base.Value"));
   await assert.rejects(load("type F = Base.Hidden end type"), /private/);
   await assert.rejects(load("type F = Base.Value end type", ""), /Missing explicit requires/);

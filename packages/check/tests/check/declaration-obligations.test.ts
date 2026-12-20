@@ -8,9 +8,9 @@ import * as api from "@archeonis/unvibe-check";
 // Contract: spec/check/obligations.uv.
 const spec = (extra = "", comment = "") => `${comment}module Accounts
   type Balance = Int end type
-  type Open : Balance = 0 end type
-  type Deposit(n : Balance) : Balance = n + 1 end type
-  type Unrelated : Int = 7 ${extra} end type
+  type Open : point Balance = 0 end type
+  type Deposit(n : Balance) : point Balance = n + 1 end type
+  type Unrelated : point Int = 7 ${extra} end type
   type Small = Restricted(Int, n => n < 10) end type
   type Large = Int end type
   type Scaled(concrete : Large) = concrete < 10 end type
@@ -66,7 +66,7 @@ test("a declaration reference drifts with the declaration, not with the rest of 
   assert.deepEqual(await drift(), { open: [], deposit: [] });
   await writeFile(join(projectRoot, "accounts.uv"), spec("", "// a comment\n"));
   assert.deepEqual(await drift(), { open: [], deposit: [] });
-  await writeFile(join(projectRoot, "accounts.uv"), spec("", "").replace("type Unrelated : Int = 7", "type Unrelated : Int = 8"));
+  await writeFile(join(projectRoot, "accounts.uv"), spec("", "").replace("type Unrelated : point Int = 7", "type Unrelated : point Int = 8"));
   assert.deepEqual(await drift(), { open: [], deposit: [] });
   await writeFile(join(projectRoot, "accounts.uv"), spec().replace("type Balance = Int", "type Balance = Restricted(Int, n => n >= 0)"));
   assert.deepEqual(await drift(), { open: ["reference"], deposit: ["reference"] });

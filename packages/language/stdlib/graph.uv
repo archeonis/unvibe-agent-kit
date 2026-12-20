@@ -26,16 +26,16 @@ module Graph
 
 
     // At most |V|² additions; actual collection operations, not Members.
-    type PositiveClosure(S:U₀,g:Valid(S)):Relation.Value(S,S) =
+    type PositiveClosure(S:U₀,g:Valid(S)): point Relation.Value(S,S) =
         repeat(cardinality(g.nodes)*cardinality(g.nodes), g.edges,
                (index,acc) => acc union Relation.Compose(S,S,S,acc,g.edges))
     end type
 
-    type Closure(S:U₀,g:Valid(S)):Relation.Value(S,S) =
+    type Closure(S:U₀,g:Valid(S)): point Relation.Value(S,S) =
         PositiveClosure(S,g) union collect set s in g.nodes yield record first:s,second:s end record end collect
     end type
 
-    type Reach(S:U₀,g:Valid(S),seeds:Set(El(S))):Set(El(S)) =
+    type Reach(S:U₀,g:Valid(S),seeds:Set(El(S))): point Set(El(S)) =
         Relation.Image(S,S,Closure(S,g),seeds)
     end type
 
@@ -51,7 +51,7 @@ module Graph
         forall e in PositiveClosure(S,g) where e.first!=e.second end forall
     end type
 
-    type Induced(S:U₀,g:Valid(S),nodes:Set(El(S))):Valid(S) =
+    type Induced(S:U₀,g:Valid(S),nodes:Set(El(S))): point Valid(S) =
         record nodes:g.nodes intersection nodes,
           edges:collect set e in g.edges where e.first in nodes and e.second in nodes yield e end collect
         end record

@@ -14,7 +14,7 @@ module ChoiceExample
     type Payload="go"
     end type
 
-    type Protocol:Session.ValidSpec(Quote(String)) = record
+    type Protocol: point Session.ValidSpec(Quote(String)) = record
         id:"ChoiceExample.Protocol",
         participants:set["Coordinator","Client","Bystander"],
         wires:map "prepare" -> Session.InputWire(Quote(String),Quote(Payload),set["go"]),
@@ -32,15 +32,15 @@ module ChoiceExample
         end record
     end type
 
-    type ObserverClaim:Restricted(Unit,u => Role.SessionProjectable(Quote(String),ChoiceExample.Protocol)) = unit
+    type ObserverClaim: point Restricted(Unit,u => Role.SessionProjectable(Quote(String),ChoiceExample.Protocol)) = unit
     end type
 
-    type Coordinator:Role.ProjectionResult(Quote(String)) = Role.Project(Quote(String),ChoiceExample.Protocol,"Coordinator")
+    type Coordinator: point Role.ProjectionResult(Quote(String)) = Role.Project(Quote(String),ChoiceExample.Protocol,"Coordinator")
     end type
 
-    type Client:Role.ProjectionResult(Quote(String)) = Role.Project(Quote(String),ChoiceExample.Protocol,"Client")
+    type Client: point Role.ProjectionResult(Quote(String)) = Role.Project(Quote(String),ChoiceExample.Protocol,"Client")
     end type
 
-    type Bystander:Role.ProjectionResult(Quote(String)) = Role.Project(Quote(String),ChoiceExample.Protocol,"Bystander")
+    type Bystander: point Role.ProjectionResult(Quote(String)) = Role.Project(Quote(String),ChoiceExample.Protocol,"Bystander")
     end type
 end module

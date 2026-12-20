@@ -13,10 +13,9 @@ requiresBlock : 'requires' (qualifiedSymbol | wildcard)+ 'end' 'requires' ;
 providesBlock : 'provides' IDENT+ 'end' 'provides' ;
 qualifiedSymbol : IDENT '.' IDENT ;
 wildcard : IDENT '.' '*' ;
-// Optional result annotation constrains the result to an actual point of
-// the annotated domain; unannotated definitions may describe any domain.
+// Optional inclusion annotation; point additionally requires a canonical point.
 // The annotation excludes top-level comparison to delimit the assignment.
-typeDecl : 'type' IDENT parameters? (':' valueExpression)? '=' expression 'end' 'type' ;
+typeDecl : 'type' IDENT parameters? (':' 'point'? valueExpression)? '=' expression 'end' 'type' ;
 parameters : '(' (parameter (',' parameter)*)? ')' ;
 parameter : IDENT ':' valueExpression ;
 

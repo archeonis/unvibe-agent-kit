@@ -14,10 +14,10 @@ module CoreExample
         product first:El(A),second:El(B) end product
     end type
 
-    type Identity(A:U₀,x:El(A)):El(A) = x
+    type Identity(A:U₀,x:El(A)): point El(A) = x
     end type
 
-    type SelectType(flag:Bool):U₀ =
+    type SelectType(flag:Bool): point U₀ =
         if flag=true then Quote(Int) else Quote(String)
     end type
 
@@ -41,7 +41,7 @@ module CoreExample
     type ClosedPerson = Restricted(Person,r=>keys(r)=set["name","age"])
     end type
 
-    type ExtendedPerson:Person =
+    type ExtendedPerson: point Person =
         record name:"Ada",age:36,email:"ada@example.test" end record
     end type
 
@@ -51,7 +51,7 @@ module CoreExample
     type Small = Restricted(Positive,x=>x<=10)
     end type
 
-    type PositiveClaim:Positive = 3
+    type PositiveClaim: point Positive = 3
     end type
 
     // Coverage is over the host-selected compatible finite carriers.
@@ -63,7 +63,7 @@ module CoreExample
         Refinement.Covers(Quote(Positive),Quote(Small),Quote(NarrowGraph))
     end type
 
-    type IdentityAbstraction(A:U₀,c:El(A)):El(A) = c
+    type IdentityAbstraction(A:U₀,c:El(A)): point El(A) = c
     end type
 
     type IdentityGraph(A:U₀) =

@@ -22,8 +22,8 @@ module Acceptance
     type UnquoteDomain = El(Int) end type
     type Five = 5 end type
     type AddAlias = Five+1 end type
-    type DomainBody:Int = Int end type
-    type WrongResult:Int = "5" end type
+    type DomainBody: point Int = Int end type
+    type WrongResult: point Int = "5" end type
     type Positive(n:Int) = n>0 end type
     type BooleanMember = true belongs to Bool end type
     type TruthIsNotBoolean = Unit belongs to Bool end type

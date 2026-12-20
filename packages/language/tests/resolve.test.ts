@@ -40,7 +40,7 @@ test("reject invalid module contracts, unresolved names and ambiguous imports", 
     ['import "./provider.uv" module M requires Provider.Hidden end requires end module', /private/],
     ['import "./provider.uv" module M requires Provider.Unknown end requires end module', /Unknown declaration/],
     ['module M provides Absent end provides end module', /Unknown declaration/],
-    ['module M type T = Int end type type T:Int = 0 end type end module', /Duplicate declaration/],
+    ['module M type T = Int end type type T: point Int = 0 end type end module', /Duplicate declaration/],
     ['module M end module module M end module', /Duplicate module/],
     ['module M type T = Missing end type end module', /Unknown name/],
     ['module M type T = y.field end type end module', /Unknown name/],
@@ -55,9 +55,9 @@ test("link scoped names in dependent declarations, comprehensions, matches and r
   const { load } = await fixture(t, { "main.uv": `module M
     type Pair = product T:U₀, value:El(T) end product end type
     type Items = sum Empty:Unit, Some:Int end sum end type
-    type Values(xs:List(Items)):List(Int) = collect list Some(x) matches xs yield x end collect end type
+    type Values(xs:List(Items)): point List(Int) = collect list Some(x) matches xs yield x end collect end type
     type P(n:Int) = let bound=n+1 in forall x in [n], y in [x] where y<bound end forall end type
-    type Extract(x:Items):Int = match x case Some(value) then value end case case Empty(u) then 0 end case end match end type
+    type Extract(x:Items): point Int = match x case Some(value) then value end case case Empty(u) then 0 end case end match end type
     type R(concrete:Int, abstract:Int) = concrete=abstract end type
     end module` });
   const spec = await load();

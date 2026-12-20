@@ -52,12 +52,12 @@ test("formation JSON separates invalid definitions from evaluation and reports d
   const root = await mkdtemp(join(tmpdir(), "unvibe-semantics-cli-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const run = () => spawnSync(process.execPath, [cli, "validate", "--semantics", "--json", "--root", root, "--entry", "main.uv"], { encoding: "utf8" });
-  await writeFile(join(root, "main.uv"), `import "base.uv" module M requires B.Value end requires type Use:Int = B.Value end type end module`);
-  await writeFile(join(root, "base.uv"), `module B provides Value end provides type Value:Int = map 0->1 end map[9] end type end module`);
+  await writeFile(join(root, "main.uv"), `import "base.uv" module M requires B.Value end requires type Use: point Int = B.Value end type end module`);
+  await writeFile(join(root, "base.uv"), `module B provides Value end provides type Value: point Int = map 0->1 end map[9] end type end module`);
   const success = run();
   assert.equal(success.status, 0, success.stderr);
   assert.deepEqual(JSON.parse(success.stdout), { phase: "formation", status: "formed", entries: ["main.uv"], formed: 2, diagnostics: [] });
-  await writeFile(join(root, "base.uv"), `module B provides Value end provides type Value:Int = Bool+1 end type end module`);
+  await writeFile(join(root, "base.uv"), `module B provides Value end provides type Value: point Int = Bool+1 end type end module`);
   const failure = run();
   assert.equal(failure.status, 1);
   const result = JSON.parse(failure.stdout);

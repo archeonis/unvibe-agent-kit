@@ -53,7 +53,7 @@ test("invalid candidates and observation failures cannot become discrimination e
   assert.deepEqual(diagnostic(await challenge(definition, neverProject)), ["setup-error", "alternate"]);
   const noAlternate = Reflect.apply(challenge, undefined, [definition, { ...neverProject, alternate: undefined }]);
   assert.deepEqual(diagnostic(await noAlternate), ["setup-error", "alternate"]);
-  await write("alternate.uv", "module Limits type Size:Int = 4 end type end module");
+  await write("alternate.uv", "module Limits type Size: point Int = 4 end type end module");
   assert.deepEqual(diagnostic(await challenge(definition, neverProject)), ["setup-error", "comparability"]);
   await write("alternate.uv", source("recursive X . Restricted(List(X), xs => Unit)"));
   assert.deepEqual(diagnostic(await challenge(definition, options)), ["observation-error", "alternate"]);

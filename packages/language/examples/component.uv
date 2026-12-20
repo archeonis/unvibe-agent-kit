@@ -14,7 +14,7 @@ module ComponentExample
 
     // Fictional observed file identities for a four-file example.
     // These are facts supplied by the example, not extractor evidence.
-    type Inventory:Source.ValidInventory = record
+    type Inventory: point Source.ValidInventory = record
         subject:"example",revision:"r1",configuration:"cfg1",resolver:"resolver1",extractor:"extractor1",
         roots:map "src" -> set["src/mod.ts","src/boundary.ts","src/internal.ts","src/driving.ts"] end map,
         expected:map
@@ -27,10 +27,10 @@ module ComponentExample
         end record
     end type
 
-    type API:Source.Origin = Variant("Local", record artifact:"boundary",id:"api" end record)
+    type API: point Source.Origin = Variant("Local", record artifact:"boundary",id:"api" end record)
     end type
 
-    type Snapshot:Source.ValidSnapshot = record
+    type Snapshot: point Source.ValidSnapshot = record
         subject:"example",revision:"r1",configuration:"cfg1",resolver:"resolver1",
         extractor:"extractor1",modelDigest:"example-model",
         artifacts:set[
@@ -67,7 +67,7 @@ module ComponentExample
         end record
     end type
 
-    type Design:Architecture.ValidDesign = record
+    type Design: point Architecture.ValidDesign = record
         id:"component-example",
         packages:map "example" -> "application" end map,
         elements:map "component" -> record kind:"component",parent:Variant("Root", unit),
@@ -105,9 +105,9 @@ module ComponentExample
         end record
     end type
 
-    type Model:Architecture.Model = record inventory:ComponentExample.Inventory,observed:ComponentExample.Snapshot,design:ComponentExample.Design end record
+    type Model: point Architecture.Model = record inventory:ComponentExample.Inventory,observed:ComponentExample.Snapshot,design:ComponentExample.Design end record
     end type
 
-    type Checked:Architecture.CompleteArchitecture = ComponentExample.Model
+    type Checked: point Architecture.CompleteArchitecture = ComponentExample.Model
     end type
 end module

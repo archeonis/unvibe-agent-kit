@@ -55,7 +55,7 @@ module Operation
     end type
 
     type FromSteps(C:U₀,I:U₀,N:U₀,O:U₀,
-                   d:Set(Arguments(C,I)),r:Set(Step(C,I,N,O))):
+                   d:Set(Arguments(C,I)),r:Set(Step(C,I,N,O))): point
                    Contract(Quote(Arguments(C,I)),Quote(Results(N,O))) =
         record domain:d,
           outcomes:collect set t in r yield record first:record context:t.context,input:t.input end record,
@@ -65,7 +65,7 @@ module Operation
     end type
 
     type ToSteps(C:U₀,I:U₀,N:U₀,O:U₀,
-                 m:Contract(Quote(Arguments(C,I)),Quote(Results(N,O)))):
+                 m:Contract(Quote(Arguments(C,I)),Quote(Results(N,O)))): point
                  Set(Step(C,I,N,O)) =
         collect set p in m.outcomes yield record context:p.first.context,input:p.first.input,
            next:p.second.next,output:p.second.output
@@ -75,7 +75,7 @@ module Operation
     type Applies(A:U₀,B:U₀,m:Contract(A,B),a:El(A)) = a in m.domain
     end type
 
-    type Outcomes(A:U₀,B:U₀,m:Contract(A,B),a:El(A)):Set(El(B)) =
+    type Outcomes(A:U₀,B:U₀,m:Contract(A,B),a:El(A)): point Set(El(B)) =
         collect set p in m.outcomes where p.first=a yield p.second end collect
     end type
 

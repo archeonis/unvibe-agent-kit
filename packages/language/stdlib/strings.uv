@@ -13,10 +13,10 @@ module Strings
     type CodeUnit = Restricted(Int,x=>x>=0 and x<=65535)
     end type
 
-    type Units(s:String):List(CodeUnit) = codeUnits(s)
+    type Units(s:String): point List(CodeUnit) = codeUnits(s)
     end type
 
-    type FromUnits(xs:List(CodeUnit)):String = fromCodeUnits(xs)
+    type FromUnits(xs:List(CodeUnit)): point String = fromCodeUnits(xs)
     end type
 
     type NonEmpty = Restricted(String,s=>cardinality(Units(s))>0)

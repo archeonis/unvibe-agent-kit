@@ -7,19 +7,19 @@ import { createAutoWorkflow, OracleError, scaffoldPropertyTest, variantPoint, ty
 import { propertyTest } from "@archeonis/unvibe-check/property";
 
 const source = `module Counter
-  type Next(n:Int):Int = n + 1 end type
-  type Dependent(lo:Int, x:Restricted(Int, n => n >= lo)):Int = x - lo end type
-  type Broken(n:Int):Restricted(Int, x => x > n) = n end type
-  type Empty(n:Restricted(Int, x => x < 0 and x >= 0)):Int = n end type
-  type Add(a:Set(Int), x:Int):Set(Int) = a union set[x] end type
+  type Next(n:Int): point Int = n + 1 end type
+  type Dependent(lo:Int, x:Restricted(Int, n => n >= lo)): point Int = x - lo end type
+  type Broken(n:Int): point Restricted(Int, x => x > n) = n end type
+  type Empty(n:Restricted(Int, x => x < 0 and x >= 0)): point Int = n end type
+  type Add(a:Set(Int), x:Int): point Set(Int) = a union set[x] end type
   type State = product n:Int, meta:product ready:Bool end product end product end type
-  type Move(x:State):State = record n:x.n + 1, meta:x.meta end record end type
+  type Move(x:State): point State = record n:x.n + 1, meta:x.meta end record end type
   type Edge = product source:Int, target:Int end product end type
-  type Reverse(xs:Set(Edge)):Set(Edge) = collect set e in xs yield record source:e.target, target:e.source end record end collect end type
-  type Updated(xs:Map(Int,Int)):Map(Int,Int) = collect map e in entries(xs) yield e.key -> e.value+1 end collect end type
+  type Reverse(xs:Set(Edge)): point Set(Edge) = collect set e in xs yield record source:e.target, target:e.source end record end collect end type
+  type Updated(xs:Map(Int,Int)): point Map(Int,Int) = collect map e in entries(xs) yield e.key -> e.value+1 end collect end type
   type MoveKind = sum Keep:Unit, Replace:Int end sum end type
-  type Advance(move:MoveKind):MoveKind = match move case Keep(x) then Variant("Keep",x) end case case Replace(n) then Variant("Replace",n+1) end case end match end type
-  type NonScalar(x:recursive X . Restricted(List(X), xs => Unit)):Int = cardinality(x) end type
+  type Advance(move:MoveKind): point MoveKind = match move case Keep(x) then Variant("Keep",x) end case case Replace(n) then Variant("Replace",n+1) end case end match end type
+  type NonScalar(x:recursive X . Restricted(List(X), xs => Unit)): point Int = cardinality(x) end type
 end module`;
 
 async function project(t: TestContext) {

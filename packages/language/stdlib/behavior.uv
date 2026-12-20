@@ -58,23 +58,23 @@ module Behavior
         Restricted(LTS(S,L,I,O),m => Behavior.Integrity(S,L,I,O,m))
     end type
 
-    type Underlying(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Graph.Valid(S) =
+    type Underlying(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)): point Graph.Valid(S) =
         record nodes:m.nodes,edges:collect set e in m.edges yield record first:e.source,second:e.target end record end collect end record
     end type
 
-    type SilentGraph(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Graph.Valid(S) =
+    type SilentGraph(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)): point Graph.Valid(S) =
         record nodes:m.nodes,edges:collect set e in m.edges where TagIs(e.observation, "Tau") yield record first:e.source,second:e.target end record end collect end record
     end type
 
-    type ReachableStates(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Set(El(S)) =
+    type ReachableStates(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)): point Set(El(S)) =
         Graph.Reach(S,Underlying(S,L,I,O,m),m.initial)
     end type
 
-    type PreterminalGraph(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Graph.Valid(S) =
+    type PreterminalGraph(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)): point Graph.Valid(S) =
         record nodes:m.nodes,edges:collect set e in m.edges where e.source not in m.terminal yield record first:e.source,second:e.target end record end collect end record
     end type
 
-    type PreterminalReachable(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Set(El(S)) =
+    type PreterminalReachable(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)): point Set(El(S)) =
         Graph.Reach(S,PreterminalGraph(S,L,I,O,m),m.initial)
     end type
 
@@ -128,7 +128,7 @@ module Behavior
         end product, Collection.FieldSet(set["states","initial","terminal","inputLabels","actions"]))
     end type
 
-    type EffectiveNext(S:U₀,s:El(S),n:Next(S)):El(S) =
+    type EffectiveNext(S:U₀,s:El(S),n:Next(S)): point El(S) =
         match n case Keep(u) then s end case case Replace(t) then t end case end match
     end type
 
@@ -144,7 +144,7 @@ module Behavior
         Restricted(Machine(S,E,L,I,O),m => MachineIntegrity(S,E,L,I,O,m))
     end type
 
-    type Project(S:U₀,E:U₀,L:U₀,I:U₀,O:U₀,m:ValidMachine(S,E,L,I,O)):ValidLTS(S,L,I,O) =
+    type Project(S:U₀,E:U₀,L:U₀,I:U₀,O:U₀,m:ValidMachine(S,E,L,I,O)): point ValidLTS(S,L,I,O) =
         record nodes:m.states, initial:m.initial, terminal:m.terminal,
           labels:collect set entry in entries(m.actions) where entry.value.silent=false yield entry.key end collect,
           inputLabels:m.inputLabels,
@@ -215,7 +215,7 @@ module Behavior
 
 
     // Weak visible edge = tau* ; one visible edge ; tau*.
-    type WeakVisible(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)):Set(Edge(S,L,I,O)) =
+    type WeakVisible(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O)): point Set(Edge(S,L,I,O)) =
         let tau=Graph.Closure(S,SilentGraph(S,L,I,O,m)) in
         collect set p in tau,e in m.edges,q in tau where p.second=e.source and e.target=q.first and TagIs(e.observation, "Visible") yield record source:p.first,observation:e.observation,target:q.second end record end collect
     end type
@@ -238,7 +238,7 @@ module Behavior
     end type
 
     type GreatestSimulation(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
-                             r:MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO)):
+                             r:MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO)): point
                              Relation.Value(CS,AS) =
         let cReach=ReachableStates(CS,CL,CI,CO,r.concrete) in
         let aReach=ReachableStates(AS,AL,AI,AO,r.abstract) in
@@ -250,7 +250,7 @@ module Behavior
                         and Match(CS,CL,CI,CO,AS,AL,AI,AO,r,e,p.second,q.second) end exists end forall yield p end collect)
     end type
 
-    type OfferedInputs(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O),s:El(S)):Set(Offer(L,I)) =
+    type OfferedInputs(S:U₀,L:U₀,I:U₀,O:U₀,m:ValidLTS(S,L,I,O),s:El(S)): point Set(Offer(L,I)) =
         collect set e in WeakVisible(S,L,I,O,m),
             Visible(v) matches e.observation where e.source=s and v.label in m.inputLabels yield record label:v.label,input:v.input end record end collect
     end type

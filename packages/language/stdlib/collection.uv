@@ -18,7 +18,7 @@ module Collection
         Restricted(Set(El(A)),xs => cardinality(xs)>0)
     end type
 
-    type ToSet(A:U₀,xs:List(El(A))):Set(El(A)) =
+    type ToSet(A:U₀,xs:List(El(A))): point Set(El(A)) =
         collect set x in xs yield x end collect
     end type
 
@@ -26,11 +26,11 @@ module Collection
         Restricted(List(El(A)),xs => cardinality(ToSet(A,xs))=cardinality(xs))
     end type
 
-    type Indices(A:U₀,xs:List(El(A))):Set(Int) =
+    type Indices(A:U₀,xs:List(El(A))): point Set(Int) =
         repeat(cardinality(xs),set[],(i,acc)=>acc union set[i])
     end type
 
-    type Count(A:U₀,xs:List(El(A)),x:El(A)):Int =
+    type Count(A:U₀,xs:List(El(A)),x:El(A)): point Int =
         cardinality(collect list v in xs where v=x yield v end collect)
     end type
 

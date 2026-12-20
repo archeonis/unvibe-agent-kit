@@ -9,7 +9,7 @@ module QualityExample
         TimingRequirement SampleObservation Acceptable
     end provides
 
-    type TimingRequirement:Quality.Requirement(Quote(Quality.TimingObservation),Quote(Unit)) =
+    type TimingRequirement: point Quality.Requirement(Quote(Quality.TimingObservation),Quote(Unit)) =
         record
             id:"latency",
             subject:"example",
@@ -20,7 +20,7 @@ module QualityExample
     end type
 
     // Illustrative supplied data, not a measured runtime observation.
-    type SampleObservation:Quality.ApplicableObservation(Quote(Quality.TimingObservation),Quote(Unit),TimingRequirement) =
+    type SampleObservation: point Quality.ApplicableObservation(Quote(Quality.TimingObservation),Quote(Unit),TimingRequirement) =
         record
             requirement:"latency",
             subject:"example",
@@ -31,7 +31,7 @@ module QualityExample
         end record
     end type
 
-    type Acceptable:Restricted(Unit,u=>
+    type Acceptable: point Restricted(Unit,u=>
         Quality.Accepts(Quote(Quality.TimingObservation),Quote(Unit),TimingRequirement,SampleObservation)) = unit
     end type
 end module

@@ -11,12 +11,12 @@ test("the oracle checks membership and exact point equality independently of cod
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await writeFile(join(projectRoot, "model.uv"), `module Model
     type Above(n:Int) = Restricted(Int, x => x > n) end type
-    type Next(n:Int):Above(n) = n + 1 end type
-    type Broken(n:Int):Above(n) = n end type
+    type Next(n:Int): point Above(n) = n + 1 end type
+    type Broken(n:Int): point Above(n) = n end type
     type Data = 1 end type
-    type Partial(m:Map(Int,Int),k:Int):Int = m[k] end type
-    type Scoped:Int = cardinality(Members(Int)) end type
-    type Unsupported : Int = cardinality(El(Quote(recursive X . Restricted(List(X), xs => Unit)))) end type
+    type Partial(m:Map(Int,Int),k:Int): point Int = m[k] end type
+    type Scoped: point Int = cardinality(Members(Int)) end type
+    type Unsupported : point Int = cardinality(El(Quote(recursive X . Restricted(List(X), xs => Unit)))) end type
   end module`);
   const derive = (name: string) => createPointOracle({ projectRoot, specification: "model.uv", declaration: ["Model", name] });
   const oracle = await derive("Next");

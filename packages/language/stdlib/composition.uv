@@ -71,11 +71,11 @@ module Composition
 
 
     // Map update is generic entry construction; no implicit collision policy.
-    type Put(S:U₀,m:Map(String,Endpoint(S)),p:String,x:Endpoint(S)):Map(String,Endpoint(S)) =
+    type Put(S:U₀,m:Map(String,Endpoint(S)),p:String,x:Endpoint(S)): point Map(String,Endpoint(S)) =
         collect map e in (collect set v in entries(m) where v.key!=p yield v end collect union set[record key:p,value:x end record]) yield e.key -> e.value end collect
     end type
 
-    type Initial(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)):
+    type Initial(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)): point
                  Set(AdmittedState(S,E,L,V,O,c)) =
         let g=Session.Control(V,c.session) in
         let all=fold(entries(c.bindings),set[map end map],(e,acc)=>
@@ -104,7 +104,7 @@ module Composition
 
     // RAW offers: independent of synchronization, role advancement, payload
     // membership or output translation. Never build these from product edges.
-    type Raw(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.Realized(S,L,V,O),s:El(S)):Set(Offered(S,L,V,O)) =
+    type Raw(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.Realized(S,L,V,O),s:El(S)): point Set(Offered(S,L,V,O)) =
         collect set e in r.machine.edges,Visible(v) matches e.observation,
             k in entries(r.refinement.actions),Label(l) matches k.value where e.source=s and v.label=k.key yield record edge:e,label:l,payload:v.input end record end collect
     end type
@@ -117,19 +117,19 @@ module Composition
         end match
     end type
 
-    type SilentGraph(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.Realized(S,L,V,O)):Graph.Valid(S) =
+    type SilentGraph(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.Realized(S,L,V,O)): point Graph.Valid(S) =
         record nodes:r.machine.nodes,edges:collect set e in r.machine.edges where Silent(S,L,V,O,r,e) yield record first:e.source,second:e.target end record end collect end record
     end type
 
-    type WeakRaw(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.Realized(S,L,V,O),s:El(S)):Set(Offered(S,L,V,O)) =
+    type WeakRaw(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.Realized(S,L,V,O),s:El(S)): point Set(Offered(S,L,V,O)) =
         collect set q in Graph.Reach(S,Composition.SilentGraph(S,L,V,O,r),set[s]),o in Raw(S,L,V,O,r,q) yield o end collect
     end type
 
-    type SendLabel(m:Session.Message):Role.Label =
+    type SendLabel(m:Session.Message): point Role.Label =
         Variant("Send", record peer:m.receiver,operation:m.operation end record)
     end type
 
-    type ReceiveLabel(m:Session.Message):Role.Label =
+    type ReceiveLabel(m:Session.Message): point Role.Label =
         Variant("Receive", record peer:m.sender,operation:m.operation end record)
     end type
 
@@ -137,7 +137,7 @@ module Composition
     // Ordinary bounded product step. All branch alternatives and machine
     // outcomes are retained, even if a separate compatibility claim fails.
     type Outgoing(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O),
-                  x:AdmittedState(S,E,L,V,O,c)):Set(Behavior.Edge(Quote(State(S)),Quote(Session.Message),V,Quote(Unit))) =
+                  x:AdmittedState(S,E,L,V,O,c)): point Set(Behavior.Edge(Quote(State(S)),Quote(Session.Message),V,Quote(Unit))) =
         let g=Session.Control(V,c.session) in
         let internals=
             collect set p in c.session.participants,
@@ -184,19 +184,19 @@ module Composition
 
 
     // Number of possible states before reachability restrictions.
-    type Bound(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)):Int =
+    type Bound(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)): point Int =
         fold(entries(c.bindings),cardinality(Session.Control(V,c.session).nodes),(e,n)=>
             n*cardinality(e.value.realization.machine.nodes)
              *cardinality(Role.States(e.value.realization.role.view)))
     end type
 
-    type Reachable(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)):
+    type Reachable(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)): point
                    Set(AdmittedState(S,E,L,V,O,c)) =
         repeat(Bound(S,E,L,V,O,c),Composition.Initial(S,E,L,V,O,c),(i,acc)=>
             acc union collect set x in acc,e in Outgoing(S,E,L,V,O,c,x) yield e.target end collect)
     end type
 
-    type ToLTS(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)):
+    type ToLTS(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:BoundPlan(S,E,L,V,O)): point
                Behavior.ValidLTS(Quote(State(S)),Quote(Session.Message),V,Quote(Unit)) =
         let g=Session.Control(V,c.session) in let nodes=Composition.Reachable(S,E,L,V,O,c) in
         record nodes:nodes,initial:Composition.Initial(S,E,L,V,O,c),

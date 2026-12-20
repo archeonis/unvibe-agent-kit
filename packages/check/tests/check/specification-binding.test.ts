@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { check, CheckError, createAutoWorkflow, createObligationWorkflow, readSpecificationFingerprint, type CheckDefinition } from "@archeonis/unvibe-check";
 
-const source = "module Example type Point : Int = 1 end type end module";
+const source = "module Example type Point : point Int = 1 end type end module";
 
 test("explicit bindings link manual checks and workflows with revision-tagged review fingerprints", async (t) => {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-binding-"));
@@ -41,7 +41,7 @@ test("discovery distinguishes point contracts, selected truth claims and artifac
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await mkdir(join(projectRoot, "spec"));
   await writeFile(join(projectRoot, "spec/main.uv"), `module Example
-    type Point : Int = 1 end type
+    type Point : point Int = 1 end type
     type Selected = Never end type
     type Reusable = Unit end type
   end module`);
