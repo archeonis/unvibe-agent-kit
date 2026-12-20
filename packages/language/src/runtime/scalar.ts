@@ -19,6 +19,7 @@ type Origin = { family: string; parameter: number; strict: boolean };
 type Provenance = { origin?: Origin; fieldOrigins?: ReadonlyMap<string, Origin>; itemFields?: ReadonlyMap<string, Origin>; itemOrigin?: Origin };
 type Plan = Shape & Provenance & {
   fieldUse?: () => void;
+  staticString?: string;
   point: boolean;
   comparable: boolean;
   evaluate(env: Env): Descriptor;
@@ -639,7 +640,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   function plan(node: Located, bound: Bound, isPoint: boolean, comparable: boolean, run: Plan["evaluate"], element?: Shape["element"], fields?: Shape["fields"], key?: Shape, quoted?: DescriptorShape, universe?: bigint, ceiling?: bigint): Plan {
     return { bound, point: isPoint, comparable, element, fields, key, quoted, universe, ceiling, evaluate: (env) => budget(node, () => run(env)) };
   }
-  const literal = (node: Located, value: Point) => plan(node, sortOf(value)!, true, true, () => point(value));
+  const literal = (node: Located, value: Point): Plan => ({ ...plan(node, sortOf(value)!, true, true, () => point(value)), ...(typeof value === "string" ? { staticString: value } : {}) });
   function requirePoint(node: Located, part: Plan, sort?: PointSort): void {
     if (!part.point || (sort && part.bound !== sort && part.bound !== "Never")) invalid(node, `Expected ${sort ? `an ${sort}` : "a"} point`);
   }
@@ -698,9 +699,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         case "let": {
           const { name } = node.name;
           const initial = form(node.value, scope);
-          const binding = { ...slot(node, name, initial.bound, initial.point, initial.comparable, initial.element, initial.fields, initial.key, initial.quoted, initial.universe, initial.ceiling), ...provenance(initial) };
+          const binding = { ...slot(node, name, initial.bound, initial.point, initial.comparable, initial.element, initial.fields, initial.key, initial.quoted, initial.universe, initial.ceiling), ...provenance(initial), staticString: initial.staticString };
           const body = form(node.body, extend(scope, name, binding), expected);
-          return { ...plan(node, body.bound, body.point, body.comparable, (env) => body.evaluate(new Map([...env, [name, initial.evaluate(env)]])), body.element, body.fields, body.key, body.quoted, body.universe, body.ceiling), ...provenance(body) };
+          return { ...plan(node, body.bound, body.point, body.comparable, (env) => body.evaluate(new Map([...env, [name, initial.evaluate(env)]])), body.element, body.fields, body.key, body.quoted, body.universe, body.ceiling), ...provenance(body), staticString: body.staticString };
         }
         case "if": {
           const test = form(node.condition, scope), yes = form(node.consequent, scope, expected), no = form(node.alternative, scope, expected);
@@ -1040,8 +1041,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const equal = sameDomain(a, b);
           return truth(equal === (op === "="));
         });
-      default: return unsupported(node, `Executable semantics do not cover ${op}`);
-    }
+      }
   }
   function application(node: Expression, calleeExpression: Expression, arguments_: readonly CallArgument[] | undefined, scope: ReadonlyMap<string, Plan>, expected?: Shape): Plan {
     const head = calleeExpression.kind === "projection" ? calleeExpression.base : calleeExpression;
@@ -1152,10 +1152,10 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const bound = callee.formals[index].domain.bound;
         if (bound !== "Never" && bound !== "Dynamic" && value.bound !== bound) invalid(args[index], `Expected an argument of sort ${bound}`);
       });
-      return plan(node, callee.body.bound, callee.body.point, callee.body.comparable, (env) => {
+      return { ...plan(node, callee.body.bound, callee.body.point, callee.body.comparable, (env) => {
         const values = actuals.map((value) => actual(node, value.evaluate(env)));
         return callee.body.evaluate(admit(callee, values) ?? invalid(node, "Inadmissible family argument"));
-      }, callee.body.element, callee.body.fields, callee.body.key, callee.body.quoted, callee.body.universe, callee.body.ceiling);
+      }, callee.body.element, callee.body.fields, callee.body.key, callee.body.quoted, callee.body.universe, callee.body.ceiling), staticString: callee.body.staticString };
     }
     if (primitive.has(name)) {
       if (arguments_) return invalid(node, `${name} is not a family`);
@@ -1181,7 +1181,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       }, undefined, undefined, undefined, input);
       requirePoint(args[0], input, "Quote");
       const rankLimit = input.universe ?? (input.ceiling !== undefined && input.ceiling > 0n ? input.ceiling - 1n : undefined);
-      const shape = input.quoted ?? (rankLimit !== undefined ? { bound: "Dynamic" as const, point: false, comparable: false, ceiling: rankLimit } : undefined);
+      const shape = input.quoted ?? (rankLimit !== undefined ? { bound: "Dynamic" as const, point: false, comparable: true, ceiling: rankLimit } : undefined);
       if (!shape) return unsupported(node, "El requires a statically known quoted descriptor shape or universe bound");
       return plan(node, shape.bound, shape.point, shape.comparable, (env) => {
         const value = actual(node, input.evaluate(env));
@@ -1212,7 +1212,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       requirePoint(args[0], input, "List");
       if (!input.element || (input.element.bound !== "Int" && input.element.bound !== "Never")) return invalid(args[0], "Expected a list of Int code units");
       return plan(node, "String", true, true, (env) => point(collection(node, input.evaluate(env)).items.map((item) => {
-        if (typeof item !== "bigint" || item < 0n || item > 65535n) return undefinedAt(node, "Integer is outside the UTF-16 code-unit range");
+        if (typeof item !== "bigint" || item < 0n || item > 65535n) return invalid(node, "Integer is outside the UTF-16 code-unit range");
         return String.fromCharCode(Number(item));
       }).join("")));
     }
@@ -1294,22 +1294,28 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     }
     if (name === "Variant" || name === "TagIs") {
       const construct = name === "Variant";
-      const label = args[construct ? 0 : 1];
-      if (args.length !== 2 || label?.kind !== "string") return unsupported(node, `${name} needs a literal string tag`);
-      const payload = argument(args[construct ? 1 : 0]);
+      if (args.length !== 2) return invalid(node, `${name} requires two arguments`);
+      const labelNode = args[construct ? 0 : 1];
+      const label = argument(labelNode);
+      requirePoint(labelNode, label, "String");
+      const tag = label.staticString ?? invalid(labelNode, `${name} requires a statically known string label`);
+      const payload = argument(args[construct ? 1 : 0], construct ? expected?.fields?.get(tag) : undefined);
       if (construct) {
         requirePoint(args[1], payload);
-        return plan(node, "Sum", true, true, (env) => point(new VariantPoint(label.value, actual(node, payload.evaluate(env)))),
-          undefined, new Map([[label.value, payload]]));
+        return plan(node, "Sum", true, true, (env) => {
+          label.evaluate(env);
+          return point(new VariantPoint(tag, actual(node, payload.evaluate(env))));
+        }, undefined, new Map([[tag, payload]]));
       }
       requirePoint(args[0], payload, "Sum");
-      if (!payload.fields) return unsupported(node, "TagIs needs a known sum shape");
-      if (!payload.fields.has(label.value)) return invalid(label, `Unknown variant tag ${JSON.stringify(label.value)}`);
+      if (!payload.fields?.has(tag)) return invalid(labelNode, `Unknown variant tag ${JSON.stringify(tag)}`);
       return plan(node, "Unit", false, true, (env) => {
         const value = actual(node, payload.evaluate(env));
-        return truth(value instanceof VariantPoint && value.tag === label.value);
+        label.evaluate(env);
+        return truth(value instanceof VariantPoint && value.tag === tag);
       });
     }
+
     if (name === "keys" || name === "entries") {
       if (args.length !== 1) return invalid(node, `${name} requires one point`);
       const source = argument(args[0]);
@@ -1364,7 +1370,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         return { kind: "domain", bound: base.bound, level: descriptorLevel(descriptor), identity: (key) => frameKey("restricted", [key(descriptor), expressionIdentity(predicateNode, env, [variable], key)]), restriction: (value) => member(value, descriptor) && member(unit, predicate.evaluate(new Map([...env, [variable, point(value)]]))) };
       }, base.element, base.fields, base.key, base.quoted, base.universe, base.ceiling);
     }
-    return unsupported(node, `Executable semantics do not cover ${name}`);
+    return invalid(node, `Unknown intrinsic ${name}`);
   }
   function parameterScope(scope: ReadonlyMap<string, Plan>, parameter: AstDeclaration["parameters"][number], domain: Plan,
     supplied?: DescriptorShape, origin?: Origin): ReadonlyMap<string, Plan> {

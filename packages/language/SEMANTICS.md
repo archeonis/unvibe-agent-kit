@@ -32,7 +32,7 @@ Dependent product fields are formed and checked in dependency order, including a
 
 `Map(K, V)` admits finite maps with structurally unique keys in `K` and values in `V`. `map ... end map` and `collect map` construct exact map points. Duplicate keys are invalid, including structurally equal record keys. `p in m` tests key membership; `keys(m)`, `entries(m)`, and `cardinality(m)` expose finite observations. Entries are records with `key` and `value` fields. `Map(K,k=>V)` admits values under the descriptor computed from each admitted key, with a known universe bound. List and map indexing yield semantic undefinedness on a missing entry.
 
-`sum` describes a tagged domain; `Variant("Tag", payload)` constructs an exact tagged point. `TagIs` with a literal label and `match` use a statically known label and payload shape. A missing match case is semantically undefined when selected. A bare `Tag(payload)` call requires a statically known expected sum, for example from a result annotation, a contextual nested field, a collection yield, or a family parameter. A name collision is invalid; `Variant` provides explicit disambiguation. General inference without a shape context is not provided.
+`sum` describes a tagged domain; `Variant("Tag", payload)` constructs an exact tagged point. `TagIs` with a statically known label and `match` use a statically known label and payload shape. A missing match case is semantically undefined when selected. A bare `Tag(payload)` call requires a statically known expected sum, for example from a result annotation, a contextual nested field, a collection yield, or a family parameter. A name collision is invalid; `Variant` provides explicit disambiguation. General inference without a shape context is not provided.
 
 ## Quoted types and intersections
 
@@ -46,7 +46,7 @@ The bundled `Behavior.Machine`, `Behavior.ValidMachine`, and `Behavior.Project` 
 
 ## Definedness, iteration and recursion
 
-Missing indexes, unmatched variants, negative `repeat` counts and out-of-range UTF-16 code units yield semantic `undefined`. `defined` observes descriptor availability; `DefinedTruth` observes whether truth membership is defined. Truth connectives support strong Kleene observations, without turning hard errors or incomplete scopes into false.
+Missing indexes, unmatched variants, and negative `repeat` counts yield semantic `undefined`. Out-of-range UTF-16 code units fail admission. `defined` observes descriptor availability; `DefinedTruth` observes whether truth membership is defined. Truth connectives support strong Kleene observations, without turning hard errors or incomplete scopes into false.
 
 `fold` traverses ordered list, set or map points; map items are `{ key, value }` records. `repeat` binds indices from zero. The accumulator body must preserve one admitted shape. A finite widening step combines the seed shape with the body shape, then checks the body again against that shape. This handles empty collection slots and accumulators with multiple tags. `codeUnits` and `fromCodeUnits` convert between strings and exact UTF-16 units.
 

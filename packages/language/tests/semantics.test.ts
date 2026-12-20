@@ -631,3 +631,54 @@ test("linked descriptor identity includes transitive definitions, not paths or n
     assert.deepEqual(same.truth([original, changed]), { kind: "truth", value: false });
   }), { numRuns: 20 });
 });
+
+test("registry operations preserve strong Kleene truth and actual point admission", async (t) => {
+  const prepare = await compile(t, `type Observe(n:Int) = [0,1][n]=1 end type
+  type And(a:Int,b:Int) = Observe(a) and Observe(b) end type
+  type Or(a:Int,b:Int) = Observe(a) or Observe(b) end type
+  type Implies(a:Int,b:Int) = Observe(a) implies Observe(b) end type
+  type Iff(a:Int,b:Int) = Observe(a) iff Observe(b) end type
+  type Not(a:Int) = not Observe(a) end type
+  type Hard = Never and fromCodeUnits([65536])="" end type
+  type Units(xs:List(Int)):String = fromCodeUnits(xs) end type
+  type Tag = "Item" end type
+  type Tagged(n:Int) = let label=Tag in TagIs(Variant(label,n),label) end type
+  type Domain = Difference(Int,Restricted(Int,x=>x>=0)) end type
+  type EqualCodes(A:U₀,B:U₀) = El(A)=El(B) end type
+  type IntegerCode:U₀ = Quote(Int) end type
+  type StringCode:U₀ = Quote(String) end type`);
+  const get = (name: string) => {
+    const subject = prepare(name);
+    assert.equal(subject.kind, "formed");
+    return subject;
+  };
+  const andTable = [[false, false, false], [false, true, undefined], [false, undefined, undefined]];
+  const orTable = [[false, true, undefined], [true, true, true], [undefined, true, undefined]];
+  const notIndex = [1, 0, 2];
+  const encode = (value: boolean | undefined) => value === undefined ? 2 : Number(value);
+  const check = (name: string, inputs: bigint[], expected: boolean | undefined) => {
+    const actual = get(name).truth(inputs);
+    if (expected === undefined) assert.equal(actual.kind, "undefined");
+    else assert.deepEqual(actual, { kind: "truth", value: expected });
+  };
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+    const inputs = [BigInt(a), BigInt(b)];
+    check("And", inputs, andTable[a][b]);
+    check("Or", inputs, orTable[a][b]);
+    check("Implies", inputs, orTable[notIndex[a]][b]);
+    check("Iff", inputs, andTable[encode(orTable[notIndex[a]][b])][encode(orTable[notIndex[b]][a])]);
+  }
+  for (let a = 0; a < 3; a++) check("Not", [BigInt(a)], [true, false, undefined][a]);
+  assert.equal(get("Hard").truth([]).kind, "invalid-model");
+  const units = get("Units"), tagged = get("Tagged"), difference = get("Domain");
+  const ints = get("IntegerCode").point([]), strings = get("StringCode").point([]);
+  assert.equal(ints.kind, "point"); assert.equal(strings.kind, "point");
+  check("EqualCodes", [ints.value, ints.value], true);
+  check("EqualCodes", [ints.value, strings.value], false);
+  fc.assert(fc.property(fc.array(fc.integer({ min: 0, max: 65535 })), fc.bigInt(), (xs, n) => {
+    assert.deepEqual(units.point([listPoint(xs.map(BigInt))]), { kind: "point", value: String.fromCharCode(...xs) });
+    assert.equal(units.point([listPoint([65536n])]).kind, "invalid-model");
+    assert.deepEqual(tagged.truth([n]), { kind: "truth", value: true });
+    assert.deepEqual(difference.member([], n), { kind: "membership", member: n < 0n });
+  }));
+});
