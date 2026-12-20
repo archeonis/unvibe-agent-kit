@@ -1,42 +1,31 @@
-# Migration — v7 to v8
+# Migration to Unvibe 8 candidate 0.3
 
-**Breaking candidate.** Preserve v7 until executable parity confirms v8. The grammar and semantic changes are intentional; this package does not silently reinterpret proof caches or claim that old parsers can open new models.
+## From candidate 0.2
 
-| v7 form | v8 form |
+1. Preserve all old constructive result annotations explicitly: `type F(x:Int):Int = x+1 end type` becomes `type F(x:Int): point Int = x+1 end type`. Do not simply keep the old annotation and silently weaken its guarantee. New plain `: T` is a general inclusion contract. The result descriptor is unchanged; neither form casts or intersects it.
+2. Point binders in parameter, quantifier and dependent product positions are unchanged. point is now reserved in the grammar; quote a field label or rename an identifier if needed. No new declaration category is introduced.
+3. All files remain .uv; select semantic revision 8-candidate-0.3 explicitly in the resolver. Invalidate previous proof/verification cache entries.
+4. Retain the libraries Collection, Strings, Relation, Graph, Refinement, Operation, Behavior, Session, Role, Composition. Except for the terminology changes in the following table, their previous exports are retained. Refinement adds ActualIncluded, Witnesses, CoversActual; its existing FieldSet delegates to Collection.FieldSet. Operation and Behavior reuse generic coverage without omitting specialized obligations.
+5. Remove imports of Source, Architecture and Quality; they and their dependent component/quality examples are excluded. If the project needs those vocabularies, define project-specific modules and migrate them using point/inclusion annotation semantics. No equivalent builtin or verification shortcut is introduced.
+6. Register code refinement and independent evidence in the host API. Replace any design-level binding/realization/conformance semantics with ordinary inclusion or gluing/operation/behavioral refinement. Preserve independent acquisition, explicit mapping, full scope/coverage and selected obligations; an adapter remains technology integration only.
+
+## From v7
+
+Apply the v8 language changes documented in semantics.md §11: a unified type declaration, explicit Quote/El for type-valued points, direct exact point literals, product/record separation, ordinary truth domains, host-selected truth/refinement/evidence claims. Former typed terms require `: point T`, not bare inclusion. Preserve membership, definedness, dependencies, selected truths, actual finite relations and all domain-specific behavioral obligations. Do not retain obsolete syntax compatibility aliases.
+
+The previous parser plan targets an older grammar and must be updated before use. The API in this bundle is a proposed contract, not executable migration tooling.
+
+
+## Role and composition terminology
+
+| Previous | Candidate 0.3 |
 |---|---|
-| type T = ... end type | type T = ... end type |
-| term F(...): T = ... end term | type F(...): T = ... end type |
-| predicate P(...) = ... end predicate | type P(...) = ... end type (truth domain) |
-| refinement R with gluing | type graph = Restricted(pair-domain,...) and type R = Refinement.Covers(...) |
-| refinement R with abstraction | ordinary annotated abstraction family, graph descriptor and coverage claim |
-| Literal(5), Literal(n+1) | 5, n+1 |
-| product in value context | record ... end record |
-| product in domain context | product ... end product, comma-separated fields |
-| bare T as universe argument / field | Quote(T) |
-| universe parameter A used as domain | El(A) |
-| predicate true / false | Unit / Never (only in truth context) |
-| Bool data true / false | unchanged |
-| tag(p)=Tag or tag(p)!=Tag | TagIs(p,"Tag") / not TagIs(p,"Tag") |
-| contextual Tag(payload) | Variant("Tag",payload) for unambiguous construction |
-| former description alias | describe |
-| chained iff / optional field comma | explicit binary conjunctions / mandatory commas |
-| .uv / .uv7 | .uv (the extension does not select language semantics) |
+| Role.Realization | Role.RefinementRecord |
+| Role.Realized | Role.ValidRefinement |
+| Composition.Binding | Composition.ParticipantAssignment |
+| Composition.BindingsOK | Composition.AssignmentsOK |
+| Composition.BoundPlan | Composition.AssignedPlan |
+| Composition plan field bindings | assignments |
+| participant assignment field realization | roleRefinement |
 
-Implementation migration must use resolved trees and context, not a broad regex replacement. The migrated sources preserve the v7 public symbol inventory, recursive and dependent model formulas, exact result annotations, and authored dependency references. Important targeted changes include dependent Box fields, Session wire type arguments and members, Role.Projected constructor versus type-family collision, Quality.accepted, Architecture capability contracts, and operation/machine contracts that contain actual records rather than quoted type descriptions. The generic Refinement library adds reusable inclusion and gluing coverage, without altering the semantics of Operation.Refines or Behavior.Refines.
-
-The two former active refinement definitions in CoreExample are now ordinary truth families, with explicit selections in verification-selections.json. IdentityAbstraction retains its constructive annotation. Point contracts in the remaining examples continue to declare their result obligations. The quality example is a fictional supplied observation, not proof of measured latency. Other migrated library predicates remain reusable definitions: importing them establishes neither truth nor runtime evidence.
-
-A migration from v6.25 must additionally preserve the formerly authored relationships and evidence policies described in the v7 design rationale. In particular external module adapter declarations are not resurrected; their runtime associations remain host data or ordinary architecture/behavior model fields. Legacy proof cache keys must incorporate the new semantic version and normalized descriptors; do not promote old results to verified v8 claims.
-
-## Parser / evaluator impact
-
-1. Represent one declaration node and optional point contract; keep spans, decoded labels and trivia.
-2. Distinguish product domain and record point nodes; literals are exact descriptors; no Literal node.
-3. Resolve module/symbol and lexical identities, ordered dependencies and variant tags.
-4. Validate structural/point/truth guarantees and static universe bounds; Quote/El must be explicit, not dynamic casts.
-5. Preserve capture-avoiding substitution and recursive guardedness; define canonical structural encoding and ordered folds.
-6. Implement semantic undefinedness separately from invalid, incomplete and execution fault.
-7. Implement exact actual membership, complete scoped enumeration, and independent claim selection.
-8. Run full executable regression and parity checks over all migrated files before accepting a release. Retire old cache results, and update the previous v7 parser implementation plan.
-
-No actual generated parser or verifier is provided here. The included checks recognize source structure, inspect qualified symbol/declaration/call inventory and exercise independent equation models; they cannot establish full lexical scope, actual membership or rank correctness.
+The participant assignment is exactly a mapping from a session participant to its concrete machine and valid role refinement, not a second refinement relation. The role witness is the existing stronger behavioral refinement; no changed behavior is intended. These are breaking source and exact-record field renames.

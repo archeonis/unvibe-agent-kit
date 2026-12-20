@@ -12,7 +12,7 @@ test("all bundled declarations form; recursive protocol computations agree with 
   const specification = (await Promise.all(["examples", "stdlib"].map(async (dir) =>
     (await readdir(join(projectRoot, dir))).filter((name) => name.endsWith(".uv")).map((name) => `${dir}/${name}`)))).flat();
   const spec = await loadSpecification({ projectRoot, specification });
-  assert.equal(spec.files.length, 19);
+  assert.equal(spec.files.length, 15);
   const target = findDeclaration(spec, ["Behavior", "LTS"], "stdlib/behavior.uv");
   assert.ok(spec.references.some(({ targetId }) => targetId === target.id));
   const formation = validateFormation(spec);
@@ -38,7 +38,7 @@ test("all bundled declarations form; recursive protocol computations agree with 
 
 test("named example claims are verified only for an explicitly selected valuation", async () => {
   const projectRoot = fileURLToPath(new URL("../", import.meta.url));
-  const spec = await loadSpecification({ projectRoot, specification: ["examples/core.uv", "examples/quality.uv"] });
+  const spec = await loadSpecification({ projectRoot, specification: ["examples/core.uv", "examples/code-refinement.uv"] });
   const carrier = setPoint([1n, 2n, 11n, ...[1n, 2n, 11n].map((n) => recordPoint({ concrete: n, abstract: n }))]);
   const scope = { carrier, provenance: "finite fixture: three integers and their diagonal pairs" };
   const narrow = verifySelection(spec, { target: "CoreExample.Narrow", entry: "examples/core.uv", judgment: "truth", scope });
@@ -53,9 +53,14 @@ test("named example claims are verified only for an explicitly selected valuatio
     const selected = verifySelection(spec, { target: "CoreExample.IdentityRefinement", entry: "examples/core.uv", judgment: "truth", args: [code.value], scope });
     assert.equal(selected.status, "verified");
   }
-  const quality = verifySelection(spec, { target: "QualityExample.Acceptable", entry: "examples/quality.uv", judgment: "point-contract" });
-  assert.equal(quality.status, "verified");
-  assert.equal(quality.basis, "selected-valuation");
+  const selectedExample = "examples/code-refinement.uv";
+  const fixture = verifySelection(spec, { target: "CodeRefinementExample.FixtureClaim", entry: selectedExample, judgment: "truth" });
+  assert.equal(fixture.status, "verified");
+  assert.equal(fixture.basis, "selected-valuation");
+  const step = compileDeclaration(spec, '["CodeRefinementExample","Step"]');
+  assert.equal(step.kind, "formed");
+  assert.deepEqual(step.member([], recordPoint({ balance: 10n, amount: 3n, result: 8n })), { kind: "membership", member: false });
+  assert.equal(verifySelection(spec, { target: "CoreExample.PositiveWithinInt", entry: "examples/core.uv", judgment: "inclusion-contract", scope }).status, "verified");
 });
 
 test("links qualified names and leaves ordered binders and field projections lexical", async (t) => {

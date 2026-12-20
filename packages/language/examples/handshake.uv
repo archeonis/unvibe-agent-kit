@@ -48,8 +48,8 @@ module HandshakeExample
 
 
     // Explicit, authored mapping; no inference from alias/phase names.
-    type MakeBinding(self:Restricted(String,p=>p in HandshakeExample.Protocol.participants)): point
-                    Composition.Binding(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) =
+    type MakeAssignment(self:Restricted(String,p=>p in HandshakeExample.Protocol.participants)): point
+                    Composition.ParticipantAssignment(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) =
         let receiver=if self="Service" then true else false in
         let alias=if receiver=true then "accept" else "submit" in
         let label=if receiver=true then Variant("Receive", record peer:"Client",operation:"Transfer" end record)
@@ -60,7 +60,7 @@ module HandshakeExample
                 let abstract=Role.ToLTS(Quote(Int),role) in
                 record machineId:self++".machine",refinementId:self++".refinement",
                  machine:machine,
-                 realization:record
+                 roleRefinement:record
                     role:role,machine:concrete,
                     refinement:record
                         concrete:concrete,abstract:abstract,
@@ -80,9 +80,9 @@ module HandshakeExample
         end match
     end type
 
-    type Plan: point Composition.BoundPlan(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) =
+    type Plan: point Composition.AssignedPlan(Quote(Int),Quote(Unit),Quote(String),Quote(Int),Quote(Unit)) =
         record session:HandshakeExample.Protocol,
-         bindings:map "Client" -> MakeBinding("Client"), "Service" -> MakeBinding("Service") end map
+         assignments:map "Client" -> MakeAssignment("Client"), "Service" -> MakeAssignment("Service") end map
         end record
     end type
 

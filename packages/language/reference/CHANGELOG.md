@@ -1,17 +1,14 @@
 # Changelog
 
-## Unvibe 8 candidate 0.2 — 2026-12-20
+## 8-candidate-0.3 — 2026-12-20
 
-- Consolidated the single-type-algebra grammar and semantic draft into a full specification package.
-- Migrated all twelve v7 standard library modules and their original exports; migrated all six examples. New ordinary Refinement module defines scoped inclusion, pair description and gluing coverage.
-- Kept constructive result annotations, replaced separate term/predicate declarations with type, converted structural points to record, used exact literal points, explicit Quote/El, truth domains and explicit Variant/TagIs operations. Canonical sources and literal import paths use `.uv`.
-- Preserved explicit symbol authorization, field-set constraints, operation/behavior refinement direction, dependent fields, scoped membership, and trust separation. Explicitly selected both formerly active refinement declarations in CoreExample.
-- Included a complete exported-symbol index, host-selection example, migration guide and supporting design rationale.
-- Reviewed grammar recognition of every supplied source and Markdown code example, positive/negative syntax, qualified symbols, direct call arities and explicit universe arguments. Preserved independent finite equation reviews. No generated parser, complete typechecker, interpreter or trusted proof execution claimed.
+- General result inclusion via `: T`; constructive point result via `: point T`. Existing point contracts preserved explicitly. No separate term or refinement declaration.
+- Unified artifact/model refinement semantics and proposed TypeScript API with independent trusted acquisition and verification between abstract and concrete endpoints.
+- Retained only Class 1 and Class 2: Collection, Strings, Relation, Graph, Refinement, Operation, Behavior, Session, Role, Composition. Removed Source, Architecture, Quality from distribution.
+- Refinement adds ActualIncluded, Witnesses, CoversActual for actual finite points and relations; delegates FieldSet to Collection. Operation and Behavior reuse these while retaining specialized coverage, input and behavioral constraints.
+- Renamed role realization to RefinementRecord/ValidRefinement and composition binding to ParticipantAssignment/AssignedPlan; the association of a participant to a machine is distinct from the actual refinement claim. Exact labels migrated.
+- Added code-refinement illustrative DSL example, API declaration contract and verification lifecycle; updated language and semantic reference, migration, symbol tables, checks.
 
-## Unvibe 8 candidate 0.1 — 2026-12-20
+## 8-candidate-0.2 (previous)
 
-- Introduced one semantic declaration category: type.
-- Unified points, domains, truth and quoted descriptors in one stratified algebra.
-- Introduced explicit record construction, point-contract annotation, Unit/Never truth observations and generic refinement claims.
-- Produced standalone ANTLR4 grammar and semantics, superseded in this bundle.
+Consolidated the single type algebra with explicit Quote/El, record/product distinction, truth domains, unified declarations and ordinary libraries. Previous constructive annotations meant point contracts; their meaning is now preserved by explicit point modifiers.

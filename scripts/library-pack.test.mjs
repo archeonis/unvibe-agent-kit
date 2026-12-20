@@ -110,6 +110,10 @@ test("install the public packages and validate and check canonical entries in a 
       const grammar = (packageName) => readFileSync(new URL(import.meta.resolve(packageName + "/Unvibe.g4")));
       assert.deepEqual(grammar("@archeonis/unvibe-check"), grammar("@archeonis/unvibe-language"));
       const grammarFile = new URL(import.meta.resolve("@archeonis/unvibe-language/Unvibe.g4"));
+      for (const removed of ["stdlib/source.uv", "stdlib/architecture.uv", "stdlib/quality.uv", "examples/component.uv", "examples/quality.uv"]) {
+        const path = new URL(import.meta.resolve("@archeonis/unvibe-language/" + removed));
+        assert.throws(() => readFileSync(path), { code: "ENOENT" });
+      }
       const coreExample = new URL(import.meta.resolve("@archeonis/unvibe-language/examples/core.uv"));
       const semantics = new URL(import.meta.resolve("@archeonis/unvibe-language/reference/semantics.md"));
       assert.ok(readFileSync(semantics, "utf8").includes("The extension does not identify a language revision."));

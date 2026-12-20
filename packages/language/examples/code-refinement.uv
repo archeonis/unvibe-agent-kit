@@ -1,0 +1,40 @@
+import "../stdlib/refinement.uv"
+
+module CodeRefinementExample
+    requires
+        Refinement.*
+    end requires
+    provides
+        Arguments Step Observation ObservationSet Fixture Accepts FixtureClaim
+    end provides
+
+    type Arguments = product
+        balance:Restricted(Int,n=>n>=0),
+        amount:Restricted(Int,n=>n>0 and n<=balance)
+    end product end type
+
+    type Step: product balance:Int,amount:Int,result:Int end product =
+        product
+            balance:Restricted(Int,n=>n>=0),
+            amount:Restricted(Int,n=>n>0 and n<=balance),
+            result:balance-amount
+        end product
+    end type
+
+    // Observations allow incorrect results to be represented and refuted.
+    type Observation = product balance:Int,amount:Int,result:Int end product
+    end type
+
+    type ObservationSet = Set(Observation) end type
+
+    // Fictional fixture, not evidence of an executed implementation.
+    type Fixture: point Observation =
+        record balance:10,amount:3,result:7 end record
+    end type
+
+    type Accepts(sample:Observation) = sample belongs to Step end type
+
+    type FixtureClaim =
+        Refinement.ActualIncluded(Quote(Step),Quote(Observation),set[Fixture])
+    end type
+end module

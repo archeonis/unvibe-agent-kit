@@ -10,20 +10,20 @@ module Example
         Account Balance AccountPoint AccountValid Increase Contract
     end provides
 
-    type Balance = Restricted(Int,n=>n>=0) end type
+    type Balance: Int = Restricted(Int,n=>n>=0) end type
 
     type Account = product
         id:String,
         balance:Balance
     end product end type
 
-    type AccountPoint:Account =
+    type AccountPoint: point Account =
         record id:"A",balance:10 end record
     end type
 
     type AccountValid(a:Account) = a.balance>=0 end type
 
-    type Increase(a:Account,n:Balance):Account =
+    type Increase(a:Account,n:Balance): point Account =
         record id:a.id,balance:a.balance+n end record
     end type
 
@@ -50,7 +50,7 @@ module ParameterExample
 
     type Box = product T:U₀,item:El(T) end product end type
 
-    type ExamplePoint:Box =
+    type ExamplePoint: point Box =
         record T:Quote(Int),item:5 end record
     end type
 end module
@@ -86,6 +86,8 @@ Pass a descriptor as a point using Quote; interpret quoted data with El. Pair(Qu
 | Scoped extension | Members(T) |
 | Definedness | defined(e), DefinedTruth(P) |
 | Conditional/local computation | if P then a else b; let x=5 in x+1 |
+| Inclusion contract | type Positive: Int = Restricted(Int,n=>n>0) end type |
+| Point contract | type Five: point Int = 5 end type |
 | Metadata | describe "Text" before a module or type |
 
 Bool literals are ordinary data; a truth condition is a descriptor bounded by Unit. For example, `if flag=true then ... else ...` observes a Boolean data point. A truth family may produce Never with no invalidity; only selected claims must be established. Neither true nor false is a synonym for Unit or Never.
@@ -111,4 +113,4 @@ The example uses a file path relative to the examples directory. `import Collect
 
 ## Verification
 
-A point annotation requires a defined actual point and membership in the annotated domain for admitted argument assignments. An unannotated type is not automatically inhabited, true, or verified. Select truth, inclusion, membership or inhabitation separately through the host. A pure library expression does not observe an external artifact; extraction and trust require independent host evidence. See semantics.md §§7–9 and verification-selections.json.
+A result annotation `: T` asserts inclusion in T for admitted argument assignments (actual membership when the result is a canonical point). `: point T` adds a defined canonical point guarantee. Neither narrows or casts the result. A scoped inclusion cannot be reported as an unbounded proof; a canonical point must be checked even outside the carrier. An unannotated type is not automatically inhabited, true, or verified. Select truth, inclusion, membership or inhabitation separately through the host. A pure library expression does not observe an external artifact; extraction and trust require independent host evidence. See semantics.md §§7–9, typescript-api.md and verification-selections.json.

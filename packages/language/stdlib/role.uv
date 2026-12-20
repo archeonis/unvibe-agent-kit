@@ -16,7 +16,7 @@ module Role
         RoleId Model ProjectionResult ExplicitResult Erase Conjugate
         Classify BuildView ValidView Close Advance Initial
         States Events CanHalt WireValues Projectable SessionProjectable
-        Project Projected Explicit ToLTS Realization Realized
+        Project Projected Explicit ToLTS RefinementRecord ValidRefinement
         Simulation
     end provides
 
@@ -324,15 +324,15 @@ module Role
         end record
     end type
 
-    type Realization(S:U₀,L:U₀,V:U₀,O:U₀) = Intersect(product
+    type RefinementRecord(S:U₀,L:U₀,V:U₀,O:U₀) = Intersect(product
         role:Model(V),
         machine:Behavior.ValidLTS(S,L,V,O),
         refinement:Behavior.ValidRefinement(S,L,V,O,Quote(Belief),Quote(Label),V,Quote(Unit),true)
         end product, Collection.FieldSet(set["role","machine","refinement"]))
     end type
 
-    type Realized(S:U₀,L:U₀,V:U₀,O:U₀) =
-        Restricted(Realization(S,L,V,O),r =>
+    type ValidRefinement(S:U₀,L:U₀,V:U₀,O:U₀) =
+        Restricted(Role.RefinementRecord(S,L,V,O),r =>
             Projectable(r.role.view)
             and (forall w in entries(r.role.wires) where w.value.values=Members(El(w.value.inputType)) end forall)
             and (forall e in r.role.view.edges where match e.event
@@ -344,7 +344,7 @@ module Role
             and r.refinement.concrete=r.machine)
     end type
 
-    type Simulation(S:U₀,L:U₀,V:U₀,O:U₀,r:Realized(S,L,V,O)): point
+    type Simulation(S:U₀,L:U₀,V:U₀,O:U₀,r:Role.ValidRefinement(S,L,V,O)): point
         Relation.Value(S,Quote(Belief)) =
         Behavior.GreatestSimulation(S,L,V,O,Quote(Belief),Quote(Label),V,Quote(Unit),r.refinement)
     end type

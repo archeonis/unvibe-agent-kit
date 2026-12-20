@@ -2,12 +2,13 @@ import "./collection.uv"
 import "./relation.uv"
 import "./operation.uv"
 import "./graph.uv"
+import "./refinement.uv"
 
 module Behavior
 
     requires
         Collection.FieldSet
-        Relation.* Operation.* Graph.*
+        Relation.* Operation.* Graph.* Refinement.*
     end requires
 
     provides
@@ -264,13 +265,13 @@ module Behavior
     type InitialCorrespondence(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
                     r:MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO),
                     sim:Relation.Value(CS,AS)) =
-        forall c in r.concrete.initial where exists a in r.abstract.initial where record first:c,second:a end record in sim end exists end forall
+        Refinement.Witnesses(AS,CS,r.abstract.initial,r.concrete.initial,sim)
     end type
 
     type ExternalInitialPreserved(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
                     r:MappedRefinement(CS,CL,CI,CO,AS,AL,AI,AO),
                     sim:Relation.Value(CS,AS)) =
-        forall a in r.requiredInitial where exists c in r.concrete.initial where record first:c,second:a end record in sim end exists end forall
+        Refinement.Witnesses(CS,AS,r.concrete.initial,r.requiredInitial,Relation.Converse(CS,AS,sim))
     end type
 
     type TerminalCorrespondence(CS:U₀,CL:U₀,CI:U₀,CO:U₀,AS:U₀,AL:U₀,AI:U₀,AO:U₀,
