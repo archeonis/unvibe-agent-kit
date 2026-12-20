@@ -158,8 +158,10 @@ test("fixed selections check their own rank in generated heterogeneous collectio
   }), {numRuns:16, examples:[[2,1,false],[2,1,true]]});
 });
 
-test("variant joins retain rank per reachable tag, including across family calls", async () => {
-  await fc.assert(fc.asyncProperty(fc.boolean(), fc.integer({min: 1, max: 30}), async (sameTag, value) => {
+test("variant joins retain rank per reachable tag across quotation and calls", async () => {
+  await fc.assert(fc.asyncProperty(fc.boolean(), fc.integer({min: 1, max: 30}), fc.nat(3), async (sameTag, value, depth) => {
+    const wrap = (operator: "Quote" | "El", term: string) => `${`${operator}(`.repeat(depth)}${term}${")".repeat(depth)}`;
+    const choose = (left: string, right: string) => wrap("El", `if x in Members(Int) then ${wrap("Quote", left)} else ${wrap("Quote", right)}`);
     const right = sameTag ? "Left" : "Right";
     const alternatives = sameTag ? "Left:U₂" : "Left:U₂,Right:U₂";
     const arms = sameTag ? "case Left(q) then q end case" : "case Left(q) then q end case case Right(q) then q end case";
@@ -169,9 +171,9 @@ test("variant joins retain rank per reachable tag, including across family calls
         type A=Int end type
         type Open(v:sum ${alternatives} end sum) = match v ${arms} end match end type
         type High(x:Restricted(Int,n=>n in Members(Int))) =
-          Open(if x in Members(Int) then Variant("Left",Quote(U₀)) else Variant("${right}",Quote(U₁))) end type
+          Open(${choose('Variant("Left",Quote(U₀))', `Variant("${right}",Quote(U₁))`)}) end type
         type Mixed(x:Restricted(Int,n=>n in Members(Int))) =
-          El(Open(if x in Members(Int) then Variant("Left",Quote(${value})) else Variant("${right}",Quote(U₁)))) end type
+          El(Open(${choose(`Variant("Left",Quote(${value}))`, `Variant("${right}",Quote(U₁))`)})) end type
       end module` }], resolver });
     assert.equal(loaded.status,"loaded");
     const model = loaded.model.digest;
@@ -182,7 +184,7 @@ test("variant joins retain rank per reachable tag, including across family calls
     const deferred = register("Mixed");
     assert.ok(deferred.obligations.some(({kind}) => kind === "claim-admission"));
     assert.equal(runtime.instantiate(deferred,[],{carrier:setPoint([1n])}).args.length,2);
-  }), {numRuns:12, examples:[[false,1],[true,1]]});
+  }), {numRuns:16, examples:[[false,1,1],[true,1,2],[false,1,3],[true,1,0]]});
 });
 
 test("refinement cannot discard a recursive point premise when quoting an endpoint", async () => {
@@ -238,6 +240,9 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
       type NestedDisjointMatch(x:Restricted(Int,n=>n in Members(Int))) =
         let t=if x in Members(Int) then Variant("Left",Quote(U₀)) else Variant("Right",Quote(U₁)) in
         match t case Left(q) then q end case case Right(q) then q end case end match end type
+      type NestedQuotedMatch(x:Restricted(Int,n=>n in Members(Int))) =
+        let t=El(if x in Members(Int) then Quote(Variant("Left",Quote(U₀))) else Quote(Variant("Right",Quote(U₁)))) in
+        match t case Left(q) then q end case case Right(q) then q end case end match end type
       type NestedDisjointEl(x:Restricted(Int,n=>n in Members(Int))) =
         let t=if x in Members(Int) then Variant("Left",Quote(U₀)) else Variant("Right",Quote(U₁)) in
         El(match t case Left(q) then q end case case Right(q) then q end case end match) end type
@@ -271,7 +276,7 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
   assert.throws(() => register("Strict"), {status:"invalid"});
   assert.throws(() => register("ScopedHigh"), {status:"invalid", code:"shape"});
   assert.throws(() => register("BranchHigh"), {status:"invalid", code:"shape"});
-  for (const wrapper of ["List", "Set", "Map", "Product", "Sum", "Restricted", "Recursive", "Union", "Variant", "Carrier", "Let", "Projection", "JoinedProjection", "Index", "MapIndex", "Match", "DisjointMatch", "DisjointEl", "CalledMatch"]) {
+  for (const wrapper of ["List", "Set", "Map", "Product", "Sum", "Restricted", "Recursive", "Union", "Variant", "Carrier", "Let", "Projection", "JoinedProjection", "Index", "MapIndex", "Match", "DisjointMatch", "QuotedMatch", "DisjointEl", "CalledMatch"]) {
     assert.throws(() => register(`Nested${wrapper}`), {status:"invalid", code:"shape"}, wrapper);
   }
   assert.throws(() => register("BranchMixed", 0n), {status:"invalid", code:"shape"});

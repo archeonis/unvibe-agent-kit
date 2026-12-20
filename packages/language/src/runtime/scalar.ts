@@ -24,6 +24,7 @@ type RankEvidence = {
   positions?: ReadonlyMap<number, RankEvidence>;
   keys?: ReadonlyMap<string, RankEvidence>;
   length?: number;
+  decoded?: RankEvidence;
 };
 type Shape = { bound: Bound; sorts?: readonly PointSort[]; staticString?: string; rank?: RankEvidence; element?: Shape; key?: Shape; fields?: ReadonlyMap<string, Shape>; quoted?: DescriptorShape; universe?: bigint; ceiling?: bigint };
 type DescriptorShape = Shape & { point: boolean; comparable: boolean };
@@ -413,7 +414,8 @@ function commonRank(ranks: Iterable<RankEvidence | undefined>): RankEvidence | u
       fields: labels(a.fields, b.fields), cases: taggedCases(a.cases, b.cases),
       positions: labels(a.positions, b.positions), keys: labels(a.keys, b.keys),
       length: a.length === b.length ? a.length : undefined,
-      element: a.element && b.element && pair(a.element, b.element) }));
+      element: a.element && b.element && pair(a.element, b.element),
+      decoded: a.decoded && b.decoded && pair(a.decoded, b.decoded) }));
     cache.set(b, result);
     return result;
   }
@@ -584,7 +586,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     if (cached !== undefined) return cached;
     const labels = <Key extends string | number>(entries?: ReadonlyMap<Key, RankEvidence | undefined>) => entries && [...entries.keys()].sort().map((label) => [label, rankKey(entries.get(label))]);
     const key = JSON.stringify([rank.minimum.toString(), labels(rank.fields), rankKey(rank.element), labels(rank.cases),
-      labels(rank.positions), labels(rank.keys), rank.length]);
+      labels(rank.positions), labels(rank.keys), rank.length, rankKey(rank.decoded)]);
     const id = internedRanks.get(key) ?? internedRanks.size + 1;
     internedRanks.set(key, id);
     rankKeys.set(rank, id);
@@ -1555,15 +1557,17 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (args.length !== 1) return invalid(node, `${name} requires one argument`);
       const input = argument(args[0]);
       if (name === "Quote") return { ...plan(node, "Quote", true, input.comparable,
-        (env) => point(quoteDescriptor(input.evaluate(env), input)), undefined, undefined, undefined, input), rank: {minimum: (input.rank?.minimum ?? 0n) + 1n} };
+        (env) => point(quoteDescriptor(input.evaluate(env), input)), undefined, undefined, undefined, input),
+        rank: { minimum: (input.rank?.minimum ?? 0n) + 1n, decoded: input.rank } };
       requirePoint(args[0], input, "Quote");
       const rankLimit = input.universe ?? (input.ceiling !== undefined && input.ceiling > 0n ? input.ceiling - 1n : undefined);
       const shape = input.quoted ?? (rankLimit !== undefined ? { bound: "Dynamic" as const, point: false, comparable: true, ceiling: rankLimit } : undefined);
       if (!shape) return unsupported(node, "El requires a statically known quoted descriptor shape or universe bound");
       const quotedMinimum = input.rank?.minimum ?? 0n;
+      const decoded = input.rank?.decoded ?? shape.rank;
       const rank = quotedMinimum > 0n
-        ? { ...shape.rank, minimum: max(quotedMinimum - 1n, shape.rank?.minimum ?? 0n) }
-        : shape.rank;
+        ? { ...decoded, minimum: max(quotedMinimum - 1n, decoded?.minimum ?? 0n) }
+        : decoded;
       return { ...plan(node, shape.bound, shape.point, shape.comparable, (env) => {
         const value = actual(node, input.evaluate(env));
         const quote = value instanceof QuotedPoint && quotedDescriptors.get(value);
