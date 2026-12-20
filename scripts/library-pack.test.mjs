@@ -63,10 +63,9 @@ test("install the public packages and validate and check canonical entries in a 
     import { readFileSync, writeFileSync } from "node:fs";
     import { fileURLToPath } from "node:url";
     import { test } from "node:test";
-    import { challenge, check, CheckError, checkVerificationLock, createObligationWorkflow, findDeclaration, readSpecificationFingerprint, runLockedVerificationPlan, writeVerificationLock } from "@archeonis/unvibe-check";
-    import { createOxlintAdapter } from "@archeonis/unvibe-check/oxlint";
+    import { challenge, check, CheckError, createObligationWorkflow, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-check";
+    import { bindOxlint } from "@archeonis/unvibe-check/oxlint";
     import { analyzeModel, createSpecificationOracle, evaluateIntegerMembership, validateProject, parseSpecification, SpecificationSyntaxError } from "@archeonis/unvibe-language";
-    import { check as legacyCheck } from "@archeonis/unvibe-check/legacy";
     const specification = "spec/example.uv";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
     const mismatch = (stage) => (error) => {
@@ -87,21 +86,11 @@ test("install the public packages and validate and check canonical entries in a 
     });
     test("public exports, CLI graph, assertion callback and independent oracle", async () => {
       assert.equal(typeof parseSpecification, "function");
-      assert.equal(typeof createOxlintAdapter, "function");
+      assert.equal(typeof bindOxlint, "function");
+      assert.match(import.meta.resolve("@archeonis/unvibe-check/property"), /dist\\/property\\.js$/);
       const workflow = createObligationWorkflow({ relations: [] });
       assert.deepEqual(workflow.list(), []);
-      assert.deepEqual(await workflow.status(), { inventoryChanged: true, obligations: [] });
-      const plan = [{ id: "ADMISSION", specification: definition, scope: "Input at the boundary", bindings: [] }];
-      const results = await runLockedVerificationPlan(plan, {});
-      const [unbound] = results;
-      assert.equal(unbound.targetId, '["Baseline","Admit"]');
-      assert.equal(unbound.assessment, "unknown");
-      assert.equal((await checkVerificationLock(plan)).status, "missing");
-      const lockPath = await writeVerificationLock(plan);
-      assert.equal((await checkVerificationLock(plan)).status, "matches");
-      assert.equal(JSON.parse(readFileSync(lockPath, "utf8")).obligations[0].entry, specification);
-      assert.equal(typeof legacyCheck, "function");
-      assert.notEqual(legacyCheck, check);
+      assert.deepEqual(await workflow.status(), { inventoryChanged: true, obligations: [], uncovered: [] });
       const grammar = (packageName) => readFileSync(new URL(import.meta.resolve(packageName + "/Unvibe.g4")));
       assert.deepEqual(grammar("@archeonis/unvibe-check"), grammar("@archeonis/unvibe-language"));
       assert.deepEqual(readFileSync("node_modules/@archeonis/unvibe-agents/skills/unvibe-specification/references/Unvibe.g4"), grammar("@archeonis/unvibe-language"));
@@ -203,11 +192,10 @@ test("install the public packages and validate and check canonical entries in a 
     if (expected) assert.match(run.stdout, expected);
   }
   const result = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "consumer.test.mjs"], {
-    cwd: consumer, encoding: "utf8", env: { ...childEnv, UNVIBE_VERIFY_TOKEN: "inert", UNVIBE_VERIFY_CLAIM: "not-json" },
+    cwd: consumer, encoding: "utf8", env: childEnv,
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /^# pass 6$/m, result.stdout + result.stderr);
-  assert.doesNotMatch(result.stdout + result.stderr, /unvibe(?:-binding|-comparison)?:v4:/);
 
   writeFileSync(join(consumer, "spec/observation.test.mjs"), 'import { test } from "node:test"; test("admits value", () => {});');
   writeFileSync(join(consumer, "obligations.config.mjs"), `
@@ -238,32 +226,6 @@ test("install the public packages and validate and check canonical entries in a 
   assert.equal(reviewed.status, 0, reviewed.stderr);
   assert.equal(obligationCommand("status").status, 0);
 
-  writeFileSync(join(consumer, "legacy.test.mjs"), `
-    import assert from "node:assert/strict";
-    import { test } from "node:test";
-    import { check, evaluateIntegerMembership, findDeclaration } from "@archeonis/unvibe-check/legacy";
-    test("managed compatibility", async () => {
-      const run = JSON.parse(process.env.UNVIBE_VERIFY_CLAIM);
-      const result = check({ ...run, target: "Admit", oracle: "independent-model", regressionId: "LIMIT-5" }, {
-        expected: () => { assert.ok(!run.challenge); return false; },
-        specification: ({ spec }) => {
-          const membership = evaluateIntegerMembership(findDeclaration(spec, ["Bounds", "Size"]), 5n);
-          assert.equal(membership.kind, "evaluated");
-          return membership.member;
-        },
-        actual: () => { assert.ok(!run.challenge); return false; },
-      });
-      if (run.challenge) await assert.rejects(result, /unvibe-comparison:v4:pack-token:oracle/);
-      else await result;
-    });
-  `);
-  writeFileSync(join(consumer, "diagnostic-reporter.mjs"), `
-    export default async function* (events) {
-      for await (const event of events) {
-        if (event.type === "test:diagnostic") yield JSON.stringify(event.data.message) + "\\n";
-      }
-    }
-  `);
   const demo = join(consumer, "unvibe-demo");
   mkdirSync(demo);
   for (const directory of ["examples", "tests"]) {
@@ -276,26 +238,4 @@ test("install the public packages and validate and check canonical entries in a 
   });
   assert.equal(examples.status, 0, examples.stdout + examples.stderr);
   assert.match(examples.stdout, /^# pass 8$/m, examples.stdout + examples.stderr);
-
-  for (const alternate of [false, true]) {
-    const run = { obligationId: "LIMIT-5", specification: "spec/example.uv", entry: "spec/example.uv",
-      target: '["Baseline","Admit"]', projectRoot: consumer, method: "regression", scope: { input: 5 },
-      observation: "linked-test", ...(alternate && { challenge: { alternate: { replaces: "spec/bounds.uv", file: "alternate.uv" }, expected: false } }) };
-    const legacy = spawnSync(process.execPath, ["--test", "--test-reporter=./diagnostic-reporter.mjs", "legacy.test.mjs"], {
-      cwd: consumer, encoding: "utf8", env: { ...childEnv, UNVIBE_VERIFY_TOKEN: "pack-token", UNVIBE_VERIFY_CLAIM: JSON.stringify(run) },
-    });
-    assert.equal(legacy.status, 0, legacy.stdout + legacy.stderr);
-    const prefix = "unvibe:v4:pack-token:";
-    const events = legacy.stdout.trim().split("\n").filter(Boolean).map((line) => JSON.parse(line))
-      .filter((message) => message.startsWith(prefix)).map((message) => JSON.parse(message.slice(prefix.length)));
-    assert.deepEqual(events.map(({ phase, outcome, expected, actual }) => [phase, outcome, expected, actual]), alternate
-      ? [["invocation", undefined, undefined, undefined], ["oracle", "assertion", false, true]]
-      : [["invocation", undefined, undefined, undefined], ["oracle", "passed", false, false], ["claim", "passed", false, false]], legacy.stdout + legacy.stderr);
-    for (const event of events) {
-      assert.equal(event.obligationId, run.obligationId);
-      assert.equal(event.target, run.target);
-      assert.equal(event.entry, run.entry);
-      assert.equal(event.invocation.id, events[0].invocation.id);
-    }
-  }
 });

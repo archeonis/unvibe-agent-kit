@@ -5,11 +5,14 @@ const help = `Usage: unvibe <command>
 
   validate [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
   obligations list [--json] [--details]
-  obligations status [--json]
+  obligations status [--json] [--allow-unbound]
   obligations evaluate [--json]
-  obligations review RELATION_ID OBLIGATION_ID BINDING_ID [--json]
+  obligations review RELATION_ID OBLIGATION_ID [BINDING_ID] [--json]
+  obligations scaffold MODULE.TERM --implementation FILE#EXPORT [--numbers] [--out FILE]
 
-Obligations commands use ./obligations.config.{mjs,js,mts,ts}.`;
+Typed terms and refinements in spec/**/*.uv carry reasoned obligations; review records the reasoning.
+A test attaches a verified obligation to a declaration with an @unvibe-verifies annotation. An optional unvibe.json sets specificationRoot, specification, moduleSources and
+verification. An obligations.config.{mjs,js,mts,ts} module, if present, replaces this derivation.`;
 
 const [command, ...args] = process.argv.slice(2);
 try {

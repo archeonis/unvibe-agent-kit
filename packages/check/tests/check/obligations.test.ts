@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createObligationWorkflow } from "@archeonis/unvibe-check";
 
-// Contract: VerificationPlan.AdmitsCurrentEvidence.
+// Contract: spec/check/obligations.uv.
 test("tracks subject, reference and verifier drift independently of evaluation and review", async (t) => {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-obligations-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
@@ -44,7 +44,7 @@ test("tracks subject, reference and verifier drift independently of evaluation a
     id: "refines", relation: "weak simulation", subject: ["concrete.uv"], reference: ["abstract.uv"], obligations: [{
       id: "step", statement: "Every visible step can be matched", bindings: [{ id: "test", files: ["check.test.ts"], async run() {
         await writeFile(join(projectRoot, "concrete.uv"), "changed during evaluation");
-        return "passed";
+        return "passed" as const;
       } }],
     }],
   }] });

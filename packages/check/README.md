@@ -88,7 +88,7 @@ from the language package. A callback can derive it from `spec` and `target.id`
 and compare its verdict to an actual observation. Check both the compilation
 and evaluation discriminants before using the verdict; an unsupported result
 is not an acceptance, a rejection or an instruction to skip silently. Earlier
-manual bindings and the legacy export do not need to migrate.
+manual bindings do not need to migrate.
 
 ## Guard a manually derived test against specification changes
 
@@ -122,114 +122,185 @@ A mismatch raises `CheckError` with `failure.kind === "setup"` and
 and `currentFingerprint`. No test observation or report runs. Review against
 the current contract before recording the new fingerprint, even if no assertions
 need changing. A matching marker neither proves a review occurred nor validates
-the oracle or test coverage. Leave the field absent to retain ordinary execution;
-this option is not part of the legacy API.
+the oracle or test coverage. Leave the field absent to retain ordinary execution.
 
-## Relation obligations with the CLI
+## Obligations, reasoning and verifiers
 
-Use `createObligationWorkflow({ projectRoot, relations })` when a subject must
-conform to a reference, such as an implementation to a specification or a
-concrete specification to an abstract one. Declare both sets of project-relative
-source paths, a relation name, and the obligations derived from that relation.
-Paths may be explicit files or glob patterns such as `src/**/*.ts`; prefix a
-pattern with `!` to exclude matches. `node_modules` and `.git` are skipped. A
-pattern that matches nothing is an error, and the resolved file list is stored in
-the lock, so adding or removing a matching file shows up as an inventory change.
-Bind tests and other observers separately. An obligation can record a
-`correspondence: { subject, reference, comparison }` to state the exact subject
-observation, reference clause and comparison or projection. This is a reviewed
-mapping, not a runner configuration or an automatically verified semantic link.
-Changing it invalidates the definition baseline independently of the verifier.
-A term declaration is not by itself a relation obligation. The library does not
-derive simulation laws or generate tests.
+An obligation says what must hold, and the lock records whether it does. There are two kinds, because
+establishing them is different work.
 
-In `obligations.config.mjs` (or `.js`, `.mts`, `.ts`) at the project root,
-default-export the workflow:
+**Reasoned obligations concern the specification itself.** The language derives one for every typed `term`
+(its body has the declared result type for every admitted input) and one for every declared `refinement`
+(coverage under its gluing, or a total abstraction term whose result belongs to the abstract type). No tool
+discharges them. The agent or author reasons about the declaration, then records that with `review`. The review
+holds the declaration's fingerprint, so it reopens when the declaration or anything it references changes, and not
+when a comment, the layout or an unrelated declaration does.
 
-```js
-import { createObligationWorkflow } from "@archeonis/unvibe-check";
-import { compareVisibleSteps } from "./test/support/compare-visible-steps.mjs";
+**Verified obligations relate a declaration to code.** They exist only where something is attached: a test
+names the declaration it verifies, which creates `conformance:<declaration>`. A declaration that models something
+no code implements therefore never owes the code a check. Test, lint rule or any other verifier can be the
+mechanism. A mechanism is a binding, and only bindings run.
 
-export default createObligationWorkflow({
-  relations: [{
-    id: "protocol-refinement",
-    relation: "The concrete protocol weakly simulates the abstract protocol",
-    subject: ["spec/concrete.uv"],
-    reference: ["spec/abstract.uv"],
-    obligations: [{
-      id: "visible-step",
-      statement: "Every required visible step has a matching abstract step",
-      bindings: [{
-        id: "step-observer",
-        files: ["obligations.config.mjs", "test/support/compare-visible-steps.mjs"],
-        run: compareVisibleSteps,
-      }],
-    }],
-  }],
-});
-```
+Reasoning about refinements between specifications therefore stays reasoning. Only a claim that code corresponds to
+a specification, such as an implementation's results belonging to a type or a weak simulation of a model, is
+verified, and a binding states how.
 
-A binding returns `passed`, `violation`, `not-run`, or `inconclusive`. Return
-`passed` only when the bound check actually ran and passed; an unexpected error
-is inconclusive. List all relevant source dependencies, harnesses, scripts and
-config files under the applicable tracked inputs. Tracking is explicit, not
-transitive. Use a stable checkout and one lock writer at a time.
+### Commands
 
-After installing `@archeonis/unvibe-cli`, run the included commands from the project root:
+After installing `@archeonis/unvibe-cli`, run from the project root:
 
 ```sh
 npm exec -- unvibe obligations list
-npm exec -- unvibe obligations status
 npm exec -- unvibe obligations evaluate
+npm exec -- unvibe obligations review RELATION_ID OBLIGATION_ID [BINDING_ID]
+npm exec -- unvibe obligations status
+npm exec -- unvibe obligations scaffold MODULE.TERM --implementation FILE#EXPORT [--numbers]
 ```
 
-No project-owned entry scripts are required. Use `--json` for structured output:
+`list` shows every obligation, including unbound ones. `evaluate` runs the bound verifiers and records outcomes;
+reasoned obligations are not run. `review` records that you compared the artifacts (for a verified obligation the
+test and the declaration, for a reasoned one the reasoning against the declaration); a reasoned obligation needs
+no binding id. Evaluation never reviews. `status` reads the lock without writing it and exits 1 if the inventory
+changed or an obligation is neither corroborated nor reasoned. `--allow-unbound` tolerates verified obligations
+that have no verifier yet but not reasoning that is missing. Use `--json` for structured output and
+`list --details` for statements and comparisons. Errors in usage or configuration exit with 2. npm does not add
+scripts to a project on installation; map an alias to the executable if you want one.
 
-```sh
-npm exec -- unvibe obligations list --json
+A verified obligation is `corroborated` when each binding passed, was reviewed, and no tracked input has changed
+since. One violation makes it `challenged`. Everything else, such as a skipped or missing test, a timeout, a stale
+review or a changed input, is `unknown`. A reasoned obligation is `reasoned` while its review matches the
+declaration. Neither is a proof: corroboration means that no counterexample appeared in what was checked.
+
+### Annotations
+
+A test names the declaration it verifies in a JSDoc comment directly before `test('name', ...)` or
+`it('name', ...)`. A template literal name with `${...}` matches the generated names.
+
+```ts
+/**
+ * @unvibe-verifies Accounts.Deposit
+ * @unvibe-observes the value returned by deposit
+ */
+test("adds one", () => assert.equal(deposit(1), 2));
 ```
 
-The list command also accepts `--details` for statements and artifact paths.
-Status never writes the lock and exits with 1 when the inventory has changed
-or any obligation lacks current corroboration. Evaluate updates the lock and
-reports the outcome; use status separately to enforce the CI gate. Errors in
-command usage or configuration exit with 2. If you prefer an `npm run` alias,
-map it directly to the installed executable, e.g.
-`"obligations:status": "unvibe obligations status"`. npm does not modify the
-project's `package.json` on installation.
+| Tag | Meaning |
+| --- | --- |
+| `@unvibe-verifies Module.name` | The test verifies that code corresponds to this declaration (term, type, predicate or refinement). Repeat for several. |
+| `@unvibe-subject path-or-glob` | The implementation files the test exercises. Without it, the project-local files that the test file imports, transitively. Add it for code a test reaches only through a subprocess. |
+| `@unvibe-observes text` | How the artifact's state is observed. Reviewed text, not checked. |
 
-Commit `proof-obligations.lock`. It stores the resolved inventory, separate
-review and evaluation inputs, and the most recent outcome per binding. It is
-not an execution history. To review, explicitly run `npm exec -- unvibe obligations review RELATION_ID OBLIGATION_ID BINDING_ID` after comparing the artifacts and
-observer. This does not run checks; evaluate does not update reviews. The status
-script distinguishes changes to the definition, subject, reference and verifier
-from observed violations. There is no generated run directory. The previous
-plan lock format is not interchangeable: archive or remove it deliberately and
-re-review the new relation bindings before relying on results.
+An unknown tag, a missing value, an annotation that does not precede a test call, and a name that is no declaration
+are errors. Removing an annotation removes the obligation it created. The scanner reads JavaScript and TypeScript
+without a parser dependency, skips strings, regular expressions and templates, and reads only `/** */` comments. It
+follows relative imports only; use `@unvibe-subject` for code reached through aliases or packages. An annotation is
+a claim by whoever wrote it. That the test checks the declaration is the review's judgement.
 
-### Seed obligations from the specification
+An optional `unvibe.json` in the project root adjusts the defaults:
 
-`deriveResultMembershipObligations({ specification, projectRoot, bindings, correspondence })`
-returns relation obligations for every `term` in the selected entries, ready to
-pass as `obligations`. Bind verifiers by `Module.term` name instead of the full
-derived ID; unbound terms stay in the list, and an unknown name is an error.
-`correspondence` is either one object or a function of `{ id, term, statement }`.
+```json
+{
+  "specificationRoot": "../..",
+  "specification": ["packages/cbd/spec/*.uv"],
+  "moduleSources": { "Graph": "node_modules/@archeonis/unvibe-language/stdlib/graph.uv" },
+  "verification": ["tests/**/*.test.ts"]
+}
+```
+
+Specifications default to `spec/**/*.uv` and test files to `**/*.test.*`; `specificationRoot` and `moduleSources`
+resolve relative to the directory that holds the specifications.
+
+### Tests derived from the specification
+
+`@archeonis/unvibe-check/property` verifies an implementation of a term with cases that come from the
+specification (fast-check is an optional peer dependency that you install):
+
+```ts
+import { propertyTest } from "@archeonis/unvibe-check/property";
+
+test("Accounts.Deposit conforms to its specification", () => propertyTest({
+  specification: ["spec/accounts.uv"],
+  declaration: ["Accounts", "Deposit"],
+  implementation: deposit,
+  numbers: true,
+}));
+```
+
+`unvibe obligations scaffold Accounts.Deposit --implementation src/deposit.ts#deposit --numbers` writes this file,
+annotated, to `tests/unvibe/accounts-deposit.test.ts`; it never overwrites a file. The implementation and its
+mapping are the only parts an author supplies. When the test runs:
+
+- Each argument is drawn from its parameter type, and the type's own constraint admits or rejects candidates. The
+  type's literals and the simplest values are drawn more often, so boundaries are exercised.
+- The result must belong to the declared result type, and when the term's body is executable it must equal the
+  specification's own value for the same arguments. Both oracles come from the specification and not from the code.
+- A failing case is reduced to the simplest one in the admitted values and reported as a violation, such as
+  `Accounts.Deposit(balance = 0, amount = 1) does not conform: the result -1 is not in Balance`.
+- Anything the tool cannot judge is an error rather than a violation, and so never counts as corroboration: a type
+  outside the executable subset, a result with no specification value (use `numbers` or `output`), a type that no
+  sampled candidate satisfies, and a declaration that is not a term. An implementation that throws on an admitted
+  input is a violation.
+
+The executable subset covers `Int`, `String`, `Bool` and `Null`, named types that restrict them, and nullary and
+n-ary terms over these. Collections, products and sums are outside it. The seed is fixed per declaration, so an
+evaluation is reproducible; set `seed` or `UNVIBE_PROPERTY_SEED` to explore other cases. `numbers: true` maps `Int`
+to JavaScript numbers and fails on values beyond the safe range. `input` and `output` map other representations.
+
+### The lock
+
+Commit `proof-obligations.lock` (format `unvibe-relation-lock-v2`; an older lock is rejected with instructions to
+delete it and review again). It stores the resolved inventory, including each obligation's declaration and the
+reference and comparison derived from it, the review baseline and the latest evaluation of each binding. It is not
+an execution history. Each baseline holds four fingerprints, so a change is attributed to the obligation's
+definition, the subject files the binding exercises, the referenced declaration or the verifier.
+
+### Explicit configuration
+
+An `obligations.config.mjs` (or `.js`, `.mts`, `.ts`) module replaces the derivation when it default-exports a
+workflow. Use it for verifiers that have no test to annotate, such as a lint run, or for obligations that do not
+come from a declaration. `deriveAnnotatedRelations(settings)` returns the derived relations so that a configuration
+can extend them, and `deriveReasonedObligations(options)` returns only the reasoned obligations.
 
 ```js
-obligations: await deriveResultMembershipObligations({
-  specification: ["spec/accounts.uv"],
-  bindings: { "Accounts.Deposit": [bindNodeTest({ id: "deposit", file: "tests/accounts.test.ts", tests: ["deposits"] })] },
-  correspondence: ({ term }) => ({ subject: `Observed ${term}`, reference: term, comparison: "Result belongs to the declared type" }),
-}),
+import { createObligationWorkflow, deriveAnnotatedRelations } from "@archeonis/unvibe-check";
+import { bindOxlint } from "@archeonis/unvibe-check/oxlint";
+
+export default createObligationWorkflow({
+  relations: [
+    ...await deriveAnnotatedRelations(),
+    {
+      id: "code-quality",
+      relation: "Authored TypeScript conforms to the quality constraints",
+      subject: ["src/**/*.ts"],
+      obligations: [{
+        id: "conforming-source",
+        statement: "Oxlint reports no diagnostics on the selected files",
+        declaration: { specification: ["spec/quality.uv"], target: ["Quality", "ConformingSource"] },
+        correspondence: { subject: "The Oxlint run over the selected files" },
+        bindings: [bindOxlint({ id: "oxlint", executable: process.env.PROJECT_OXLINT, config: "oxlint.config.ts",
+          project: true, files: ["src/**/*.ts"], inputs: ["plugins/rules.mjs"] })],
+      }],
+    },
+  ],
+});
 ```
+
+A relation names an optional `subject` (the implementation's full extent) and `reference` (files, for obligations
+without a declaration). An obligation can name a `declaration`; its `correspondence` then states only the
+`subject` observation, and the reference and comparison are derived from the declaration. Without a declaration,
+give `correspondence: { subject, reference, comparison }` as reviewed text. A binding can name its own `subject`
+files; `status` then lists relation files that no binding exercises as uncovered, which is informational. Paths may be
+explicit files or glob patterns; prefix a pattern with `!` to exclude matches. `node_modules` and `.git` are
+skipped, a pattern that matches nothing is an error, and the resolved list is stored in the lock. A custom binding
+returns `passed`, `violation`, `not-run` or `inconclusive`; return `passed` only when the check ran and passed. List
+the sources, harnesses and configuration that the binding depends on among its tracked `files`: tracking is
+explicit, not transitive. Use a stable checkout and one lock writer at a time.
 
 ### Built-in bindings
 
-Use these as entries in an obligation's `bindings` array. The generic `run`
-function remains available for other verifiers. Built-in binding selections
-are recorded in the inventory and fingerprinted independently of the
-correspondence. Use `inputs` to track supporting fixtures, helper files, or
-configuration not listed by a binding itself.
+Use these as entries in an obligation's `bindings` array. Built-in selections are recorded in the inventory and
+fingerprinted independently of the correspondence. Use `inputs` to track supporting fixtures, helper files or
+configuration that a binding does not list itself.
 
 ```js
 import { bindNodeTest } from "@archeonis/unvibe-check";
@@ -251,174 +322,32 @@ const ruleContract = bindOxlint({
 });
 ```
 
-The Node binding uses the current Node executable and native `node:test`
-without inherited `NODE_OPTIONS`. Names must be exact and unique among the
-selected tests in the file. Missing, duplicate, skipped or TODO tests, setup
-and other execution errors, and timeouts are inconclusive. An observed native
-assertion failure is a violation. Ordinary console logs are not proof that
-a test ran. Select test cases rather than suite wrappers.
+The Node binding uses the current Node executable and native `node:test` without inherited `NODE_OPTIONS`. `tests`
+are exact names that must each run once; `patterns` are regular expressions matched against whole names of
+generated tests, and each must match at least one. A binding may also name the implementation `subject` it
+exercises. Missing, duplicate, skipped or TODO tests, setup and other execution errors, and timeouts are
+inconclusive. An observed native assertion failure is a violation. Ordinary console logs are not proof that a test
+ran. Select test cases rather than suite wrappers.
 
-The Oxlint binding uses the same strict tool/config/coverage checks as the
-adapter below. In `source` mode a confirmed diagnostic violates the obligation.
-In `rule-contract` mode provide at least one clean fixture and one expected
-diagnostic; the exact multiset of `(file, rule)` pairs must match. Repeat a
-pair when multiple diagnostics are expected. Missing or extra diagnostics in
-a valid run violate the rule contract; an invalid run remains inconclusive.
-This checks rule behavior on the selected fixtures, not implementation
-conformance elsewhere.
+The Oxlint binding runs the executable that the target project installed; this library neither installs nor
+bundles it. Supply its absolute path. Version 1.98.0 is supported. By default a dedicated JSON configuration must
+enable exactly the selected rules (`no-debugger` and `no-restricted-imports` with literal paths) and disable the
+default correctness category. The binding accepts a result only if the effective configuration, the exact set of
+processed files, the rule and file counts and every diagnostic agree. Parse errors, ignores that drop an expected
+file, inline directives and tool errors are inconclusive. Oxlint offers no switch to disable inline directives, so
+a file containing directive text is refused outright. In `source` mode a confirmed diagnostic violates the
+obligation. In `rule-contract` mode provide at least one clean fixture and one expected diagnostic; the exact
+multiset of `(file, rule)` pairs must match, and a mismatch in a valid run violates the rule contract.
 
-## Legacy verification plans and adapters
+With `project: true`, `bindOxlint` verifies the project's own Oxlint configuration in any format Oxlint accepts,
+including TypeScript configs and JS plugins, and `files` may be globs. The rules are those that the configuration
+activates; all of them must be error-level. Pass `rules` to assert the exact set by name (`plugin/rule` or a core
+rule name). Oxlint runs the configuration and plugin code of the project, so treat it like `npm run lint`, and list
+the plugin sources among `inputs` so that a change to them invalidates the review.
 
-Keep an explicit inventory of obligations derived from the project's canonical
-claims, including obligations with no binding yet. `runVerificationPlan()`
-resolves each declared reference to its actual `.uv` entry, declaration ID and
-source span. It does not infer obligations from declarations, guess subclauses,
-or assume that a declaration with a binding is completely covered.
-
-Each obligation has a unique `id`, `specification` binding and stated `scope`.
-Each evidence binding has its own `id`, adapter name and adapter-specific
-`options`. Every listed binding is required. Use `runLockedVerificationPlan()`
-to keep reviewed fingerprints in `proof-obligations.lock`, not in TypeScript.
-The existing `runVerificationPlan()` API still supports inline review markers.
-Pass a registry of project-selected `VerificationAdapter` functions. The plan
-records missing adapters (`not-run`), unresolved declarations (`invalid`),
-changed specifications (`stale`), and the adapter's `passed`, `violation`, or
-`inconclusive` result. A binding-free obligation remains in the report. An
-observed violation produces `challenged`; only a nonempty set of all-passing
-bindings produces `corroborated` within the reported scope. Everything else is
-`unknown`. No status asserts proof or validates the correspondence of a rule
-with its claim. Persist the report or apply your acceptance policy in CI; the
-library does not set an exit code. Existing `check()` execution reports are
-separate; they are not automatically discovered or imported into the plan.
-
-### Derive result-membership obligations from `.uv`
-
-`deriveResultMembershipPlan({ specification, projectRoot, bindings })` derives
-one obligation from the declared result type of each `term` in the selected
-canonical entry files, including terms with no parameters. It does not use
-predicates or type declarations as obligation sources, and does not derive
-obligations from import-only files unless they are also selected as entries.
-The result type already carries the type constraints; do not duplicate them
-in a TypeScript plan. Derivation records the contract, not a proof of type
-membership or a connection to a particular implementation.
-
-```js
-import { deriveResultMembershipPlan, writeVerificationLock } from "@archeonis/unvibe-check";
-
-const plan = await deriveResultMembershipPlan({ specification: "spec/accounts.uv" });
-await writeVerificationLock(plan);
-```
-
-Pass `bindings` as an optional object keyed by derived obligation ID, for
-example `result-membership:["Accounts","Deposit"]`. Unknown keys are errors.
-Unbound obligations remain in the plan. A result type change keeps the same
-ID and changes the obligation's scope and fingerprint. Use the resulting plan
-with the existing lock and runner APIs. An empty derived inventory is valid
-(for example after removing the last term); reject an unexpected empty plan
-explicitly if your CI policy requires at least one obligation.
-
-### Review the lock and inspect run results
-
-Use `writeVerificationLock(plan, { projectRoot })` as an explicit maintenance
-operation. It generates `proof-obligations.lock` at the project root. Commit
-this deterministic JSON snapshot and review it in pull requests. It records
-resolved identities, scope, adapter options and both the current and reviewed
-fingerprints. It contains no run results. After reviewing a binding against
-its current specification, select that binding explicitly with
-`writeVerificationLock(plan, { review: [{ obligationId, bindingId }] })`.
-A plain write retains earlier reviews for unchanged bindings but never
-refreshes them. Changes to scope, target, adapter or options require a new
-review. Review changes to external config files and tool installations
-separately; the lock does not hash them. Lock options must be JSON data;
-use project-relative paths and keep secrets out of the plan. For cross-platform
-checkouts, keep the lock and `.uv` sources on consistent line endings.
-
-`runLockedVerificationPlan()` ignores inline markers and reads only matching
-reviews from the lock. Missing or unmatched reviews are `not-run`; a review
-against older `.uv` sources is `stale`. Move an existing plan to this API by
-keeping its committed lock and removing the inline fingerprints. If there is
-no lock yet, write it once with the legacy markers before removing them, or
-review the bindings explicitly against the current specification.
-
-In CI use `checkVerificationLock(plan, { projectRoot })`. It returns
-`matches`, `missing`, `invalid`, or `changed` with added, removed and changed
-obligation IDs. The check only reads files, never runs an adapter, and fails on
-unresolved plan references. A matching lock alone says nothing about evidence
-or whether a reviewed fingerprint is stale.
-
-Legacy plan results are returned in memory. Use the relation workflow below to persist the latest evaluation.
-
-### Optional Oxlint adapter
-
-Import `createOxlintAdapter` from `@archeonis/unvibe-check/oxlint`. It invokes
-only the executable selected by the target project, from the target project's
-root. It neither installs nor bundles a linter, runs a package installer, nor
-changes the project's normal lint configuration. Supply an absolute executable
-path (an actual executable rather than a shell command or Windows `.cmd` shim).
-This adapter verifies the Oxlint **1.98.0** CLI protocol. It supports the
-built-in `no-debugger` and literal `no-restricted-imports` rules; plugins,
-config inheritance, type-aware rules and project graph claims are outside its
-scope.
-
-For example, commit this dedicated `spec-lint.json` in the target project:
-
-```json
-{
-  "categories": { "correctness": "off" },
-  "rules": { "no-restricted-imports": ["error", { "paths": ["internal-sdk"] }] }
-}
-```
-
-After reviewing both the rule and the contract, run the project's script
-with `--review` to record the reviewed binding in the lock. Running without
-that flag checks the lock and collects evidence without refreshing reviews:
-
-```js
-import { checkVerificationLock, runLockedVerificationPlan, writeVerificationLock } from "@archeonis/unvibe-check";
-import { createOxlintAdapter } from "@archeonis/unvibe-check/oxlint";
-
-const specification = { specification: "spec/architecture.uv", target: ["Architecture", "NoInternalImports"] };
-const plan = [{
-  id: "ARCH-01",
-  specification,
-  scope: "Disallow the literal internal-sdk import in src/client.ts",
-  bindings: [{
-    id: "restricted-import",
-    adapter: "oxlint",
-    options: { config: "spec-lint.json", rule: "no-restricted-imports", files: ["src/client.ts"] },
-  }],
-}];
-if (process.argv.includes("--review")) {
-  console.log(await writeVerificationLock(plan, {
-    review: [{ obligationId: "ARCH-01", bindingId: "restricted-import" }],
-  }));
-} else {
-  const lock = await checkVerificationLock(plan);
-  const results = await runLockedVerificationPlan(plan, {
-    oxlint: createOxlintAdapter({ executable: process.env.PROJECT_OXLINT }),
-  });
-  console.log(JSON.stringify(results, null, 2));
-  if (lock.status !== "matches") console.error(lock);
-  if (lock.status !== "matches" || results.some(({ assessment }) => assessment !== "corroborated")) process.exitCode = 1;
-}
-```
-
-Use a stable checkout during verification. The adapter checks the dedicated
-configuration, exact file set and the report's processed-file and active-rule
-counts. It treats parse errors, ignores that remove an expected file, directive
-spellings that may suppress diagnostics, unsupported configurations, and tool
-errors as inconclusive. Expected files are explicit canonical project-relative
-JS/TS paths; they are not inferred from a directory or Git diff. The successful
-or violating result records the tool version, configuration digest, files and
-diagnostics. Review changes to the file set, configuration and executable
-separately: the specification fingerprint covers `.uv` sources only. An import
-spelling restriction does not establish the absence of resolved, indirect or
-runtime dependencies.
-
-To exercise the adapter with a real binary while developing this library, set
-`UNVIBE_TEST_OXLINT` to an absolute path to an existing compatible executable.
-The regular suite requires no linter installation; it also tests the adapter's
-subprocess protocol with a fixture executable.
+To exercise the Oxlint binding against a real binary while developing this library, set `UNVIBE_TEST_OXLINT` to an
+absolute path to a compatible executable. The regular suite needs no linter; it tests the protocol with a fixture
+executable.
 
 ## Optional execution reports
 

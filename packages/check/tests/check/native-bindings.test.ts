@@ -6,7 +6,7 @@ import { test } from "node:test";
 import * as check from "@archeonis/unvibe-check";
 import * as lint from "@archeonis/unvibe-check/oxlint";
 
-// Contract: VerificationPlan.AdmitsSelectedObservation.
+// Contract: spec/check/obligations.uv.
 test("Node binding admits only observed, exact, unskipped tests and classifies their failures", async (t) => {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-bind-node-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
@@ -53,4 +53,37 @@ test("Oxlint rule contracts distinguish expected fixture diagnostics from source
   assert.equal(await lint.bindOxlint({ ...base, mode: "rule-contract", expected: expected.slice(0, 1) }).run({ projectRoot }), "violation");
   await writeFile(join(projectRoot, "bad.ts"), "let ===");
   assert.equal(await lint.bindOxlint({ ...base, mode: "rule-contract", expected }).run({ projectRoot }), "inconclusive");
+});
+
+test("Oxlint project mode verifies the project's own TypeScript config, plugin rules and globbed files", {
+  skip: !process.env.UNVIBE_TEST_OXLINT,
+}, async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-bind-oxlint-project-"));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  const { mkdir } = await import("node:fs/promises");
+  await mkdir(join(projectRoot, "src"));
+  await writeFile(join(projectRoot, "plugin.mjs"), 'export default { meta: { name: "local" }, rules: { "no-foo": { create(context) { return { Identifier(node) { if (node.name === "foo") context.report({ node, message: "no foo" }); } }; } } } };');
+  const config = (rules: object) => `export default { categories: { correctness: "off" }, jsPlugins: ["./plugin.mjs"], rules: ${JSON.stringify(rules)} };`;
+  await writeFile(join(projectRoot, "oxlint.config.ts"), config({ "no-debugger": "error", "typescript/no-explicit-any": "error", "local/no-foo": "error" }));
+  await writeFile(join(projectRoot, "src/a.ts"), "export const a = 1;");
+  await writeFile(join(projectRoot, "src/b.ts"), "export const b = 2;");
+  const base = { id: "lint", executable: process.env.UNVIBE_TEST_OXLINT!, config: "oxlint.config.ts", project: true as const, files: ["src/**/*.ts"], inputs: ["plugin.mjs"] };
+  const run = (options: object = {}) => lint.bindOxlint({ ...base, ...options }).run({ projectRoot });
+  assert.equal(await run(), "passed");
+  assert.equal(await run({ rules: ["no-debugger", "typescript/no-explicit-any", "local/no-foo"] }), "passed");
+  assert.equal(await run({ rules: ["no-debugger"] }), "inconclusive", "the asserted rules must be exactly the active rules");
+  assert.deepEqual(lint.bindOxlint(base).files, ["oxlint.config.ts", "src/**/*.ts", "plugin.mjs"]);
+  await writeFile(join(projectRoot, "src/b.ts"), "export const foo: any = 2;\ndebugger;");
+  assert.equal(await run(), "violation");
+  const fixtures = { mode: "rule-contract" as const, files: ["src/a.ts", "src/b.ts"], expected: [
+    { file: "src/b.ts", rule: "no-debugger" }, { file: "src/b.ts", rule: "typescript/no-explicit-any" }, { file: "src/b.ts", rule: "local/no-foo" }] };
+  assert.equal(await run({ ...fixtures, files: fixtures.files }), "passed");
+  assert.equal(await run({ ...fixtures, expected: fixtures.expected.slice(1) }), "violation");
+  await writeFile(join(projectRoot, "oxlint.config.ts"), config({ "no-debugger": "warn" }));
+  assert.equal(await run(), "inconclusive", "warning-level rules cannot corroborate");
+  await writeFile(join(projectRoot, "oxlint.config.ts"), config({ "no-debugger": "off" }));
+  assert.equal(await run(), "inconclusive", "an empty rule set proves nothing");
+  await writeFile(join(projectRoot, "oxlint.config.ts"), config({ "no-debugger": "error" }));
+  await writeFile(join(projectRoot, "src/b.ts"), "// eslint-disable-next-line no-debugger\ndebugger;");
+  assert.equal(await run(), "inconclusive", "inline overrides are not accepted");
 });

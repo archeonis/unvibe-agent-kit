@@ -7,7 +7,12 @@ import type { ObligationBinding, ObligationOutcome } from "./obligations.ts";
 export type NodeTestBindingOptions = Readonly<{
   id: string;
   file: string;
-  tests: readonly string[];
+  /** Exact test names; each must run exactly once. */
+  tests?: readonly string[];
+  /** Regular expression sources matched against the whole test name, for generated tests; each must match at least one test. */
+  patterns?: readonly string[];
+  /** Implementation files the tests exercise. Defaults to the relation's subject. */
+  subject?: readonly string[];
   inputs?: readonly string[];
   timeoutMs?: number;
 }>;
@@ -16,14 +21,18 @@ const reporter = fileURLToPath(new URL("./node-test-reporter.js", import.meta.ur
 type Event = { type: string; kind?: string; name?: string; file?: string; skipped?: boolean; failure?: string; code?: string };
 
 /** Bind exact, unique Node test names from one project-owned test file. */
-export function bindNodeTest({ id, file, tests, inputs = [], timeoutMs = 30_000 }: NodeTestBindingOptions): ObligationBinding {
+export function bindNodeTest({ id, file, tests = [], patterns = [], subject, inputs = [], timeoutMs = 30_000 }: NodeTestBindingOptions): ObligationBinding {
   const expected = new Set(tests);
-  if (!expected.size || expected.size !== tests.length || tests.some((name) => !name.trim()) ||
-      !Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) {
-    throw new TypeError("Provide distinct nonempty test names and a valid timeout");
+  const generated = [...new Set(patterns)].sort();
+  if (expected.size + generated.length === 0 || expected.size !== tests.length || generated.length !== patterns.length ||
+      [...tests, ...patterns].some((name) => !name.trim()) || !Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) {
+    throw new TypeError("Provide distinct nonempty test names or patterns and a valid timeout");
   }
-  const pattern = [...expected].map((name) => `^(?:${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})$`).join("|");
-  return { id, files: [...new Set([file, ...inputs])], selection: { method: "node:test", file, tests: [...expected].sort(), timeoutMs }, async run({ projectRoot }): Promise<ObligationOutcome> {
+  const matchers = generated.map((source) => { try { return new RegExp(`^(?:${source})$`); } catch (cause) { throw new TypeError(`Invalid test name pattern: ${source}`, { cause }); } });
+  const selected = (name: string) => expected.has(name) || matchers.some((matcher) => matcher.test(name));
+  const pattern = [...[...expected].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), ...generated].map((source) => `^(?:${source})$`).join("|");
+  return { id, files: [...new Set([file, ...inputs])], ...(subject ? { subject } : {}),
+    selection: { method: "node:test", file, tests: [...expected].sort(), patterns: generated, timeoutMs }, async run({ projectRoot }): Promise<ObligationOutcome> {
     try {
       const root = await realpath(projectRoot);
       const path = await realpath(resolve(root, file));
@@ -46,7 +55,7 @@ export function bindNodeTest({ id, file, tests, inputs = [], timeoutMs = 30_000 
       let failures = 0;
       for (const event of events.slice(0, -1)) {
         if (event.type !== "test:pass" && event.type !== "test:fail") return "inconclusive";
-        if (event.kind === "test" && event.name !== undefined && expected.has(event.name)) {
+        if (event.kind === "test" && event.name !== undefined && selected(event.name)) {
           if (event.skipped || event.file !== path || seen.has(event.name)) return "inconclusive";
           seen.add(event.name);
           if (event.type === "test:fail") {
@@ -55,7 +64,8 @@ export function bindNodeTest({ id, file, tests, inputs = [], timeoutMs = 30_000 
           }
         } else if (event.type === "test:fail" && event.failure !== "subtestsFailed") return "inconclusive";
       }
-      if (seen.size !== expected.size || result.status !== (failures ? 1 : 0)) return "inconclusive";
+      if (![...expected].every((name) => seen.has(name)) || !matchers.every((matcher) => [...seen].some((name) => matcher.test(name))) ||
+          result.status !== (failures ? 1 : 0)) return "inconclusive";
       return failures ? "violation" : "passed";
     } catch { return "inconclusive"; }
   } };
