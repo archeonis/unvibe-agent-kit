@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { unit } from "@archeonis/unvibe-language";
+import { modelBasedTest } from "@archeonis/unvibe-check/model";
+import { OracleError } from "@archeonis/unvibe-check";
+
+/** @unvibe-verifies ModelBasedTesting.FiniteTraceConformance
+ * @unvibe-subject packages/check/src/model.ts
+ * @unvibe-observes Execute generated traces against two independently chosen model paths and reject an impossible observation.
+ */
+test("model traces retain nondeterministic successors and close silent edges", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-mbt-"));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  await cp(new URL("../../../language/stdlib/", import.meta.url), join(projectRoot, "stdlib"), { recursive: true });
+  await writeFile(join(projectRoot, "main.uv"), `import "stdlib/behavior.uv"
+  module Sample requires Behavior.ValidLTS end requires
+  type Model:Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Int)) = record
+    nodes:set[0,1,2,3,4], initial:set[0], terminal:set[4], labels:set["start","next"], inputLabels:set["start","next"],
+    edges:set[
+      record source:0, target:1, observation:Variant("Tau",unit) end record,
+      record source:1, target:2, observation:Variant("Visible",record label:"start",input:unit,output:0 end record) end record,
+      record source:1, target:3, observation:Variant("Visible",record label:"start",input:unit,output:0 end record) end record,
+      record source:2, target:4, observation:Variant("Visible",record label:"next",input:unit,output:2 end record) end record,
+      record source:3, target:4, observation:Variant("Visible",record label:"next",input:unit,output:3 end record) end record
+    ] end record end type
+  end module`);
+  const options = { projectRoot, specification: "main.uv", declaration: "Sample.Model", seed: 145, runs: 40, maxSteps: 5 } as const;
+  for (const output of [2n, 3n]) {
+    const seen: string[] = [];
+    await modelBasedTest({ ...options, adapter: {
+      reset: () => ({ started: false }),
+      execute(state, command) {
+        assert.equal(command.input, unit);
+        assert.equal(command.label, state.started ? "next" : "start");
+        seen.push(String(command.label));
+        if (state.started) return { output, state: 4n };
+        state.started = true;
+        return { output: 0n };
+      },
+    } });
+    assert.ok(seen.includes("next"));
+  }
+  await assert.rejects(modelBasedTest({ ...options, adapter: { reset: () => undefined, execute: () => ({ output: 99n }) } }),
+    (error) => error instanceof assert.AssertionError && /seed=145.*start/s.test(error.message));
+  await assert.rejects(modelBasedTest({ ...options, adapter: { reset: () => { throw new Error("offline"); }, execute: () => ({ output: 0n }) } }), OracleError);
+});
