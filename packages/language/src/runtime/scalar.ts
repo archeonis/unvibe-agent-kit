@@ -542,7 +542,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     }
     return visited.has(target);
   }
-  type RecursiveEdge = { from: string; to: string; node: Located; measures: ReadonlyMap<number, boolean> };
+  // Every callee position has at most one proven origin in the caller.
+  type Descent = Readonly<{ source: number; strict: boolean }>;
+  type RecursiveEdge = { from: string; to: string; node: Located; measures: ReadonlyMap<number, Descent> };
   const recursionGroups = new Map<string, string>();
   const recursionEdges = new Map<string, RecursiveEdge[]>();
   function recordRecursion(from: string, to: string, node: Located, args: readonly Plan[]): void {
@@ -552,47 +554,55 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       group = members[0];
       for (const id of members) recursionGroups.set(id, group);
     }
-    const measures = new Map<number, boolean>();
+    const measures = new Map<number, Descent>();
     for (const [position, { origin }] of args.entries()) {
-      if (origin?.family === from && origin.parameter === position) measures.set(position, origin.strict);
+      if (origin?.family === from) measures.set(position, { source: origin.parameter, strict: origin.strict });
     }
-    if (!measures.size) return invalid(node, "Recursive call does not preserve or descend any shared parameter");
     const edges = recursionEdges.get(group) ?? [];
     edges.push({ from, to, node, measures });
     recursionEdges.set(group, edges);
   }
   function checkRecursion(): void {
+    function compose(left: ReadonlyMap<number, Descent>, right: ReadonlyMap<number, Descent>): Map<number, Descent> {
+      const result = new Map<number, Descent>();
+      for (const [target, relation] of right) {
+        const earlier = left.get(relation.source);
+        if (earlier) result.set(target, { source: earlier.source, strict: earlier.strict || relation.strict });
+      }
+      return result;
+    }
+    const measureKey = (graph: ReadonlyMap<number, Descent>) => [...graph].sort(([a], [b]) => a - b)
+      .map(([target, { source, strict }]) => `${target}:${source}:${Number(strict)}`).join(",");
     for (const edges of recursionEdges.values()) {
-      const candidates = [...edges[0].measures.keys()].filter((position) => edges.every(({ measures }) => measures.has(position)));
-      const terminates = candidates.some((position) => {
-        // Every cycle must contain a strict edge. This is equivalent to an
-        // acyclic graph after removing all strict edges for the chosen measure.
-        const remaining = new Map<string, Set<string>>();
-        const incoming = new Map<string, number>();
-        for (const { from, to, measures } of edges) {
-          if (measures.get(position)) continue;
-          if (!incoming.has(from)) incoming.set(from, 0);
-          const targets = remaining.get(from) ?? new Set<string>();
-          if (!targets.has(to)) {
-            targets.add(to);
-            incoming.set(to, (incoming.get(to) ?? 0) + 1);
-          }
-          remaining.set(from, targets);
+      const outgoing = new Map<string, RecursiveEdge[]>();
+      for (const edge of edges) {
+        const next = outgoing.get(edge.from) ?? [];
+        next.push(edge);
+        outgoing.set(edge.from, next);
+      }
+      const paths: RecursiveEdge[] = [];
+      const seen = new Set<string>();
+      function insert(edge: RecursiveEdge): void {
+        const relations = measureKey(edge.measures);
+        const key = JSON.stringify([edge.from, edge.to, relations]);
+        if (seen.has(key)) return;
+        if (edge.from === edge.to && measureKey(compose(edge.measures, edge.measures)) === relations &&
+          ![...edge.measures].some(([target, { source, strict }]) => target === source && strict)) {
+          return invalid(edge.node, "Recursive cycle has an idempotent size-change graph without a descending parameter");
         }
-        const ready = [...incoming].filter(([, count]) => count === 0).map(([id]) => id);
-        let removed = 0;
-        while (ready.length) {
-          const from = ready.pop()!;
-          removed++;
-          for (const to of remaining.get(from) ?? []) {
-            const count = incoming.get(to)! - 1;
-            incoming.set(to, count);
-            if (count === 0) ready.push(to);
-          }
-        }
-        return removed === incoming.size;
-      });
-      if (!terminates) return invalid(edges[0].node, "Recursive cycle does not strictly decrease a common structural parameter");
+        if (seen.size >= 4096) return stop("exhausted", "Recursive size-change closure budget exhausted", edge.node.span);
+        seen.add(key);
+        paths.push(edge);
+      }
+      // Closing over one-step suffixes enumerates all nonempty paths. The
+      // size-change criterion checks every idempotent self-loop in that closure.
+      for (const edge of edges) insert(edge);
+      for (let cursor = 0; cursor < paths.length; cursor++) {
+        const path = paths[cursor];
+        for (const step of outgoing.get(path.to) ?? []) charge(step.node.span, () => insert({
+          from: path.from, to: step.to, node: step.node, measures: compose(path.measures, step.measures),
+        }));
+      }
     }
   }
   function guardedReferences(declaration: AstDeclaration): ReadonlySet<string> | undefined {

@@ -430,7 +430,7 @@ test("mutually recursive families share a structural measure", async (t) => {
   type Computed(xs:Chain) = match xs case End then Int end case case Next(tail) then Intersect(Int,Computed(tail)) end case end match end type
   type Inc(n:Int): point Int = n+1 end type
   type Count(xs:Chain) = match xs case End then 0 end case case Next(tail) then Inc(Count(tail)) end case end match end type
-  type Swap(x:Chain,y:Chain): point Int = match x case End then 0 end case case Next(tail) then Swap(y,tail) end case end match end type
+  type Swap(x:Chain,y:Chain): point Int = match x case End then 0 end case case Next(tail) then Swap(y,x) end case end match end type
   type Code: point U₀ = Quote(Int) end type`);
   const even = prepare("Even"), odd = prepare("Odd"), forward = prepare("ForwardA");
   assert.equal(even.kind, "formed");
