@@ -237,7 +237,7 @@ The runner retains all states consistent with observations, follows silent closu
 
 ### The lock
 
-Declaration references now fingerprint the typed AST rather than its token spelling. Existing declaration-bound review and evaluation records will show reference drift: evaluate and review those obligations again. Manual `readSpecificationFingerprint()` markers still track source bytes, but their format tag has also changed. Recreate stored markers after reviewing their bindings.
+Declaration references fingerprint the typed AST; manual `readSpecificationFingerprint()` markers also track source bytes. Both include the language's semantic identity schema and now use version-2 format tags. Existing markers and declaration-bound review records must be reviewed again against the current binding. Do not copy or reinterpret a previously reviewed digest.
 
 Commit `proof-obligations.lock` (format `unvibe-relation-lock-v2`; an older lock is rejected with instructions to
 delete it and review again). It stores the resolved inventory, including each obligation's declaration and the

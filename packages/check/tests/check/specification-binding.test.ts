@@ -15,11 +15,11 @@ test("explicit bindings link manual checks and workflows with revision-tagged re
   const declaration = { projectRoot, specification: "main.uv", target: ["Example", "Point"] } as const;
   const definition: CheckDefinition = { ...declaration, method: "consistency", oracle: "independent-model", scope: {} };
   const reviewedSpecificationFingerprint = await readSpecificationFingerprint(definition);
-  assert.match(reviewedSpecificationFingerprint, /^unvibe-source-v1:[0-9a-f]{64}$/);
+  assert.match(reviewedSpecificationFingerprint, /^unvibe-source-v2:[0-9a-f]{64}$/);
   let runs = 0;
   const callback = () => { runs++; };
   await check({ ...definition, reviewedSpecificationFingerprint }, callback);
-  await assert.rejects(check({ ...definition, reviewedSpecificationFingerprint: reviewedSpecificationFingerprint.replace("-v1:", "-v0:") }, callback),
+  await assert.rejects(check({ ...definition, reviewedSpecificationFingerprint: reviewedSpecificationFingerprint.replace("-v2:", "-v1:") }, callback),
     (error) => error instanceof CheckError && error.failure.stage === "definition");
   const workflow = createObligationWorkflow({ projectRoot, relations: [{ id: "rel", relation: "Manual example", obligations: [
     { id: "point", statement: "Observe the point", declaration, bindings: [{ id: "verifier", files: ["main.uv"], run: () => "passed" }] },

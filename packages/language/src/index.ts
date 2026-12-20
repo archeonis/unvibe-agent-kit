@@ -3,7 +3,7 @@ export { validateProject, type ValidationOptions } from "./frontend/validate.ts"
 export { findAstDeclaration, findAstTarget } from "./core/specification-index.ts";
 export { validateFormation } from "./runtime/formation.ts";
 export { compileDeclaration, type FormedDeclaration, type ScalarPoint, type ScalarSort, type PointSort, type PointShape, type EvaluationScope } from "./runtime/scalar.ts";
-export { CollectionPoint, type QuotedPoint, MapPoint, VariantPoint, mapPoint, variantPoint, RecordPoint, recordPoint, describeValue, isPoint, listPoint, pointsEqual, setPoint, unit, UnitValue, type Point } from "./core/values.ts";
+export { CollectionPoint, type QuotedPoint, MapPoint, VariantPoint, mapPoint, variantPoint, RecordPoint, recordPoint, describeValue, isPoint, listPoint, pointsEqual, semanticIdentityVersion, setPoint, unit, UnitValue, type Point } from "./core/values.ts";
 export { loadSpecification, parseSpecificationFile } from "./frontend/load.ts";
 export type { LoadOptions, ParseFileOptions } from "./frontend/load.ts";
 export type { AstNode, AstModule, AstDeclaration, SourceAst, Expression, Identifier, BinaryOperator, CallArgument, Field, IterationBinding, Literal, MapEntry, ModuleClause, Pattern } from "./core/ast.ts";

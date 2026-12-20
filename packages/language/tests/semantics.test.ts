@@ -477,6 +477,8 @@ test("descriptor equality normalizes lexical captures, field order and recursive
   type Greater(bound:Int) = Restricted(Int,y=>y>bound) end type
   type Same(n:Int,m:Int) = Quote(Above(n)) = Quote(Greater(m)) end type
   type MapEquality = Map(Int,k=>k) = Map(Int,i=>i) and Map(Int,k=>k) != Map(Int,i=>i+1) end type
+  type Inline = Above(5) = Restricted(Int,q=>q>5) end type
+  type SetOrder = Restricted(Int,x=>x in set[1,2,1])=Restricted(Int,x=>x in set[2,1]) end type
   type ProductEquality = product n:Int, same:n end product = product same:n, n:Int end product end type
   type A = sum End:Unit, Next:B end sum end type
   type B = sum Next:A end sum end type
@@ -490,7 +492,7 @@ test("descriptor equality normalizes lexical captures, field order and recursive
     assert.deepEqual(same.truth([n, m]), { kind: "truth", value: n === m });
     assert.deepEqual(same.truth([n, n]), { kind: "truth", value: true });
   }));
-  for (const name of ["MapEquality", "ProductEquality", "GraphEquality", "LocalEquality"]) {
+  for (const name of ["MapEquality", "ProductEquality", "GraphEquality", "LocalEquality", "Inline", "SetOrder"]) {
     const result = prepare(name);
     assert.equal(result.kind, "formed");
     assert.deepEqual(result.truth([]), { kind: "truth", value: true });
@@ -594,4 +596,38 @@ test("ranks follow quote branches, dependent containers and exact record extras"
     assert.deepEqual(stateful.member([high], recordPoint({ key: high, value: high ? quoted.value : n })), { kind: "membership", member: true });
     assert.deepEqual(stateful.member([high], recordPoint({ key: high, value: high ? n : quoted.value })), { kind: "membership", member: false });
   }));
+});
+
+
+test("linked descriptor identity includes transitive definitions, not paths or names", async (t) => {
+  const prepare = await compile(t, `type Same(a:U₀,b:U₀) = a=b end type`);
+  const same = prepare("Same");
+  assert.equal(same.kind, "formed");
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-linked-identity-"));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  async function quote(file: string, operation: string, body: string) {
+    await writeFile(join(projectRoot, file), body);
+    const spec = await loadSpecification({ projectRoot, specification: file });
+    const compiled = compileDeclaration(spec, findDeclaration(spec, operation).id);
+    assert.equal(compiled.kind, "formed");
+    const result = compiled.point([]);
+    assert.equal(result.kind, "point");
+    return result.value;
+  }
+  await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 30 }), async (limit) => {
+    const original = await quote("original.uv", "Code", `module M
+      type Bound = ${limit} end type
+      type F(x:Int) = x>Bound end type
+      type Code:U₀ = Quote(Restricted(Int,n=>F(n))) end type end module`);
+    const renamed = await quote("renamed.uv", "Code", `module Renamed
+      type Alias = ${limit} end type
+      type Body(value:Int) = value>Alias end type
+      type Code:U₀ = Quote(Restricted(Int,item=>Body(item))) end type end module`);
+    const changed = await quote("changed.uv", "Code", `module M
+      type Bound = ${limit + 1} end type
+      type F(x:Int) = x>Bound end type
+      type Code:U₀ = Quote(Restricted(Int,n=>F(n))) end type end module`);
+    assert.deepEqual(same.truth([original, renamed]), { kind: "truth", value: true });
+    assert.deepEqual(same.truth([original, changed]), { kind: "truth", value: false });
+  }), { numRuns: 20 });
 });
