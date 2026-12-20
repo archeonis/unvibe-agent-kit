@@ -1,5 +1,5 @@
-import type { AstDeclaration, CallArgument, IterationBinding } from "../core/ast.ts";
-import { SpecificationError, type Span } from "../core/model.ts";
+import type { AstDeclaration, CallArgument, Identifier, IterationBinding } from "../core/ast.ts";
+import { SpecificationError, type Span, type Symbol } from "../core/model.ts";
 import { rejectCycles, type Edge } from "./link-graph.ts";
 
 const coreNames = new Set([
@@ -8,9 +8,8 @@ const coreNames = new Set([
 ]);
 export const isCoreName = (name: string): boolean => coreNames.has(name) || /^U[₀-₉]+$/u.test(name);
 
-type Scope = ReadonlyMap<string, ((span: Span) => void) | null>;
+type Scope = ReadonlyMap<string, { id: string; dependency?: (span: Span) => void }>;
 type Reference = { segments: readonly string[]; span: Span; headSpan: Span; bareCall?: true };
-const extend = (scope: Scope, names: readonly string[]): Scope => new Map([...scope, ...names.map((name) => [name, null] as const)]);
 function distinctLabels(nodes: readonly { label: string; span: Span }[], description: string): string[] {
   const seen = new Set<string>();
   return nodes.map(({ label, span }) => {
@@ -21,12 +20,19 @@ function distinctLabels(nodes: readonly { label: string; span: Span }[], descrip
 }
 
 /** Resolve surface references directly from the typed AST, without assigning descriptor shapes. */
-export function linkMember(declaration: AstDeclaration, link: (reference: Reference) => void, noteCall?: (name: string, span: Span) => void): void {
+export function linkMember(declaration: AstDeclaration, link: (reference: Reference) => void, noteCall?: (name: string, span: Span) => void,
+  lexical?: { define(binding: Symbol): void; use(bindingId: string, span: Span): void }): void {
+  function define(name: string, span: Span) {
+    const id = JSON.stringify([declaration.id, "binding", span.start.offset]);
+    lexical?.define({ id, name, span, kind: "binding" });
+    return { id };
+  }
+  const extend = (scope: Scope, names: readonly Identifier[]): Scope => new Map([...scope, ...names.map(({ name, span }) => [name, define(name, span)] as const)]);
   function bindings(nodes: readonly IterationBinding[], scope: Scope): Scope {
     for (const binding of nodes) {
       walk(binding.source, scope);
-      if (binding.kind !== "pattern-binding") scope = extend(scope, [binding.name.name]);
-      else if (binding.pattern.payload) scope = extend(scope, [binding.pattern.payload.name]);
+      if (binding.kind !== "pattern-binding") scope = extend(scope, [binding.name]);
+      else if (binding.pattern.payload) scope = extend(scope, [binding.pattern.payload]);
     }
     return scope;
   }
@@ -37,7 +43,8 @@ export function linkMember(declaration: AstDeclaration, link: (reference: Refere
       const push = (...nodes: CallArgument[]) => { for (let i = nodes.length - 1; i >= 0; i--) pending.push([nodes[i], scope]); };
       switch (node.kind) {
         case "identifier": {
-          if (scope.has(node.name)) scope.get(node.name)?.(node.span);
+          const binding = scope.get(node.name);
+          if (binding) { lexical?.use(binding.id, node.span); binding.dependency?.(node.span); }
           else if (!isCoreName(node.name)) link({ segments: [node.name], span: node.span, headSpan: node.span });
           break;
         }
@@ -60,16 +67,16 @@ export function linkMember(declaration: AstDeclaration, link: (reference: Refere
           break;
         }
         case "index": push(node.base, node.index); break;
-        case "binder": pending.push([node.body, extend(scope, node.parameters.map(({ name }) => name))]); break;
+        case "binder": pending.push([node.body, extend(scope, node.parameters)]); break;
         case "let":
-          pending.push([node.body, extend(scope, [node.name.name])]);
+          pending.push([node.body, extend(scope, [node.name])]);
           push(node.value);
           break;
-        case "recursive": pending.push([node.body, extend(scope, [node.name.name])]); break;
+        case "recursive": pending.push([node.body, extend(scope, [node.name])]); break;
         case "match":
           walk(node.subject, scope);
           distinctLabels(node.cases.map(({ pattern }) => ({ label: pattern.tag, span: pattern.span })), "match case");
-          for (const branch of node.cases) walk(branch.body, branch.pattern.payload ? extend(scope, [branch.pattern.payload.name]) : scope);
+          for (const branch of node.cases) walk(branch.body, branch.pattern.payload ? extend(scope, [branch.pattern.payload]) : scope);
           break;
         case "forall": case "exists": pending.push([node.body, bindings(node.bindings, scope)]); break;
         case "collect": {
@@ -86,12 +93,13 @@ export function linkMember(declaration: AstDeclaration, link: (reference: Refere
           push(...node.fields.map(({ value }) => value));
           break;
         case "product": {
-          const names = distinctLabels(node.fields.map(({ label, labelSpan }) => ({ label, span: labelSpan })), "product field");
+          distinctLabels(node.fields.map(({ label, labelSpan }) => ({ label, span: labelSpan })), "product field");
+          const fields = node.fields.map(({ label, labelSpan }) => [label, define(label, labelSpan)] as const);
           const dependencies = new Map<string, Edge[]>();
           for (const field of node.fields) {
             const edges: Edge[] = [];
             const nested = new Map(scope);
-            for (const name of names) nested.set(name, (span) => edges.push({ targetId: name, span }));
+            for (const [name, binding] of fields) nested.set(name, { ...binding, dependency: (span) => edges.push({ targetId: name, span }) });
             walk(field.value, nested);
             dependencies.set(field.label, edges);
           }
@@ -106,7 +114,7 @@ export function linkMember(declaration: AstDeclaration, link: (reference: Refere
   let scope: Scope = new Map();
   for (const parameter of declaration.parameters) {
     walk(parameter.domain, scope);
-    scope = extend(scope, [parameter.name.name]);
+    scope = extend(scope, [parameter.name]);
   }
   if (declaration.result) walk(declaration.result.domain, scope);
   walk(declaration.body, scope);

@@ -49,6 +49,7 @@ export type FormedDeclaration = Readonly<{
   verifyAnnotation(args: readonly Point[]): Judgment<{ kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
+  quote(args: readonly Point[]): Judgment<{ kind: "point"; value: QuotedPoint }>;
   accepts(args: readonly Point[], value: Point): Judgment<{ kind: "membership"; member: boolean }>;
   member(args: readonly Point[], value: Point): Judgment<{ kind: "membership"; member: boolean }>;
   truth(args: readonly Point[]): Judgment<{ kind: "truth"; value: boolean }>;
@@ -171,6 +172,12 @@ function computeDescriptorLevel(value: Descriptor, graph: Set<symbol>): bigint {
     if (part) level = max(level, descriptorLevel(part, graph));
   }
   return level;
+}
+function quoteDescriptor(descriptor: Descriptor, shape: DescriptorShape): QuotedPoint {
+  const identity = shape.comparable ? () => frameKey(semanticIdentityVersion, [descriptorKey(descriptor)]) : undefined;
+  const value = new QuotedPoint(descriptorLevel(descriptor), identity);
+  quotedDescriptors.set(value, { descriptor, shape });
+  return value;
 }
 function frameKey(tag: string, parts: readonly string[]): string {
   let length = tag.length;
@@ -1386,13 +1393,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     if (name === "Quote" || name === "El") {
       if (args.length !== 1) return invalid(node, `${name} requires one argument`);
       const input = argument(args[0]);
-      if (name === "Quote") return plan(node, "Quote", true, input.comparable, (env) => {
-        const descriptor = input.evaluate(env);
-        const identity = input.comparable ? () => frameKey(semanticIdentityVersion, [descriptorKey(descriptor)]) : undefined;
-        const value = new QuotedPoint(descriptorLevel(descriptor), identity);
-        quotedDescriptors.set(value, { descriptor, shape: input });
-        return point(value);
-      }, undefined, undefined, undefined, input);
+      if (name === "Quote") return plan(node, "Quote", true, input.comparable,
+        (env) => point(quoteDescriptor(input.evaluate(env), input)), undefined, undefined, undefined, input);
       requirePoint(args[0], input, "Quote");
       const rankLimit = input.universe ?? (input.ceiling !== undefined && input.ceiling > 0n ? input.ceiling - 1n : undefined);
       const shape = input.quoted ?? (rankLimit !== undefined ? { bound: "Dynamic" as const, point: false, comparable: true, ceiling: rankLimit } : undefined);
@@ -1722,6 +1724,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         requirePoint(node, body);
         return { kind: "point", value: actual(node, body.evaluate(admitted(args))) };
       }),
+      quote: (args) => attempt(() => ({ kind: "point", value: quoteDescriptor(body.evaluate(admitted(args)), body) })),
       accepts: (args, value) => attempt(() => {
         if (!result || annotationKind !== "point") return invalid(node, "No point contract was declared");
         if (!sortOf(value)) return stop("evaluation-error", "Expected a point observation", node.span);
