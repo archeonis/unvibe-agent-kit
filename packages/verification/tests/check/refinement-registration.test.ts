@@ -91,3 +91,32 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   const bad = { ...claim, arguments: [...claim.arguments.slice(0, 4), { kind: "point", value: swapped } as const] };
   assert.throws(() => uv.refinement({ id: "orientation", abstract: { kind: "model", descriptor: ref("Left") }, concrete, claim: bad, evidenceSlots: [] }), { code: "correspondence" });
 });
+
+test("refinement cannot discard a recursive point premise when quoting an endpoint", async () => {
+  const policy = { digest: "recursive-premise", verifierId: "fixture", verifierDigest: "revision", requiredCoverage: "complete", allowScopedProof: true, acceptedArtifactAdapters: [] } as const;
+  const runtime = createUnvibe({ policies: [{ policy }] });
+  const { unit, variantPoint, verifySelection } = await import("@archeonis/unvibe-language");
+  const argument = variantPoint("Next", variantPoint("End", unit));
+  for (const base of [0, 1]) {
+    const loaded = await runtime.load({ roots: [{ id: "premise.uv", text: `import "./refinement.uv"
+      module M requires Refinement.* end requires
+        type Sum = recursive X . sum End:Unit, Next:X end sum end type
+        type Allowed = Int end type
+        type Count(x:Sum):point Restricted(Int,i=>i>0) = match x case End then ${base} end case
+          case Next(tail) then 1+Count(tail) end case end match end type
+      end module` }], resolver });
+    assert.equal(loaded.status, "loaded");
+    const model = loaded.model.digest;
+    const abstract = { kind: "model", descriptor: { model, symbol: {module:"M",name:"Allowed"}, arguments:[] } } as const;
+    const concrete = { kind: "model", descriptor: { model, symbol: {module:"M",name:"Count"}, arguments:[argument] } } as const;
+    const registered = runtime.refinement({ id: `count-${base}`, abstract, concrete, claim: {model, family:{module:"Refinement", name:"Included"}, arguments:[
+      {kind:"quote",endpoint:"abstract"}, {kind:"quote",endpoint:"concrete"},
+    ]}, evidenceSlots:[] });
+    const scope = { carrier: setPoint([1n,2n]) };
+    const direct = verifySelection(loaded.model.specification, {target:"M.Count",judgment:"point-contract",args:[argument],scope});
+    const observed = await runtime.verify(registered, {plan:{kind:"complete-finite",inputs:[],scope},policy});
+    assert.equal(direct.status, base ? "verified" : "incomplete");
+    assert.equal(observed.status, direct.status);
+    if (observed.status === "verified") assert.deepEqual(observed.evidence.prerequisites, direct.prerequisites);
+  }
+});

@@ -1,11 +1,11 @@
 import { selectDeclaration, type DeclarationTarget } from "../frontend/resolve.ts";
 import type { Specification } from "../core/model.ts";
-import { compileDeclaration, identifyScope, type EvaluationScope, type ScopeEvidence, type AnnotationPrerequisite } from "./scalar.ts";
+import { compileDeclaration, identifyScope, withAnnotationPrerequisites, type EvaluationScope, type ScopeEvidence, type AnnotationPrerequisite } from "./scalar.ts";
 import { describeValue, type Point } from "../core/values.ts";
 import type { SemanticDiagnostic } from "../core/diagnostics.ts";
 
 /** Bump when selected-judgment behavior changes, independent of point encoding. */
-export const semanticEvaluatorRevision = "unvibe-evaluator-v8";
+export const semanticEvaluatorRevision = "unvibe-evaluator-v9";
 
 export type VerificationSelection = Readonly<{
   target: DeclarationTarget;
@@ -36,28 +36,29 @@ export function verifySelection(spec: Specification, selection: VerificationSele
       : diagnostic.kind === "incomplete" || diagnostic.kind === "exhausted" || diagnostic.kind === "unsupported" ? "incomplete"
       : diagnostic.kind === "execution-fault" ? "fault" : "invalid" });
   const prerequisites = new Map<string, AnnotationPrerequisite>();
-  const formed = compileDeclaration(spec, target.id, undefined, scope, { onAcceptedPrerequisite: (premise) => {
-    prerequisites.set(JSON.stringify(premise), premise);
-  } });
-  if (formed.kind !== "formed") return failure(formed);
-  const report = (passed: boolean, evidence?: ScopeEvidence, observation?: string): VerificationReport => ({ ...base,
-    status: passed ? "verified" : "refuted", ...(evidence ? { scope: evidence } : {}), ...(observation !== undefined ? { observation } : {}), ...(prerequisites.size ? { prerequisites: [...prerequisites.values()] } : {}) });
-  if (judgment === "inhabitation") {
-    const result = formed.inhabits(args);
-    return result.kind === "inhabitation" ? report(result.inhabited, result.scope) : failure(result);
+  return withAnnotationPrerequisites((premise) => { prerequisites.set(JSON.stringify(premise), premise); }, evaluate);
+  function evaluate(): VerificationReport {
+    const formed = compileDeclaration(spec, target.id, undefined, scope);
+    if (formed.kind !== "formed") return failure(formed);
+    const report = (passed: boolean, evidence?: ScopeEvidence, observation?: string): VerificationReport => ({ ...base,
+      status: passed ? "verified" : "refuted", ...(evidence ? { scope: evidence } : {}), ...(observation !== undefined ? { observation } : {}), ...(prerequisites.size ? { prerequisites: [...prerequisites.values()] } : {}) });
+    if (judgment === "inhabitation") {
+      const result = formed.inhabits(args);
+      return result.kind === "inhabitation" ? report(result.inhabited, result.scope) : failure(result);
+    }
+    if (scope?.completeness === "incomplete") return failure({ kind: "incomplete", reason: "The declared carrier is incomplete", span: target.syntax.span });
+    let evidence: ScopeEvidence | undefined;
+    try { if (scope) evidence = identifyScope(scope); }
+    catch { return failure({ kind: "evaluation-error", reason: "Cannot identify the selected scope", span: target.syntax.span }); }
+    if (judgment === "truth") {
+      const result = formed.truth(args);
+      return result.kind === "truth" ? report(result.value, evidence) : failure(result);
+    }
+    const annotationKind = judgment === "point-contract" ? "point" : "inclusion";
+    if (formed.annotationKind !== annotationKind) return failure({ kind: "invalid-model", reason: `Selection requires a ${annotationKind} result annotation`, span: target.syntax.span });
+    const result = formed.verifyAnnotation(args);
+    if (result.kind !== "contract") return failure(result);
+    const observed = result.witness !== undefined ? result.witness : result.observation;
+    return report(result.satisfied, evidence, observed !== undefined ? describeValue(observed) : undefined);
   }
-  if (scope?.completeness === "incomplete") return failure({ kind: "incomplete", reason: "The declared carrier is incomplete", span: target.syntax.span });
-  let evidence: ScopeEvidence | undefined;
-  try { if (scope) evidence = identifyScope(scope); }
-  catch { return failure({ kind: "evaluation-error", reason: "Cannot identify the selected scope", span: target.syntax.span }); }
-  if (judgment === "truth") {
-    const result = formed.truth(args);
-    return result.kind === "truth" ? report(result.value, evidence) : failure(result);
-  }
-  const annotationKind = judgment === "point-contract" ? "point" : "inclusion";
-  if (formed.annotationKind !== annotationKind) return failure({ kind: "invalid-model", reason: `Selection requires a ${annotationKind} result annotation`, span: target.syntax.span });
-  const result = formed.verifyAnnotation(args);
-  if (result.kind !== "contract") return failure(result);
-  const observed = result.witness !== undefined ? result.witness : result.observation;
-  return report(result.satisfied, evidence, observed !== undefined ? describeValue(observed) : undefined);
 }
