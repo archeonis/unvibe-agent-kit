@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
-import { describeValue, unit, type ScalarPoint, type ScalarSort } from "@archeonis/unvibe-language";
-import { createPointOracle, OracleError, type OracleOptions } from "../specification/point-oracle.ts";
+import { CollectionPoint, describeValue, listPoint, setPoint, unit, type Point, type ScalarSort, type ScalarPoint } from "@archeonis/unvibe-language";
+import { createPointOracle, OracleError, type OracleOptions, type PointOracle } from "../specification/point-oracle.ts";
 
 export type PropertyTestOptions = OracleOptions & Readonly<{
   implementation: (...args: never[]) => unknown;
   numbers?: boolean;
-  input?: (point: ScalarPoint, index: number) => unknown;
-  output?: (observed: unknown) => ScalarPoint;
+  input?: (point: Point, index: number) => unknown;
+  output?: (observed: unknown) => Point;
   runs?: number;
   seed?: number;
   bounds?: Readonly<{ min: bigint; max: bigint }>;
   samples?: number;
 }>;
 
-function arbitrary(sort: ScalarSort, bounds: { min: bigint; max: bigint }): fc.Arbitrary<ScalarPoint> {
+function scalarArbitrary(sort: ScalarSort, bounds: { min: bigint; max: bigint }): fc.Arbitrary<ScalarPoint> {
   switch (sort) {
     case "Int": return fc.bigInt(bounds);
     case "Bool": return fc.boolean();
@@ -23,18 +23,37 @@ function arbitrary(sort: ScalarSort, bounds: { min: bigint; max: bigint }): fc.A
     case "Unit": return fc.constant(unit);
   }
 }
-function encode(value: ScalarPoint, numbers: boolean): unknown {
+function arbitrary(parameter: PointOracle["parameters"][number], bounds: { min: bigint; max: bigint }): fc.Arbitrary<Point> {
+  const { sort, elementSort } = parameter;
+  if (sort !== "List" && sort !== "Set") return scalarArbitrary(sort, bounds);
+  const construct = sort === "Set" ? setPoint : listPoint;
+  if (elementSort === "Never") return fc.constant(construct([]));
+  if (!elementSort) throw new OracleError(`Cannot sample ${sort} without a scalar element sort`);
+  const elements = scalarArbitrary(elementSort, bounds);
+  return (sort === "Set" ? fc.uniqueArray(elements, { maxLength: 8 }) : fc.array(elements, { maxLength: 8 })).map<Point>((items) => construct(items));
+}
+function encode(value: Point, numbers: boolean): unknown {
+  if (value instanceof CollectionPoint) {
+    const items = value.items.map((item) => encode(item, numbers));
+    return value.sort === "Set" ? new Set(items) : items;
+  }
   if (value === unit) return undefined;
   if (!numbers || typeof value !== "bigint") return value;
   const converted = Number(value);
   if (!Number.isSafeInteger(converted)) throw new OracleError(`Cannot map Int to a safe number: ${value}`);
   return converted;
 }
-function decode(value: unknown, numbers: boolean): ScalarPoint {
+function decodeScalar(value: unknown, numbers: boolean): ScalarPoint {
   if (value === undefined) return unit;
   if (value === null || typeof value === "string" || typeof value === "boolean" || (!numbers && typeof value === "bigint")) return value;
   if (numbers && typeof value === "number" && Number.isSafeInteger(value)) return BigInt(value);
   throw new OracleError("The result is not a scalar point in the selected host encoding");
+}
+
+function decode(value: unknown, numbers: boolean): Point {
+  if (Array.isArray(value)) return listPoint([...value].map((item) => decodeScalar(item, numbers)));
+  if (value instanceof Set) return setPoint([...value].map((item) => decodeScalar(item, numbers)));
+  return decodeScalar(value, numbers);
 }
 
 /** Test an implementation against the independent point oracle, sampling only admitted argument tuples. */
@@ -47,8 +66,8 @@ export async function propertyTest(options: PropertyTestOptions): Promise<void> 
   }
   if (numbers && (options.input || options.output)) throw new TypeError("Use either numbers or custom input and output mappings");
   const oracle = await createPointOracle(options);
-  const parameters = oracle.parameters.map(({ sort }) => arbitrary(sort, bounds));
-  const tuples = parameters.length ? fc.tuple(...parameters) : fc.constant([] as ScalarPoint[]);
+  const parameters = oracle.parameters.map((parameter) => arbitrary(parameter, bounds));
+  const tuples = parameters.length ? fc.tuple(...parameters) : fc.constant([] as Point[]);
   const mapping = <T>(work: () => T): T => {
     try { return work(); } catch (error) { throw new OracleError("Could not map a host observation", { cause: error }); }
   };

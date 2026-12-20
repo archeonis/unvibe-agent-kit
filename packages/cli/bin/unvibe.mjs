@@ -41,7 +41,7 @@ try {
           console.error(`${span.file}:${span.start.line}:${span.start.column}: ${kind}: ${reason}`);
         }
         if (diagnostics.length) throw new Error(`formation incomplete: ${formed} formed, ${diagnostics.length} diagnostic(s).`);
-        console.log(`Formed ${formed} declaration(s) in the scalar fragment (contracts and claims not evaluated).`);
+        console.log(`Formed ${formed} declaration(s) in the supported fragment (contracts and claims not evaluated).`);
       } else {
         const checks = "syntax, linkage and structural checks only";
         console.log(`Validated ${graph.entries.length} specification entr${graph.entries.length === 1 ? "y" : "ies"} (${checks}).`);

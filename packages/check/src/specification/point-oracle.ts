@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
-import { compileDeclaration, describeValue, loadSpecification, findAstDeclaration, selectDeclaration,
-  type DeclarationTarget, type SemanticDiagnostic, type FormedDeclaration, type ScalarPoint } from "@archeonis/unvibe-language";
+import { compileDeclaration, describeValue, pointsEqual, loadSpecification, findAstDeclaration, selectDeclaration,
+  type DeclarationTarget, type SemanticDiagnostic, type FormedDeclaration, type Point } from "@archeonis/unvibe-language";
 
 export type OracleOptions = Readonly<{
   projectRoot?: string;
@@ -18,10 +18,10 @@ export type PointOracle = Readonly<{
   name: string;
   parameters: FormedDeclaration["parameters"];
   resultSort: NonNullable<FormedDeclaration["resultSort"]>;
-  admits(args: readonly ScalarPoint[]): boolean;
-  accepts(args: readonly ScalarPoint[], observed: ScalarPoint): boolean;
-  expected(args: readonly ScalarPoint[]): ScalarPoint;
-  judge(args: readonly ScalarPoint[], observed: ScalarPoint): Verdict;
+  admits(args: readonly Point[]): boolean;
+  accepts(args: readonly Point[], observed: Point): boolean;
+  expected(args: readonly Point[]): Point;
+  judge(args: readonly Point[], observed: Point): Verdict;
 }>;
 
 function diagnostic(error: SemanticDiagnostic): OracleError {
@@ -33,7 +33,7 @@ function unwrap<T extends { kind: string }>(result: T | SemanticDiagnostic): T {
   return result;
 }
 
-/** Derive an exact oracle for a point contract in the executable scalar fragment. */
+/** Derive an exact oracle for a point contract in the executable fragment. */
 export async function createPointOracle(options: OracleOptions): Promise<PointOracle> {
   const projectRoot = resolve(options.projectRoot ?? process.cwd());
   const spec = await loadSpecification({ ...options, projectRoot });
@@ -45,7 +45,7 @@ export async function createPointOracle(options: OracleOptions): Promise<PointOr
   const formed = compileDeclaration(spec, target.id);
   if (formed.kind !== "formed") throw diagnostic(formed);
   const { resultSort, parameters } = formed;
-  if (resultSort === undefined) throw new OracleError(`${name}: missing scalar result domain`);
+  if (resultSort === undefined) throw new OracleError(`${name}: missing result domain`);
   const admits: PointOracle["admits"] = (args) => unwrap(formed.admits(args)).admitted;
   const accepts: PointOracle["accepts"] = (args, value) => unwrap(formed.accepts(args, value)).member;
   const expected: PointOracle["expected"] = (args) => {
@@ -58,7 +58,7 @@ export async function createPointOracle(options: OracleOptions): Promise<PointOr
     judge(args, observation) {
       const point = expected(args);
       if (!accepts(args, observation)) return { ok: false, reason: `the result ${describeValue(observation)} does not belong to the result domain` };
-      if (point !== observation) return { ok: false, reason: `the result ${describeValue(observation)} differs from the specification's ${describeValue(point)}` };
+      if (!pointsEqual(point, observation)) return { ok: false, reason: `the result ${describeValue(observation)} differs from the specification's ${describeValue(point)}` };
       return { ok: true };
     },
   };
