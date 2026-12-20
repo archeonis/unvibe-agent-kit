@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { allocate, allocateWithoutAvailability } from "./fixtures/checkout/allocation.mjs";
 import { Checkout, IgnoreReleaseCheckout, Inventory } from "./fixtures/checkout/checkout.mjs";
 import { Wallet, OverdraftWallet } from "./fixtures/wallet/wallet.mjs";
-import { compileV8Declaration, loadSpecification, selectDeclaration } from "@archeonis/unvibe-language";
+import { compileV8Declaration, findAstDeclaration, loadSpecification, selectDeclaration } from "@archeonis/unvibe-language";
 
 const root = fileURLToPath(new URL("./fixtures/architecture/", import.meta.url));
 async function loadFixture(path) {
@@ -136,10 +135,17 @@ test("contradictory canonical restriction: clause argument and bounded execution
   const path = "models/spec/contradiction.uv";
   const spec = await loadFixture(path);
   const { target } = selectDeclaration(spec, ["Contradiction", "Impossible"]);
-  const { start, end } = target.syntax.span;
-  const source = await readFile(new URL(`./fixtures/${path}`, import.meta.url), "utf8");
-  // Independently: x > 10 implies x >= 11; x < 5 implies x <= 4. No exact integer satisfies both.
-  assert.match(source.slice(start.offset, end.offset), /Restricted\(Int, x => x > 10 and x < 5\)/);
+  const { body } = findAstDeclaration(spec, target.id);
+  assert.equal(body.kind, "call");
+  const [base, restriction] = body.arguments;
+  assert.equal(base.kind, "identifier");
+  assert.equal(base.name, "Int");
+  assert.equal(restriction.kind, "binder");
+  // Independently: x > 10 implies x >= 11; x < 5 implies x <= 4.
+  const condition = restriction.body;
+  assert.equal(condition.operator, "and");
+  assert.deepEqual([condition.left, condition.right].map(({ operator, left, right }) => [operator, left.name, right.digits]),
+    [[">", "x", "10"], ["<", "x", "5"]]);
   const candidates = [[-1n], [4n], [5n], [10n], [11n], [2n ** 80n]];
   const checker = oracle(spec, "Contradiction", "Impossible");
   for (const [value] of candidates) assert.deepEqual(checker.member([], value), { kind: "membership", member: false });

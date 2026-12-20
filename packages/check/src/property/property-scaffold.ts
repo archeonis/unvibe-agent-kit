@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
-import { compileV8Declaration, loadSpecification, rules } from "@archeonis/unvibe-language";
+import { compileV8Declaration, loadSpecification } from "@archeonis/unvibe-language";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import type { AnnotatedSettings } from "../discovery/annotated-obligations.ts";
 
@@ -38,10 +38,10 @@ export async function scaffoldPropertyTest(options: PropertyScaffoldOptions): Pr
   const moduleSources = new Map(Object.entries(options.moduleSources ?? {}));
   const model = await loadSpecification({ projectRoot: root, specification: entries, moduleSources });
   const entry = new Set(model.entries);
-  const found = model.files.filter(({ path }) => entry.has(path)).flatMap(({ declarations }) => declarations)
-    .find((declaration) => declaration.kind !== "module" && declaration.segments.join(".") === options.declaration);
+  const found = model.files.filter(({ path }) => entry.has(path)).flatMap(({ ast }) => ast.modules)
+    .find(({ name }) => name.name === names[0])?.declarations.find(({ name }) => name.name === names[1]);
   if (!found) throw new Error(`${options.declaration} is not declared in the specification entries`);
-  if (!rules(found.syntax, "valueExpression").length) throw new Error(`${options.declaration} has no point contract`);
+  if (!found.result) throw new Error(`${options.declaration} has no point contract`);
   const compiled = compileV8Declaration(model, found.id);
   if (compiled.kind !== "formed") throw new Error(`${options.declaration}: ${compiled.kind}: ${compiled.reason}`);
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { check, CheckError, compileV8Declaration, findDeclaration, loadSpecification, type CheckCallback, type CheckDefinition, type CheckObservations, type SyntaxNode } from "@archeonis/unvibe-check";
+import { check, CheckError, compileV8Declaration, findDeclaration, loadSpecification, type CheckCallback, type CheckDefinition, type CheckObservations } from "@archeonis/unvibe-check";
 import fc from "fast-check";
 import { admit, baselineAdmit, makeQueue } from "../examples/queue.ts";
 
@@ -15,15 +15,14 @@ const definition = {
   oracle: "independent-model",
 } satisfies CheckDefinition;
 
-function leaves(node: SyntaxNode): string[] {
-  return node.kind === "token" ? [node.text] : node.children.flatMap(leaves);
-}
-
 function observesBoundary(realization: typeof admit): CheckObservations {
   return {
     expected: () => false, // Directly derived from the exclusive bound at 5.
-    specification: ({ spec, target }) => {
-      assert.deepEqual(leaves(target.syntax), ["type", "Admit", "(", "input", ":", "Int", ")", "=", "input", "belongs", "to", "Bounds", ".", "Size", "end", "type"]);
+    specification: ({ spec, targetAst }) => {
+      assert.equal(targetAst.kind, "type");
+      assert.equal(targetAst.name.name, "Admit");
+      assert.equal(targetAst.body.kind, "binary");
+      assert.equal(targetAst.body.operator, "belongs to");
       const result = deriveSizeOracle(spec, findDeclaration(spec, ["Bounds", "Size"]).id).member([], 5n);
       assert.equal(result.kind, "membership");
       return result.member;
@@ -124,11 +123,15 @@ test("model: compare sampled push traces against a four-slot reference queue", a
 });
 
 test("metric: measure bytes, including the newline, against the declared limit", async () => {
-  const underBudget = (relativePath: string): CheckCallback => async ({ target }) => {
-    const syntax = leaves(target.syntax);
-    const bound = syntax[10];
-    assert.match(bound, /^\d+$/);
-    assert.deepEqual(syntax, ["type", "ByteBudget", "(", "bytes", ":", "Int", ")", "=", "bytes", "<=", bound, "end", "type"]);
+  const underBudget = (relativePath: string): CheckCallback => async ({ targetAst }) => {
+    assert.equal(targetAst.kind, "type");
+    const { body } = targetAst;
+    assert.equal(body.kind, "binary");
+    assert.equal(body.operator, "<=");
+    assert.equal(body.left.kind, "identifier");
+    assert.equal(body.left.name, "bytes");
+    assert.equal(body.right.kind, "integer");
+    const bound = body.right.digits;
     const bytes = await readFile(new URL(relativePath, import.meta.url));
     assert.ok(BigInt(bytes.length) <= BigInt(bound), "artifact exceeds declared byte budget");
   };

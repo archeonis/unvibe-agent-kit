@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { compileV8Declaration, describeValue, loadSpecification, rules, selectDeclaration,
+import { compileV8Declaration, describeValue, loadSpecification, findAstDeclaration, selectDeclaration,
   type DeclarationTarget, type SemanticDiagnostic, type V8FormedDeclaration, type V8ScalarPoint } from "@archeonis/unvibe-language";
 
 export type OracleOptions = Readonly<{
@@ -39,7 +39,7 @@ export async function createV8PointOracle(options: OracleOptions): Promise<V8Poi
   const spec = await loadSpecification({ ...options, projectRoot });
   const { target } = selectDeclaration(spec, options.declaration, options.entry);
   const name = target.segments.join(".");
-  if (target.kind !== "type" || !rules(target.syntax, "valueExpression").length) {
+  if (!findAstDeclaration(spec, target.id)?.result) {
     throw new OracleError(`${name}: a v8 point oracle requires an explicit point contract`);
   }
   const formed = compileV8Declaration(spec, target.id);

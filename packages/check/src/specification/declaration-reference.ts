@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import { loadSpecification, rules, selectDeclaration, type Declaration, type Specification, type SyntaxNode } from "@archeonis/unvibe-language";
+import { loadSpecification, selectDeclaration, findAstDeclaration, type AstDeclaration, type Declaration, type Specification } from "@archeonis/unvibe-language";
+import { renderExpression } from "./render-expression.ts";
 import type { SpecificationBinding } from "./specification-fingerprint.ts";
 
 /** A selected canonical declaration that an obligation refers to. */
@@ -16,39 +17,31 @@ export type ResolvedDeclaration = Readonly<{
   comparison: string;
 }>;
 
-const render = (node: SyntaxNode): string => node.kind === "token" ? node.text : node.children.map(render).join(" ");
-const flatten = (node: SyntaxNode): string[] => node.kind === "token" ? [node.text] : node.children.flatMap(flatten);
-
-function body(declaration: Declaration, rule: string): string {
-  const [node] = rules(declaration.syntax, rule);
-  return node ? render(node) : "";
+/** Describe the reference without depending on source formatting. */
+export function describeComparison(declaration: AstDeclaration): string {
+  return `Compare the observation against the descriptor ${declaration.name.name} = ${renderExpression(declaration.body)} using the supplied verifier.`;
 }
 
-/** Describe what comparing an artifact with this declaration means, using only the declaration's own source. */
-export function describeComparison(declaration: Declaration): string {
-  if (declaration.kind === "module") throw new TypeError(`Cannot compare a module: ${declaration.id}`);
-  return `Compare the observation against the descriptor ${declaration.name} = ${body(declaration, "expression")} using the supplied verifier.`;
-}
-
-function fingerprintDeclaration(spec: Specification, target: Declaration): string {
-  const format = "uv8-declaration-v1";
-  const declarations = new Map(spec.files.flatMap((file) => file.declarations).map((declaration) => [declaration.id, declaration]));
-  const closure = new Map<string, Declaration>();
+function fingerprintDeclaration(spec: Specification, target: AstDeclaration): string {
+  const format = "uv8-declaration-ast-v1";
+  const declarations = new Map(spec.files.flatMap(({ ast }) => ast.modules.flatMap(({ declarations }) =>
+    declarations.map((declaration) => [declaration.id, declaration] as const))));
+  const closure = new Map<string, AstDeclaration>();
   const pending = [target];
   while (pending.length) {
     const declaration = pending.pop()!;
     if (closure.has(declaration.id)) continue;
     closure.set(declaration.id, declaration);
-    const { file, start, end } = declaration.syntax.span;
+    const { file, start, end } = declaration.span;
     for (const reference of spec.references) {
       const inside = reference.span.file === file && reference.span.start.offset >= start.offset && reference.span.end.offset <= end.offset;
       const referenced = inside ? declarations.get(reference.targetId) : undefined;
       if (referenced && !closure.has(referenced.id)) pending.push(referenced);
     }
   }
-  const entries = [...closure.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-    .map((declaration) => [declaration.id, declaration.kind, declaration.description ?? null, flatten(declaration.syntax)]);
-  return `${format}:${createHash("sha256").update(JSON.stringify([format, target.id, entries])).digest("hex")}`;
+  const entries = [...closure.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const canonical = JSON.stringify([format, target.id, entries], (key, value) => key === "span" || key === "labelSpan" ? undefined : value);
+  return `${format}:${createHash("sha256").update(canonical).digest("hex")}`;
 }
 
 /** Load once per specification selection, then resolve any number of declarations from it. */
@@ -63,8 +56,10 @@ export function createDeclarationResolver() {
     const spec = await loaded.get(key)!;
     const { entry, target } = selectDeclaration(spec, reference.target, reference.entry);
     if (target.kind === "module") throw new TypeError(`Obligations cannot target module ${target.id}`);
-    const comparison = describeComparison(target);
+    const declaration = findAstDeclaration(spec, target.id);
+    if (!declaration) throw new TypeError(`Missing AST declaration ${target.id}`);
+    const comparison = describeComparison(declaration);
     return { entry, id: target.id, name: target.segments.join("."), kind: target.kind,
-      fingerprint: fingerprintDeclaration(spec, target), comparison };
+      fingerprint: fingerprintDeclaration(spec, declaration), comparison };
   };
 }

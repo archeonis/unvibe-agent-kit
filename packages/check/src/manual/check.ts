@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { loadSpecification, selectDeclaration, type Declaration, type DeclarationSelection, type Specification } from "@archeonis/unvibe-language";
+import { findAstTarget, loadSpecification, selectDeclaration, type AstDeclaration, type AstModule, type Declaration, type DeclarationSelection, type Specification } from "@archeonis/unvibe-language";
 import { observed, type CheckObservation } from "../core/observation.ts";
 import { fingerprintSelection, isSpecificationFingerprint, type SpecificationBinding } from "../specification/specification-fingerprint.ts";
 
@@ -30,7 +30,7 @@ export type CheckDefinition = SpecificationBinding & ClaimMetadata & Readonly<{
   reviewedSpecificationFingerprint?: string;
 }>;
 
-export type CheckContext = Readonly<{ spec: Specification; target: Declaration }>;
+export type CheckContext = Readonly<{ spec: Specification; target: Declaration; targetAst: AstDeclaration | AstModule }>;
 export type CheckCallback = (context: CheckContext) => void | Promise<void>;
 type Observation = (context: CheckContext) => CheckObservation | Promise<CheckObservation>;
 export type CheckObservations = Readonly<{
@@ -143,6 +143,7 @@ export async function check(definition: CheckDefinition, predicate: CheckCallbac
     throw fail({ kind: "setup", stage: "load" }, error);
   }
   let selection: DeclarationSelection;
+  let targetAst: CheckContext["targetAst"];
   let currentFingerprint: string | undefined;
   try {
     // A loader may update the caller's selection. Preserve the baseline
@@ -150,6 +151,9 @@ export async function check(definition: CheckDefinition, predicate: CheckCallbac
     const target = definition.target;
     details = { ...details, target };
     selection = selectDeclaration(spec, target, definition.entry);
+    const ast = findAstTarget(spec, selection.target.id);
+    if (!ast) throw new TypeError(`Missing AST target ${selection.target.id}`);
+    targetAst = ast;
     if (reviewedFingerprint !== undefined) currentFingerprint = fingerprintSelection(spec, selection);
   } catch (error) {
     throw fail({ kind: "setup", stage: "selection" }, error);
@@ -160,7 +164,7 @@ export async function check(definition: CheckDefinition, predicate: CheckCallbac
     throw fail({ kind: "setup", stage: "freshness", entry, targetId, reviewedFingerprint, currentFingerprint },
       new Error(`Specification changed for ${targetId} from ${JSON.stringify(entry)} (reviewed ${reviewedFingerprint}, current ${currentFingerprint}). Review the test against the current specification before updating the marker.`));
   }
-  const context = { spec, target };
+  const context = { spec, target, targetAst };
   let report: ((outcome: CheckReport["outcome"]) => void | Promise<void>) | undefined;
   try {
     const onReport = options.onReport;

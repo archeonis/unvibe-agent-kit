@@ -62,7 +62,7 @@ Await the check inside the test and run it with the project's test command
 (or `node --test` for Node tests). Use a callback when the test can assert behavior directly. Use structured
 observations to compare an independent expectation to the implementation and,
 optionally, a projection from the loaded specification. Each callback receives
-`{ spec, target }`. The callback can ignore both: `check` does not interpret the selected model or validate the assertions. A regression requires a nonempty `regressionId`. For a nondeterministic result, use a native assertion such as `assert.ok(permitted.has(await observeActual()))` inside the callback instead of choosing one expected outcome. An unsupported observation must throw or be recorded explicitly by the runner, not silently return from the callback.
+`{ spec, targetAst, target }`. Use `targetAst` for the typed declaration or module. `target` retains the source-oriented view for tools that need concrete syntax. The callback may ignore the model: `check` does not interpret the selected model or validate the assertions. A regression requires a nonempty `regressionId`. For a nondeterministic result, use a native assertion such as `assert.ok(permitted.has(await observeActual()))` inside the callback instead of choosing one expected outcome. An unsupported observation must throw or be recorded explicitly by the runner, not silently return from the callback.
 
 For multiple roots, pass an array as `specification` and name the canonical
 project-relative `entry` to select from. Pass `moduleSources` as a
@@ -223,13 +223,15 @@ oracle.accepts([3n, 5n], 8n);
 oracle.judge([3n, 5n], 8n);
 ```
 
-The oracle checks dependent parameter domains, exact point computation and actual result membership. A specification that cannot be evaluated or whose own point violates its annotation raises `OracleError`, not an implementation violation.
+The oracle consumes the typed AST and checks dependent parameter domains, exact point computation and actual result membership. A specification that cannot be evaluated or whose own point violates its annotation raises `OracleError`, not an implementation violation.
 
 ### Tests derived from the specification
 
 `unvibe obligations scaffold Accounts.Deposit --implementation src/deposit.ts#deposit --numbers` writes an annotated test without overwriting existing files. The generated `propertyTest` uses fast-check to sample admitted argument tuples and shrink counterexamples. By default, `Int` uses `bigint`; `numbers: true` opts into safe JS integers. Custom `input` and `output` mappings can replace the default encoding. A property with no admitted sample, an unsupported descriptor, or an incompatible host representation is inconclusive, never corroborating evidence. The executable subset is [scalar](../language/SEMANTICS.md); general descriptors still need independent handwritten verifiers.
 
 ### The lock
+
+Declaration references now fingerprint the typed AST rather than its token spelling. Existing declaration-bound review and evaluation records will show reference drift: evaluate and review those obligations again. Manual `readSpecificationFingerprint()` markers still track source bytes and are unchanged.
 
 Commit `proof-obligations.lock` (format `unvibe-relation-lock-v2`; an older lock is rejected with instructions to
 delete it and review again). It stores the resolved inventory, including each obligation's declaration and the
