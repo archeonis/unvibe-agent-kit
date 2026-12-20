@@ -34,8 +34,18 @@ Product fields that reference another field of the same product are not executab
 
 `sum` describes a tagged domain; `Variant("Tag", payload)` constructs an exact tagged point. `TagIs` with a literal label and exhaustive `match` use a statically known label and payload shape. A missing case requires semantic undefinedness and is unsupported. Contextually inferred constructor calls and pattern generators are not implemented.
 
+## Quoted types and intersections
+
+`Quote(T)` constructs an exact type code and `El(q)` interprets it without choosing a member of its descriptor. `Uᵢ` admits quoted descriptors of level at most `i`. Levels are cumulative and account for nested point contents; restrictions retain their base descriptor's level. Quotations are ordinary point values, including inside records. Equality is implemented for quotes of structurally comparable descriptors. Normalized equality of intersections or captured restrictions (including inside quotes) is not supported.
+
+Calls specialize type parameters from statically known quote shapes. From TypeScript, pass `compileDeclaration(spec, id, typeArguments)` with a map from zero-based parameter positions to `QuotedPoint` values obtained by evaluating explicit `Quote` expressions. Supply those same values when invoking the resulting judgments. Use a concretely typed `.uv` wrapper if exposing a declaration to the point oracle or property runner; automatic property sampling does not invent type codes. `El` is unsupported where formation cannot establish the quoted shape, such as a standalone generic family without specialization.
+
+`Intersect(A, B, ...)` checks membership in every constituent without modifying the point. In particular, intersecting an open product with a field-set restriction preserves its required field shapes and rejects an incorrect exact field set.
+
+The bundled `Behavior.Machine`, `Behavior.ValidMachine`, and `Behavior.Project` are exercised together for concretely typed finite machines. This is not a general model-based testing runner and does not imply support for all behaviors or standard-library declarations.
+
 ## Execution limits
 
 `Int` uses JavaScript `bigint`, `Bool` uses `boolean`, and `Unit` is the exported `unit` singleton. Exact point literals also describe their singleton domains. Captured restrictions are evaluated for membership, but normalized equality of captured descriptions is unsupported. Integer and execution budgets are bounded. Unsupported constructs, invalid formation, evaluation errors, and exhaustion are distinct diagnostics with source spans.
 
-Dependent product fields, `Quote`/`El`, universes, guarded recursion, semantic undefinedness, and finite-scope enumeration are not implemented. In particular, syntax and linkage of the bundled libraries are not guarantees that they can yet execute.
+Dependent product fields, guarded recursion, semantic undefinedness, and finite-scope enumeration are not implemented. In particular, syntax and linkage of the bundled libraries are not guarantees that they can yet execute.

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -19,7 +19,7 @@ test("formation distinguishes points, domains and truth before execution", async
   type InvalidDeadBranch : Int = if Unit then 1 else Bool + 1 end type
   type BoolCondition : Int = if true then 1 else 0 end type
   type Distinct = Null != null end type
-  type Unknown = Quote(Int) end type`);
+  type Unknown = recursive X . List(X) end type`);
   for (const name of ["Wrong", "InvalidDeadBranch", "BoolCondition"]) assert.equal(prepare(name).kind, "invalid-model");
   const equality = prepare("Distinct");
   assert.equal(equality.kind, "formed");
@@ -245,4 +245,83 @@ test("sum membership and match preserve labels and bind the selected payload", a
     assert.deepEqual(changes.truth([result.value]), { kind: "truth", value: n >= 0n });
   }));
   assert.equal(prepare("Missing").kind, "unsupported");
+});
+
+
+test("explicit quotations preserve singleton identity and cumulative universe membership", async (t) => {
+  const prepare = await compile(t, `type Code(n:Int):U₀ = Quote(n) end type
+  type Decode(n:Int):Int = El(Code(n)) end type
+  type Higher = Quote(U₀) belongs to U₁ and not (Quote(U₀) belongs to U₀) end type
+  type RecordRank = Quote(record x:Quote(Int) end record) belongs to U₁ end type
+  type Distinct(n:Int) = Quote(n) != n and El(Quote(n)) = n end type
+  type Both(n:Int) = n belongs to Intersect(Restricted(Int,x => x >= 0), Restricted(Int,x => x <= 10)) end type
+  type Bad = El(Int) end type`);
+  const formed = (name: string) => {
+    const result = prepare(name);
+    assert.equal(result.kind, "formed");
+    return result;
+  };
+  const code = formed("Code"), decode = formed("Decode"), both = formed("Both"), distinct = formed("Distinct");
+  fc.assert(fc.property(fc.bigInt({ min: -20n, max: 20n }), (n) => {
+    const value = code.point([n]);
+    assert.equal(value.kind, "point");
+    assert.deepEqual(code.accepts([n], value.value), { kind: "membership", member: true });
+    assert.deepEqual(code.accepts([n], n), { kind: "membership", member: false });
+    assert.deepEqual(decode.point([n]), { kind: "point", value: n });
+    assert.deepEqual(distinct.truth([n]), { kind: "truth", value: true });
+    assert.deepEqual(both.truth([n]), { kind: "truth", value: n >= 0n && n <= 10n });
+  }));
+  for (const name of ["Higher", "RecordRank"]) assert.deepEqual(formed(name).truth([]), { kind: "truth", value: true });
+  assert.equal(prepare("Bad").kind, "invalid-model");
+});
+
+test("bundled Behavior checks and projects a concretely typed machine", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-machine-"));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  await cp(new URL("../stdlib/", import.meta.url), join(projectRoot, "stdlib"), { recursive: true });
+  const types = `Quote(Int), Quote(Unit), Quote(String), Quote(Unit), Quote(Int)`;
+  await writeFile(join(projectRoot, "main.uv"), `import "stdlib/behavior.uv"
+  module Demo requires Behavior.Machine Behavior.ValidMachine Behavior.Project Behavior.ValidLTS end requires
+    type IntCode:U₀ = Quote(Int) end type
+    type UnitCode:U₀ = Quote(Unit) end type
+    type StringCode:U₀ = Quote(String) end type
+    type Machine = Behavior.Machine(${types}) end type
+    type Valid = Behavior.ValidMachine(${types}) end type
+    type Lts(m:Valid):Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Int)) = Behavior.Project(${types},m) end type
+  end module`);
+  const spec = await loadSpecification({ projectRoot, specification: "main.uv" });
+  const formed = (name: string) => {
+    const result = compileDeclaration(spec, findDeclaration(spec, name).id);
+    assert.equal(result.kind, "formed", "reason" in result ? result.reason : undefined);
+    return result;
+  };
+  const machine = formed("Machine"), valid = formed("Valid"), lts = formed("Lts");
+  const code = (name: string) => {
+    const result = formed(name).point([]);
+    assert.equal(result.kind, "point");
+    assert.ok(typeof result.value === "object" && result.value !== null && "level" in result.value);
+    return result.value;
+  };
+  const args = [code("IntCode"), code("UnitCode"), code("StringCode"), code("UnitCode"), code("IntCode")];
+  const standalone = compileDeclaration(spec, '["Behavior","Machine"]', new Map(args.map((point, index) => [index, point])));
+  assert.equal(standalone.kind, "formed", "reason" in standalone ? standalone.reason : undefined);
+  fc.assert(fc.property(fc.bigInt({ min: -100n, max: 100n }), fc.string(), (start, label) => {
+    const finish = start + 1n;
+    const input = recordPoint({ context: recordPoint({ state: start, environment: unit }), input: unit });
+    const outcome = recordPoint({ first: input, second: recordPoint({ next: variantPoint("Replace", finish), output: finish }) });
+    const action = recordPoint({ silent: false, contract: recordPoint({ domain: setPoint([input]), outcomes: setPoint([outcome]) }) });
+    const shape = { states: setPoint([start, finish]), initial: setPoint([start]), terminal: setPoint([finish]), inputLabels: setPoint([label]), actions: mapPoint([[label, action]]) };
+    const candidate = recordPoint(shape);
+    assert.deepEqual(machine.member([], candidate), { kind: "membership", member: true });
+    assert.deepEqual(standalone.member(args, candidate), { kind: "membership", member: true });
+    assert.deepEqual(machine.member([], recordPoint({ ...shape, extra: true })), { kind: "membership", member: false });
+    assert.deepEqual(valid.member([], candidate), { kind: "membership", member: true });
+    assert.deepEqual(valid.member([], recordPoint({ ...shape, initial: setPoint([]) })), { kind: "membership", member: false });
+    const projected = lts.point([candidate]);
+    assert.equal(projected.kind, "point", "reason" in projected ? projected.reason : undefined);
+    assert.deepEqual(lts.accepts([candidate], projected.value), { kind: "membership", member: true });
+    assert.ok(pointsEqual(projected.value, recordPoint({ nodes: shape.states, initial: shape.initial, terminal: shape.terminal,
+      labels: shape.inputLabels, inputLabels: shape.inputLabels, edges: setPoint([recordPoint({ source: start, target: finish,
+        observation: variantPoint("Visible", recordPoint({ label, input: unit, output: finish })) })]) })));
+  }), { numRuns: 20 });
 });
