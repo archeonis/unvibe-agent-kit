@@ -118,6 +118,6 @@ test("what the oracle cannot judge is an OracleError", async (t) => {
 });
 
 test("the oracle needs no property-testing library", async () => {
-  const source = await readFile(new URL("../../dist/oracle.js", import.meta.url), "utf8");
+  const source = await readFile(new URL("../../dist/specification/oracle.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /fast-check/);
 });

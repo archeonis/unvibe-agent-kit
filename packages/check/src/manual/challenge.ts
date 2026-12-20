@@ -1,10 +1,11 @@
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { loadSpecification, selectDeclaration } from "@archeonis/unvibe-language";
+import { selectDeclaration } from "@archeonis/unvibe-language";
+import { specificationLoader } from "../specification/specification-fingerprint.ts";
 import type { CheckContext, CheckDefinition } from "./check.ts";
-import { observed, type CheckObservation } from "./observation.ts";
+import { observed, type CheckObservation } from "../core/observation.ts";
 
-export type ChallengeDefinition = Pick<CheckDefinition, "specification" | "entry" | "moduleSources" | "projectRoot" | "target">;
+export type ChallengeDefinition = Pick<CheckDefinition, "specification" | "entry" | "moduleSources" | "projectRoot" | "target" | "revision">;
 export type ChallengeOptions = Readonly<{
   alternate: Readonly<{ replaces: string; file: string }>;
   project: (context: CheckContext) => CheckObservation | Promise<CheckObservation>;
@@ -20,7 +21,7 @@ export type ChallengeResult = Readonly<
 /** Compare one caller-scoped projection across two independently linked configurations. */
 export async function challenge(definition: ChallengeDefinition, options: ChallengeOptions): Promise<ChallengeResult> {
   const load = async (alternate?: ChallengeOptions["alternate"]) => {
-    const spec = await loadSpecification({
+    const spec = await specificationLoader(definition.revision)({
       projectRoot: resolve(definition.projectRoot ?? process.cwd()), specification: definition.specification,
       moduleSources: definition.moduleSources, alternate,
     });

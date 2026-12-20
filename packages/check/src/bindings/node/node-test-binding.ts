@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ObligationBinding, ObligationOutcome } from "./obligations.ts";
+import type { ObligationBinding, ObligationOutcome } from "../../core/obligation.ts";
 
 export type NodeTestBindingOptions = Readonly<{
   id: string;

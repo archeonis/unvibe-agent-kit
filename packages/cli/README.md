@@ -15,6 +15,8 @@ npm exec -- unvibe obligations review RELATION_ID OBLIGATION_ID BINDING_ID
 `--entry` and `--module-source MODULE=FILE` options. It replaces the old
 `unvibe-validate` executable.
 
+For Unvibe 8 candidate source, use `unvibe parse-v8 FILE.uv8 ...` for syntax only, or `unvibe validate --language v8 --root DIR --entry FILE.uv8` to also load imports and link names and module contracts. Neither command evaluates v8 descriptors or produces verification evidence. Set `"revision": "v8"` in `unvibe.json` for v8 obligation discovery, and use `"truthClaims": ["Module.Claim"]` to select truth claims explicitly. An explicit obligation configuration can also bind a v8 declaration with `revision: "v8"` and a supplied verifier. Property scaffolding still uses v7.
+
 Obligations come in two kinds. Every typed term and refinement in `spec/**/*.uv` carries a *reasoned*
 obligation about the specification itself; `review` records that it was reasoned about and the record reopens when the
 declaration changes. A test attaches a *verified* obligation to a declaration with an `@unvibe-verifies` JSDoc tag,

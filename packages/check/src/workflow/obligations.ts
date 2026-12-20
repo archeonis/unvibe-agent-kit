@@ -1,59 +1,15 @@
 import { createHash } from "node:crypto";
-import { globSync, statSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { isAbsolute, join, matchesGlob, relative, resolve, sep } from "node:path";
-import { createDeclarationResolver, type DeclarationReference, type ResolvedDeclaration } from "./declaration-reference.ts";
-import { observed, type CheckObservation } from "./observation.ts";
+import { readFile, realpath } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { createDeclarationResolver, type ResolvedDeclaration } from "../specification/declaration-reference.ts";
+import { observed } from "../core/observation.ts";
 
-export type ObligationOutcome = "passed" | "violation" | "inconclusive" | "not-run";
-export type ObligationBinding = Readonly<{
-  id: string;
-  /** Tracked verifier inputs, such as the test file, harness and configuration. */
-  files: readonly string[];
-  /** Implementation files this verifier exercises; defaults to the relation's subject. */
-  subject?: readonly string[];
-  selection?: CheckObservation;
-  run: (context: Readonly<{ projectRoot: string }>) => ObligationOutcome | Promise<ObligationOutcome>;
-}>;
+import type { ObligationBinding, ObligationOutcome, ObligationRelation, ObligationReview } from "../core/obligation.ts";
+import { expandTrackedPaths } from "../core/tracked-paths.ts";
+
+import { encode, fields, outcomes, readLock, writeLock, type Inputs, type RecordEntry } from "./lock.ts";
+
 const reasoningBinding = "reasoning";
-/**
- * `subject` states how the artifact's state is observed. `reference` and `comparison` are derived from the
- * declaration when an obligation has one; otherwise both must be given.
- */
-export type ObligationCorrespondence = Readonly<{
-  subject: string;
-  reference?: string;
-  comparison?: string;
-}>;
-export type ObligationKind = "verified" | "reasoned";
-export type ObligationDefinition = Readonly<{
-  id: string;
-  statement: string;
-  /**
-   * `reasoned` obligations concern the specification itself (a term's body against its type, a refinement's
-   * validity). They have no verifier: a review records that the reasoning was done against the declaration as it
-   * is now. `verified` obligations relate the specification to code and are bound to verifiers.
-   */
-  kind?: ObligationKind;
-  declaration?: DeclarationReference;
-  correspondence?: ObligationCorrespondence;
-  bindings?: readonly ObligationBinding[];
-}>;
-export type ObligationRelation = Readonly<{
-  id: string;
-  relation: string;
-  /** The implementation's full extent. Files no binding exercises are reported as uncovered. */
-  subject?: readonly string[];
-  /** Reference files for obligations without a declaration. */
-  reference?: readonly string[];
-  obligations: readonly ObligationDefinition[];
-}>;
-export type ObligationReview = Readonly<{ relationId: string; obligationId: string; bindingId: string }>;
-const fields = ["definition", "subject", "reference", "verifier"] as const;
-type Inputs = Record<typeof fields[number], string>;
-type RecordEntry = { review?: Inputs; evaluation?: { inputs: Inputs; outcome: ObligationOutcome } };
-const outcomes = new Set<ObligationOutcome>(["passed", "violation", "inconclusive", "not-run"]);
-const encode = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
 const hash = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const key = (...parts: string[]) => JSON.stringify(parts);
 const compare = (a: { id: string }, b: { id: string }) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -63,61 +19,6 @@ function ordered<T extends { id: string }>(values: readonly T[], label: string):
     throw new TypeError(`Empty or duplicate ${label} ID`);
   }
   return [...values].sort(compare);
-}
-
-const magic = /[*?[\]{}()!+@]/;
-
-/** Resolve explicit paths and glob patterns to a sorted project-relative file list. */
-export function expandTrackedPaths(root: string, patterns: readonly string[], allowEmpty = false): string[] {
-  if (allowEmpty && !patterns.length) return [];
-  const include = patterns.filter((pattern) => !pattern.startsWith("!"));
-  const exclude = patterns.filter((pattern) => pattern.startsWith("!")).map((pattern) => pattern.slice(1));
-  if (!include.length || patterns.some((pattern, index) => patterns.indexOf(pattern) !== index) ||
-    [...include, ...exclude].some((path) => !path || isAbsolute(path) || path.includes(":") || path.includes("\\") ||
-      path.split("/").some((part) => !part || part === "." || part === "..") || path === "proof-obligations.lock")) {
-    throw new TypeError("Tracked inputs must be distinct project-relative files or glob patterns outside verification output");
-  }
-  const found = new Set<string>();
-  for (const pattern of include) {
-    if (!magic.test(pattern)) { found.add(pattern); continue; }
-    const before = found.size;
-    const matches = globSync(pattern, { cwd: root, exclude: (name) => name === "node_modules" || name === ".git" });
-    for (const match of matches) {
-      const path = match.split(sep).join("/");
-      if (path !== "proof-obligations.lock" && statSync(resolve(root, path)).isFile() && !exclude.some((pattern) => matchesGlob(path, pattern))) found.add(path);
-    }
-    if (found.size === before && !allowEmpty) throw new TypeError(`Tracked input pattern matched no files: ${pattern}`);
-  }
-  const result = [...found].filter((path) => !exclude.some((pattern) => matchesGlob(path, pattern))).sort();
-  if (!result.length && !allowEmpty) throw new TypeError("Tracked input patterns matched no files");
-  return result;
-}
-
-function validInputs(value: unknown): value is Inputs {
-  return !!value && typeof value === "object" && fields.every((field) => {
-    const digest = (value as Partial<Inputs>)[field];
-    return typeof digest === "string" && /^[0-9a-f]{64}$/.test(digest);
-  });
-}
-
-async function readLock(path: string): Promise<{ relations: unknown; records: Record<string, RecordEntry> }> {
-  let text;
-  try { text = await readFile(path, "utf8"); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { relations: undefined, records: Object.create(null) };
-    throw error;
-  }
-  const lock = JSON.parse(text);
-  if (lock?.format !== "unvibe-relation-lock-v2" || !Array.isArray(lock.relations) || !lock.records || typeof lock.records !== "object" || Array.isArray(lock.records)) {
-    throw new Error("Unsupported obligation lock format (expected unvibe-relation-lock-v2). Delete proof-obligations.lock, evaluate, and review the bindings again.");
-  }
-  for (const record of Object.values(lock.records) as RecordEntry[]) {
-    if (!record || typeof record !== "object" || (record.review !== undefined && !validInputs(record.review)) ||
-      (record.evaluation !== undefined && (!record.evaluation || !validInputs(record.evaluation.inputs) || !outcomes.has(record.evaluation.outcome)))) {
-      throw new Error("Invalid obligation lock record");
-    }
-  }
-  return { relations: lock.relations, records: Object.assign(Object.create(null), lock.records) };
 }
 
 /** Create a workflow over an explicit relation inventory. */
@@ -153,7 +54,7 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
   function list() {
     return config.map(({ obligations, ...relation }) => ({ ...relation, obligations: obligations.map(({ bindings, declaration, kind, ...obligation }) => ({ ...obligation,
       ...(kind === "reasoned" ? { kind } : {}),
-      ...(declaration ? { declaration: { entry: declaration.entry, target: declaration.target } } : {}),
+      ...(declaration ? { declaration: { entry: declaration.entry, target: declaration.target, ...(declaration.revision === "v8" ? { revision: declaration.revision } : {}) } } : {}),
       bindings: bindings.map(({ id, files, subject, selection }) => ({ id, files, ...(subject ? { subject } : {}), ...(selection === undefined ? {} : { selection: observed(selection) }) })) })) }));
   }
   async function resolveAll(base: string) {
@@ -178,7 +79,7 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
       obligations: obligations.map((obligation) => {
         const correspondence = effectiveCorrespondence(obligation);
         return { id: obligation.id, statement: obligation.statement, ...(obligation.kind === "reasoned" ? { kind: "reasoned" } : {}),
-          ...(obligation.resolved ? { declaration: { entry: obligation.resolved.entry, id: obligation.resolved.id, kind: obligation.resolved.kind } } : {}),
+          ...(obligation.resolved ? { declaration: { entry: obligation.resolved.entry, id: obligation.resolved.id, kind: obligation.resolved.kind, ...(obligation.resolved.revision ? { revision: obligation.resolved.revision } : {}) } } : {}),
           ...(correspondence ? { correspondence } : {}),
           bindings: obligation.bindings.map(({ id, files, subject, selection }) => ({ id, files, ...(subject ? { subject } : {}), ...(selection === undefined ? {} : { selection }) })) };
       }) }));
@@ -257,12 +158,7 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
   }
   async function save(base: string, path: string, resolved: Resolved, inventory: Inventory, records: Record<string, RecordEntry>) {
     const current = Object.fromEntries(inventory.flatMap(({ bindings }) => bindings.flatMap(({ key }) => records[key] ? [[key, records[key]]] : [])));
-    const dir = await mkdtemp(join(base, ".obligations-lock-"));
-    try {
-      const file = join(dir, "lock");
-      await writeFile(file, encode({ format: "unvibe-relation-lock-v2", relations: serialize(resolved), records: current }));
-      await rename(file, path);
-    } finally { await rm(dir, { recursive: true, force: true }); }
+    await writeLock(base, path, serialize(resolved), current);
     return report(inventory, records);
   }
   return {
