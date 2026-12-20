@@ -1,9 +1,10 @@
-import { SemanticStop, stop, type EvaluationOptions, type SemanticDiagnostic } from "./executable-model.ts";
-import { atStart, rules, tokens, tokenValue, type Declaration, type RuleNode, type Span, type Specification, type SyntaxNode, type TokenNode } from "./model.ts";
+import { indexSpecification, referenceKey } from "../core/specification-index.ts";
+import { SemanticStop, stop, type EvaluationOptions, type SemanticDiagnostic } from "../core/diagnostics.ts";
+import { atStart, rules, tokens, tokenValue, type Declaration, type RuleNode, type Span, type Specification, type SyntaxNode, type TokenNode } from "../core/model.ts";
 import {
   describeValue, keyOf, listOf, MapValue, mapOf, ProductValue, productOf, SetValue, setOf, SumValue, sumOf, unit, UnitValue, valuesEqual,
   type HostOptions, type Value,
-} from "./values.ts";
+} from "../core/values.ts";
 
 type Env = ReadonlyMap<string, Value>;
 type Primitive = "Int" | "String" | "Bool" | "Null" | "Unit";
@@ -51,7 +52,6 @@ const leaves = (node: SyntaxNode): string[] => node.kind === "token" ? [node.tex
 const firstToken = (node: SyntaxNode): TokenNode => node.kind === "token" ? node : firstToken(node.children[0]);
 const nameText = (node: RuleNode) => tokens(node)[0].text;
 const fieldText = (node: RuleNode) => { const token = firstToken(node); return token.type === "STRING" ? tokenValue(token) : token.text; };
-const refKey = (node: { span: Span }) => `${node.span.file}\0${node.span.start.offset}`;
 export const describeType = (type: TypeDescriptor): string => type.name ?? (type.kind === "primitive" ? type.sort : type.kind === "set" || type.kind === "list"
   ? `${type.kind === "set" ? "Set" : "List"}(${describeType(type.element)})` : type.kind === "map" ? `Map(${describeType(type.key)}, ${describeType(type.value)})` : type.kind);
 
@@ -72,8 +72,7 @@ export function shapeOf(type: TypeDescriptor): Shape {
 type Callee = Readonly<{ kind: "declaration"; target: Declaration }> | Readonly<{ kind: "builtin"; name: string }>;
 
 export function createInterpreter(spec: Specification, options: EvaluationOptions = {}): Interpreter {
-  const declarations = new Map(spec.files.flatMap((file) => file.declarations.map((declaration) => [declaration.id, declaration] as const)));
-  const references = new Map(spec.references.map((reference) => [refKey(reference), reference]));
+  const { declarations, references } = indexSpecification(spec);
   const stepLimit = options.maxSteps ?? 200_000;
   const bitLimit = options.maxIntegerBits ?? 4_096;
   if (!Number.isSafeInteger(stepLimit) || stepLimit <= 0 || stepLimit > 2_000_000 || !Number.isSafeInteger(bitLimit) || bitLimit <= 0 || bitLimit > 65_536) {
@@ -109,7 +108,7 @@ export function createInterpreter(spec: Specification, options: EvaluationOption
   // ---- names ------------------------------------------------------------------------------------------------------
   function resolveHead(head: RuleNode, next?: RuleNode): { callee: Callee; consumed: number } {
     const name = nameText(head);
-    const link = references.get(refKey(head));
+    const link = references.get(referenceKey(head));
     if (!link) {
       if (primitives.has(name) || typeConstructors.has(name) || ["cardinality", "keys", "entries", "repeat", "fold", "Members", "codeUnits", "fromCodeUnits"].includes(name)) {
         return { callee: { kind: "builtin", name }, consumed: 0 };

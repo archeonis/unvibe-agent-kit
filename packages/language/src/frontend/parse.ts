@@ -1,7 +1,7 @@
 import { BaseErrorListener, CharStream, CommonTokenStream, ParserRuleContext, TerminalNode, Token } from "antlr4ng";
-import { UnvibeLexer } from "./generated/UnvibeLexer.ts";
-import { UnvibeParser } from "./generated/UnvibeParser.ts";
-import { atStart, declarationId, nameOf, rules, SpecificationSyntaxError, tokens, tokenValue, type Comment, type Declaration, type Document, type MemberKind, type Position, type RuleNode, type Span, type SyntaxNode, type TokenNode } from "./model.ts";
+import { UnvibeLexer } from "../generated/UnvibeLexer.ts";
+import { UnvibeParser } from "../generated/UnvibeParser.ts";
+import { atStart, declarationId, nameOf, rules, SpecificationSyntaxError, tokens, tokenValue, type Comment, type Declaration, type Document, type MemberKind, type Position, type RuleNode, type Span, type SyntaxNode, type TokenNode } from "../core/model.ts";
 
 const memberKinds: Readonly<Record<string, MemberKind>> = {
   typeDecl: "type", termDecl: "term", predicateDecl: "predicate", refinementDecl: "refinement",

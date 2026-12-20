@@ -1,4 +1,4 @@
-import { nameOf, rules, SpecificationError, tokens, type MemberDeclaration, type ResolvedReference, type RuleNode } from "./model.ts";
+import { nameOf, rules, SpecificationError, tokens, type MemberDeclaration, type ResolvedReference, type RuleNode } from "../core/model.ts";
 
 import { expectsTypeArgument } from "./link-members.ts";
 

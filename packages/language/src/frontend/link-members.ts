@@ -1,4 +1,4 @@
-import { nameOf, rules, tokens, type MemberDeclaration, type RuleNode, type Span } from "./model.ts";
+import { nameOf, rules, tokens, type MemberDeclaration, type RuleNode, type Span } from "../core/model.ts";
 
 const coreNames = new Set([
   "Never", "Unit", "Null", "Bool", "Int", "String", "Literal", "List", "Set", "Map", "Intersect", "Restricted", "El",
