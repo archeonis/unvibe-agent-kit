@@ -1,0 +1,4 @@
+module ModelBasedTesting
+    describe "For a finite concretely typed Behavior.ValidLTS, a test trace starts in any admitted initial node and is closed under zero or more silent edges before and after each observation. A generated command must have its label in inputLabels and its label/input pair enabled from some currently possible node. An observation keeps all matching successors, optionally narrowed by an explicit observed state. No matching path is a conformance violation. A model or adapter that cannot be evaluated is not evidence. Sampling must execute at least one command before it can corroborate an implementation."
+    type FiniteTraceConformance = Unit end type
+end module
