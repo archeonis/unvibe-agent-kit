@@ -92,7 +92,7 @@ Neither a no-op callback, a missing specification observation, nor metadata
 such as `method: "exhaustive"`, `scope`, `oracle`, or `obligationId` proves
 any semantic claim.
 
-For interpreted observations, `compileDeclaration(spec, target.id)` exposes the language package's supported scalar judgments. `createPointOracle` derives an implementation oracle for an annotated scalar contract. An unsupported judgment is not acceptance, rejection, or a skipped check.
+For interpreted observations, `compileDeclaration(spec, target.id)` exposes the language package's supported judgments. `createPointOracle` derives an implementation oracle for an annotated point contract. An unsupported judgment is not acceptance, rejection, or a skipped check.
 
 ## Guard a manually derived test against specification changes
 
@@ -211,7 +211,7 @@ resolve relative to the directory that holds the specifications.
 
 ### An oracle from the specification
 
-Use `createPointOracle` for a declaration with an explicit scalar point contract:
+Use `createPointOracle` for a declaration with an explicit point contract:
 
 ```ts
 import { createPointOracle } from "@archeonis/unvibe-check";
@@ -227,7 +227,7 @@ The oracle consumes the typed AST and checks dependent parameter domains, exact 
 
 ### Tests derived from the specification
 
-`unvibe obligations scaffold Accounts.Deposit --implementation src/deposit.ts#deposit --numbers` writes an annotated test without overwriting existing files. The generated `propertyTest` uses fast-check to sample admitted argument tuples and shrink counterexamples. By default, `Int` uses `bigint`; `numbers: true` opts into safe JS integers. Custom `input` and `output` mappings can replace the default encoding. A property with no admitted sample, an unsupported descriptor, or an incompatible host representation is inconclusive, never corroborating evidence. The executable subset is [scalar](../language/SEMANTICS.md); general descriptors still need independent handwritten verifiers.
+`unvibe obligations scaffold Accounts.Deposit --implementation src/deposit.ts#deposit --numbers` writes an annotated test without overwriting existing files. The generated `propertyTest` uses fast-check to sample admitted argument tuples and shrink counterexamples. By default, `Int` uses `bigint`; `numbers: true` opts into safe JS integers. Custom `input` and `output` mappings can replace the default encoding. A property with no admitted sample, an unsupported descriptor, or an incompatible host representation is inconclusive, never corroborating evidence. Flat lists and sets of scalar points are supported: the default host encoding uses arrays and `Set`, respectively. Sampling limits generated collections to eight elements. See the [executable subset](../language/SEMANTICS.md); general descriptors still need independent handwritten verifiers.
 
 ### The lock
 

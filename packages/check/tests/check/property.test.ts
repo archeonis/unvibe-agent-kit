@@ -11,7 +11,8 @@ const source = `module Counter
   type Dependent(lo:Int, x:Restricted(Int, n => n >= lo)):Int = x - lo end type
   type Broken(n:Int):Restricted(Int, x => x > n) = n end type
   type Empty(n:Restricted(Int, x => x < 0 and x >= 0)):Int = n end type
-  type NonScalar(x:List(Int)):Int = cardinality(x) end type
+  type Add(a:Set(Int), x:Int):Set(Int) = a union set[x] end type
+  type NonScalar(x:List(List(Int))):Int = cardinality(x) end type
 end module`;
 
 async function project(t: TestContext) {
@@ -56,4 +57,14 @@ test("scaffolded property tests attach artifact evidence via annotations", async
   await assert.rejects(scaffoldPropertyTest({ ...options, declaration: "Counter.NonScalar" }), /unsupported/);
   const inventory = await (await createAutoWorkflow({ projectRoot })).inventory();
   assert.ok(inventory[0].obligations.some(({ id, bindings }) => id === 'conformance:["Counter","Next"]' && bindings[0]?.files.includes(path)));
+});
+
+
+test("collection property cases use structural equality and encode Set arguments for the implementation", async (t) => {
+  const config = await project(t);
+  await propertyTest({ ...config, declaration: "Counter.Add", implementation: (a: Set<bigint>, x: bigint) => {
+    assert.ok(a instanceof Set);
+    return new Set([x, ...a]);
+  } });
+  await assert.rejects(propertyTest({ ...config, declaration: "Counter.Add", implementation: (a: Set<bigint>) => a }), assert.AssertionError);
 });
