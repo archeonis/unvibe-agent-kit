@@ -13,14 +13,13 @@ export type PointSort = ScalarSort | "List" | "Set" | "Record" | "Map" | "Sum" |
 type Bound = PointSort | "Never" | "Recursive" | "Dynamic";
 type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bound; restriction?: (value: Point) => boolean; identity?: (key: (descriptor: Descriptor) => string) => string; element?: Descriptor; key?: Descriptor; fields?: ReadonlyMap<string, Descriptor>; valueAt?: (key: Point) => Descriptor; unfold?: (value: Point) => boolean; recursive?: { id: symbol; resolve(): Descriptor }; universe?: bigint; parts?: readonly Descriptor[]; combine?: "union" | "difference"; level?: bigint };
 type Env = ReadonlyMap<string, Descriptor>;
-type Shape = { bound: Bound; element?: Shape; key?: Shape; fields?: ReadonlyMap<string, Shape>; quoted?: DescriptorShape; universe?: bigint; ceiling?: bigint };
+type Shape = { bound: Bound; staticString?: string; element?: Shape; key?: Shape; fields?: ReadonlyMap<string, Shape>; quoted?: DescriptorShape; universe?: bigint; ceiling?: bigint };
 type DescriptorShape = Shape & { point: boolean; comparable: boolean };
 export type PointShape = Readonly<{ sort: Bound; element?: PointShape; key?: PointShape; fields?: readonly Readonly<{ name: string; shape: PointShape }>[] }>;
 type Origin = { family: string; parameter: number; strict: boolean };
 type Provenance = { origin?: Origin; fieldOrigins?: ReadonlyMap<string, Origin>; itemFields?: ReadonlyMap<string, Origin>; itemOrigin?: Origin };
 type Plan = Shape & Provenance & {
   fieldUse?: () => void;
-  staticString?: string;
   point: boolean;
   comparable: boolean;
   evaluate(env: Env): Descriptor;
@@ -302,7 +301,7 @@ function intersectShape(a: Shape, b: Shape): Shape {
   const element = a.element && b.element ? intersectShape(a.element, b.element) : a.element ?? b.element;
   const key = a.key && b.key ? intersectShape(a.key, b.key) : a.key ?? b.key;
   const universe = a.universe !== undefined && b.universe !== undefined ? (a.universe < b.universe ? a.universe : b.universe) : a.universe ?? b.universe;
-  return { bound: a.bound, fields, element, key, universe, quoted: a.quoted ?? b.quoted };
+  return { bound: a.bound, fields, element, key, universe, quoted: a.quoted ?? b.quoted, staticString: a.staticString ?? b.staticString };
 }
 function commonShape(a: Shape, b: Shape): Shape | undefined {
   if (a.bound === "Never") return b;
@@ -329,7 +328,7 @@ function commonShape(a: Shape, b: Shape): Shape | undefined {
   const universe = a.universe !== undefined && b.universe !== undefined ? max(a.universe, b.universe) : undefined;
   const levelA = knownLevel(a), levelB = knownLevel(b);
   const ceiling = levelA !== undefined && levelB !== undefined ? max(levelA, levelB) : undefined;
-  return { bound: a.bound, fields, element, key, quoted, universe, ceiling };
+  return { bound: a.bound, fields, element, key, quoted, universe, ceiling, staticString: a.staticString === b.staticString ? a.staticString : undefined };
 }
 function alternatives(a: Shape, b: Shape): Shape {
   const shared = commonShape(a, b);
@@ -379,7 +378,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     const entries = shape.fields ? [...shape.fields].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) : undefined;
     const key = JSON.stringify([shape.bound, shapeKey(shape.element), shapeKey(shape.key),
       entries?.map(([label, field]) => [label, shapeKey(field)]), shapeKey(shape.quoted),
-      shape.universe?.toString(), shape.ceiling?.toString(), "point" in shape ? shape.point : null,
+      shape.universe?.toString(), shape.ceiling?.toString(), shape.staticString, "point" in shape ? shape.point : null,
       "comparable" in shape ? shape.comparable : null]);
     let id = shapes.get(key);
     if (id === undefined) { id = shapes.size + 1; shapes.set(key, id); }
@@ -678,11 +677,11 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           requirePoint(node.base, base, "Record");
           const field = base.fields?.get(node.label);
           if (!field) return invalid(node, `Record shape does not guarantee field ${JSON.stringify(node.label)}`);
-          return descendant(plan(node, field.bound, true, true, (env) => {
+          return descendant({ ...plan(node, field.bound, true, true, (env) => {
             const value = actual(node.base, base.evaluate(env));
             if (!(value instanceof RecordPoint) || !Object.hasOwn(value.fields, node.label)) return invalid(node, "Expected the projected record field");
             return point(value.fields[node.label]);
-          }, field.element, field.fields, field.key, field.quoted, field.universe, field.ceiling), base, node.label);
+          }, field.element, field.fields, field.key, field.quoted, field.universe, field.ceiling), staticString: field.staticString }, base, node.label);
         }
         case "index": {
           const base = form(node.base, scope), index = form(node.index, scope);
@@ -693,13 +692,13 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           else if (base.key && base.key.bound !== "Never" && index.bound !== base.key.bound) return invalid(node.index, "Unexpected map key shape");
           const shape = base.element;
           if (!shape) return unsupported(node, "Indexing needs a known element shape");
-          return descendant(plan(node, shape.bound, true, true, (env) => {
+          return descendant({ ...plan(node, shape.bound, true, true, (env) => {
             const value = actual(node.base, base.evaluate(env));
             const key = actual(node.index, index.evaluate(env));
             const item = value instanceof MapPoint ? value.get(key)
               : value instanceof CollectionPoint && typeof key === "bigint" && key >= 0n && key < BigInt(value.items.length) ? value.items[Number(key)] : undefined;
             return item === undefined ? undefinedAt(node, "Missing map key or list index") : point(item);
-          }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling), base);
+          }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling), staticString: shape.staticString }, base);
         }
         case "call": return application(node, node.callee, node.arguments, scope, expected);
         case "group": return form(node.expression, scope, expected);
@@ -720,8 +719,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const test = form(node.condition, scope), yes = form(node.consequent, scope, expected), no = form(node.alternative, scope, expected);
           requireTruth(node.condition, test);
           const shape = alternatives(yes, no);
-          return plan(node, shape.bound, yes.point && no.point, yes.comparable && no.comparable,
-            (env) => (member(unit, test.evaluate(env)) ? yes : no).evaluate(env), shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling);
+          return { ...plan(node, shape.bound, yes.point && no.point, yes.comparable && no.comparable,
+            (env) => (member(unit, test.evaluate(env)) ? yes : no).evaluate(env), shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling), staticString: shape.staticString };
         }
         case "unary": {
           const operand = form(node.operand, scope);
@@ -1044,11 +1043,13 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         }
         requirePoint(node.left, left, "String");
         requirePoint(node.right, right, "String");
-        return plan(node, "String", true, true, (env) => {
+        const staticString = left.staticString !== undefined && right.staticString !== undefined && left.staticString.length + right.staticString.length <= 1_000_000
+          ? left.staticString + right.staticString : undefined;
+        return { ...plan(node, "String", true, true, (env) => {
           const result = String(actual(node, left.evaluate(env))) + String(actual(node, right.evaluate(env)));
           if (result.length > 1_000_000) return stop("exhausted", "String size budget exhausted", node.span);
           return point(result);
-        });
+        }), staticString };
       case "and": case "or": case "implies": case "iff":
         requireTruth(node.left, left);
         requireTruth(node.right, right);
@@ -1328,7 +1329,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (construct) {
         requirePoint(args[1], payload);
         return plan(node, "Sum", true, true, (env) => {
-          label.evaluate(env);
+          if (actual(labelNode, label.evaluate(env)) !== tag) return invalid(labelNode, "Value did not match its formed label");
           return point(new VariantPoint(tag, actual(node, payload.evaluate(env))));
         }, undefined, new Map([[tag, payload]]));
       }
@@ -1336,7 +1337,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (!payload.fields?.has(tag)) return invalid(labelNode, `Unknown variant tag ${JSON.stringify(tag)}`);
       return plan(node, "Unit", false, true, (env) => {
         const value = actual(node, payload.evaluate(env));
-        label.evaluate(env);
+        if (actual(labelNode, label.evaluate(env)) !== tag) return invalid(labelNode, "Value did not match its formed label");
         return truth(value instanceof VariantPoint && value.tag === tag);
       });
     }
@@ -1401,8 +1402,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     supplied?: DescriptorShape, origin?: Origin): ReadonlyMap<string, Plan> {
     const { name } = parameter.name;
     if (scope.has(name)) return invalid(parameter, `Duplicate parameter ${name}`);
-    const binding = slot(parameter, name, domain.bound, true, true, domain.element, domain.fields, domain.key,
-      domain.bound === "Quote" ? supplied ?? domain.quoted : undefined, domain.universe, knownLevel(domain, true));
+    const binding = { ...slot(parameter, name, domain.bound, true, true, domain.element, domain.fields, domain.key,
+      domain.bound === "Quote" ? supplied ?? domain.quoted : undefined, domain.universe, knownLevel(domain, true)), staticString: domain.staticString };
     return extend(scope, name, origin ? { ...binding, origin } : binding);
   }
   function family(target: AstDeclaration, types: readonly (DescriptorShape | undefined)[] = []): Family {
