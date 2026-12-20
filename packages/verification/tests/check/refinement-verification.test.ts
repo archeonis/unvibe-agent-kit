@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createUnvibe, nodeBuildDigest, type CoverageAuthority, type NodeObservationAdapter, type VerificationPolicy } from "@archeonis/unvibe-verification";
+import { createUnvibe, nodeBuildDigest, validateAcquisitionResult, type AcquisitionResult, type CoverageAuthority, type NodeObservationAdapter, type VerificationPolicy } from "@archeonis/unvibe-verification";
 import { RecordPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -100,6 +100,19 @@ end module` }], resolver: {
   assert.equal(verified.strength, "scoped");
   assert.equal(verified.coverage.basis, "exhaustive-input-and-outcome");
   assert.ok(verified.coverage.completenessEvidence);
+  const request = { artifact, adapter: adapterRef("withdraw"), inputs };
+  const observed: AcquisitionResult = { artifactDigest: artifact.contentDigest, adapterDigest: adapter.digest,
+    observations: verified.evidence.observations };
+  validateAcquisitionResult(request, observed);
+  const [first, ...rest] = observed.observations;
+  assert.ok("receipt" in first);
+  const { receipt, ...withoutReceipt } = first;
+  assert.ok(receipt);
+  // Retain every input and outcome, deleting exactly one receipt. This is the same gate used by verify before it reads any coverage evidence.
+  const missingReceipt = { ...observed, observations: [withoutReceipt, ...rest] } as AcquisitionResult;
+  assert.throws(() => validateAcquisitionResult(request, missingReceipt), { status: "invalid", message: "Missing required observation receipt" });
+  const mismatchedReceipt = { ...observed, observations: [{ ...first, receipt: first.receipt + "0" }, ...rest] };
+  assert.throws(() => validateAcquisitionResult(request, mismatchedReceipt), /does not match the pinned attempt/);
   assert.equal((await uv.verify(good, {plan: complete(inputs.slice(0, 1)), policy})).status, "incomplete");
   assert.equal((await uv.verify(good, {plan: complete(inputs), policy: nondeterministic})).status, "incomplete");
   assert.equal((await uv.verify(good, {plan: complete(inputs), policy: none})).status, "incomplete");
