@@ -1,5 +1,6 @@
 export type { EvaluationOptions, SemanticDiagnostic } from "./core/diagnostics.ts";
 export { validateProject, type ValidationOptions } from "./frontend/validate.ts";
+export { findAstDeclaration, findAstTarget } from "./core/specification-index.ts";
 export { validateV8Formation } from "./runtime/v8-validation.ts";
 export { compileV8Declaration, type V8FormedDeclaration, type V8ScalarPoint, type V8ScalarSort } from "./runtime/v8-scalar.ts";
 export {

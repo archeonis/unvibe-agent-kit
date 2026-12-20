@@ -9,9 +9,8 @@ export function validateV8Formation(spec: Specification): {
 } {
   const diagnostics: { declarationId: string; diagnostic: SemanticDiagnostic }[] = [];
   let formed = 0;
-  for (const { declarations } of spec.files) {
+  for (const { ast } of spec.files) for (const { declarations } of ast.modules) {
     for (const declaration of declarations) {
-      if (declaration.kind === "module") continue;
       const result = compileV8Declaration(spec, declaration.id);
       if (result.kind === "formed") formed++;
       else diagnostics.push({ declarationId: declaration.id, diagnostic: result });
