@@ -93,7 +93,7 @@ export async function modelBasedTest<T>(options: ModelTestOptions<T>): Promise<v
         if (!observed || observed.output === undefined) throw new OracleError("Adapter did not return an output point");
         const successors = edges.filter(({ visible }) => visible && sameCommand(command, visible) && pointsEqual(visible.output, observed.output));
         possible = model.closure(successors.map(({ target }) => target));
-        if (observed.state !== undefined) possible = new Set([...possible].filter((state) => pointsEqual(model.nodes[state], observed.state!)));
+        if (observed.state !== undefined) possible = model.closure([...possible].filter((state) => pointsEqual(model.nodes[state], observed.state!)));
         trace.push(`${describeValue(label)}(${describeValue(input)}) -> ${describeValue(observed.output)}${observed.state === undefined ? "" : ` at ${describeValue(observed.state)}`}`);
         if (!possible.size) throw new TraceViolation(trace);
       }

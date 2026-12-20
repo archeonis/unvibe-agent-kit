@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { compileDeclaration, describeValue, pointsEqual, loadSpecification, findAstDeclaration, selectDeclaration,
-  type DeclarationTarget, type SemanticDiagnostic, type FormedDeclaration, type Point } from "@archeonis/unvibe-language";
+  type DeclarationTarget, type EvaluationScope, type SemanticDiagnostic, type FormedDeclaration, type Point } from "@archeonis/unvibe-language";
 
 export type OracleOptions = Readonly<{
   projectRoot?: string;
@@ -8,6 +8,7 @@ export type OracleOptions = Readonly<{
   moduleSources?: ReadonlyMap<string, string>;
   entry?: string;
   declaration: DeclarationTarget;
+  scope?: EvaluationScope;
 }>;
 export type Verdict = Readonly<{ ok: true }> | Readonly<{ ok: false; reason: string }>;
 export class OracleError extends Error {
@@ -42,7 +43,7 @@ export async function createPointOracle(options: OracleOptions): Promise<PointOr
   if (!findAstDeclaration(spec, target.id)?.result) {
     throw new OracleError(`${name}: a point oracle requires an explicit point contract`);
   }
-  const formed = compileDeclaration(spec, target.id);
+  const formed = compileDeclaration(spec, target.id, undefined, options.scope);
   if (formed.kind !== "formed") throw diagnostic(formed);
   const { resultSort, parameters } = formed;
   if (resultSort === undefined) throw new OracleError(`${name}: missing result domain`);

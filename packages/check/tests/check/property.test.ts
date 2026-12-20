@@ -19,7 +19,7 @@ const source = `module Counter
   type Updated(xs:Map(Int,Int)):Map(Int,Int) = collect map e in entries(xs) yield e.key -> e.value+1 end collect end type
   type MoveKind = sum Keep:Unit, Replace:Int end sum end type
   type Advance(move:MoveKind):MoveKind = match move case Keep(x) then Variant("Keep",x) end case case Replace(n) then Variant("Replace",n+1) end case end match end type
-  type NonScalar(x:Map(Int, k => Int)):Int = cardinality(x) end type
+  type NonScalar(x:recursive X . Restricted(List(X), xs => Unit)):Int = cardinality(x) end type
 end module`;
 
 async function project(t: TestContext) {

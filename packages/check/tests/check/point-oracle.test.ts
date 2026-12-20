@@ -13,7 +13,7 @@ test("the oracle checks membership and exact point equality independently of cod
     type Next(n:Int):Above(n) = n + 1 end type
     type Broken(n:Int):Above(n) = n end type
     type Data = 1 end type
-    type Unsupported : Int = fold([1],0,(x,a) => a+x) end type
+    type Unsupported : Int = cardinality(El(Quote(recursive X . Restricted(List(X), xs => Unit)))) end type
   end module`);
   const derive = (name: string) => createPointOracle({ projectRoot, specification: "model.uv", declaration: ["Model", name] });
   const oracle = await derive("Next");
