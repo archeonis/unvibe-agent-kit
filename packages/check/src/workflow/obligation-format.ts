@@ -11,7 +11,7 @@ type Inventory = readonly Readonly<{
   obligations: readonly Readonly<{
     id: string;
     statement: string;
-    kind?: "reasoned";
+    kind?: "reasoned" | "semantic";
     correspondence?: Readonly<{ subject?: string; reference?: string; comparison?: string }>;
     bindings: readonly Readonly<{ id: string }>[];
   }>[];
@@ -46,7 +46,7 @@ export function formatObligationList(inventory: Inventory, { details = false } =
 
 /** Show actionable outcomes and drift without serializing hashes or repeating healthy bindings. */
 export function formatObligationStatus({ inventoryChanged, obligations, uncovered = [] }: Omit<Status, "uncovered"> & Partial<Pick<Status, "uncovered">>): string {
-  const counts = { corroborated: 0, reasoned: 0, challenged: 0, unknown: 0 };
+  const counts = { corroborated: 0, "verified-selection": 0, reasoned: 0, challenged: 0, unknown: 0 };
   const relations = new Map<string, Item[]>();
   for (const item of obligations) {
     counts[item.assessment]++;
@@ -55,7 +55,7 @@ export function formatObligationStatus({ inventoryChanged, obligations, uncovere
     else relations.set(item.relationId, [item]);
   }
   const lines = [`Inventory: ${inventoryChanged ? "changed or missing" : "current"} | Obligations: ${obligations.length} (` +
-    `${counts.corroborated} corroborated, ${counts.reasoned} reasoned, ${counts.challenged} challenged, ${counts.unknown} unknown)`];
+    `${counts.corroborated} corroborated, ${counts["verified-selection"] ? `${counts["verified-selection"]} verified selections, ` : ""} ${counts.reasoned} reasoned, ${counts.challenged} challenged, ${counts.unknown} unknown)`];
   for (const [relation, items] of relations) {
     lines.push(line(relation));
     const verified = items.filter(({ kind }) => kind !== "reasoned");
@@ -67,7 +67,7 @@ export function formatObligationStatus({ inventoryChanged, obligations, uncovere
       lines.push(`  ${line(obligationId)}: ${state.reviewed ? `reasoning outdated (${joined(state.reviewDrift)} changed)` : "needs reasoning"}`);
     }
     for (const { obligationId, assessment, bindings } of verified) {
-      if (!bindings.length || assessment === "corroborated") continue;
+      if (!bindings.length || assessment === "corroborated" || assessment === "verified-selection") continue;
       lines.push(`  ${line(obligationId)}: ${assessment}`);
       for (const { id, outcome, reviewed, reviewDrift, evaluationDrift } of bindings) {
         const details = [!reviewed ? "not reviewed" : reviewDrift.length ? `review drift: ${joined(reviewDrift)}` : "",

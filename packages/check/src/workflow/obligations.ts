@@ -1,3 +1,4 @@
+import { identifyScope, pointKey, semanticEvaluatorRevision, verifySelection } from "@archeonis/unvibe-language";
 import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -33,6 +34,11 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
         if (kind === "reasoned" && (!declaration || bindings.length || correspondence)) {
           throw new TypeError(`Reasoned obligation ${id} needs a declaration and takes no bindings or correspondence`);
         }
+        if (kind === "semantic") {
+          if (!declaration || correspondence || !bindings.length || bindings.some((binding) => !binding.semantic || binding.run || binding.subject || binding.selection !== undefined)) {
+            throw new TypeError(`Semantic obligation ${id} needs a declaration and only semantic bindings without implementation evidence`);
+          }
+        } else if (bindings.some((binding) => binding.semantic)) throw new TypeError(`Semantic bindings require a semantic obligation: ${id}`);
         if (!declaration && !relationReference.length) throw new TypeError(`Obligation ${id} needs a declaration or a relation reference`);
         if (correspondence) {
           if (typeof correspondence.subject !== "string" || !correspondence.subject.trim()) throw new TypeError(`Obligation ${id} correspondence needs a subject observation`);
@@ -44,18 +50,18 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
           }
         }
         return { id, statement, kind, ...(declaration ? { declaration } : {}), ...(correspondence ? { correspondence: { ...correspondence } } : {}),
-          bindings: ordered(bindings, `binding in ${id}`).map(({ id, files: inputs, subject: covered, selection, run }) => ({
+          bindings: ordered(bindings, `binding in ${id}`).map(({ id, files: inputs, subject: covered, selection, run, semantic }) => ({
             id, files: expandTrackedPaths(root, inputs), ...(covered ? { subject: covered.length ? expandTrackedPaths(root, covered) : [] } : {}),
-            selection: selection === undefined ? undefined : observed(selection), run })) };
+            selection: selection === undefined ? undefined : observed(selection), run, semantic })) };
       }),
     };
   });
   /** The configured view; declarations are resolved by `inventory()`. */
   function list() {
     return config.map(({ obligations, ...relation }) => ({ ...relation, obligations: obligations.map(({ bindings, declaration, kind, ...obligation }) => ({ ...obligation,
-      ...(kind === "reasoned" ? { kind } : {}),
+      ...(kind !== "verified" ? { kind } : {}),
       ...(declaration ? { declaration: { entry: declaration.entry, target: declaration.target } } : {}),
-      bindings: bindings.map(({ id, files, subject, selection }) => ({ id, files, ...(subject ? { subject } : {}), ...(selection === undefined ? {} : { selection: observed(selection) }) })) })) }));
+      bindings: bindings.map(({ id, files, subject, selection, semantic }) => ({ id, files, ...(subject ? { subject } : {}), ...(selection === undefined ? {} : { selection: observed(selection) }), ...(semantic ? { semantic: semanticMetadata(semantic) } : {}) })) })) }));
   }
   async function resolveAll(base: string) {
     const resolveDeclaration = createDeclarationResolver();
@@ -78,11 +84,16 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
     return resolved.map(({ id, relation, subject, reference, obligations }) => ({ id, relation, subject, reference,
       obligations: obligations.map((obligation) => {
         const correspondence = effectiveCorrespondence(obligation);
-        return { id: obligation.id, statement: obligation.statement, ...(obligation.kind === "reasoned" ? { kind: "reasoned" } : {}),
+        return { id: obligation.id, statement: obligation.statement, ...(obligation.kind !== "verified" ? { kind: obligation.kind } : {}),
           ...(obligation.resolved ? { declaration: { entry: obligation.resolved.entry, id: obligation.resolved.id, kind: obligation.resolved.kind } } : {}),
           ...(correspondence ? { correspondence } : {}),
-          bindings: obligation.bindings.map(({ id, files, subject, selection }) => ({ id, files, ...(subject ? { subject } : {}), ...(selection === undefined ? {} : { selection }) })) };
+          bindings: obligation.bindings.map(({ id, files, subject, selection, semantic }) => ({ id, files, ...(subject ? { subject } : {}), ...(selection === undefined ? {} : { selection }), ...(semantic ? { semantic: semanticMetadata(semantic) } : {}) })) };
       }) }));
+  }
+  function semanticMetadata(semantic: NonNullable<ObligationBinding["semantic"]>) {
+    return { observer: semanticEvaluatorRevision, judgment: semantic.judgment,
+      valuation: hash(encode((semantic.args ?? []).map(pointKey))),
+      scope: semantic.scope ? identifyScope(semantic.scope) : null };
   }
   async function snapshot(resolved: Resolved, base: string) {
     const read = new Map<string, Promise<string>>();
@@ -112,6 +123,20 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
         }
         for (const binding of obligation.bindings) {
           const filesDigest = await digest(binding.files);
+          if (binding.semantic && declaration) {
+            const { id } = binding;
+            const semantic = { judgment: binding.semantic.judgment, args: [...(binding.semantic.args ?? [])],
+              scope: binding.semantic.scope && { ...binding.semantic.scope } };
+            const inputs = { definition, subject: hash("[]"), reference, verifier: hash(encode([filesDigest, semanticMetadata(semantic)])) };
+            bindings.push({ id, key: key(relation.id, obligation.id, id), inputs, run: () => {
+              const result = verifySelection(declaration.specification, {
+                target: declaration.segments, entry: declaration.entry,
+                judgment: semantic.judgment, args: semantic.args, scope: semantic.scope,
+              });
+              return result.status === "verified" ? "passed" : result.status === "refuted" ? "violation" : "inconclusive";
+            } });
+            continue;
+          }
           const verifier = binding.selection === undefined ? filesDigest : hash(encode([filesDigest, binding.selection]));
           const subject = binding.subject ? await digest(binding.subject) : relationSubject;
           bindings.push({ id: binding.id, run: binding.run, key: key(relation.id, obligation.id, binding.id), inputs: { definition, subject, reference, verifier } });
@@ -131,17 +156,17 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
           reviewDrift: drift(inputs, review), evaluationDrift: kind === "reasoned" ? [] : drift(inputs, evaluation?.inputs) };
       });
       const current = states.filter((state) => !state.reviewDrift.length && !state.evaluationDrift.length);
-      const assessment: "challenged" | "corroborated" | "reasoned" | "unknown" = kind === "reasoned"
+      const assessment: "challenged" | "corroborated" | "verified-selection" | "reasoned" | "unknown" = kind === "reasoned"
         ? (current.length === states.length ? "reasoned" : "unknown")
         : current.some(({ outcome }) => outcome === "violation") ? "challenged"
-          : states.length > 0 && current.length === states.length && current.every(({ outcome }) => outcome === "passed") ? "corroborated" : "unknown";
+          : states.length > 0 && current.length === states.length && current.every(({ outcome }) => outcome === "passed") ? (kind === "semantic" ? "verified-selection" : "corroborated") : "unknown";
       return { relationId, obligationId, kind, assessment, bindings: states };
     });
   }
   /** Relations where some binding names its own subject; files no binding exercises are listed. */
   function uncovered(resolved: Resolved) {
     return resolved.flatMap((relation) => {
-      const bindings = relation.obligations.flatMap(({ bindings }) => bindings);
+      const bindings = relation.obligations.filter(({ kind }) => kind !== "semantic").flatMap(({ bindings }) => bindings);
       if (!bindings.some(({ subject }) => subject)) return [];
       const covered = new Set(bindings.flatMap(({ subject }) => subject ?? relation.subject));
       const files = relation.subject.filter((file) => !covered.has(file));
