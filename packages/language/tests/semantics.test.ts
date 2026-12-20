@@ -704,3 +704,20 @@ test("explicit scope judgments carry reproducible coverage without truncating ac
     assert.equal(partial.enumerate([]).kind, values.some((value) => value !== 0n) ? "incomplete" : "enumeration");
   }), { numRuns: 20 });
 });
+
+test("static tags flow through exact string computations and admitted fields", async (t) => {
+  const prepare = await compile(t, `type Label = "I" ++ "tem" end type
+    type Tagged = sum Item:Int end sum end type
+    type Build(n:Int):Tagged = Variant(Label,n) end type
+    type Fields = product label:"Item" end product end type
+    type Test(r:Fields,n:Int) = TagIs(Build(n),r.label) end type
+    type NotStatic(s:String,n:Int) = TagIs(Build(n),s) end type`);
+  const build = prepare("Build"), inspect = prepare("Test");
+  assert.equal(build.kind, "formed"); assert.equal(inspect.kind, "formed");
+  assert.equal(prepare("NotStatic").kind, "invalid-model");
+  fc.assert(fc.property(fc.bigInt({ min: -99n, max: 99n }), (n) => {
+    assert.deepEqual(build.point([n]), { kind: "point", value: variantPoint("Item", n) });
+    assert.deepEqual(inspect.truth([recordPoint({ label: "Item" }), n]), { kind: "truth", value: true });
+    assert.deepEqual(inspect.admits([recordPoint({ label: "Other" }), n]), { kind: "admission", admitted: false });
+  }));
+});
