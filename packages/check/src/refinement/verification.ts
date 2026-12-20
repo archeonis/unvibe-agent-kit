@@ -1,0 +1,270 @@
+import { createHash } from "node:crypto";
+import { encodePoint, identifyScope, languageRevision, pointKey, pointsEqual, RecordPoint, recordPoint, semanticEvaluatorRevision, setPoint, verifySelection,
+  type EvaluationScope, type ModelLoadRequest, type Point, type VerificationReport } from "@archeonis/unvibe-language";
+import { createNodeAcquisition, type NodeObservation, type NodeBuild, type NodeObservationAdapter } from "./node-acquisition.ts";
+import { createRegistration, RefinementError, type AdapterRef, type Refinement, type SlotValue, type TrustedClaim } from "./registration.ts";
+
+export type VerificationPlan = Readonly<{ kind: "sample"; inputs: readonly Point[]; scope?: EvaluationScope; seed?: string; timeoutMs?: number }> |
+  Readonly<{ kind: "complete-finite"; inputs: readonly Point[]; scope: EvaluationScope; timeoutMs?: number }> |
+  Readonly<{ kind: "proof"; certificate?: string }> | Readonly<{ kind: "judgment"; rubric: string }>;
+/** Reserved host provider boundaries. The built-in runtime does not accept a proof or a qualitative assessment. */
+export type ProofProvider = Readonly<{
+  id: string; digest: string;
+  verifyCertificate(refinement: Refinement, certificate: string): Promise<Readonly<{ strength: "scoped" | "unbounded"; evidenceDigest: string; assumptions: readonly string[] }> | undefined>;
+}>;
+export type AssessmentProvider = Readonly<{
+  id: string; digest: string;
+  assess(refinement: Refinement, rubric: string): Promise<Readonly<{ judgment: "accepted" | "rejected" | "undetermined"; evidenceDigest: string; report: string }> | undefined>;
+}>;
+export type VerificationPolicy = Readonly<{
+  digest: string; verifierId: string; verifierDigest: string; acceptedArtifactAdapters: readonly AdapterRef[];
+  requiredCoverage: "complete" | "sample" | "judgment"; allowScopedProof: boolean;
+}>;
+export type CoverageBasis = Readonly<{
+  /** Independently established required domain, not the set of inputs supplied by the test. */
+  inputs: readonly Point[];
+  outcomes: Readonly<{ kind: "deterministic" } | { kind: "enumerated"; entries: readonly Readonly<{ input: Point; outcomes: readonly Point[] }>[] }>;
+  justification: string;
+}>;
+export type CoverageAuthority = Readonly<{
+  id: string; digest: string;
+  /** Trusted source of domain and outcome completeness. Receives no test sample or observed output. */
+  analyze(refinement: Refinement, scope: EvaluationScope): CoverageBasis | undefined;
+}>;
+export type TrustedVerificationPolicy = Readonly<{ policy: VerificationPolicy; coverage?: CoverageAuthority; assumptions?: readonly string[] }>;
+export type Coverage = Readonly<{
+  basis: "sample" | "scoped-model" | "exhaustive-input-and-outcome";
+  attempted: readonly Point[]; completed: readonly Point[]; missing: readonly Point[];
+  completenessEvidence?: string;
+}>;
+export type VerificationEvidence = Readonly<{
+  digest: string; refinementDigest: string; modelDigest: string; evaluatorRevision: string; semanticRevision: typeof languageRevision;
+  verifierId: string; verifierDigest: string; policyDigest: string; scopeIdentity?: string;
+  artifactDigest?: string; adapterDigest?: string; receipts: readonly string[]; dependencies: readonly string[];
+  assumptions: readonly string[]; observations: readonly NodeObservation[]; prerequisites: NonNullable<VerificationReport["prerequisites"]>;
+}>;
+export type VerificationResult =
+  | Readonly<{ status: "verified"; strength: "scoped"; evidence: VerificationEvidence; coverage: Coverage }>
+  | Readonly<{ status: "refuted"; counterexample?: Point; evidence: VerificationEvidence; coverage: Coverage }>
+  | Readonly<{ status: "not-falsified"; evidence: VerificationEvidence; coverage: Coverage }>
+  | Readonly<{ status: "invalid" | "incomplete" | "execution-fault"; reason: string; evidence?: VerificationEvidence; coverage?: Coverage }>;
+
+export type VerificationConfiguration = Readonly<{
+  trustedClaims?: readonly TrustedClaim[];
+  policies?: readonly TrustedVerificationPolicy[];
+  node?: Readonly<{ mode: "trusted-local"; builds: readonly NodeBuild[]; adapters: readonly NodeObservationAdapter[] }>;
+}>;
+export type VerificationRequest = Readonly<{ plan: VerificationPlan; policy: VerificationPolicy; slots?: readonly SlotValue[] }>;
+const digest = (tag: string, value: unknown) => `${tag}:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
+const adapterKey = ({id, digest, target}: AdapterRef) => JSON.stringify([id, digest, target]);
+const policyKey = (policy: VerificationPolicy) => JSON.stringify([policy.digest, policy.verifierId, policy.verifierDigest,
+  [...policy.acceptedArtifactAdapters].map(adapterKey).sort(), policy.requiredCoverage, policy.allowScopedProof]);
+const unique = (values: readonly Point[]) => [...new Map(values.map((value) => [pointKey(value), value])).values()];
+const keySet = (values: readonly Point[]) => new Set(values.map(pointKey));
+const failure = (status: "invalid" | "incomplete" | "execution-fault", reason: string): VerificationResult => ({ status, reason });
+const resultKind = (report: VerificationReport) => report.status === "fault" ? "execution-fault" : report.status === "invalid" ? "invalid" : "incomplete";
+
+/** Host refinement and verification through the canonical Language evaluator. */
+export function createUnvibe(config: VerificationConfiguration = {}) {
+  const registration = createRegistration(config);
+  const node = config.node && createNodeAcquisition(config.node);
+  const policies = new Map<string, TrustedVerificationPolicy>();
+  for (const trusted of config.policies ?? []) {
+    const { policy } = trusted;
+    if (!policy.digest || !policy.verifierId || !policy.verifierDigest || policies.has(policy.digest)) throw new TypeError("Invalid or duplicated trusted policy");
+    if (trusted.coverage && (!trusted.coverage.id || !trusted.coverage.digest)) throw new TypeError("Coverage authority must have a pinned identity");
+    policies.set(policy.digest, { policy: {...policy, acceptedArtifactAdapters: policy.acceptedArtifactAdapters.map((adapter) => ({...adapter}))},
+      assumptions: Object.freeze([...(trusted.assumptions ?? [])]), coverage: trusted.coverage && {...trusted.coverage} });
+  }
+  async function verify(refinement: Refinement, request: VerificationRequest): Promise<VerificationResult> {
+    if (!registration.owns(refinement)) return failure("invalid", "Unknown refinement registration");
+    const trusted = policies.get(request.policy.digest);
+    if (!trusted || policyKey(trusted.policy) !== policyKey(request.policy)) return failure("invalid", "Policy does not match the trusted registry");
+    const { plan, policy } = request;
+    if (plan.kind === "proof" || plan.kind === "judgment") return failure("incomplete", `No trusted ${plan.kind} provider is configured`);
+    const scope = plan.scope && Object.freeze({ ...plan.scope, quoteCatalogs: plan.scope.quoteCatalogs && Object.freeze(plan.scope.quoteCatalogs.map((catalog) => Object.freeze({...catalog}))) });
+    if (plan.kind === "complete-finite" && (!scope || scope.completeness === "incomplete")) return failure("incomplete", "Complete finite verification requires a complete declared scope");
+    let scopeIdentity: string | undefined;
+    try { if (scope) scopeIdentity = identifyScope(scope).identity; }
+    catch { return failure("invalid", "Invalid verification carrier or quote catalog"); }
+    const evidenceScope = scope?.completeness === "incomplete" ? undefined : scope;
+    const { timeoutMs } = plan;
+    const inputs = Object.freeze([...plan.inputs]);
+    const slots = (request.slots ?? []).map((slot) => Object.freeze({...slot}));
+    const { declaration } = refinement;
+    const concrete = declaration.concrete;
+    const attempted: Point[] = [], completed: Point[] = [], missing: Point[] = [];
+    let observations: readonly NodeObservation[] = [];
+    let completeness: string | undefined;
+    let coverageBasis: Coverage["basis"] = "sample";
+    function coverage(): Coverage {
+      return Object.freeze({ basis: coverageBasis, attempted: Object.freeze([...attempted]), completed: Object.freeze(unique(completed)),
+        missing: Object.freeze(unique(missing)), ...(completeness ? { completenessEvidence: completeness } : {}) });
+    }
+    function evidence(reports: readonly VerificationReport[] = []): VerificationEvidence {
+      const receipts = Object.freeze(observations.flatMap((item) => "receipt" in item ? [item.receipt] : []));
+      const prerequisites = Object.freeze([...new Map(reports.flatMap(({ prerequisites = [] }) => prerequisites)
+        .map((item) => [JSON.stringify(item), item])).values()]);
+      const dependencies = Object.freeze([...(completeness && trusted?.coverage ? [trusted.coverage.digest, completeness] : []),
+        ...new Set([declaration.abstract.descriptor.model, concrete.descriptor.model, declaration.claim.model])]);
+      const snapshot: Omit<VerificationEvidence, "digest"> = {
+        refinementDigest: refinement.digest, modelDigest: declaration.claim.model, evaluatorRevision: semanticEvaluatorRevision,
+        semanticRevision: languageRevision, verifierId: trusted?.policy.verifierId ?? policy.verifierId, verifierDigest: trusted?.policy.verifierDigest ?? policy.verifierDigest, policyDigest: trusted?.policy.digest ?? policy.digest,
+        scopeIdentity, ...(concrete.kind === "artifact" ? { artifactDigest: concrete.artifact.contentDigest, adapterDigest: concrete.adapter.digest } : {}),
+        receipts, dependencies, assumptions: trusted?.assumptions ?? Object.freeze([]), observations, prerequisites,
+      };
+      const identity = digest("unvibe-verification-v1", [refinement.digest, semanticEvaluatorRevision, languageRevision, policyKey(trusted?.policy ?? policy),
+        scopeIdentity, plan.kind, "seed" in plan ? plan.seed : undefined, timeoutMs, inputs.map(encodePoint),
+        slots.map(({name, origin, value}) => [name, origin, pointKey(value)]), dependencies, prerequisites, snapshot.assumptions,
+        observations.map((o) => [pointKey(o.input), o.kind, "receipt" in o ? o.receipt : o.reason]),
+        reports.map(({status, diagnostic}) => [status, diagnostic?.kind]), coverageBasis, missing.map(pointKey)]);
+      return Object.freeze({ ...snapshot, digest: identity });
+    }
+    const reportFor = (values: readonly SlotValue[], observed?: Point) => {
+      const selected = registration.instantiate(refinement, values, evidenceScope, observed);
+      return verifySelection(selected.model.specification, { target: [declaration.claim.family.module, declaration.claim.family.name],
+        entry: selected.entry, args: selected.args, scope: evidenceScope, judgment: "truth" });
+    };
+    try {
+      if (concrete.kind === "model") {
+        if (inputs.length) return failure("invalid", "A model-only refinement uses its registered arguments, not implementation inputs");
+        const report = reportFor(slots);
+        if (report.status === "refuted") return { status: "refuted", evidence: evidence([report]), coverage: coverage() };
+        if (report.status !== "verified") return failure(resultKind(report), report.diagnostic?.reason ?? "Model judgment did not resolve");
+        if (plan.kind === "sample") return { status: "not-falsified", evidence: evidence([report]), coverage: coverage() };
+        if (!trusted.policy.allowScopedProof || trusted.policy.requiredCoverage !== "complete") return failure("incomplete", "Policy does not authorize scoped verification");
+        coverageBasis = "scoped-model";
+        return { status: "verified", strength: "scoped", evidence: evidence([report]), coverage: coverage() };
+      }
+      if (!trusted.policy.acceptedArtifactAdapters.some((adapter) => adapterKey(adapter) === adapterKey(concrete.adapter))) return failure("invalid", "Policy does not authorize this artifact adapter and target");
+      const builtin = registration.builtin(refinement);
+      const singletonSafe = builtin === "Refinement.ActualIncluded";
+      const setClaim = singletonSafe || builtin === "Refinement.CoversActual" || builtin === "Refinement.Witnesses";
+      const operation = builtin === "Operation.Refines";
+      if (!setClaim && !operation) return failure("incomplete", "No independent observation assembly is configured for this claim family; finite traces are not a complete LTS");
+      const observationSlot = declaration.evidenceSlots.find(({origin}) => origin === "observation");
+      const operationOperand = declaration.claim.arguments[4];
+      const operationSlot = operationOperand?.kind === "evidence-point" ? operationOperand.slot : undefined;
+      if ((setClaim && !observationSlot) || (operation && !operationSlot) || slots.some(({ origin, name }) => origin === "observation" || name === observationSlot?.name)) {
+        return failure("invalid", "Artifact observation slots accept only acquired points");
+      }
+      if (!node) return failure("incomplete", "No independent Node acquisition is configured");
+      if (!inputs.length) return failure("incomplete", "No nonempty observation attempts were selected");
+      // Obtain independent coverage before acquiring observations. The authority cannot derive a domain from successful outcomes.
+      const basis = plan.kind === "complete-finite" && evidenceScope ? trusted.coverage?.analyze(refinement, evidenceScope) : undefined;
+      const expected = basis && {
+        ...basis, inputs: [...basis.inputs],
+        outcomes: basis.outcomes.kind === "deterministic" ? basis.outcomes : { kind: "enumerated" as const, entries: basis.outcomes.entries.map(({ input, outcomes }) => ({ input, outcomes: [...outcomes] })) },
+      };
+      const acquired = await node.acquire({ artifact: concrete.artifact, adapter: concrete.adapter, inputs, timeoutMs: timeoutMs });
+      observations = acquired.observations;
+      if (acquired.artifactDigest !== concrete.artifact.contentDigest || acquired.adapterDigest !== concrete.adapter.digest || observations.length !== inputs.length) return failure("invalid", "Acquisition identity or attempts do not match the registered artifact");
+      const outcomes = new Map<string, Point[]>(), reports: VerificationReport[] = [];
+      let counterexample: Point | undefined;
+      let aggregateRefuted = false;
+      let issue: { status: "execution-fault" | "incomplete" | "invalid"; reason: string } | undefined;
+      const observedInputKeys = new Set<string>();
+      for (const [index, o] of observations.entries()) {
+        const key = pointKey(o.input);
+        if (key !== pointKey(inputs[index])) return failure("invalid", "Observation input differs from its acquisition request");
+        attempted.push(o.input);
+        if (!("receipt" in o)) {
+          missing.push(o.input);
+          const status = o.kind === "incomplete" ? "incomplete" : "execution-fault";
+          if (!issue || status === "execution-fault") issue = { status, reason: o.reason };
+          continue;
+        }
+        if (!o.receipt) return failure("invalid", "Missing required observation receipt");
+        observedInputKeys.add(key);
+        const existing = outcomes.get(key) ?? [];
+        existing.push(o.concrete);
+        outcomes.set(key, existing);
+        if (!singletonSafe) { completed.push(o.input); continue; }
+        let report: VerificationReport;
+        try { report = reportFor([...slots, { name: observationSlot!.name, origin: "observation", value: setPoint([o.concrete]) }]); }
+        catch (error) {
+          if (!(error instanceof RefinementError)) throw error;
+          missing.push(o.input); issue = { status: "invalid", reason: error.message };
+          continue;
+        }
+        reports.push(report);
+        if (report.status === "refuted") {
+          if (counterexample === undefined) counterexample = o.concrete;
+          completed.push(o.input);
+          continue;
+        }
+        if (report.status !== "verified") {
+          missing.push(o.input);
+          issue = { status: resultKind(report), reason: report.diagnostic?.reason ?? "Observation judgment did not resolve" };
+          continue;
+        }
+        completed.push(o.input);
+      }
+      if (counterexample !== undefined) return { status: "refuted", counterexample, evidence: evidence(reports), coverage: coverage() };
+      if (issue) return { ...issue, evidence: evidence(reports), coverage: coverage() };
+      if (!singletonSafe) {
+        const acquiredPoints = [...outcomes.values()].flat();
+        let report: VerificationReport;
+        if (operation) {
+          const supplied = slots.find(({ name }) => name === operationSlot)?.value;
+          if (!(supplied instanceof RecordPoint) || !(supplied.fields.concrete instanceof RecordPoint)) return failure("incomplete", "Missing operation witness with an independently specified concrete domain");
+          for (const [input, obtained] of outcomes) for (const point of obtained) {
+            if (!(point instanceof RecordPoint) || !Object.hasOwn(point.fields, "first") || pointKey(point.fields.first) !== input) {
+              return failure("invalid", "Acquired operation pair does not identify its actual input");
+            }
+          }
+          const domain = supplied.fields.concrete.fields.domain;
+          if (!domain || (expected && !pointsEqual(domain, setPoint(expected.inputs)))) return failure("invalid", "Concrete operation domain does not match independently required inputs");
+          const actual = recordPoint({ domain, outcomes: setPoint(acquiredPoints) });
+          // Ignore authored outcomes; replace them by the actual pairs and re-admit the entire witness.
+          const witness = recordPoint({ ...supplied.fields, concrete: actual });
+          report = reportFor([...slots.filter(({ name }) => name !== operationSlot), { name: operationSlot!, origin: "witness", value: witness }], actual);
+        } else {
+          report = reportFor([...slots, { name: observationSlot!.name, origin: "observation", value: setPoint(acquiredPoints) }]);
+        }
+        reports.push(report);
+        if (report.status !== "verified" && report.status !== "refuted") return { status: resultKind(report), reason: report.diagnostic?.reason ?? "Aggregate evidence did not resolve", evidence: evidence(reports), coverage: coverage() };
+        aggregateRefuted = report.status === "refuted";
+      }
+      if (plan.kind === "sample") return aggregateRefuted
+        ? { status: "incomplete", reason: "The selected witness did not cover the sample; an aggregate sample cannot establish complete correspondence", evidence: evidence(reports), coverage: coverage() }
+        : { status: "not-falsified", evidence: evidence(reports), coverage: coverage() };
+      if (!expected?.justification.trim() || !expected.inputs.length || !trusted.coverage || !trusted.policy.allowScopedProof || trusted.policy.requiredCoverage !== "complete") {
+        return { status: "incomplete", reason: "No independently authorized complete finite coverage", evidence: evidence(reports), coverage: coverage() };
+      }
+      const required = keySet(expected.inputs);
+      const carrier = keySet(evidenceScope!.carrier.items);
+      if ([...required].some((key) => !carrier.has(key))) return failure("invalid", "Independent required inputs are outside the declared carrier");
+      if (required.size !== expected.inputs.length || [...observedInputKeys].some((key) => !required.has(key))) return failure("invalid", "Acquired inputs or required domain are inconsistent with the complete finite plan");
+      const missingInputs = expected.inputs.filter((input) => !observedInputKeys.has(pointKey(input)));
+      if (missingInputs.length) {
+        missing.push(...missingInputs);
+        return { status: "incomplete", reason: "Required inputs were not observed", evidence: evidence(reports), coverage: coverage() };
+      }
+      let outcomeIdentity: unknown;
+      if (expected.outcomes.kind === "deterministic") {
+        if ([...outcomes.values()].some((items) => keySet(items).size !== 1)) return failure("invalid", "Observed outcomes contradict the independent determinism premise");
+        outcomeIdentity = "deterministic";
+      } else {
+        const known = new Map(expected.outcomes.entries.map(({input, outcomes}) => [pointKey(input), keySet(outcomes)]));
+        if (known.size !== expected.outcomes.entries.length || known.size !== required.size || [...known].some(([key, set]) => !required.has(key) || !set.size)) return failure("invalid", "Malformed independent outcome inventory");
+        for (const input of expected.inputs) {
+          const key = pointKey(input), allowed = known.get(key)!, actual = keySet(outcomes.get(key)!);
+          if ([...actual].some((value) => !allowed.has(value))) return failure("invalid", "Observed outcomes contradict the independent inventory");
+          if ([...allowed].some((value) => !actual.has(value))) missing.push(input);
+        }
+        if (missing.length) return { status: "incomplete", reason: "Required outcomes were not observed", evidence: evidence(reports), coverage: coverage() };
+        outcomeIdentity = [...known].map(([key, set]) => [key, [...set].sort()]).sort();
+      }
+      completeness = digest("unvibe-coverage-v1", [trusted.coverage.id, trusted.coverage.digest, expected.justification, [...required].sort(), outcomeIdentity]);
+      coverageBasis = "exhaustive-input-and-outcome";
+      return aggregateRefuted ? { status: "refuted", evidence: evidence(reports), coverage: coverage() }
+        : { status: "verified", strength: "scoped", evidence: evidence(reports), coverage: coverage() };
+    } catch (error) {
+      if (error instanceof RefinementError) return failure("invalid", error.message);
+      return failure("execution-fault", "Verification or trusted provider failed");
+    }
+  }
+  return Object.freeze({ load: (request: ModelLoadRequest) => registration.load(request), refinement: registration.refinement,
+    list: registration.list, instantiate: registration.instantiate, verify });
+}

@@ -18,5 +18,8 @@ export { scaffoldPropertyTest, type PropertyScaffoldOptions } from "./property/p
 export { scanVerificationAnnotations, type VerificationAnnotation } from "./discovery/annotation-scanner.ts";
 export * from "@archeonis/unvibe-language";
 
-export * from "./refinement/registration.ts";
+export { RefinementError, type RefinementErrorCode, type ArtifactRef, type AdapterRef, type Endpoint, type ClaimArgument,
+  type EvidenceSlot, type ClaimTemplate, type RefinementDeclaration, type EndpointOperand, type ClaimRoles, type TrustedClaim,
+  type Refinement, type SlotValue, type InstantiatedClaim } from "./refinement/registration.ts";
+export * from "./refinement/verification.ts";
 export * from "./refinement/node-acquisition.ts";

@@ -103,9 +103,10 @@ function snapshot<T>(value: T): T {
   return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, child]) => [key, snapshot(child)]))) as T;
 }
 
-export function createUnvibe(config: Readonly<{ trustedClaims?: readonly TrustedClaim[] }> = {}) {
+export function createRegistration(config: Readonly<{ trustedClaims?: readonly TrustedClaim[] }> = {}) {
   const models = new Map<string, ResolvedModel>();
   const registry = new WeakMap<Refinement, (supplied?: readonly SlotValue[], scope?: EvaluationScope, concreteObservation?: Point) => InstantiatedClaim>();
+  const builtinClaims = new WeakMap<Refinement, string>();
   const refinements = new Map<string, Refinement>();
   const mappings = new Map<string, TrustedClaim>();
   for (const claim of config.trustedClaims ?? []) {
@@ -233,6 +234,7 @@ export function createUnvibe(config: Readonly<{ trustedClaims?: readonly Trusted
         concrete.adapter.id, concrete.adapter.digest, concrete.adapter.target] : null,
       symbolKey(claim.model, claim.family), selection.entry, argumentKeys, roles]))}`;
     const result = snapshot({ digest, declaration, obligations: pending }) satisfies Refinement;
+    if (roles === builtin) builtinClaims.set(result, `${claim.family.module}.${claim.family.name}`);
     registry.set(result, (values = [], scope, observed) => {
       const supplied = new Map<string, SlotValue>();
       for (const value of values) {
@@ -256,6 +258,8 @@ export function createUnvibe(config: Readonly<{ trustedClaims?: readonly Trusted
       return result;
     },
     refinement,
+    owns: (refinement: Refinement) => registry.has(refinement),
+    builtin: (refinement: Refinement) => builtinClaims.get(refinement),
     list: () => Object.freeze([...refinements.values()]),
     instantiate(refinement: Refinement, values?: readonly SlotValue[], scope?: EvaluationScope, observed?: Point): InstantiatedClaim {
       const registered = registry.get(refinement) ?? reject("claim", "Refinement was not registered by this instance");

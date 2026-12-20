@@ -409,3 +409,9 @@ invalid or incomparable alternate) from observation errors and valid
 comparisons. `distinguishes` means the baseline matched the independent
 expectation and the alternate did not. A surviving alternate is not evidence
 of equivalence. The helper does not run the implementation.
+
+## Artifact refinement
+
+`createUnvibe({ node, policies })` registers immutable model and artifact endpoints separately from verification. Load a `.uv` model, register a selected truth family and its typed evidence slots, then call `verify` under a provisioned policy. Local Node targets must come from a trusted, pinned build inventory. A worker resets execution state but is not a security sandbox.
+
+`Refinement.ActualIncluded` admits actual observations and checks each point against the abstract descriptor. Explicit actual witness claims and operation refinement assemble concrete operands from actual observations; authored operation outcomes are never substituted. A conclusive admitted counterexample can refute an actual inclusion even if another attempt timed out. A successful sample yields `not-falsified`. A complete finite `verified` verdict requires a policy-authorized scope, an independent required input inventory, and independently justified determinism or an exhaustive outcome inventory. The coverage authority does not see successful samples while deriving these premises. Live traces are not a complete LTS. Proof and qualitative plans without an implemented trusted backend are incomplete.
