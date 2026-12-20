@@ -334,7 +334,7 @@ test("install the public packages and validate and check canonical entries in a 
     import factory from "./refinements.config.mjs";
     import {createObligationWorkflow,decodePoint,verificationJSON,RecordPoint} from "@archeonis/unvibe-verification";
     import {RecordPoint as LanguageRecord} from "@archeonis/unvibe-language";
-    assert.equal(RecordPoint,LanguageRecord);
+    assert.equal(RecordPoint,LanguageRecord,"Duplicate Language runtime in installed consumer");
     await assert.rejects(import("@archeonis/"+"unvibe-check"), {code:"ERR_MODULE_NOT_FOUND"});
     const context={projectRoot:process.cwd()};
     const {runtime,refinements}=await factory(context);
@@ -364,6 +364,24 @@ test("install the public packages and validate and check canonical entries in a 
   const throughLibrary=spawnSync(process.execPath,["refinement-library.mjs"],{cwd:consumer,encoding:"utf8"});
   assert.equal(throughLibrary.status,0,throughLibrary.stdout+throughLibrary.stderr);
   assert.deepEqual(cliReports,JSON.parse(throughLibrary.stdout));
+
+  // Materialize a second installed copy beneath Verification, as in a wrongly deduplicated install.
+  const nestedScopes = join(consumer, "node_modules/@archeonis/unvibe-verification/node_modules/@archeonis");
+  mkdirSync(nestedScopes, {recursive:true});
+  try {
+    cpSync(join(consumer,"node_modules/@archeonis/unvibe-language"),join(nestedScopes,"unvibe-language"),{recursive:true});
+    const duplicate = spawnSync(process.execPath,["refinement-library.mjs"],{cwd:consumer,encoding:"utf8"});
+    assert.equal(duplicate.status,1,duplicate.stdout+duplicate.stderr);
+    assert.match(duplicate.stderr,/Duplicate Language runtime in installed consumer/);
+    // Foreign points are not silently admitted as canonical points by the nested runtime.
+    const crossRuntime = spawnSync(process.execPath,["--input-type=module","--eval", `
+      import assert from "node:assert/strict";
+      import {recordPoint} from "@archeonis/unvibe-language";
+      import {encodePoint} from "@archeonis/unvibe-verification";
+      assert.throws(() => encodePoint(recordPoint({example: 1n})), /Expected a canonical Unvibe point/);
+    `],{cwd:consumer,encoding:"utf8"});
+    assert.equal(crossRuntime.status,0,crossRuntime.stdout+crossRuntime.stderr);
+  } finally { rmSync(join(nestedScopes,"unvibe-language"),{recursive:true,force:true}); }
 
   const demo = join(consumer, "unvibe-demo");
   mkdirSync(demo);
