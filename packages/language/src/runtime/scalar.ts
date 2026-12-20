@@ -433,7 +433,13 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     return id;
   }
   const active = new Set<string>();
-  type RecursiveFrame = { id: string; formals: readonly Formal[]; result?: Plan; guarded?: ReadonlySet<string>; ready: () => Family | undefined };
+  type RecursiveFrame = { id: string; key: string; types: readonly (DescriptorShape | undefined)[]; formals: readonly Formal[]; result?: Plan; guarded?: ReadonlySet<string>; ready: () => Family | undefined };
+  const eraseSpecialization = Symbol();
+  const unspecialized = new Set<string>();
+  const bottom: DescriptorShape = { bound: "Never", point: true, comparable: true };
+  let inferred = new Map<string, DescriptorShape>();
+  let observed = new Map<string, DescriptorShape>();
+  const familyKey = (id: string, types: readonly (DescriptorShape | undefined)[]) => JSON.stringify([id, !unspecialized.has(id) && types.some(Boolean) ? types.map(shapeKey) : []]);
   const frames = new Map<string, RecursiveFrame>();
   const markers = new Map<string, symbol>();
   function marker(id: string): symbol {
@@ -1193,33 +1199,30 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         if (!recurring) return invalid(node, "Recursive call cannot occur in a dependency signature");
         recordRecursion(caller.id, target.id, node, actuals);
         const existing = frames.get(target.id);
-        const formed = active.has(target.id) ? undefined : family(target, actuals.map((arg) => arg.quoted));
-        const recursive = existing ?? (formed && { id: target.id, formals: formed.formals, result: formed.result, ready: () => formed });
+        const types = actuals.map((arg) => arg.quoted);
+        const formed = active.has(target.id) ? undefined : family(target, types);
+        const recursive = existing ?? (formed && { id: target.id, key: familyKey(target.id, types), types: unspecialized.has(target.id) ? [] : types, formals: formed.formals, result: formed.result, ready: () => formed });
         if (!recursive) return invalid(node, "Recursive call cannot occur in an unformed dependency signature");
-        for (const [index, { domain }] of recursive.formals.entries()) if (domain.bound === "Quote") {
-          const argument = actuals[index];
-          if (caller.formals[index]?.domain.bound !== "Quote" || argument.origin?.family !== caller.id ||
-            argument.origin.parameter !== index || argument.origin.strict) return unsupported(args[index], "A recursive call must keep its type arguments unchanged");
+        for (const [index, specialized] of recursive.types.entries()) {
+          if (specialized && shapeKey(specialized) !== shapeKey(types[index])) {
+            unspecialized.add(target.id);
+            throw eraseSpecialization;
+          }
         }
         for (const [index, actual] of actuals.entries()) {
           requirePoint(args[index], actual);
           const { bound } = recursive.formals[index].domain;
           if (actual.bound !== bound && actual.bound !== "Recursive" && bound !== "Dynamic") return invalid(args[index], "Invalid recursive argument shape");
         }
-        const shape = recursive.result;
-        if (!shape) return plan(node, "Unit", false, true, (env) => {
+        const annotation = recursive.result;
+        const shape: DescriptorShape = annotation ? { ...annotation, point: true } : inferred.get(recursive.key) ?? bottom;
+        return plan(node, shape.bound, shape.point, shape.comparable, (env) => {
           const callee = recursive.ready() ?? invalid(node, "Recursive family was not formed");
           const values = actuals.map((argument) => actual(node, argument.evaluate(env)));
           const admitted = admit(callee, values) ?? invalid(node, "Inadmissible recursive family argument");
-          return callee.body.evaluate(admitted);
-        });
-        return plan(node, shape.bound, true, true, (env) => {
-          const callee = recursive.ready() ?? invalid(node, "Recursive family was not formed");
-          const values = actuals.map((argument) => actual(node, argument.evaluate(env)));
-          const admitted = admit(callee, values) ?? invalid(node, "Inadmissible recursive family argument");
-          const answer = actual(node, callee.body.evaluate(admitted));
-          if (!member(answer, shape.evaluate(admitted))) return invalid(node, "Recursive result violates its annotation");
-          return point(answer);
+          const answer = callee.body.evaluate(admitted);
+          if (annotation && !member(actual(node, answer), annotation.evaluate(admitted))) return invalid(node, "Recursive result violates its annotation");
+          return answer;
         }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling);
       }
       const callee = family(target, actuals.map((value) => value.quoted));
@@ -1459,7 +1462,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   function family(target: AstDeclaration, types: readonly (DescriptorShape | undefined)[] = []): Family {
     // A specialization depends on shape guarantees, not on the captured runtime
     // descriptors. Repeated family uses share formation while retaining separate environments.
-    const key = JSON.stringify([target.id, types.some(Boolean) ? types.map(shapeKey) : []]);
+    if (unspecialized.has(target.id)) types = [];
+    const key = familyKey(target.id, types);
     const known = compiled.get(key);
     if (known) return known;
     const node = target;
@@ -1478,12 +1482,12 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const result = node.result && form(node.result, scope);
         let value: Family | undefined;
         const guarded = guardedReferences(target);
-        self = { id: target.id, formals, result, guarded, ready: () => value };
+        self = { id: target.id, key, types, formals, result, guarded, ready: () => value };
         frames.set(target.id, self);
         const body = form(node.body, scope, result);
         if (guarded && body.point) return invalid(node, "A recursive descriptor must describe a domain");
         if (result) requirePoint(node.body, body);
-        else if (!guarded && [...(adjacency.get(target.id) ?? [])].some((id) => reaches(id, target.id))) requireTruth(node.body, body);
+        else if (!guarded && [...(adjacency.get(target.id) ?? [])].some((id) => reaches(id, target.id))) observed.set(key, body);
         const root = guarded ? { ...body, evaluate: (env: Env) => {
           const descriptor = body.evaluate(env);
           return recursiveDomain(node, body.bound, marker(target.id), () => descriptor);
@@ -1522,8 +1526,25 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (!Number.isSafeInteger(index) || index < 0 || index >= target.parameters.length || !quote) return invalid(target, "Invalid quoted type argument specialization");
       shapes[index] = quote.shape;
     }
-    const formed = family(target, shapes);
-    checkRecursion();
+    let formed: Family;
+    for (let round = 0;; round++) {
+      try { formed = family(target, shapes); }
+      catch (error) {
+        if (error !== eraseSpecialization) throw error;
+        inferred = new Map();
+        observed = new Map();
+        compiled.clear();
+        recursionEdges.clear();
+        continue;
+      }
+      checkRecursion();
+      if (observed.size === inferred.size && [...observed].every(([key, shape]) => shapeKey(shape) === shapeKey(inferred.get(key)))) break;
+      if (round >= 31) return unsupported(target, "Recursive result shapes did not reach a finite fixed point");
+      inferred = observed;
+      observed = new Map();
+      compiled.clear();
+      recursionEdges.clear();
+    }
     for (const [index] of supplied) if (formed.formals[index].domain.bound !== "Quote") return invalid(target, "Specialization requires a quoted type parameter");
     const admitSpecialized = (args: readonly Point[]) => (!Array.isArray(args) || args.length !== formed.formals.length || [...supplied].every(([index, value]) => Object.getOwnPropertyDescriptor(args, index)?.value === value))
       ? admit(formed, args) : undefined;
