@@ -1,19 +1,22 @@
 import { AssertionError } from "node:assert";
 import fc from "fast-check";
-import { CollectionPoint, RecordPoint, VariantPoint, describeValue, pointsEqual, unit, type Point } from "@archeonis/unvibe-language";
+import { CollectionPoint, RecordPoint, VariantPoint, describeValue, isPoint, pointsEqual, unit, type Point } from "@archeonis/unvibe-language";
 import { createPointOracle, OracleError, type OracleOptions } from "./specification/point-oracle.ts";
 
 export type ModelCommand = Readonly<{ label: Point; input: Point }>;
 export type ModelObservation = Readonly<{ output: Point; state?: Point }>;
+export type ModelEvent = ModelCommand & ModelObservation;
 export type ModelTestOptions<T> = OracleOptions & Readonly<{
   args?: readonly Point[];
   runs?: number;
   maxSteps?: number;
+  maxEvents?: number;
   seed?: number;
   path?: string;
   adapter: Readonly<{
     reset(): T | Promise<T>;
     execute(real: T, command: ModelCommand): ModelObservation | Promise<ModelObservation>;
+    poll?(real: T): ModelEvent | undefined | Promise<ModelEvent | undefined>;
     dispose?(real: T): void | Promise<void>;
   }>;
 }>;
@@ -69,34 +72,54 @@ class TraceViolation extends Error {
 
 /** Sample controllable traces from a finite projected Behavior.ValidLTS point. */
 export async function modelBasedTest<T>(options: ModelTestOptions<T>): Promise<void> {
-  const { adapter, runs = 100, maxSteps = 30, seed = 0x756e7669, path } = options;
-  if (!Number.isSafeInteger(runs) || runs < 1 || runs > 10000 || !Number.isSafeInteger(maxSteps) || maxSteps < 1 || maxSteps > 1000 || !Number.isSafeInteger(seed)) {
+  const { adapter, runs = 100, maxSteps = 30, maxEvents = 100, seed = 0x756e7669, path } = options;
+  if (!Number.isSafeInteger(runs) || runs < 1 || runs > 10000 || !Number.isSafeInteger(maxSteps) || maxSteps < 1 || maxSteps > 1000 || !Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > 10_000 || !Number.isSafeInteger(seed)) {
     throw new TypeError("Invalid model test runs, seed or step budget");
   }
   const oracle = await createPointOracle(options);
   const model = graph(oracle.expected(options.args ?? []));
-  if (![...model.initial].some((state) => model.outgoing[state].some(({ input }) => input))) throw new OracleError("No controllable command is reachable from the initial states");
+  if (!adapter.poll && ![...model.initial].some((state) => model.outgoing[state].some(({ input }) => input))) throw new OracleError("No controllable command is reachable from the initial states");
   const digits = fc.array(fc.nat(), { minLength: 1, maxLength: maxSteps, size: "max" });
   const result = await fc.check(fc.asyncProperty(digits, async (choices) => {
     const trace: string[] = [];
     let possible = model.initial;
     const real = await adapter.reset();
+    const optionsAt = (input: boolean) => [...possible].flatMap((state) => model.outgoing[state]).filter((edge) => edge.input === input && edge.visible);
+    function observe(edges: readonly Edge[], command: ModelCommand, event: ModelObservation, passive: boolean): void {
+      const { label, input } = command;
+      if (!event || !isPoint(label) || !isPoint(input) || !isPoint(event.output) || (event.state !== undefined && !isPoint(event.state))) {
+        throw new OracleError("Adapter observation must contain Unvibe points");
+      }
+      const successors = edges.filter(({ visible }) => visible && sameCommand(command, visible) && pointsEqual(visible.output, event.output));
+      possible = model.closure(successors.map(({ target }) => target));
+      if (event.state !== undefined) possible = model.closure([...possible].filter((state) => pointsEqual(model.nodes[state], event.state!)));
+      trace.push(`${passive ? "observed " : ""}${describeValue(label)}(${describeValue(input)}) -> ${describeValue(event.output)}${event.state === undefined ? "" : ` at ${describeValue(event.state)}`}`);
+      if (!possible.size) throw new TraceViolation(trace);
+    }
+    let eventCount = 0;
+    async function drain(): Promise<void> {
+      if (!adapter.poll) return;
+      for (;;) {
+        const event = await adapter.poll(real);
+        if (event === undefined) return;
+        if (++eventCount > maxEvents) throw new OracleError("Unsolicited observation budget exhausted");
+        if (!event) throw new OracleError("Adapter poll did not return an event");
+        observe(optionsAt(false), event, event, true);
+      }
+    }
     try {
+      if (adapter.poll) await drain();
       for (const choice of choices) {
-        const edges = [...possible].flatMap((state) => model.outgoing[state]).filter((edge) => edge.input);
+        const edges = optionsAt(true);
         const offered: ModelCommand[] = [];
         for (const { visible } of edges) if (visible && !offered.some((cmd) => sameCommand(cmd, visible))) offered.push(visible);
         if (!offered.length) break;
         const { label, input } = offered[choice % offered.length];
         const command = Object.freeze({ label, input });
-        const observed = await adapter.execute(real, command);
-        if (!observed || observed.output === undefined) throw new OracleError("Adapter did not return an output point");
-        const successors = edges.filter(({ visible }) => visible && sameCommand(command, visible) && pointsEqual(visible.output, observed.output));
-        possible = model.closure(successors.map(({ target }) => target));
-        if (observed.state !== undefined) possible = model.closure([...possible].filter((state) => pointsEqual(model.nodes[state], observed.state!)));
-        trace.push(`${describeValue(label)}(${describeValue(input)}) -> ${describeValue(observed.output)}${observed.state === undefined ? "" : ` at ${describeValue(observed.state)}`}`);
-        if (!possible.size) throw new TraceViolation(trace);
+        observe(edges, command, await adapter.execute(real, command), false);
+        if (adapter.poll) await drain();
       }
+      if (!trace.length) throw new OracleError("No command or unsolicited observation was exercised");
     } finally { await adapter.dispose?.(real); }
   }), { numRuns: runs, seed, ...(path !== undefined ? { path } : {}) });
   if (result.failed) {
