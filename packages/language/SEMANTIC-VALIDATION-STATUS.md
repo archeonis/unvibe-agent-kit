@@ -1,6 +1,6 @@
-# Semantic validation: verification and open criteria
+# Semantic validation: verification and boundaries
 
-This record evaluates the [completion plan](SEMANTIC-VALIDATION-PLAN.md) against the implementation through `98aa99b`. It is not a blanket claim of complete conformance. The [baseline inventory](tests/fixtures/SEMANTIC-INVENTORY.md) remains available for comparison.
+This record evaluates the [completion plan](SEMANTIC-VALIDATION-PLAN.md) against the implementation. It distinguishes implemented, tested judgments from obligations that have not been independently established. The [baseline inventory](tests/fixtures/SEMANTIC-INVENTORY.md) remains available for comparison.
 
 ## Verified in this implementation
 
@@ -15,13 +15,13 @@ This record evaluates the [completion plan](SEMANTIC-VALIDATION-PLAN.md) against
 - `cb6a9a6` propagates statically known variant labels through exact concatenation and admitted record fields. It still rejects arbitrary runtime strings as ambiguous labels.
 - `92f8e76` gates every name in the normative core registry against a successful expression and a rejected use, plus applicable partiality cases and independently generated map lookups.
 
-## Criteria still open
+## Closure of the identified evaluator gaps
 
-| Plan task | Remaining work before claiming completion |
+| Plan task | Behavior and verification boundary |
 | --- | --- |
-| 3, 4 | Contextual formation covers known shapes, but not every context that needs inference. Examples include inferring exact labels from general closed computations and dependent projections that cannot recover sufficient rank/shape information from the source. Add regressions for these and define when ambiguity is an invalid judgment. |
-| 5 | The implemented recursion proof uses a common fixed parameter position. Unannotated recursive truth families are supported; unannotated recursive families returning other domains and recursion with changing type arguments remain unsupported. Resolve the accepted termination and result-inference fragment explicitly. |
-| 6 | Identity covers lexical captures, linked transitive definitions, and the implemented recursive encodings. It does not yet have evidence for equivalence of every admissible finite recursive graph representation (e.g. redundant states versus minimal graphs), or a general normalization proof. Do not equate extensional coincidence with identity. |
-| 7, 11 | The registry matrix gates every name. It does not yet exhaust every overload and semantic boundary, nor establish execution parity of all bundled contracts. |
+| 3, 4 | Contextual formation propagates exact field and variant information through bindings. `931ad8e` admits labels proven by bounded evaluation of closed pure expressions; formation rejects labels that require caller input or a verification carrier. `f1b5dab` retains the possible key sorts of heterogeneous maps, admitting known alternatives while rejecting a disjoint sort. An unknown structural/rank guarantee is not inferred from arbitrary predicates. |
+| 5 | `322900d` checks recursive result shapes at a fixed point, including unannotated point and general descriptor results. Changing quoted arguments can cause reformation against a generic signature rather than retaining invalid specialization assumptions. Termination still needs a common decreasing structural parameter; neither shape inference nor execution establishes a decrease it cannot prove. |
+| 6 | `ca1b6cc` and `2c310c0` canonicalize the reachable finite recursive constructor graph, including redundant states, unfoldings, and idempotent union/intersection nodes. Fast-check generates equivalent redundant graphs and inequivalent graphs with a changed label. This proves neither extensional descriptor equality nor completeness of all possible semantic equivalences. |
+| 7, 11 | The registry matrix gates every name with positive and invalid formation cases and applicable partiality examples. Full universal execution parity of every bundled contract is not asserted; the strict bundle test is a formation gate, and executable evidence concerns named selections. |
 
 An explicit carrier is a host attestation, not a proof that the supplied scope was adequate for a real artifact. A bounded adapter result and finite model analysis do not establish implementation liveness. The standard library and CLI use the same linked AST and evaluator; the finite model progress checker is an explicit graph analysis, not a second language parser or semantics mode.
