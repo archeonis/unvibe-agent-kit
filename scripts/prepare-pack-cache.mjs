@@ -1,11 +1,20 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { consumerTools, consumerWorkspaces } from "./pack-consumer-inputs.mjs";
 
 const root = new URL("../", import.meta.url);
-const { packages } = JSON.parse(readFileSync(new URL("package-lock.json", root), "utf8"));
-const specs = ["antlr4ng", "fast-check", "pure-rand"].map((name) => {
-  const version = packages[`node_modules/${name}`]?.version;
-  if (!version) throw new Error(`Missing ${name} in the workspace lockfile`);
-  return `${name}@${version}`;
-});
-execFileSync(process.execPath, [process.env.npm_execpath, "cache", "add", ...specs], { cwd: root, stdio: "inherit" });
+const scratch = mkdtempSync(join(tmpdir(), "unvibe-pack-cache-"));
+const packs = join(scratch, "packs");
+const consumer = join(scratch, "consumer");
+const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], {cwd, stdio:"inherit"});
+try {
+  mkdirSync(packs);
+  mkdirSync(consumer);
+  writeFileSync(join(consumer, "package.json"), '{"name":"unvibe-cache-consumer","private":true,"type":"module"}');
+  npm(root,"pack","--offline","--ignore-scripts","--pack-destination",packs,...consumerWorkspaces);
+  // Resolve the same graph as the offline test, including platform-specific packages.
+  npm(consumer,"install","--ignore-scripts","--no-audit","--no-fund","--save-dev",
+    ...readdirSync(packs).map((name)=>join(packs,name)),...consumerTools);
+} finally { rmSync(scratch,{recursive:true,force:true}); }
