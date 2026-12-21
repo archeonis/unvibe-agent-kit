@@ -613,3 +613,39 @@ test("deferred endpoint admission is recorded and rechecked with the selected ca
   assert.equal((await verify(setPoint([1n]))).status,"verified");
   assert.equal((await verify(setPoint([2n]))).status,"invalid");
 });
+
+test("refinement preserves supplied incomplete scope and rejects invalid completeness", async () => {
+  const {identifyScope,resolveModelDescriptor,verifySelection} = await import("@archeonis/unvibe-language");
+  const policy = {digest:"scope-integrity",verifierId:"fixture",verifierDigest:"revision",requiredCoverage:"complete",allowScopedProof:true,acceptedArtifactAdapters:[]} as const;
+  const runtime = createUnvibe({policies:[{policy}]});
+  const loaded = await runtime.load({roots:[{id:"scope-integrity.uv",text:`import "./refinement.uv"
+    module M requires Refinement.* end requires
+      type Capture=Quote(Restricted(Int,n=>n>0)) end type
+      type Accepted(q:U₀)=Restricted(Int,i=>q=Quote(Restricted(Int,n=>n>0))) end type
+      type AllInts=Int end type
+      type AllStrings=String end type
+    end module`}],resolver});
+  assert.equal(loaded.status,"loaded");
+  const {model} = loaded;
+  const ref = (name:string, ...args: readonly import("@archeonis/unvibe-language").Point[]) =>
+    ({model:model.digest,symbol:{module:"M",name},arguments:args});
+  const scope = {carrier:setPoint([1n]),completeness:"incomplete" as const};
+  const captured = resolveModelDescriptor(model,ref("Capture"),scope).point();
+  assert.equal(captured.kind,"point");
+  const register = (id:string, family:string, left: ReturnType<typeof ref>, right: ReturnType<typeof ref>, actual = false) =>
+    runtime.refinement({id,abstract:{kind:"model",descriptor:left},concrete:{kind:"model",descriptor:right},
+      claim:{model:model.digest,family:{module:"Refinement",name:family},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"},
+        ...(actual ? [{kind:"point" as const,value:setPoint([1n])}] : [])]},evidenceSlots:[]});
+  const binding = register("actual-incomplete","ActualIncluded",ref("Accepted",captured.value),ref("AllInts"),true);
+  const selected = runtime.instantiate(binding,[],scope);
+  assert.equal(verifySelection(model.specification,{target:"Refinement.ActualIncluded",entry:selected.entry,judgment:"truth",args:selected.args,scope}).status,"verified");
+  const result = await runtime.verify(binding,{plan:{kind:"sample",inputs:[],scope},policy});
+  assert.equal(result.status,"not-falsified");
+  assert.equal(result.evidence.scopeIdentity,identifyScope(scope).identity);
+  assert.equal((await runtime.verify(binding,{plan:{kind:"sample",inputs:[]},policy})).status,"refuted");
+  const inclusion = register("scope-completeness","Included",ref("AllInts"),ref("AllStrings"));
+  const incomplete = {carrier:setPoint([]),completeness:"incomplete" as const};
+  assert.equal((await runtime.verify(inclusion,{plan:{kind:"complete-finite",inputs:[],scope:incomplete},policy})).status,"incomplete");
+  const malformed = {...incomplete,completeness:"partial"} as unknown as typeof incomplete;
+  assert.equal((await runtime.verify(inclusion,{plan:{kind:"complete-finite",inputs:[],scope:malformed},policy})).status,"invalid");
+});

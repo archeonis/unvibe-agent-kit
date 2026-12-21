@@ -54,6 +54,11 @@ annotation_checks() {
 import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
 current, staged = sys.stdin.read(), p.read_text()
+begin = current.index("function scopeCompleteness(")
+end = current.index("export function identifyScope(", begin)
+staged = staged.replace("export function identifyScope(", current[begin:end] + "export function identifyScope(", 1)
+staged = staged.replace("scope.completeness ?? \"complete\"", "scopeCompleteness(scope)", 1)
+staged = staged.replace("try { checkedCatalogs(scope); }", "try { scopeCompleteness(scope); checkedCatalogs(scope); }", 1)
 begin = current.index("// Structural values carry their own semantics.")
 end = current.index("function frameKey", begin)
 helpers = current[begin:end]
@@ -306,7 +311,7 @@ live_engine
 comparison_checks
 npm run build:libraries
 node --test packages/check/tests/check/refinement-evidence.test.ts
-node --test --test-name-pattern 'stale recursive premises' packages/check/tests/check/refinement-registration.test.ts
+node --test --test-name-pattern 'stale recursive premises|preserves supplied incomplete scope' packages/check/tests/check/refinement-registration.test.ts
 checkpoint 'Task 13: evaluate and review artifact evidence after trusted verification passes'
 
 git read-tree --reset -u "$final"

@@ -51,6 +51,9 @@ test("scope-identity and portable quote admission are independent of actual memb
   assert.equal(identifyScope(scope).identity, identifyScope({ ...scope, carrier: setPoint([2n, 1n]) }).identity);
   assert.notEqual(identifyScope(scope).identity, identifyScope({ ...scope, provenance: "different" }).identity);
   assert.notEqual(identifyScope(scope).identity, identifyScope({ ...scope, completeness: "incomplete" }).identity);
+  for (const value of ["partial", "", null, false, 1]) {
+    assert.throws(() => identifyScope({...scope,completeness:value} as unknown as typeof scope), /Invalid scope completeness/);
+  }
   assert.notEqual(identifyScope({carrier: setPoint([])}).identity, identifyScope(scope).identity);
   const capture = (scope: Parameters<typeof resolveModelDescriptor>[2]) => {
     const code = resolveModelDescriptor(result.model, {model:result.model.digest,symbol:{module:"M",name:"Scoped"},arguments:[]},scope).point();

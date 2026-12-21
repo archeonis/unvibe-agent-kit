@@ -60,12 +60,19 @@ type Judgment<T> = T | SemanticDiagnostic;
 export type QuoteCatalog = Readonly<{ universe: bigint; codes: CollectionPoint<"Set"> }>;
 export type EvaluationScope = Readonly<{ carrier: CollectionPoint<"Set">; quoteCatalogs?: readonly QuoteCatalog[]; provenance?: string; completeness?: "complete" | "incomplete" }>;
 export type ScopeEvidence = Readonly<{ identity: string; provenance: string; candidates: number }>;
+function scopeCompleteness(scope: EvaluationScope): "complete" | "incomplete" {
+  const value = scope.completeness;
+  if (value === undefined) return "complete";
+  if (value !== "complete" && value !== "incomplete") throw new TypeError("Invalid scope completeness");
+  return value;
+}
 export function identifyScope(scope: EvaluationScope): ScopeEvidence {
+  const completeness = scopeCompleteness(scope);
   if (!(scope.carrier instanceof CollectionPoint) || scope.carrier.sort !== "Set") throw new TypeError("Expected an explicit set carrier");
   const provenance = scope.provenance ?? "caller-supplied carrier";
   if (typeof provenance !== "string" || !provenance.trim()) throw new TypeError("Expected nonempty scope provenance");
   const catalogs = checkedCatalogs(scope).map(({ universe, codes }) => frameKey("catalog", [universe.toString(), pointKey(codes)]));
-  const identity = createHash("sha256").update(frameKey("unvibe-scope-v2", [semanticIdentityVersion, provenance, scope.completeness ?? "complete", pointKey(scope.carrier), ...catalogs])).digest("hex");
+  const identity = createHash("sha256").update(frameKey("unvibe-scope-v2", [semanticIdentityVersion, provenance, completeness, pointKey(scope.carrier), ...catalogs])).digest("hex");
   return { identity: `unvibe-scope-v2:${identity}`, provenance, candidates: scope.carrier.items.length };
 }
 export type AnnotationPrerequisite = Readonly<{ declarationId: string; specificationRevision: string; arguments: readonly string[]; kind: "point" }>;
@@ -1490,7 +1497,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     if (!(scope.carrier instanceof CollectionPoint) || scope.carrier.sort !== "Set") return invalid(node, "Expected an explicit set carrier");
     if (scope.completeness === "incomplete") return stop("incomplete", "The declared carrier is incomplete", node.span);
     if (scope.provenance !== undefined && (typeof scope.provenance !== "string" || !scope.provenance.trim())) return invalid(node, "Expected nonempty scope provenance");
-    try { checkedCatalogs(scope); } catch (error) {
+    try { scopeCompleteness(scope); checkedCatalogs(scope); } catch (error) {
       if (!(error instanceof TypeError)) throw error;
       return invalid(node, error.message);
     }
