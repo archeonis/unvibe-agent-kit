@@ -292,6 +292,40 @@ test("a support path becoming a directory does not block an independent check",a
   await assert.rejects(f.run([a.id]),/unavailable/);
 });
 
+test("a subject becoming a directory does not block an independent check before or during a run",async(t)=>{
+  const f = await fixture(t);
+  await f.run();
+  const [a,b] = await f.view();
+  const directory = async()=>{await rm(join(f.root,"b.ts"));await mkdir(join(f.root,"b.ts"));};
+  f.effect(directory);
+  const [updated,unavailable] = await f.run([a.id]);
+  assert.equal(updated.freshness,"current");
+  assert.deepEqual(unavailable,{...b,freshness:"stale"});
+  assert.deepEqual(await f.view(),[updated,unavailable]);
+  f.effect(()=>{});
+  assert.deepEqual(await f.run([a.id]),[updated,unavailable]);
+  await assert.rejects(f.run([b.id]),/unavailable/);
+});
+
+test("a non-directory component of a support path only stales its own check",async(t)=>{
+  const f = await fixture(t);
+  await mkdir(join(f.root,"support"));
+  await f.put("support/a.json","{}");
+  const plan = async()=>{
+    const inventory = await f.plan(), [a,b] = inventory.obligations;
+    const [check] = a.verifiers;
+    const verifier = check.verifier as Verifier;
+    return {...inventory,obligations:[{...a,verifiers:[{...check,verifier:{...verifier,
+      descriptor:{...verifier.descriptor,inputs:["support/a.json"]}}}]},b]};
+  };
+  const [a,b] = await executeVerificationPlan({plan});
+  await rm(join(f.root,"support"),{recursive:true}); await f.put("support","not a directory");
+  const [old,independent] = await readVerificationState(await plan());
+  assert.deepEqual(old,{...a,freshness:"stale"});
+  assert.deepEqual(independent,b);
+  assert.deepEqual(await executeVerificationPlan({plan,checkIds:[b.id]}),[old,b]);
+});
+
 test("corrupt UTF-8 in otherwise valid state is rejected without replacing its bytes",async(t)=>{
   const f = await fixture(t);
   await f.run();

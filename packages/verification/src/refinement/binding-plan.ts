@@ -8,7 +8,9 @@ import { bindingData, requiredVerifierKeys } from "./binding-data.ts";
 import { loadModel, selectDeclaration, type ResolvedModel } from "@archeonis/unvibe-language";
 import type { RefinementBinding, SubjectReference } from "./binding.ts";
 
-export type PlannedSubject = Readonly<SubjectReference & { files: readonly string[]; lookups?: readonly ProjectModuleLookup[]; requested?:string }>;
+import { FileUnavailable, isUnavailablePath } from "./file-availability.ts";
+
+export type PlannedSubject = Readonly<SubjectReference & { unavailable?:true; files: readonly string[]; lookups?: readonly ProjectModuleLookup[]; requested?:string }>;
 import { evidenceBases, type EvidenceBasis } from "./verifier-kernel.ts";
 export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; verifier: object }>;
 export type PlannedObligation = Readonly<{
@@ -39,7 +41,7 @@ async function canonicalFile(root: string, absolute: string) {
   within(root,absolute);
   const file = await realpath(absolute);
   const name = within(root,file);
-  if (!(await stat(file)).isFile()) throw new TypeError(`Expected a regular file: ${name}`);
+  if (!(await stat(file)).isFile()) throw new FileUnavailable(`Expected a regular file: ${name}`);
   return name;
 }
 function pathReference(root: string, base: string, value: unknown): string {
@@ -81,15 +83,24 @@ async function resolveSubject(root: string, base: string, raw: unknown): Promise
   const value = bindingData(raw,"binding subject");
   const path = pathReference(root,base,value.path);
   if (value.kind === "source") {
-    const {files,lookups} = await expandSubjectFiles(root,path);
-    if (!files.length) throw new TypeError(`No files match subject ${path}`);
-    return Object.freeze({kind:"source",path,files,lookups});
+    try {
+      const {files,lookups} = await expandSubjectFiles(root,path);
+      if (files.length) return Object.freeze({kind:"source",path,files,lookups});
+    } catch (error) {
+      if (!(error instanceof FileUnavailable) && !isUnavailablePath(error)) throw error;
+    }
+    return Object.freeze({kind:"source",path,files:Object.freeze([]),unavailable:true});
   }
   if ((value.kind !== "executable" && value.kind !== "declaration" && value.kind !== "pinned") || !identifier(value.export)) {
     throw new TypeError("Invalid binding export selector");
   }
-  const {file,files,lookups} = await resolveSubjectExport(root,path,value.export,value.kind !== "declaration");
-  return Object.freeze({kind:value.kind,path:file,requested:path,export:value.export,files,lookups});
+  try {
+    const {file,files,lookups} = await resolveSubjectExport(root,path,value.export,value.kind !== "declaration");
+    return Object.freeze({kind:value.kind,path:file,requested:path,export:value.export,files,lookups});
+  } catch (error) {
+    if (!(error instanceof FileUnavailable) && !isUnavailablePath(error)) throw error;
+    return Object.freeze({kind:value.kind,path,requested:path,export:value.export,files:Object.freeze([]),unavailable:true});
+  }
 }
 
 /** Resolve trusted definitions without running verifiers or importing subjects. */

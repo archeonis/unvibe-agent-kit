@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import { parseSync } from "oxc-parser";
 import type { Node } from "oxc-parser";
+import { FileUnavailable, isUnavailablePath } from "./file-availability.ts";
 
 function names(node: Node, result: Set<string>): void {
   switch (node.type) {
@@ -42,9 +43,9 @@ export async function resolveExport(root: string, entry: string, name: string, e
     const alternatives = (sourceExtensions.get(extension) ?? []).map((suffix)=>absolute.slice(0,-extension.length)+suffix);
     for (const candidate of [...alternatives,absolute]) {
       try { return await canonical(root,candidate); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+      catch (error) { if (!isUnavailablePath(error)) throw error; }
     }
-    throw new TypeError(`Unresolved local export source ${path} in ${file}`);
+    throw new FileUnavailable(`Unresolved local export source ${path} in ${file}`);
   }
   async function visit(file:string, requested:string): Promise<string[]> {
     const key = JSON.stringify([file,requested]);
