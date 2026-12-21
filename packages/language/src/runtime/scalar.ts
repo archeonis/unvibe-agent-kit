@@ -77,13 +77,20 @@ function specificationRevision(spec: Specification): string {
 }
 let prerequisiteObserver: EvaluationOptions["onAcceptedPrerequisite"];
 let currentPrerequisiteModel: { spec: Specification; revision: () => string } | undefined;
+/** Bind a model entry point without replacing the evidence collector. */
+export function withPrerequisiteSpecification<T>(spec: Specification, evaluate: () => T): T {
+  if (currentPrerequisiteModel?.spec === spec) return evaluate();
+  const previous = currentPrerequisiteModel;
+  let revision: string | undefined;
+  currentPrerequisiteModel = { spec, revision: () => revision ??= specificationRevision(spec) };
+  try { return evaluate(); } finally { currentPrerequisiteModel = previous; }
+}
 /** Track concrete premises and, for selected judgments, reject stale declarations in captured evaluators. */
 export function withAnnotationPrerequisites<T>(observer: NonNullable<EvaluationOptions["onAcceptedPrerequisite"]>, evaluate: () => T, spec?: Specification): T {
-  const previous = prerequisiteObserver, previousModel = currentPrerequisiteModel;
+  const previous = prerequisiteObserver;
   prerequisiteObserver = observer;
-  let revision: string | undefined;
-  if (spec) currentPrerequisiteModel = { spec, revision: () => revision ??= specificationRevision(spec) };
-  try { return evaluate(); } finally { prerequisiteObserver = previous; currentPrerequisiteModel = previousModel; }
+  try { return spec ? withPrerequisiteSpecification(spec, evaluate) : evaluate(); }
+  finally { prerequisiteObserver = previous; }
 }
 export type FormedDeclaration = Readonly<{
   kind: "formed";
