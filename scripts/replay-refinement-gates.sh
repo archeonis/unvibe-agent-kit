@@ -38,7 +38,8 @@ import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 current, staged = sys.stdin.read(), p.read_text()
 begin, end = "function obligationsFor(", "/** Form an immutable source snapshot."
-p.write_text(staged[:staged.index(begin)] + current[current.index(begin):current.index(end)] + staged[staged.index(end):])
+staged = staged[:staged.index(begin)] + current[current.index(begin):current.index(end)] + staged[staged.index(end):]
+p.write_text(staged.replace("SpecificationError, type Specification", "SpecificationError, type Span, type Specification", 1))
 ' "$model"
   fi
 }
@@ -91,6 +92,7 @@ p.write_text(staged)
 ' "$scalar"
   copy packages/language/src/core/values.ts
   copy packages/language/src/runtime/verify.ts
+  sed -i 's/export { compileDeclaration, identifyScope, type /export { compileDeclaration, identifyScope, withAnnotationPrerequisites, type /' packages/language/src/index.ts
   copy packages/language/tests/annotation-contracts.test.ts
   old_package_file src/specification/point-oracle.ts
   old_package_file tests/check/point-oracle.test.ts

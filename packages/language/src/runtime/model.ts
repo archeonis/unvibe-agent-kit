@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { atStart, SpecificationError, type Specification } from "../core/model.ts";
+import { atStart, SpecificationError, type Span, type Specification } from "../core/model.ts";
 import type { SemanticDiagnostic } from "../core/diagnostics.ts";
 import { CollectionPoint, MapPoint, RecordPoint, VariantPoint, semanticIdentityVersion, type Point, QuotedPoint } from "../core/values.ts";
 import { loadSpecification, loadSpecificationFromSources, SourceUnavailableError, type LoadOptions, type SourceResolver, type SourceSnapshot } from "../frontend/load.ts";
@@ -91,14 +91,15 @@ function obligationsFor(spec: Specification): ModelObligation[] {
     list.push(reference);
     references.set(reference.span.file, list);
   }
+  const targetsIn = (span: Span) => (references.get(span.file) ?? []).filter(({span: used}) =>
+    used.start.offset >= span.start.offset && used.end.offset <= span.end.offset).map(({targetId}) => targetId);
   const calls = new Map<string, readonly string[]>();
   for (const { ast } of spec.files) for (const { declarations } of ast.modules) for (const {id, span} of declarations) {
-    calls.set(id, (references.get(span.file) ?? []).filter(({span: used}) =>
-      used.start.offset >= span.start.offset && used.end.offset <= span.end.offset).map(({targetId}) => targetId));
+    calls.set(id, targetsIn(span));
   }
-  function reachableAnnotations(id: string): string[] {
+  function reachableAnnotations(id: string, seeds: readonly string[]): string[] {
     const visited = new Set([id]);
-    const pending = [...(calls.get(id) ?? [])];
+    const pending = [...seeds];
     const dependencies: string[] = [];
     while (pending.length) {
       const target = pending.pop()!;
@@ -112,10 +113,11 @@ function obligationsFor(spec: Specification): ModelObligation[] {
   }
   for (const { ast } of spec.files) for (const { declarations } of ast.modules) for (const declaration of declarations) {
     const admission = declaration.parameters.map((_, index) => JSON.stringify([declaration.id, "admission", index]));
-    admission.forEach((id, index) => checks.push({ id, declarationId: declaration.id, kind: "admission", dependencies: admission.slice(0, index) }));
+    admission.forEach((id, index) => checks.push({ id, declarationId: declaration.id, kind: "admission",
+      dependencies: [...admission.slice(0, index), ...reachableAnnotations(declaration.id, targetsIn(declaration.parameters[index].domain.span))] }));
     if (declaration.result) {
       checks.push({ id: annotations.get(declaration.id)!, declarationId: declaration.id, kind: declaration.result.kind,
-        dependencies: [...admission, ...reachableAnnotations(declaration.id)] });
+        dependencies: [...admission, ...reachableAnnotations(declaration.id, calls.get(declaration.id) ?? [])] });
     }
   }
   return checks.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
