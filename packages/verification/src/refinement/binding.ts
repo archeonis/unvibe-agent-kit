@@ -1,3 +1,5 @@
+import { bindingData, requiredVerifierKeys } from "./binding-data.ts";
+
 export type ClaimReference = Readonly<{ entry: string; name: string }>;
 export type SubjectReference =
   | Readonly<{ kind: "source"; path: string }>
@@ -18,14 +20,20 @@ export function specification(entry: string) {
 export function source(path: string): SubjectReference;
 export function source(path: string, selection: Omit<Extract<SubjectReference,{export:string}>,"path">): SubjectReference;
 export function source(path: string, selection?: Omit<Extract<SubjectReference,{export:string}>,"path">): SubjectReference {
-  return Object.freeze(selection ? {...selection,path} : {kind:"source",path});
+  if (selection === undefined) return Object.freeze({kind:"source",path});
+  const fields = bindingData(selection,"subject selector");
+  if ((fields.kind !== "executable" && fields.kind !== "declaration" && fields.kind !== "pinned") || typeof fields.export !== "string") {
+    throw new TypeError("Invalid subject selector");
+  }
+  return Object.freeze({kind:fields.kind,export:fields.export,path});
 }
 
 function binding(kind: RefinementBinding["kind"], claim: ClaimReference, options: BindingOptions, subject?: SubjectReference): RefinementBinding {
-  return Object.freeze({kind,claim,subject,options:Object.freeze({
-    verifiers: options.verifiers && Object.freeze({...options.verifiers}),
-    require: options.require && Object.freeze([...options.require]),
-  })});
+  const fields = bindingData(options,"binding options");
+  const verifiers = fields.verifiers === undefined ? undefined :
+    Object.freeze(bindingData(fields.verifiers,"verifier map")) as VerifierSelection;
+  const require = fields.require === undefined ? undefined : requiredVerifierKeys(fields.require);
+  return Object.freeze({kind,claim,subject,options:Object.freeze({verifiers,require})});
 }
 export function refinement(claim: ClaimReference, subject: SubjectReference, options: BindingOptions = {}): RefinementBinding {
   return binding("implementation",claim,options,subject);
@@ -34,5 +42,5 @@ export function specificationObligation(claim: ClaimReference, options: BindingO
   return binding("specification",claim,options);
 }
 export function defineRefinements<const T extends Readonly<Record<string,RefinementBinding>>>(bindings:T): Readonly<T> {
-  return Object.freeze({...bindings});
+  return Object.freeze(bindingData(bindings,"binding module")) as Readonly<T>;
 }

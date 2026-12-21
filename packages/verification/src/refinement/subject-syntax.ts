@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, extname, resolve } from "node:path";
 import { parseSync } from "oxc-parser";
 import type { Node } from "oxc-parser";
 
@@ -29,15 +29,29 @@ function emits(node: Node): boolean {
   }
 }
 
+const sourceExtensions = new Map<string,readonly string[]>([
+  [".js",[".ts",".tsx",".d.ts"]], [".mjs",[".mts",".d.mts"]], [".cjs",[".cts",".d.cts"]],
+]);
+
 /** Resolve explicit exports in project files without evaluating subject modules. */
 export async function resolveExport(root: string, entry: string, name: string, executable: boolean,
     canonical: (root:string,absolute:string)=>Promise<string>): Promise<readonly string[]> {
   const active = new Set<string>();
+  async function resolveModule(file: string, path: string): Promise<string> {
+    const absolute = resolve(root,dirname(file),path), extension = extname(absolute);
+    const alternatives = (sourceExtensions.get(extension) ?? []).map((suffix)=>absolute.slice(0,-extension.length)+suffix);
+    for (const candidate of [...alternatives,absolute]) {
+      try { return await canonical(root,candidate); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    }
+    throw new TypeError(`Unresolved local export source ${path} in ${file}`);
+  }
   async function visit(file:string, requested:string): Promise<string[]> {
     const key = JSON.stringify([file,requested]);
     if (active.has(key) || active.size >= 64) throw new TypeError(`Unresolved export chain for ${requested} in ${file}`);
     active.add(key);
     try {
+      if (executable && /\.d\.[cm]?ts$/u.test(file)) throw new TypeError(`Erased runtime export ${requested} in ${file}`);
       const parsed = parseSync(file,await readFile(resolve(root,file),"utf8"));
       if (parsed.errors.length) throw new TypeError(`Invalid subject source ${file}: ${parsed.errors[0].message}`);
       const declarations = new Set<string>(), runtime = new Set<string>();
@@ -61,7 +75,7 @@ export async function resolveExport(root: string, entry: string, name: string, e
           const path = exported.moduleRequest.value;
           const imported = exported.importName.name;
           if (!imported || !/^\.\.?\//u.test(path)) continue;
-          const next = await canonical(root,resolve(root,dirname(file),path));
+          const next = await resolveModule(file,path);
           return [file,...await visit(next,imported)];
         }
         if (exported.localName.name && (executable ? runtime : declarations).has(exported.localName.name)) return [file];

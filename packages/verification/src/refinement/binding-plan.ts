@@ -2,7 +2,7 @@ import { globSync } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { types } from "node:util";
+import { bindingData, requiredVerifierKeys } from "./binding-data.ts";
 import { loadModel, selectDeclaration, type ResolvedModel } from "@archeonis/unvibe-language";
 import type { RefinementBinding, SubjectReference } from "./binding.ts";
 
@@ -21,13 +21,6 @@ export type BindingPlanOptions = Readonly<{
   loadBindings?: (absolute: string, projectRelative: string) => Promise<unknown>;
 }>;
 
-function record(value: unknown): value is Record<string,unknown> {
-  if (!value || typeof value !== "object" || types.isProxy(value) || ![null,Object.prototype].includes(Object.getPrototypeOf(value))) return false;
-  for (const [key,descriptor] of Object.entries(Object.getOwnPropertyDescriptors(value))) {
-    if (!("value" in descriptor)) throw new TypeError(`Binding ${key} must be a data property`);
-  }
-  return true;
-}
 const identifier = (value: unknown): value is string => typeof value === "string" && !!value && value === value.trim() && !/[\x00-\x1f]/u.test(value);
 const bindingName = /\.refinement\.(ts|mts)$/u;
 const ignored = (name: string) => name === "node_modules" || name === ".git";
@@ -49,8 +42,8 @@ function pathReference(root: string, base: string, value: unknown): string {
   if (!identifier(value) || isAbsolute(value)) throw new TypeError("Expected a relative binding path");
   return within(root,resolve(base,value));
 }
-async function resolveSubject(root: string, base: string, value: unknown): Promise<PlannedSubject> {
-  if (!record(value)) throw new TypeError("Invalid binding subject");
+async function resolveSubject(root: string, base: string, raw: unknown): Promise<PlannedSubject> {
+  const value = bindingData(raw,"binding subject");
   const path = pathReference(root,base,value.path);
   if (value.kind === "source") {
     const candidates = globSync(path,{cwd:root,exclude:ignored});
@@ -82,14 +75,16 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
   const obligations: PlannedObligation[] = [];
   for (const file of files.sort()) {
     const absolute = resolve(projectRoot,file), base = dirname(absolute);
-    const bindings = await (options.loadBindings ?? defaultLoader)(absolute,file);
-    if (!record(bindings)) throw new TypeError(`Expected named bindings in ${file}`);
+    const bindings = bindingData(await (options.loadBindings ?? defaultLoader)(absolute,file),`binding module ${file}`);
     for (const key of Object.keys(bindings).sort()) {
-      const binding = bindings[key];
-      if (!identifier(key) || !record(binding) || !record(binding.claim) || !identifier(binding.claim.name) ||
-          !record(binding.options) || (binding.kind !== "specification" && binding.kind !== "implementation")) throw new TypeError(`Invalid refinement binding ${file}:${key}`);
+      const binding = bindingData(bindings[key],`binding ${file}:${key}`);
+      const claim = bindingData(binding.claim,`claim ${file}:${key}`);
+      const settings = bindingData(binding.options,`options ${file}:${key}`);
+      if (!identifier(key) || !identifier(claim.name) || (binding.kind !== "specification" && binding.kind !== "implementation")) {
+        throw new TypeError(`Invalid refinement binding ${file}:${key}`);
+      }
       if (binding.kind === "specification" && binding.subject !== undefined) throw new TypeError("Specification-only binding cannot select a subject");
-      const path = pathReference(projectRoot,base,binding.claim.entry);
+      const path = pathReference(projectRoot,base,claim.entry);
       const entry = await canonicalFile(projectRoot,resolve(projectRoot,path));
       let model = models.get(entry);
       if (!model) {
@@ -97,21 +92,15 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
         if (result.status !== "loaded") throw new TypeError(`Invalid specification ${entry}: ${result.diagnostics.map(({reason})=>reason).join("; ")}`);
         models.set(entry,model = result.model);
       }
-      const selection = selectDeclaration(model.specification,binding.claim.name);
+      const selection = selectDeclaration(model.specification,claim.name);
       const idParts = [file,key,selection.target.id];
       const subject = binding.kind === "implementation" ? await resolveSubject(projectRoot,base,binding.subject) : undefined;
-      const configured = binding.options.verifiers === undefined ? {} : binding.options.verifiers;
-      if (!record(configured)) throw new TypeError(`Invalid verifier map for ${key}`);
+      const configured = settings.verifiers === undefined ? {} : bindingData(settings.verifiers,`verifier map ${key}`);
       const keys = Object.keys(configured).sort();
-      const required = binding.options.require === undefined ? keys : binding.options.require;
-      const requiredKeys = new Set<string>();
-      if (!Array.isArray(required) || types.isProxy(required) || required.length > keys.length) throw new TypeError(`Invalid required verifier keys for ${key}`);
-      for (let index = 0; index < required.length; index++) {
-        const descriptor = Object.getOwnPropertyDescriptor(required,index);
-        if (!descriptor || !("value" in descriptor) || !keys.includes(descriptor.value) || requiredKeys.has(descriptor.value)) {
-          throw new TypeError(`Invalid required verifier keys for ${key}`);
-        }
-        requiredKeys.add(descriptor.value);
+      const required = settings.require === undefined ? keys : requiredVerifierKeys(settings.require);
+      const requiredKeys = new Set(required);
+      if (requiredKeys.size !== required.length || required.some((name)=>!Object.hasOwn(configured,name))) {
+        throw new TypeError(`Invalid required verifier keys for ${key}`);
       }
       const verifiers = keys.map((name): PlannedVerifier=>{
         const verifier = configured[name];

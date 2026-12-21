@@ -62,12 +62,15 @@ test("export resolution distinguishes erased namespaces, destructured exports an
   await writeFile(join(projectRoot,"types.ts"),"export interface Input { n: bigint }");
   await writeFile(join(projectRoot,"subject.ts"),`export namespace Types { export interface Nested {} }
     export const { increment } = { increment: (n: bigint) => n + 1n };
-    export type { Input as InputAlias } from "./types.ts";`);
+    export type { Input as InputAlias } from "./types.js";
+    export { run } from "./implementation.mjs";`);
+  await writeFile(join(projectRoot,"implementation.mts"),"export function run(n: bigint) { return n; }");
   const plan = (name:string,kind:"executable"|"declaration") => buildVerificationPlan({projectRoot,bindingFiles:[files[0]],
     loadBindings:async()=>({run:refinement(model.claim("Check.Inc"),source("../subject.ts",{kind,export:name}))})});
   await assert.rejects(plan("Types","executable"),/Types/);
   assert.equal((await plan("increment","executable")).obligations.length,1);
   assert.deepEqual((await plan("InputAlias","declaration")).obligations[0].subject?.files,["subject.ts","types.ts"]);
+  assert.deepEqual((await plan("run","executable")).obligations[0].subject?.files,["implementation.mts","subject.ts"]);
 });
 
 test("planner rejects accessors and sparse required keys instead of evaluating or weakening them", async (t) => {
@@ -78,7 +81,14 @@ test("planner rejects accessors and sparse required keys instead of evaluating o
   await assert.rejects(selected({get run() { calls++; return good; }}),/data propert/i);
   await assert.rejects(selected({run:{...good,get options() { calls++; return {}; }}}),/data propert/i);
   await assert.rejects(selected({run:{...good,options:{verifiers:{z:unexpected}, require:new Array(1)}}}),/required verifier/i);
+  assert.throws(()=>defineRefinements({get run() { calls++; return good; }}),/data propert/i);
+  assert.throws(()=>refinement(model.claim("Check.Inc"),subject,{get verifiers() { calls++; return {}; }}),/data propert/i);
   assert.equal(calls,0);
+
+  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  await writeFile(join(projectRoot,files[0]),`import {defineRefinements} from ${JSON.stringify(api)};
+    export default defineRefinements({get run() { throw Error("getter was evaluated"); }});`);
+  await assert.rejects(buildVerificationPlan({projectRoot,bindingFiles:[files[0]]}),/data propert/i);
 });
 
 test("default discovery loads only binding modules, not executable subjects or JSDoc tests", async (t) => {
