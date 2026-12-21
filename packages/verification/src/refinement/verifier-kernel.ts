@@ -30,6 +30,8 @@ const targets = new Set(["specification","source","executable","declaration","pi
 const bases = new Set<string>(evidenceBases);
 const verdicts = new Set(["passed","refuted","inconclusive","invalid","execution-fault"]);
 const label = (value:unknown): value is string => typeof value === "string" && !!value.trim() && value === value.trim();
+const trackedPath = (path: string) => label(path) && !/[\\\\:\x00-\x1f]/u.test(path) &&
+  path.split("/").every((segment)=>segment && segment !== "." && segment !== "..");
 const failure = (verdict: "invalid"|"inconclusive"|"execution-fault",reason:string): VerifierResult => Object.freeze({verdict,basis:"none",reason});
 
 function entries(value:unknown): unknown[] {
@@ -75,7 +77,7 @@ export function describeVerifier(plugin: object): VerifierDescriptor {
       ...(selected ? {claims:Object.freeze([...selected].sort())} : {})});
   });
   const files = requiredVerifierKeys(inputs);
-  if (!advertised.length || files.some((path)=>!label(path)) || new Set(files).size !== files.length) throw new TypeError("Invalid verifier descriptor");
+  if (!advertised.length || files.some((path)=>!trackedPath(path)) || new Set(files).size !== files.length) throw new TypeError("Invalid verifier descriptor");
   return Object.freeze({id,version,capabilities:Object.freeze(advertised.sort((a,b)=>a.target < b.target ? -1 : 1)),inputs:Object.freeze([...files].sort()),
     ...(settings === undefined ? {} : {settings:snapshotData(settings)})});
 }
@@ -92,7 +94,7 @@ export async function runVerifier(obligation: PlannedObligation, check: PlannedV
   const {id,file,key,kind,claim,subject} = obligation;
   const request = Object.freeze({id,file,key,kind,claim,subject,verifierId:check.id});
   let response: unknown;
-  try { response = await invoke(request); }
+  try { response = await Reflect.apply(invoke,check.verifier,[request]); }
   catch { return failure("execution-fault","Verifier execution failed"); }
   try {
     const {verdict,basis,reason,detail} = bindingData(response,"verifier result");

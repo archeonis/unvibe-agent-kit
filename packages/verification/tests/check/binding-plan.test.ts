@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { buildVerificationPlan, defineRefinements, refinement, specification, source, specificationObligation } from "@archeonis/unvibe-verification";
+import { assessObligation, buildVerificationPlan, defineRefinements, refinement, runVerifier, semanticVerifier, specification, source, specificationObligation } from "@archeonis/unvibe-verification";
 
 const files = ["refinements/a.refinement.ts", "refinements/b.refinement.mts"];
 async function fixture(t: TestContext) {
@@ -13,7 +13,7 @@ async function fixture(t: TestContext) {
   for (const file of files) await writeFile(join(root,file), "export default {};");
   await writeFile(join(root,"claims.uv"), `module Check
     type Inc(n:Int): point Int = n+1 end type
-    type Always = true end type
+    type Always = 1=1 end type
   end module`);
   await writeFile(join(root,"subject.ts"), `export interface Input { n: bigint }
     export function increment(n: bigint) { return n+1n; }
@@ -100,4 +100,18 @@ test("default discovery loads only binding modules, not executable subjects or J
     export default defineRefinements({ run: refinement(specification("../claims.uv").claim("Check.Inc"),source("../subject.ts",{kind:"executable",export:"increment"})) });`);
   const plan = await buildVerificationPlan({projectRoot});
   assert.deepEqual(plan.obligations.map(({key})=>key),["run"]);
+});
+
+test("explicit specification binding runs through plan, dispatch and acceptance", async (t) => {
+  const projectRoot = await fixture(t);
+  const plan = await buildVerificationPlan({projectRoot,bindingFiles:[files[0]],loadBindings:async()=>defineRefinements({
+    logical:specificationObligation(model.claim("Check.Always"),{
+      verifiers:{truth:semanticVerifier({judgment:"truth"})},requireBasis:{truth:"selected-specification"},
+    }),
+  })});
+  const [obligation] = plan.obligations, [check] = obligation.verifiers;
+  assert.equal(assessObligation(obligation,new Map()),"open");
+  const result = await runVerifier(obligation,check);
+  assert.equal(result.basis,"selected-specification");
+  assert.equal(assessObligation(obligation,new Map([[check.id,result]])),"accepted");
 });
