@@ -23,7 +23,7 @@ test("install the public packages and validate and check canonical entries in a 
   const parser = process.env.PACK_CHECK_ANTLR_TARBALL;
   const localParser = parser ? [resolve(process.env.INIT_CWD ?? process.cwd(), parser), "--cache", join(scratch, "empty-cache")] : [];
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
-    ...archives.map((name) => join(packs, name)), ...localParser);
+    ...archives.map((name) => join(packs, name)), "oxlint@1.98.0", "fast-check@4.11.0", ...localParser);
   const lock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
   for (const name of ["@archeonis/unvibe-verification", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli"]) {
     const installed = lock.packages[`node_modules/${name}`];
@@ -79,7 +79,7 @@ test("install the public packages and validate and check canonical entries in a 
     import { readFileSync, writeFileSync } from "node:fs";
     import { fileURLToPath } from "node:url";
     import { test } from "node:test";
-    import { challenge, check, CheckError, createObligationWorkflow, createPointOracle, OracleError, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-verification";
+    import { challenge, check, CheckError, buildVerificationPlan, createPointOracle, OracleError, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-verification";
     import { bindOxlint } from "@archeonis/unvibe-verification/oxlint";
     import { compileDeclaration, loadSpecification, unit, variantPoint, validateProject, parseSpecification, parseSpecificationFile, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     test("installed point oracle rejects a captured refuted premise", async () => {
@@ -137,9 +137,7 @@ test("install the public packages and validate and check canonical entries in a 
       const modelUrl = new URL(import.meta.resolve("@archeonis/unvibe-verification/model"));
       assert.match(readFileSync(modelUrl, "utf8"), /export async function modelBasedTest/);
       assert.match(import.meta.resolve("@archeonis/unvibe-verification/property"), /dist\\/property\\.js$/);
-      const workflow = createObligationWorkflow({ relations: [] });
-      assert.deepEqual(workflow.list(), []);
-      assert.deepEqual(await workflow.status(), { inventoryChanged: true, obligations: [], uncovered: [] });
+      assert.deepEqual((await buildVerificationPlan()).obligations, []);
       const grammar = (packageName) => readFileSync(new URL(import.meta.resolve(packageName + "/Unvibe.g4")));
       assert.deepEqual(grammar("@archeonis/unvibe-verification"), grammar("@archeonis/unvibe-language"));
       const grammarFile = new URL(import.meta.resolve("@archeonis/unvibe-language/Unvibe.g4"));
@@ -253,34 +251,12 @@ test("install the public packages and validate and check canonical entries in a 
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /^# pass 7$/m, result.stdout + result.stderr);
 
-  writeFileSync(join(consumer, "spec/observation.test.mjs"), 'import { test } from "node:test"; test("admits value", () => {});');
-  writeFileSync(join(consumer, "obligations.config.mjs"), `
-    import { bindNodeTest, createObligationWorkflow } from "@archeonis/unvibe-verification";
-    export default createObligationWorkflow({ projectRoot: "spec", relations: [{
-      id: "example", relation: "Correspondence", subject: ["example.uv"], reference: ["bounds.uv"],
-      obligations: [{ id: "admission", statement: "Inputs correspond", bindings: [bindNodeTest({ id: "example-observer", file: "observation.test.mjs", tests: ["admits value"] })] }],
-    }] });
-  `);
-  const obligationCommand = (command, ...flags) => spawnSync(process.execPath, [process.env.npm_execpath, "exec", "--offline", "--", "unvibe", "obligations", command, ...flags], {
-    cwd: consumer, encoding: "utf8", env: childEnv,
+  const unified=(...args)=>spawnSync(process.execPath,["./node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs","verify","--json",...args],{
+    cwd:consumer,encoding:"utf8",env:childEnv,
   });
-  const listed = obligationCommand("list");
-  assert.equal(listed.status, 0, listed.stderr);
-  assert.match(listed.stdout, /admission: example-observer/);
-  const json = obligationCommand("list", "--json");
-  assert.equal(json.status, 0, json.stderr);
-  assert.equal(JSON.parse(json.stdout)[0].id, "example");
-  const pending = obligationCommand("status");
-  assert.equal(pending.status, 1, pending.stdout + pending.stderr);
-  assert.match(pending.stdout, /changed or missing/);
-  assert.throws(() => readFileSync(join(consumer, "spec/proof-obligations.lock")), { code: "ENOENT" });
-  const evaluated = obligationCommand("evaluate");
-  assert.equal(evaluated.status, 0, evaluated.stderr);
-  assert.match(evaluated.stdout, /example-observer: passed; not reviewed/);
-  assert.match(readFileSync(join(consumer, "spec/proof-obligations.lock"), "utf8"), /"outcome": "passed"/);
-  const reviewed = obligationCommand("review", "example", "admission", "example-observer");
-  assert.equal(reviewed.status, 0, reviewed.stderr);
-  assert.equal(obligationCommand("status").status, 0);
+  const empty=unified("--list");
+  assert.equal(empty.status,0,empty.stdout+empty.stderr);
+  assert.deepEqual(JSON.parse(empty.stdout).obligations,[]);
 
   // Type-check and compile a consumer against only the installed declarations.
   const tsc = new URL("../node_modules/typescript/bin/tsc", import.meta.url);
@@ -297,15 +273,18 @@ test("install the public packages and validate and check canonical entries in a 
     export function malformed(): string { return "not a bigint"; }
     export function fault(): symbol { return Symbol("untransportable result"); }
   `);
-  writeFileSync(join(consumer, "refinements.config.mts"), `
+  const pinnedModel='import "./refinement.uv" module Demo requires Refinement.* end requires type Step = product balance:Int,amount:Int,result:balance-amount end product end type type Observation = product balance:Int,amount:Int,result:Int end product end type type Observations=Set(Observation) end type end module';
+  writeFileSync(join(consumer,"pinned.uv"),pinnedModel);
+  for(const name of ["refinement","collection","relation"]) cpSync(join(consumer,`node_modules/@archeonis/unvibe-language/stdlib/${name}.uv`),join(consumer,`${name}.uv`));
+  writeFileSync(join(consumer, "fixture-runtime.mts"), `
     import assert from "node:assert/strict";
     import {createHash} from "node:crypto";
     import {readFile} from "node:fs/promises";
     import {writeFileSync} from "node:fs";
     import {join} from "node:path";
-    import {createUnvibe, defineRefinementProject, nodeBuildDigest, RecordPoint, recordPoint, setPoint,
-      type VerificationPolicy, type RefinementDeclaration, type RefinementProject, type CoverageAuthority} from "@archeonis/unvibe-verification";
-    export default defineRefinementProject(async ({projectRoot}) => {
+    import {createUnvibe, nodeBuildDigest, RecordPoint, recordPoint, setPoint,
+      type VerificationPolicy, type RefinementDeclaration, type VerificationRequest, type CoverageAuthority} from "@archeonis/unvibe-verification";
+    export default async function fixtureRuntime({projectRoot}:{projectRoot:string}) {
       const file = async (path: string) => ({path, digest: createHash("sha256").update(await readFile(join(projectRoot,path))).digest("hex")});
       const files = { source:[await file("withdraw.mts")], output:[await file("build/withdraw.mjs")], targets:Object.fromEntries(["withdraw","withdrawSync","wrong","malformed","fault"].map((target)=>[target,"build/withdraw.mjs"])) };
       const artifact = { locator:"withdraw.mts", revision:"fixture", contentDigest:nodeBuildDigest(files) };
@@ -327,8 +306,7 @@ test("install the public packages and validate and check canonical entries in a 
           return recordPoint({...input.fields,result:outcome.value});
         },
       }]},policies:[{policy},{policy:completePolicy,coverage:authority}]});
-      const loaded = await runtime.load({ roots:[{id:"main.uv",text:'import "./refinement.uv" module Demo requires Refinement.* end requires type Step = product balance:Int,amount:Int,result:balance-amount end product end type type Observation = product balance:Int,amount:Int,result:Int end product end type type Observations=Set(Observation) end type end module'}],
-        resolver:{async byPath(_,path) { return {id:path.slice(2),text:await readFile(new URL(import.meta.resolve("@archeonis/unvibe-language/stdlib/"+path.slice(2))),"utf8")}; }, async byModule() { return []; }} });
+      const loaded = await runtime.load({projectRoot,specification:"pinned.uv"});
       assert.equal(loaded.status,"loaded");
       const model=loaded.model.digest, ref=(name: string)=>({model,symbol:{module:"Demo",name},arguments:[]});
       const declaration = {id:"withdraw",abstract:{kind:"model",descriptor:ref("Step")},concrete:{kind:"artifact",descriptor:ref("Observation"),artifact,adapter},
@@ -339,13 +317,13 @@ test("install the public packages and validate and check canonical entries in a 
         ...([["sync","withdrawSync"],["refuted","wrong"],["incomplete","withdrawSync"],["invalid","malformed"],["fault","fault"]] as const).map(([id,target])=>({
           declaration:{...declaration,id,concrete:{...declaration.concrete,adapter:{...adapter,target}}},
           request:{policy,plan:{kind:"sample" as const,inputs:id==="incomplete" ? [] : [requiredInput]}},
-        }))]} satisfies RefinementProject;
-    });
+        }))] as {declaration:RefinementDeclaration;request:VerificationRequest}[]};
+    }
   `);
   writeFileSync(join(consumer,"refinement-library.mts"), `
     import assert from "node:assert/strict";
-    import factory from "./refinements.config.mjs";
-    import {createObligationWorkflow,decodePoint,verificationJSON,RecordPoint,type VerificationResult} from "@archeonis/unvibe-verification";
+    import factory from "./fixture-runtime.mjs";
+    import {verificationJSON,RecordPoint,type VerificationResult} from "@archeonis/unvibe-verification";
     import {RecordPoint as LanguageRecord} from "@archeonis/unvibe-language";
     assert.equal(RecordPoint,LanguageRecord,"Duplicate Language runtime in installed consumer");
     await assert.rejects(import("@archeonis/"+"unvibe-check"), {code:"ERR_MODULE_NOT_FOUND"});
@@ -371,38 +349,34 @@ test("install the public packages and validate and check canonical entries in a 
       if (declaration.id === "fault") assert.equal(outcome.evidence?.observations[0].kind,"execution-fault");
       results.push(result);
     }
-    const obligation = createObligationWorkflow({relations:[{id:"fixture",relation:"Installed refinement",obligations:[{id:"withdraw",statement:"Scoped refinement",kind:"artifact",bindings:[{id:"run",files:["build/refinements.config.mjs"],async artifact() {
-      const {runtime,refinements}=await factory(context);
-      const {declaration,request}=refinements[1];
-      return {runtime,refinement:runtime.refinement(declaration),request};
-    }}]}]}]});
-    await obligation.evaluate();
-    await obligation.review([{relationId:"fixture",obligationId:"withdraw",bindingId:"run"}]);
-    const checked=(await obligation.status()).obligations[0];
-    assert.equal(checked.assessment,"verified-artifact");
-    assert.ok(checked.bindings[0].artifact?.observations?.[0]?.receipt);
     console.log(JSON.stringify(results));
   `);
   const typeRoots = new URL("../node_modules/@types", import.meta.url);
   const compiled = spawnSync(process.execPath, [fileURLToPath(tsc), "--module", "nodenext", "--target", "esnext", "--strict", "--skipLibCheck",
-    "--typeRoots", fileURLToPath(typeRoots), "--types", "node", "--outDir", "build", "withdraw.mts", "refinements.config.mts", "refinement-library.mts"],
+    "--typeRoots", fileURLToPath(typeRoots), "--types", "node", "--outDir", "build", "withdraw.mts", "fixture-runtime.mts", "refinement-library.mts"],
     { cwd: consumer, encoding: "utf8" });
   assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
-  const refine = (...args) => spawnSync(process.execPath, ["./node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs", "refinement", ...args, "--config", "build/refinements.config.mjs"], { cwd: consumer, encoding:"utf8" });
-  const inventory = refine("list"), registered = refine("register", "withdraw");
-  for (const result of [inventory,registered]) assert.equal(result.status,0,result.stdout+result.stderr);
-  const [unverified] = JSON.parse(inventory.stdout);
-  assert.equal(unverified.status,"registered");
-  assert.deepEqual(JSON.parse(registered.stdout),unverified);
+  mkdirSync(join(consumer,"refinements"));
+  writeFileSync(join(consumer,"refinements/pinned.refinement.mts"),`
+    import factory from "../build/fixture-runtime.mjs";
+    import {pinnedArtifact, refinement, source, specification} from "@archeonis/unvibe-verification";
+    const {runtime,refinements}=await factory({projectRoot:process.cwd()});
+    export default Object.fromEntries(refinements.map(({declaration,request})=>[declaration.id,refinement(
+      specification('../pinned.uv').claim('Refinement.ActualIncluded'),source('../withdraw.mts',{kind:'pinned',export:declaration.concrete.adapter.target}),
+      {verifiers:{run:pinnedArtifact({runtime,registration:runtime.refinement(declaration),request})}})]));
+  `);
+  const inventory=unified("--list");
+  assert.equal(inventory.status,0,inventory.stdout+inventory.stderr);
+  assert.ok(JSON.parse(inventory.stdout).obligations.every(({checks})=>checks[0].freshness==="not-run"));
   assert.throws(() => readFileSync(join(consumer,"adapter-ran")), {code:"ENOENT"});
   const verdictCases = [["withdraw","not-falsified"],["complete-withdraw","verified"],["sync","not-falsified"],
     ["refuted","refuted"],["incomplete","incomplete"],["invalid","invalid"],["fault","execution-fault"]];
   const cliReports = verdictCases.map(([id,status]) => {
-    const result = refine("verify",id);
-    assert.equal(result.status,status === "not-falsified" || status === "verified" ? 0 : 1,result.stdout+result.stderr);
-    const report = JSON.parse(result.stdout);
-    assert.equal(report.status,status,id);
-    return report;
+    const result=unified("--obligation",id);
+    assert.equal(result.status,status === "verified" ? 0 : 1,result.stdout+result.stderr);
+    const {result:check}=JSON.parse(result.stdout).obligations[0].checks[0];
+    assert.equal(check.detail.status,status,id);
+    return check.detail;
   });
   assert.equal(readFileSync(join(consumer,"adapter-ran"),"utf8"),"observed");
   assert.equal(cliReports[1].strength,"scoped");
@@ -410,6 +384,42 @@ test("install the public packages and validate and check canonical entries in a 
   const throughLibrary=spawnSync(process.execPath,["build/refinement-library.mjs"],{cwd:consumer,encoding:"utf8"});
   assert.equal(throughLibrary.status,0,throughLibrary.stdout+throughLibrary.stderr);
   assert.deepEqual(cliReports,JSON.parse(throughLibrary.stdout));
+
+  writeFileSync(join(consumer,"subject.ts"),"export const increment=(n:bigint)=>n+1n;\n");
+  writeFileSync(join(consumer,"derived.uv"),`module Derived
+    type Inc(n:Int):point Int = n+1 end type
+    type Edges:point product kind:String,from:String,forbidden:String end product =
+      record kind:"forbid-dependency",from:"subject.ts",forbidden:"unselected/**" end record end type
+    type Lint:point product kind:String,construct:String end product = record kind:"forbid-construct",construct:"debugger" end record end type
+  end module`);
+  writeFileSync(join(consumer,"refinements/derived.refinement.ts"),`
+    import {resolve} from 'node:path';
+    import {refinement,source,specification} from '@archeonis/unvibe-verification';
+    import {examples} from '@archeonis/unvibe-verification/examples';
+    import {properties} from '@archeonis/unvibe-verification/property';
+    import {archunit} from '@archeonis/unvibe-verification/archunit';
+    import {oxlint} from '@archeonis/unvibe-verification/oxlint';
+    import {modelBased} from '@archeonis/unvibe-verification/model';
+    import {llmJudge} from '@archeonis/unvibe-verification/judge';
+    import {piJudge} from '@archeonis/unvibe-verification/pi-judge';
+    if (![modelBased,llmJudge,piJudge].every((adapter)=>typeof adapter === 'function')) throw Error('Missing installed adapter export');
+    const spec=specification('../derived.uv');
+    export default {
+      point:refinement(spec.claim('Derived.Inc'),source('../subject.ts',{kind:'executable',export:'increment'}),{verifiers:{examples:examples([[2n]]),properties:properties({runs:3})}}),
+      architecture:refinement(spec.claim('Derived.Edges'),source('../subject.ts'),{verifiers:{run:archunit()}}),
+      lint:refinement(spec.claim('Derived.Lint'),source('../subject.ts'),{verifiers:{run:oxlint({executable:resolve('node_modules/.bin/oxlint')})}}),
+    };
+  `);
+  const binding=["--binding","refinements/derived.refinement.ts"];
+  const runDerived=unified(...binding);
+  assert.equal(runDerived.status,0,runDerived.stdout+runDerived.stderr);
+  const installed=JSON.parse(runDerived.stdout);
+  assert.deepEqual(installed.obligations.flatMap(({checks})=>checks.map(({result})=>result.basis)).sort(),["empirical","empirical","static","static"]);
+  writeFileSync(join(consumer,"subject.ts"),"debugger; export const increment=(n:bigint)=>n+1n;\n");
+  const lintViolation=unified(...binding,"--obligation","lint");
+  assert.equal(lintViolation.status,1,lintViolation.stdout+lintViolation.stderr);
+  const observed=JSON.parse(lintViolation.stdout).obligations[0].checks[0].result;
+  assert.deepEqual(observed.detail.diagnostics.map(({file,rule})=>[file,rule]),[["subject.ts","no-debugger"]]);
 
   // Materialize a second installed copy beneath Verification, as in a wrongly deduplicated install.
   const nestedScopes = join(consumer, "node_modules/@archeonis/unvibe-verification/node_modules/@archeonis");
