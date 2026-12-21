@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { globSync } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { bindingData, requiredVerifierKeys } from "./binding-data.ts";
@@ -10,7 +11,7 @@ export type PlannedSubject = Readonly<SubjectReference & { files: readonly strin
 import { evidenceBases, type EvidenceBasis } from "./verifier-kernel.ts";
 export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; verifier: object }>;
 export type PlannedObligation = Readonly<{
-  id: string; file: string; key: string; kind: RefinementBinding["kind"];
+  id: string; file: string; bindingDigest?: string; key: string; kind: RefinementBinding["kind"];
   claim: Readonly<{ model: ResolvedModel; entry: string; declarationId: string }>;
   subject?: PlannedSubject; verifiers: readonly PlannedVerifier[];
 }>;
@@ -25,7 +26,12 @@ export type BindingPlanOptions = Readonly<{
 const identifier = (value: unknown): value is string => typeof value === "string" && !!value && value === value.trim() && !/[\x00-\x1f]/u.test(value);
 const bindingName = /\.refinement\.(ts|mts)$/u;
 const ignored = (name: string) => name === "node_modules" || name === ".git";
-const defaultLoader = async (absolute: string) => (await import(pathToFileURL(absolute).href)).default as unknown;
+const bindingDigest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+const defaultLoader = async (absolute: string, digest: string) => {
+  const url = pathToFileURL(absolute);
+  url.searchParams.set("unvibe-binding",digest);
+  return (await import(url.href)).default as unknown;
+};
 
 function within(root: string, absolute: string): string {
   const name = relative(root,absolute);
@@ -76,7 +82,10 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
   const obligations: PlannedObligation[] = [];
   for (const file of files.sort()) {
     const absolute = resolve(projectRoot,file), base = dirname(absolute);
-    const bindings = bindingData(await (options.loadBindings ?? defaultLoader)(absolute,file),`binding module ${file}`);
+    const digest = bindingDigest(await readFile(absolute));
+    const loaded = options.loadBindings ? await options.loadBindings(absolute,file) : await defaultLoader(absolute,digest);
+    if (bindingDigest(await readFile(absolute)) !== digest) throw new Error(`Binding changed during plan construction: ${file}`);
+    const bindings = bindingData(loaded,`binding module ${file}`);
     for (const key of Object.keys(bindings).sort()) {
       const binding = bindingData(bindings[key],`binding ${file}:${key}`);
       const claim = bindingData(binding.claim,`claim ${file}:${key}`);
@@ -112,7 +121,7 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
         if (!identifier(name) || !verifier || typeof verifier !== "object") throw new TypeError(`Invalid verifier for ${key}:${name}`);
         return Object.freeze({id:JSON.stringify([...idParts,name]),key:name,required:requiredKeys.has(name),requireBasis:basis[name] as EvidenceBasis | undefined,verifier});
       });
-      obligations.push(Object.freeze({id:JSON.stringify(idParts),file,key,kind:binding.kind,
+      obligations.push(Object.freeze({id:JSON.stringify(idParts),file,bindingDigest:digest,key,kind:binding.kind,
         claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id}),subject,verifiers:Object.freeze(verifiers)}));
     }
   }

@@ -1,0 +1,160 @@
+import { createHash, randomUUID } from "node:crypto";
+import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { expandTrackedPaths } from "../core/tracked-paths.ts";
+import type { PlannedObligation, PlannedVerifier, VerificationPlanInventory } from "./binding-plan.ts";
+import { describeVerifier, evidenceBases, runVerifier, type VerifierResult } from "./verifier-kernel.ts";
+
+export const verificationStateFile = "unvibe-verification.lock.json";
+const mutexName = `.${verificationStateFile}.write`;
+const format = "unvibe-verification-v1";
+const tempPrefix = ".unvibe-verification-tmp-";
+const fingerprint = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
+const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
+const digestPattern = /^[0-9a-f]{64}$/u;
+const verdicts = new Set(["passed","refuted","inconclusive","invalid","execution-fault"]);
+const bases = new Set<string>([...evidenceBases,"none"]);
+const plain = (value:unknown): value is Record<string,unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+
+type StateRecord = Readonly<{fingerprint:string; result:VerifierResult}>;
+export type VerificationCheckState = Readonly<{
+  id:string; obligationId:string; freshness:"not-run"|"current"|"stale";
+  result?:VerifierResult;
+}>;
+type Prepared = Readonly<{obligation:PlannedObligation; check:PlannedVerifier; fingerprint:string; descriptor:string}>;
+
+function checkId(id:string): boolean {
+  try {
+    const parts:unknown = JSON.parse(id);
+    return Array.isArray(parts) && parts.length === 4 && parts.every((part)=>typeof part === "string" && !!part) && JSON.stringify(parts) === id;
+  } catch { return false; }
+}
+function validRecord(raw:unknown): raw is StateRecord {
+  if (!plain(raw) || Object.keys(raw).length !== 2 || typeof raw.fingerprint !== "string" || !digestPattern.test(raw.fingerprint) || !plain(raw.result)) return false;
+  const {verdict,basis,reason} = raw.result;
+  return Object.keys(raw.result).every((key)=>["verdict","basis","reason","detail"].includes(key)) &&
+    typeof verdict === "string" && verdicts.has(verdict) && typeof basis === "string" && bases.has(basis) &&
+    (basis !== "none" || (verdict !== "passed" && verdict !== "refuted")) && (reason === undefined || typeof reason === "string");
+}
+async function readState(root:string): Promise<{text:string|undefined; records:Map<string,StateRecord>}> {
+  const path = resolve(root,verificationStateFile);
+  let text:string;
+  try {
+    if (!(await lstat(path)).isFile()) throw new TypeError("Verification state must be a regular file");
+    text = await readFile(path,"utf8");
+  } catch(error) {
+    if (missing(error)) return {text:undefined,records:new Map()};
+    throw error;
+  }
+  try {
+    const data:unknown = JSON.parse(text);
+    if (!plain(data) || Object.keys(data).length !== 3 || data.format !== format ||
+      typeof data.revision !== "string" || !/^[0-9a-f-]{36}$/u.test(data.revision) || !plain(data.records)) throw new TypeError();
+    const records = new Map<string,StateRecord>();
+    for (const [id,entry] of Object.entries(data.records)) {
+      if (!checkId(id) || !validRecord(entry)) throw new TypeError();
+      records.set(id,entry);
+    }
+    return {text,records};
+  } catch (error) { throw new TypeError("Invalid or unsupported verification state",{cause:error}); }
+}
+
+async function prepare(plan:VerificationPlanInventory): Promise<Prepared[]> {
+  const root = plan.projectRoot;
+  const cache = new Map<string,Promise<readonly [string,string,string]>>();
+  function within(absolute:string) {
+    const name = relative(root,absolute);
+    if (!name || name === ".." || name.startsWith(`..${sep}`) || isAbsolute(name)) throw new TypeError(`Tracked input escapes project: ${absolute}`);
+    const path = name.split(sep).join("/");
+    if ([verificationStateFile,mutexName,"proof-obligations.lock"].includes(path.split("/")[0]) || path.startsWith(tempPrefix)) {
+      throw new TypeError(`Cannot track verification output: ${path}`);
+    }
+    return path;
+  }
+  function file(path:string) {
+    let pending = cache.get(path);
+    if (!pending) {
+      pending = (async()=>{
+        const absolute = resolve(root,path);
+        const name = within(absolute), canonical = await realpath(absolute);
+        const destination = within(canonical);
+        if (!(await stat(canonical)).isFile()) throw new TypeError(`Tracked input is not a regular file: ${path}`);
+        return [name,destination,fingerprint(await readFile(canonical))] as const;
+      })();
+      cache.set(path,pending);
+    }
+    return pending;
+  }
+  return Promise.all(plan.obligations.flatMap((obligation)=>obligation.verifiers.map(async (check)=>{
+    const descriptor = describeVerifier(check.verifier);
+    const inputs = expandTrackedPaths(root,descriptor.inputs,descriptor.inputs.length === 0);
+    const files = await Promise.all([...new Set([obligation.file,...(obligation.subject?.files ?? []),...inputs])].sort().map(file));
+    if (obligation.bindingDigest && (await file(obligation.file))[2] !== obligation.bindingDigest) {
+      throw new Error("Binding changed during plan preparation");
+    }
+    return {obligation,check,descriptor:JSON.stringify(descriptor),fingerprint:fingerprint(JSON.stringify([format,check.id,obligation.kind,
+      obligation.claim.model.digest,obligation.claim.entry,obligation.claim.declarationId,obligation.subject ?? null,
+      check.required,check.requireBasis ?? null,descriptor,files]))};
+  })));
+}
+function view(prepared:readonly Prepared[], records:ReadonlyMap<string,StateRecord>): VerificationCheckState[] {
+  return prepared.map(({check,obligation,fingerprint})=>{
+    const record = records.get(check.id);
+    return {id:check.id,obligationId:obligation.id,freshness:!record ? "not-run" : record.fingerprint === fingerprint ? "current" : "stale",
+      ...(record ? {result:record.result} : {})};
+  });
+}
+
+/** Read the latest records for the current plan; never run verifiers or write. */
+export async function readVerificationState(plan:VerificationPlanInventory): Promise<readonly VerificationCheckState[]> {
+  const {records} = await readState(plan.projectRoot);
+  return view(await prepare(plan),records);
+}
+
+/** Evaluate selected checks and commit against the original state revision. */
+export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
+  plan:()=>Promise<VerificationPlanInventory>; checkIds?:readonly string[];
+}>): Promise<readonly VerificationCheckState[]> {
+  const plan = await build(), root = plan.projectRoot;
+  const before = await readState(root);
+  const prepared = await prepare(plan);
+  const requested = checkIds === undefined ? undefined : new Set(checkIds);
+  const selected = prepared.filter(({check})=>!requested || requested.has(check.id));
+  if (requested && selected.length !== requested.size) throw new TypeError("Unknown verification check selection");
+  if (!selected.length) return view(prepared,before.records);
+  for (const {obligation,check,fingerprint,descriptor} of selected) {
+    const assertDescriptor = () => {
+      let observed: string | undefined;
+      try { observed = JSON.stringify(describeVerifier(check.verifier)); } catch { /* No valid descriptor remains. */ }
+      if (observed !== descriptor) throw new Error("Tracked inputs changed during verification; state not updated");
+    };
+    assertDescriptor();
+    const result = await runVerifier(obligation,check);
+    assertDescriptor();
+    before.records.set(check.id,{fingerprint,result});
+  }
+  const mutex = resolve(root,mutexName);
+  try { await mkdir(mutex); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new Error("Conflicting verification state writer",{cause:error});
+    throw error;
+  }
+  let temp:string|undefined;
+  try {
+    if ((await readState(root)).text !== before.text) throw new Error("Verification state write conflict");
+    temp = await mkdtemp(resolve(root,tempPrefix));
+    const pending = resolve(temp,"state.json");
+    const records = Object.fromEntries([...before.records].sort(([a],[b])=>a < b ? -1 : a > b ? 1 : 0));
+    await writeFile(pending,JSON.stringify({format,revision:randomUUID(),records},null,2)+"\n",{flag:"wx"});
+    const current = await build().then((next)=>next.projectRoot === root ? prepare(next) : undefined).catch(()=>undefined);
+    const byId = new Map(current?.map(({check,fingerprint})=>[check.id,fingerprint]));
+    if (!current || selected.some(({check,fingerprint})=>byId.get(check.id) !== fingerprint)) {
+      throw new Error("Tracked inputs changed during verification; state not updated");
+    }
+    await rename(pending,resolve(root,verificationStateFile));
+    return view(current,before.records);
+  } finally {
+    try { if (temp) await rm(temp,{recursive:true,force:true}); }
+    finally { await rmdir(mutex); }
+  }
+}
