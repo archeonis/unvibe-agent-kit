@@ -4,7 +4,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import { expandSubjectFiles, resolveSubjectExport, type PlannedObligation, type PlannedVerifier, type VerificationPlanInventory } from "./binding-plan.ts";
 import { isVerificationOutput as output, verificationStateFile, verificationWriteMutex as mutexName, verificationTempPrefix as tempPrefix } from "./verification-output.ts";
-import { describeVerifier, identifyVerifier, evidenceBases, runVerifier, snapshotEvidenceData, type VerifierResult } from "./verifier-kernel.ts";
+import { describeVerifier, identifyVerifier, evidenceBases, runVerifier, snapshotEvidenceData, snapshotVerifierInputs, type VerifierResult } from "./verifier-kernel.ts";
 
 export { verificationStateFile } from "./verification-output.ts";
 const format = "unvibe-verification-v1";
@@ -114,9 +114,10 @@ async function prepare(plan:VerificationPlanInventory): Promise<Prepared[]> {
       sources.every(({actual,expected})=>actual[2] === expected) && !unmatched.length && files.every(([, ,digest])=>digest !== null) &&
       (obligation.bindingInputs ?? []).every(([path,digest])=>files.some(([name,,actual])=>name === path && actual === digest));
     const identity = identifyVerifier(check.verifier);
+    const observations = ready ? await snapshotVerifierInputs(obligation,check,root) : null;
     return {obligation,check,ready,descriptor:identity,fingerprint:fingerprint(JSON.stringify([format,check.id,obligation.kind,
       obligation.claim.model.digest,obligation.claim.entry,obligation.claim.declarationId,obligation.subject ?? null,
-      check.required,check.requireBasis ?? null,identity,binding,files,sources.map(({actual})=>actual),lookups.map(({actual})=>actual),currentSubject ?? null,unmatched]))};
+      check.required,check.requireBasis ?? null,identity,binding,files,sources.map(({actual})=>actual),lookups.map(({actual})=>actual),currentSubject ?? null,unmatched,...(observations === null ? [] : [observations])]))};
   })));
 }
 function view(prepared:readonly Prepared[], records:ReadonlyMap<string,StateRecord>): VerificationCheckState[] {
