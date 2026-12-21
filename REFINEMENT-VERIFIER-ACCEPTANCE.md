@@ -98,7 +98,7 @@ Closure candidate `fe57093`: the approach now distinguishes unavailable inputs f
 | T04-06 | `Object.is` distinguishes signed-zero settings; changing the input stales only its own record, and changing during the run rejects before replacing state. |
 | T04-07 | A real local module hook substitutes the loaded binding and the module restores the original file before load returns to the planner. The planner rejects the differing observed digest and preserves existing bytes; an unchanged run commits. |
 
-Execution: `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `node --test packages/verification/tests/check/{verifier-state,binding-plan,verifier-kernel}.test.ts`, `git diff --check`. The fixtures cover the frozen conditions, not arbitrary package loaders, undetected transient changes, or crash recovery. Independent closure review pending.
+Execution: `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `node --test packages/verification/tests/check/{verifier-state,binding-plan,verifier-kernel}.test.ts`, `git diff --check`. The fixtures cover the frozen conditions, not arbitrary package loaders, undetected transient changes, or crash recovery. Independent closure review `d4f0e09c-1948-4334-8602-bdd8e6128a14` **approved Task 04** at `fe57093` with evidence `baca485`, closing T04-01 through T04-07. The reviewer traced the fixtures and selected emitted branches but did not independently execute the checks. The approval is limited to Task 04 and does not replace the integrated audit.
 
 ## Task 05 — Examples and native Node tests (accepted)
 
