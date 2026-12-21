@@ -47,11 +47,13 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
   let revision = "build one", mutateDuringObservation = false, observedBias = 0n;
   let transientCoverage: readonly number[] = [];
   let scopeMutation: "try" | "throw-on-verify" | undefined;
+  let mutateCoverageIdentity = false;
   const scopeMutationResults: boolean[] = [];
   let coverageInvocations = 0;
   const coverageCalls: ("A" | "B")[] = [];
   const create = async (id: string) => {
     const changing = id === "affected";
+    let authorityReceiver: object | undefined;
     const inventory = {source: [{path:`${id}.ts`,digest:hash(source)}], output: [{path:`${id}.mjs`,digest:hash(js)}], targets: {invoke:`${id}.mjs`}};
     const artifact = {locator: `${id}.ts`, revision: changing ? revision : "fixed", contentDigest: nodeBuildDigest(inventory)};
     const adapter = {id, digest: changing ? adapterRevision : "fixed", target: "invoke"};
@@ -59,10 +61,19 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
       acceptedArtifactAdapters: [adapter], requiredCoverage: "complete", allowScopedProof: true};
     const runtime = createUnvibe({node: {mode: "trusted-local", builds: [{root, artifact, ...inventory}], adapters: [{ ...adapter,
       arguments: (input) => [input], observe(_input, outcome) {
+        if (changing && mutateCoverageIdentity && authorityReceiver) {
+          Reflect.set(authorityReceiver,"id","unfingerprinted-authority");
+          Reflect.set(authorityReceiver,"digest","unfingerprinted-digest");
+        }
         if (changing && mutateDuringObservation) writeFileSync(join(root, `${id}.ts`), `${source}\n// mid-run drift`);
         assert.equal(outcome.kind, "returned"); assert.equal(typeof outcome.value, "bigint"); return outcome.value + (changing ? observedBias : 0n);
       } }]}, policies: [{policy, assumptions: changing ? assumptions : ["fixed"], coverage: {
-        id, digest: changing ? coverageRevision : "fixed", analyze: (_refinement, suppliedScope): CoverageBasis => {
+        id, digest: changing ? coverageRevision : "fixed", analyze(_refinement, suppliedScope): CoverageBasis {
+          if (changing && mutateCoverageIdentity) {
+            authorityReceiver = this;
+            Reflect.set(this,"id",id);
+            Reflect.set(this,"digest",coverageRevision);
+          }
           if (changing && scopeMutation) {
             if (scopeMutation === "try") {
               assert.ok(suppliedScope.quoteCatalogs?.[0]);
@@ -185,6 +196,18 @@ end module ${changing ? sourceChange : ""}`}], resolver });
     await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation; lock not updated/);
     assert.equal(await readFile(lock,"utf8"),before);
   } finally { scopeMutation = undefined; plan = ordinaryPlan; }
+  const ordinary = await create("affected");
+  const baseline = await ordinary.runtime.verify(ordinary.refinement,ordinary.request);
+  assert.equal(baseline.status,"verified");
+  mutateCoverageIdentity = true;
+  try {
+    const result = await ordinary.runtime.verify(ordinary.refinement,ordinary.request);
+    assert.equal(result.status,"verified");
+    assert.deepEqual(result.evidence.dependencies,baseline.evidence.dependencies);
+    assert.equal(result.coverage.completenessEvidence,baseline.coverage.completenessEvidence);
+    await workflow.evaluate();
+    assert.equal(await readFile(lock,"utf8"),before);
+  } finally { mutateCoverageIdentity = false; }
   mutateDuringObservation = true;
   await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation/);
   mutateDuringObservation = false;

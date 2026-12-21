@@ -32,6 +32,7 @@ export type CoverageAuthority = Readonly<{
   analyze(refinement: Refinement, scope: EvaluationScope): CoverageBasis | undefined;
 }>;
 export type TrustedVerificationPolicy = Readonly<{ policy: VerificationPolicy; coverage?: CoverageAuthority; assumptions?: readonly string[] }>;
+type AuthorizedCoverage = CoverageBasis & Readonly<{ authority: Pick<CoverageAuthority, "id" | "digest"> }>;
 export type Coverage = Readonly<{
   basis: "sample" | "scoped-model" | "exhaustive-input-and-outcome";
   attempted: readonly Point[]; completed: readonly Point[]; missing: readonly Point[];
@@ -80,11 +81,12 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
   for (const trusted of config.policies ?? []) {
     const { policy } = trusted;
     if (!policy.digest || !policy.verifierId || !policy.verifierDigest || policies.has(policy.digest)) throw new TypeError("Invalid or duplicated trusted policy");
-    if (trusted.coverage && (!trusted.coverage.id || !trusted.coverage.digest)) throw new TypeError("Coverage authority must have a pinned identity");
+    const coverage = trusted.coverage && Object.freeze({...trusted.coverage});
+    if (coverage && (!coverage.id || !coverage.digest)) throw new TypeError("Coverage authority must have a pinned identity");
     policies.set(policy.digest, { policy: {...policy, acceptedArtifactAdapters: policy.acceptedArtifactAdapters.map((adapter) => ({...adapter}))},
-      assumptions: Object.freeze([...(trusted.assumptions ?? [])]), coverage: trusted.coverage && {...trusted.coverage} });
+      assumptions: Object.freeze([...(trusted.assumptions ?? [])]), coverage });
   }
-  async function prepare(refinement: Refinement, request: VerificationRequest): Promise<{ snapshot: VerificationSnapshot; scopeIdentity?: string; basis?: CoverageBasis; artifactPinned?: boolean }> {
+  async function prepare(refinement: Refinement, request: VerificationRequest): Promise<{ snapshot: VerificationSnapshot; scopeIdentity?: string; basis?: AuthorizedCoverage; artifactPinned?: boolean }> {
     if (!registration.owns(refinement)) throw new RefinementError("claim", "Unknown refinement registration");
     const trusted = policies.get(request.policy.digest);
     if (!trusted || policyKey(trusted.policy) !== policyKey(request.policy)) throw new RefinementError("claim", "Policy does not match the trusted registry");
@@ -94,9 +96,12 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
     let scopeIdentity: string | undefined;
     try { if (scope) scopeIdentity = identifyScope(scope).identity; }
     catch { throw new RefinementError("shape", "Invalid verification carrier or quote catalog"); }
+    const provider = trusted.coverage;
+    const authority = provider && Object.freeze({id:provider.id,digest:provider.digest});
     const source = plan.kind === "complete-finite" && scope && scope.completeness !== "incomplete" && concrete.kind === "artifact"
-      ? trusted.coverage?.analyze(refinement, scope) : undefined;
-    const basis = source && { inputs: [...source.inputs], justification: source.justification,
+      ? provider?.analyze(refinement, scope) : undefined;
+    // Carry the identity that authorized this basis into evidence assembly.
+    const basis = source && authority && { authority, inputs: [...source.inputs], justification: source.justification,
       outcomes: source.outcomes.kind === "deterministic" ? {kind: "deterministic" as const} : {kind: "enumerated" as const,
         entries: source.outcomes.entries.map(({ input, outcomes }) => ({ input, outcomes: [...outcomes] })) } };
     const coverage = basis && [basis.justification, basis.inputs.map(inputKey).sort(), basis.outcomes.kind,
@@ -108,7 +113,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       definition: digest("unvibe-claim-v3", [refinement.digest, planKey, (request.slots ?? []).map(({name, origin, value}) => [name, origin, pointKey(value)]).sort()]),
       reference: digest("unvibe-model-refs-v2", [declaration.claim.model, declaration.abstract.descriptor.model, concrete.descriptor.model, languageRevision, semanticEvaluatorRevision]),
       subject: digest("unvibe-subject-v2", [artifactState?.identity, concrete.kind === "artifact" ? concrete.artifact.contentDigest : null]),
-      verifier: digest("unvibe-verifier-v2", [policyKey(trusted.policy), scopeIdentity, trusted.assumptions, trusted.coverage?.id, trusted.coverage?.digest, coverage,
+      verifier: digest("unvibe-verifier-v2", [policyKey(trusted.policy), scopeIdentity, trusted.assumptions, authority?.id, authority?.digest, coverage,
         concrete.kind === "artifact" ? adapterKey(concrete.adapter) : null]),
     }) };
   }
@@ -146,7 +151,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       return failure("execution-fault", "Could not verify or snapshot refinement inputs");
     }
   }
-  async function evaluate(refinement: Refinement, request: VerificationRequest, currentInputs: VerificationSnapshot, scopeIdentity?: string, expected?: CoverageBasis): Promise<VerificationResult> {
+  async function evaluate(refinement: Refinement, request: VerificationRequest, currentInputs: VerificationSnapshot, scopeIdentity?: string, expected?: AuthorizedCoverage): Promise<VerificationResult> {
     if (!registration.owns(refinement)) return failure("invalid", "Unknown refinement registration");
     const trusted = policies.get(request.policy.digest);
     if (!trusted || policyKey(trusted.policy) !== policyKey(request.policy)) return failure("invalid", "Policy does not match the trusted registry");
@@ -169,7 +174,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       const receipts = Object.freeze(observations.flatMap((item) => "receipt" in item ? [item.receipt] : []));
       const prerequisites = Object.freeze([...new Map(reports.flatMap(({ prerequisites = [] }) => prerequisites)
         .map((item) => [JSON.stringify(item), item])).values()]);
-      const dependencies = Object.freeze([...(completeness && trusted?.coverage ? [trusted.coverage.digest, completeness] : []),
+      const dependencies = Object.freeze([...(completeness && expected ? [expected.authority.digest, completeness] : []),
         ...new Set([declaration.abstract.descriptor.model, concrete.descriptor.model, declaration.claim.model])]);
       const snapshot: Omit<VerificationEvidence, "digest"> = {
         refinementDigest: refinement.digest, modelDigest: declaration.claim.model, evaluatorRevision: semanticEvaluatorRevision,
@@ -217,7 +222,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       if (!inputs.length) return failure("incomplete", "No nonempty observation attempts were selected");
       const authorizedBasis = plan.kind === "complete-finite" ? expected : undefined;
       if (plan.kind === "complete-finite") {
-        if (!authorizedBasis?.justification.trim() || !authorizedBasis.inputs.length || !trusted.coverage || !trusted.policy.allowScopedProof || trusted.policy.requiredCoverage !== "complete") {
+        if (!authorizedBasis?.justification.trim() || !authorizedBasis.inputs.length || !trusted.policy.allowScopedProof || trusted.policy.requiredCoverage !== "complete") {
           return failure("incomplete", "No independently authorized complete finite coverage");
         }
         const authorized = inputKeys(authorizedBasis.inputs);
@@ -321,7 +326,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
         if (missing.length) return { status: "incomplete", reason: "Required outcomes were not observed", evidence: evidence(reports), coverage: coverage() };
         outcomeIdentity = [...known].map(([key, set]) => [key, [...set].sort()]).sort();
       }
-      completeness = digest("unvibe-coverage-v2", [trusted.coverage!.id, trusted.coverage!.digest, authorizedBasis!.justification, [...required].sort(), outcomeIdentity]);
+      completeness = digest("unvibe-coverage-v2", [authorizedBasis!.authority.id, authorizedBasis!.authority.digest, authorizedBasis!.justification, [...required].sort(), outcomeIdentity]);
       coverageBasis = "exhaustive-input-and-outcome";
       return aggregateRefuted ? { status: "refuted", evidence: evidence(reports), coverage: coverage() }
         : { status: "verified", strength: "scoped", evidence: evidence(reports), coverage: coverage() };
