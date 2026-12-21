@@ -77,14 +77,6 @@ function specificationRevision(spec: Specification): string {
   const files = [...spec.files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   return `unvibe-prerequisite-spec-v1:${createHash("sha256").update(JSON.stringify(files.map(linkedSourceIdentity))).digest("hex")}`;
 }
-function hasChangedSharedSource(origin: Specification, selected: Specification): boolean {
-  const originals = new Map(origin.files.map((file) => [file.path, file]));
-  return selected.files.some((file) => {
-    const earlier = originals.get(file.path);
-    // The same source bytes can link to different code after a resolver change.
-    return earlier !== undefined && JSON.stringify(linkedSourceIdentity(earlier)) !== JSON.stringify(linkedSourceIdentity(file));
-  });
-}
 let prerequisiteObserver: EvaluationOptions["onAcceptedPrerequisite"];
 let currentPrerequisiteModel: { spec: Specification; revision: () => string } | undefined;
 /** Bind a model entry point without replacing the evidence collector. */
@@ -1813,8 +1805,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           if (premise && observer) {
             const revision = premiseRevision ??= specificationRevision(spec);
             const selected = currentPrerequisiteModel;
-            if (selected && selected.spec !== spec && selected.revision() !== revision &&
-                (indexSpecification(selected.spec).declarations.has(target.id) || hasChangedSharedSource(spec, selected.spec))) {
+            // An evaluator captured by a quotation cannot authorize premises
+            // for a different linked snapshot, even after paths and IDs move.
+            if (selected && selected.spec !== spec && selected.revision() !== revision) {
               return stop("incomplete", `Stale point annotation prerequisite for ${target.id}`, node.span);
             }
             // Verification validates this concrete, structurally smaller call.
