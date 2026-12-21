@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { compileDeclaration, describeValue, pointsEqual, loadSpecification, findAstDeclaration, selectDeclaration,
-  type DeclarationTarget, type EvaluationScope, type SemanticDiagnostic, type FormedDeclaration, type Point } from "@archeonis/unvibe-language";
+  type DeclarationTarget, type EvaluationScope, type SemanticDiagnostic, type FormedDeclaration, type Point, type Specification } from "@archeonis/unvibe-language";
 
 export type OracleOptions = Readonly<{
   projectRoot?: string;
@@ -41,6 +41,11 @@ function diagnostic(details: OracleDiagnostic): OracleError {
 export async function createPointOracle(options: OracleOptions): Promise<PointOracle> {
   const projectRoot = resolve(options.projectRoot ?? process.cwd());
   const spec = await loadSpecification({ ...options, projectRoot });
+  return pointOracleFromSpecification(spec,options);
+}
+
+/** Derive from the immutable model that the workflow already fingerprinted. */
+export function pointOracleFromSpecification(spec: Specification, options: Pick<OracleOptions,"declaration"|"entry"|"scope">): PointOracle {
   const { target } = selectDeclaration(spec, options.declaration, options.entry);
   const name = target.segments.join(".");
   if (findAstDeclaration(spec, target.id)?.result?.kind !== "point") {
