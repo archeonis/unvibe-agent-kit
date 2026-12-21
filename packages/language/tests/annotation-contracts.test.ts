@@ -24,6 +24,8 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
         case Next(tail) then 1+Recursive(tail) end case
     end match end type
     type Claim(xs:Chain) = Recursive(xs)>0 end type
+    type StaticTag : point sum Yes:Int end sum =
+      Variant(if Recursive(Variant("Next",Variant("End",Unit)))>0 then "Yes" else "No",1) end type
     type Capture(xs:Chain) = Quote(Restricted(Int,i=>i=Recursive(xs))) end type
     type DecodedClaim(code:U₀,i:Int) = i belongs to El(code) end type
     type Identity(q:U₀,i:El(q)):point El(q) = i end type
@@ -111,6 +113,14 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
     assert.match(contract.reason, /Stale point annotation prerequisite/);
     assert.equal(verifySelection(revised, {target:"M.Identity",judgment:"point-contract",args,scope}).status, "incomplete");
   }
+  assert.equal(verify("StaticTag", "point-contract").status, "verified");
+  const tag = compileDeclaration(updated, '["M","StaticTag"]');
+  assert.equal(tag.kind,"formed");
+  const tagContract = tag.verifyAnnotation([]);
+  assert.equal(tagContract.kind,"incomplete");
+  const selectedTag = verifySelection(updated,{target:"M.StaticTag",judgment:"point-contract"});
+  assert.equal(selectedTag.status,"incomplete");
+  assert.deepEqual(selectedTag.diagnostic,tagContract);
   const compiled = compileDeclaration(updated, '["M","Recursive"]');
   assert.equal(compiled.kind, "formed");
   assert.deepEqual(compiled.point([chain]), { kind: "point", value: 1n });

@@ -91,18 +91,31 @@ function obligationsFor(spec: Specification): ModelObligation[] {
     list.push(reference);
     references.set(reference.span.file, list);
   }
+  const calls = new Map<string, readonly string[]>();
+  for (const { ast } of spec.files) for (const { declarations } of ast.modules) for (const {id, span} of declarations) {
+    calls.set(id, (references.get(span.file) ?? []).filter(({span: used}) =>
+      used.start.offset >= span.start.offset && used.end.offset <= span.end.offset).map(({targetId}) => targetId));
+  }
+  function reachableAnnotations(id: string): string[] {
+    const visited = new Set([id]);
+    const pending = [...(calls.get(id) ?? [])];
+    const dependencies: string[] = [];
+    while (pending.length) {
+      const target = pending.pop()!;
+      if (visited.has(target)) continue;
+      visited.add(target);
+      const obligation = annotations.get(target);
+      if (obligation !== undefined) dependencies.push(obligation);
+      for (const next of calls.get(target) ?? []) pending.push(next);
+    }
+    return dependencies.sort();
+  }
   for (const { ast } of spec.files) for (const { declarations } of ast.modules) for (const declaration of declarations) {
     const admission = declaration.parameters.map((_, index) => JSON.stringify([declaration.id, "admission", index]));
     admission.forEach((id, index) => checks.push({ id, declarationId: declaration.id, kind: "admission", dependencies: admission.slice(0, index) }));
     if (declaration.result) {
-      const span = declaration.span;
-      const related = (references.get(span.file) ?? []).filter(({ targetId, span: used }) => targetId !== declaration.id &&
-        used.start.offset >= span.start.offset && used.end.offset <= span.end.offset).flatMap(({ targetId }) => {
-          const annotated = annotations.get(targetId);
-          return annotated ? [annotated] : [];
-        });
       checks.push({ id: annotations.get(declaration.id)!, declarationId: declaration.id, kind: declaration.result.kind,
-        dependencies: [...admission, ...new Set(related.sort())] });
+        dependencies: [...admission, ...reachableAnnotations(declaration.id)] });
     }
   }
   return checks.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

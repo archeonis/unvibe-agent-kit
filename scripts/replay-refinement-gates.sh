@@ -30,6 +30,17 @@ bundle_checks() {
 termination_checks() {
   bundle_checks
   copy packages/language/tests/size-change.test.ts
+  local model=packages/language/src/runtime/model.ts
+  if [[ -f "$model" ]]; then
+    # Keep the stage's host API; carry only obligation dependency analysis.
+    git show "$final:$model" | python3 -c '
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+current, staged = sys.stdin.read(), p.read_text()
+begin, end = "function obligationsFor(", "/** Form an immutable source snapshot."
+p.write_text(staged[:staged.index(begin)] + current[current.index(begin):current.index(end)] + staged[staged.index(end):])
+' "$model"
+  fi
 }
 annotation_checks() {
   # The dynamic observer predates scoped comparison and must be present at
@@ -66,8 +77,10 @@ begin = current.index("  function attempt<T>")
 end = current.index("  function plan(", begin)
 start = staged.index("  function attempt<T>")
 staged = staged[:start] + current[begin:end] + staged[staged.index("  function plan(", start):]
-staged, count = re.subn(r"      verifyAnnotation: \(args\) => attempt\(\(\) => \{.*?\n      \}\),", "      verifyAnnotation: (args) => attempt(() => observeAnnotation(args), true),", staged, count=1, flags=re.S)
+staged, count = re.subn(r"      verifyAnnotation: \(args\) => attempt\(\(\) => \{.*?\n      \}\),", "      verifyAnnotation: (args) => attempt(() => observeAnnotation(args), \"contract\"),", staged, count=1, flags=re.S)
 assert count == 1
+assert staged.count("    } satisfies FormedDeclaration;\n  });") == 1
+staged = staged.replace("    } satisfies FormedDeclaration;\n  });", "    } satisfies FormedDeclaration;\n  }, \"formation\");")
 inline = re.compile(r"        const descriptor = input.evaluate\(env\);\n        const identity = input.comparable .*?\n        return point\(value\);", re.S)
 staged = inline.sub("        return point(quoteDescriptor(input.evaluate(env), input));", staged, count=1)
 staged = staged.replace("quoteDescriptor(input.evaluate(env), input)", "quoteDescriptor(input.evaluate(env), input, evaluationScope)")
