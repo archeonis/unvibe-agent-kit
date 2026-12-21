@@ -1,32 +1,29 @@
-describe "Obligations relate canonical declarations to the code that implements them. A reasoned obligation concerns the specification itself and is closed by a review that holds the declaration's fingerprint. A test-backed obligation relates a declaration to code where a test attaches to it. An artifact obligation binds a registered refinement and trusted verification request to independently acquired evidence; a binding names the mechanism that collects evidence. Results describe evidence, not proofs."
+describe "Trusted named bindings select canonical implementation or specification-only obligations. Verifier results describe evidence, not proofs."
 module Obligations
-    describe "For candidate entry declarations, derive a reasoned obligation for every explicit inclusion or point result contract and a separate reasoned obligation for each explicitly selected truth claim. An unselected unannotated declaration is not treated as a truth claim. Selection never evaluates the descriptor or establishes truth."
-    type DerivesReasonedObligation(resultContract : Bool, selectedTruth : Bool) =
-        resultContract = true or selectedTruth = true
+    describe "An explicit named binding creates an obligation. Formation, annotations and historical reviews do not create one."
+    type DeclaresObligation(explicitBinding : Bool) =
+        explicitBinding = true
     end type
 
-    describe "A verified obligation is corroborated only when at least one binding exists, every binding passed, every review matches the current definition, subject, reference and verifier, and the latest evaluation was made against the same inputs. A violation challenges it. A skipped, missing, timed-out or stale result never corroborates, and a changed input is drift, not a violation."
-    type AdmitsCurrentEvidence(passed : Bool, reviewed : Bool, current : Bool) =
-        passed = true and reviewed = true and current = true
+    describe "Acceptance needs a required check, current passes at the required evidence strength, and no current refutation."
+    type AdmitsCurrentEvidence(hasRequired : Bool, allRequiredPass : Bool, currentRefutation : Bool) =
+        hasRequired = true and allRequiredPass = true and currentRefutation = false
     end type
 
-    describe "A selected semantic judgment is executed by the canonical evaluator and has no implementation subject. Its review depends on the selected declaration and transitive definitions, judgment, positional arguments, explicit scope and its provenance, evaluator revision and tracked observer inputs. The result only concerns that selection; it is not artifact conformance. Undefined, incomplete, invalid and fault outcomes are inconclusive. A changed input invalidates both the review and the evaluation."
-    type AdmitsSemanticSelection(verified : Bool, reviewed : Bool, sameSelection : Bool) =
-        verified = true and reviewed = true and sameSelection = true
+    describe "A selected canonical semantic judgment is specification-only evidence for its selected arguments and scope."
+    type AdmitsSemanticSelection(verified : Bool, sameSelection : Bool) =
+        verified = true and sameSelection = true
     end type
 
-    describe "A scoped artifact verification closes an artifact obligation only if the review matches current inputs and the actual evidence identity. An empirical sample may be not-falsified and remains open. Missing coverage, stale review, operational failures and the absence of a run do not establish conformance."
-    type AdmitsArtifactEvidence(scopedVerification:Bool, independentlyComplete:Bool, reviewedEvidence:Bool, currentInputs:Bool) =
-        scopedVerification=true and independentlyComplete=true and reviewedEvidence=true and currentInputs=true
+    describe "A scoped artifact pass requires independently complete coverage and current inputs. A not-falsified sample remains open."
+    type AdmitsArtifactEvidence(scopedVerification:Bool, independentlyComplete:Bool, currentInputs:Bool) =
+        scopedVerification=true and independentlyComplete=true and currentInputs=true
     end type
 
     describe "A Node test binding requires each selected exact test name to execute once. Assertion failures challenge the obligation; selection gaps, skips, setup failures and process errors do not corroborate it. An Oxlint binding passes only when the effective configuration, the exact processed files and rule counts, and every diagnostic agree with the selection, with no inline override or tool error. A rule contract passes only when each selected fixture has exactly its expected file and rule diagnostics."
     type AdmitsSelectedObservation(validRun : Bool, expectedObservation : Bool) =
         validRun = true and expectedObservation = true
     end type
-
-    describe "A test names the declarations it verifies in an annotation directly before its test call. Only comments are read. An unknown tag, a missing value, a misplaced annotation or a name that is no declaration is an error, and removing an annotation removes the obligation it created. An annotation attaches a verifier but never reviews it. A subject is the implementation files named by the annotation, or the project-local files its test file imports."
-    type AdmitsAnnotationTag(tag : String) = tag in set["verifies", "subject", "observes"] end type
 
     describe "An oracle describes a term from the specification alone and needs no verification library. It admits only arguments that belong to the parameter types, accepts only results in the declared result type, and supplies the specification's own value when the term's body is within the interpreter's subset. What it cannot judge is an error, never a verdict, and its candidates are deterministic for a seed."
     type ProvidesOracle(admitsArguments : Bool, judgesFromSpecification : Bool) =

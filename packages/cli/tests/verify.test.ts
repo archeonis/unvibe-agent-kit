@@ -13,6 +13,21 @@ const api=(sub="")=>JSON.stringify(import.meta.resolve(pkg+sub));
 const oxlint=fileURLToPath(new URL("../../../node_modules/.bin/oxlint",import.meta.url));
 const sha=(text:string)=>createHash("sha256").update(text).digest("hex");
 
+test("default project validation does not expose retired obligation judgments",async()=>{
+  const {loadModel,selectDeclaration}=await import("@archeonis/unvibe-language");
+  const projectRoot=fileURLToPath(new URL("../../../",import.meta.url));
+  const graph=spawnSync(process.execPath,[cli,"validate","--root",projectRoot,"--json"],{encoding:"utf8",timeout:10000});
+  assert.equal(graph.status,0,graph.stderr);
+  assert.ok(JSON.parse(graph.stdout).entries.includes("spec/check/obligations.uv"));
+  const loaded=await loadModel({projectRoot,specification:"spec/check/obligations.uv"});
+  assert.equal(loaded.status,"loaded");
+  const model=loaded.model.specification;
+  assert.ok(selectDeclaration(model,"Obligations.DeclaresObligation"));
+  for(const name of ["DerivesReasonedObligation","AdmitsAnnotationTag"]) {
+    assert.throws(()=>selectDeclaration(model,`Obligations.${name}`),/not visible/);
+  }
+});
+
 test("retired commands and legacy artifacts cannot create or close obligations",async(t)=>{
   const root=await mkdtemp(join(tmpdir(),"uv-cli-cutover-"));
   t.after(()=>rm(root,{recursive:true,force:true}));
@@ -30,6 +45,7 @@ test("retired commands and legacy artifacts cannot create or close obligations",
   await mkdir(join(root,"refinements"));
   await writeFile(join(root,"main.uv"),"module Demo type Inc(n:Int):point Int = n+1 end type end module");
   await writeFile(join(root,"implementation.ts"),"/** @unvibe-verifies Demo.Inc */ export const inc=(x:bigint)=>x+1n;");
+  await writeFile(join(root,"unvibe.json"),JSON.stringify({specification:"main.uv",truthClaims:["Demo.Inc"],verification:true}));
   await writeFile(join(root,"obligations.config.mjs"),"throw new Error('Legacy config loaded');");
   const legacy=join(root,"proof-obligations.lock"), lock=join(root,"unvibe-verification.lock.json");
   const old=JSON.stringify({format:"unvibe-relation-lock-v3",records:{review:{outcome:"passed",reviewed:true}}});
@@ -42,6 +58,7 @@ test("retired commands and legacy artifacts cannot create or close obligations",
   assert.equal(bound.assessment,"open"); assert.deepEqual(bound.checks,[]);
   assert.equal(run("verify","--json").status,1);
   assert.equal(await readFile(legacy,"utf8"),old);
+  assert.deepEqual(JSON.parse(await readFile(join(root,"unvibe.json"),"utf8")),{specification:"main.uv",truthClaims:["Demo.Inc"],verification:true});
   await assert.rejects(stat(lock),{code:"ENOENT"});
 });
 

@@ -13,7 +13,7 @@ Agents do not depend on either library at runtime. Verification depends on an ex
 
 ## Refinement release migration
 
-The project integration package is now `@archeonis/unvibe-verification`. The former package is not installed or re-exported. Publish the exact pinned Language dependency before Verification and CLI, only after release approval. Language retains its name and canonical `.uv` files. Migrate former constructive result contracts to `: point T` and regenerate old obligation locks after evaluation and review. Local tarballs are sufficient for pre-release testing.
+The project integration package is now `@archeonis/unvibe-verification`. The former package is not installed or re-exported. Publish the exact pinned Language dependency before Verification and CLI, only after release approval. Language retains its name and canonical `.uv` files. Migrate former constructive result contracts to `: point T` and replace old workflow configuration with named TypeScript bindings. Old locks and reviews do not transfer; run `unvibe verify` to record new evidence. Local tarballs are sufficient for pre-release testing.
 
 For Pi release verification, use a user-level agent-package registration
 (`pi install /absolute/path/to/packages/agents`, without `-l`) if a project-local
