@@ -1,27 +1,75 @@
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { parseSync } from "oxc-parser";
+import type { Node } from "oxc-parser";
 
-/** Resolve explicit local TypeScript exports without importing the subject. */
-export function requireLocalExport(file: string, text: string, name: string, executable: boolean): void {
-  const parsed = parseSync(file,text);
-  if (parsed.errors.length) throw new TypeError(`Invalid subject source ${file}: ${parsed.errors[0].message}`);
-  const declarations = new Set<string>(), runtime = new Set<string>();
-  for (const statement of parsed.program.body) {
-    const node = statement.type === "ExportNamedDeclaration" || statement.type === "ExportDefaultDeclaration" ? statement.declaration : statement;
-    if (!node) continue;
-    if (node.type === "VariableDeclaration") {
-      for (const item of node.declarations) if (item.id.type === "Identifier") {
-        declarations.add(item.id.name);
-        if (!node.declare) runtime.add(item.id.name);
-      }
-    } else if ("id" in node && node.id?.type === "Identifier") {
-      declarations.add(node.id.name);
-      if (node.type !== "TSInterfaceDeclaration" && node.type !== "TSTypeAliasDeclaration" &&
-          !("declare" in node && node.declare) && node.type !== "TSDeclareFunction") runtime.add(node.id.name);
-    }
+function names(node: Node, result: Set<string>): void {
+  switch (node.type) {
+    case "Identifier": result.add(node.name); break;
+    case "ObjectPattern":
+      for (const part of node.properties) names(part.type === "RestElement" ? part.argument : part.value,result);
+      break;
+    case "ArrayPattern": for (const part of node.elements) if (part) names(part,result); break;
+    case "AssignmentPattern": names(node.left,result); break;
+    case "RestElement": names(node.argument,result); break;
   }
-  const entries = parsed.module.staticExports.flatMap(({entries})=>entries).filter((entry)=>
-    entry.exportName.kind === "Default" ? name === "default" : entry.exportName.name === name);
-  if (!entries.some((entry) => !entry.moduleRequest && (!executable || !entry.isType) && (
-    entry.localName.name ? (executable ? runtime : declarations).has(entry.localName.name) : entry.exportName.kind === "Default"
-  ))) throw new TypeError(`Unresolved local ${executable ? "runtime export" : "exported declaration"} ${name} in ${file}`);
+}
+
+function emits(node: Node): boolean {
+  if ("declare" in node && node.declare) return false;
+  switch (node.type) {
+    case "ExportNamedDeclaration":
+      return node.exportKind !== "type" && !!node.declaration && emits(node.declaration);
+    case "TSModuleDeclaration": return !!node.body && emits(node.body);
+    case "TSModuleBlock": return node.body.some(emits);
+    case "TSInterfaceDeclaration": case "TSTypeAliasDeclaration": case "TSDeclareFunction": case "EmptyStatement":
+      return false;
+    case "TSEnumDeclaration": return !node.const;
+    default: return true;
+  }
+}
+
+/** Resolve explicit exports in project files without evaluating subject modules. */
+export async function resolveExport(root: string, entry: string, name: string, executable: boolean,
+    canonical: (root:string,absolute:string)=>Promise<string>): Promise<readonly string[]> {
+  const active = new Set<string>();
+  async function visit(file:string, requested:string): Promise<string[]> {
+    const key = JSON.stringify([file,requested]);
+    if (active.has(key) || active.size >= 64) throw new TypeError(`Unresolved export chain for ${requested} in ${file}`);
+    active.add(key);
+    try {
+      const parsed = parseSync(file,await readFile(resolve(root,file),"utf8"));
+      if (parsed.errors.length) throw new TypeError(`Invalid subject source ${file}: ${parsed.errors[0].message}`);
+      const declarations = new Set<string>(), runtime = new Set<string>();
+      for (const statement of parsed.program.body) {
+        const node = statement.type === "ExportNamedDeclaration" || statement.type === "ExportDefaultDeclaration" ? statement.declaration : statement;
+        if (!node) continue;
+        const local = new Set<string>();
+        if (node.type === "VariableDeclaration") {
+          for (const item of node.declarations) names(item.id,local);
+        } else if ("id" in node && node.id?.type === "Identifier") local.add(node.id.name);
+        for (const localName of local) {
+          declarations.add(localName);
+          if (emits(node)) runtime.add(localName);
+        }
+      }
+      const entries = parsed.module.staticExports.flatMap(({entries})=>entries).filter((entry)=>
+        entry.exportName.kind === "Default" ? requested === "default" : entry.exportName.name === requested);
+      for (const exported of entries) {
+        if (executable && exported.isType) continue;
+        if (exported.moduleRequest) {
+          const path = exported.moduleRequest.value;
+          const imported = exported.importName.name;
+          if (!imported || !/^\.\.?\//u.test(path)) continue;
+          const next = await canonical(root,resolve(root,dirname(file),path));
+          return [file,...await visit(next,imported)];
+        }
+        if (exported.localName.name && (executable ? runtime : declarations).has(exported.localName.name)) return [file];
+        if (!exported.localName.name && exported.exportName.kind === "Default" && parsed.program.body.some((node)=>
+          node.type === "ExportDefaultDeclaration" && (!executable || emits(node.declaration)))) return [file];
+      }
+      throw new TypeError(`Unresolved ${executable ? "runtime export" : "exported declaration"} ${requested} in ${file}`);
+    } finally { active.delete(key); }
+  }
+  return Object.freeze([...new Set(await visit(entry,name))].sort());
 }

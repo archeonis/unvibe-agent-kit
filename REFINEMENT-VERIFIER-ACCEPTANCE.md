@@ -12,3 +12,15 @@ Reviewed commit `b14b140`. Task acceptance self-review (no independent interim r
 | Positive and negative cases for all required verifiers | Compared the fixture matrix and static recipes to the required verifier list. Semantic, examples, Node tests, properties, model-based checks, ArchUnitTS, lint, judge/Pi and pinned artifact each have both paths. | Acceptance case inventory, not executed tests. | Adapter execution or independent review of their implementations. |
 
 No open Task 01 criteria. This gate establishes the contract and inventory only.
+
+## Task 02 — Explicit bindings and in-memory plan (open)
+
+Independent interim review `db6881c300532c953a14978a06bc9b040` rejected `f46c2f6`. The initial three tests showed explicit symbol resolution, deterministic IDs, unbound and specification-only obligations, and no subject execution, but missed malformed planner inputs and realistic TS exports. Reproduction command: `node --test packages/verification/tests/check/binding-plan.test.ts` (after `npm run build:libraries`).
+
+| Criterion | Reproducible counterexample and correction |
+|---|---|
+| Resolve real exported subjects without execution | A namespace containing only an interface was accepted as an executable export; a destructured runtime export and an explicitly named type re-export were missed. The regression checks rejection of `Types`, successful resolution of `increment`, and tracked provenance of `InputAlias` across `subject.ts` and `types.ts`. |
+| Reject malformed binding data without verifier execution | A getter-backed binding entry ran when the planner read it. Regression adds getters both on the map entry and on binding options; both must be rejected and the call counter remain zero. |
+| Require each required key to name a verifier | `require: new Array(1)` passed old iteration checks and silently made the only verifier optional. The regression requires rejection of that sparse array. |
+
+The expanded fixture failed before the correction and all five tests pass after it. This covers direct and explicitly named local re-exports, not general TypeScript type checking, implicit package resolution or `export *` inference. Await independent re-review before accepting the gate.
