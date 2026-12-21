@@ -251,3 +251,15 @@ Independent baseline `11b9e1d1-a9a8-40b9-a86e-23b426bcbdef` rejected `e7cf99d` w
 | T10-05 | The migration injection fixture now also uses `pinnedArtifact` and the unified writer. Authority drift at execution capture, canonical pre/post-run and final state validation rejects without rewriting; the first two cases never start a worker observation. Transient source and output reads visible only to the canonical acquisition read or only to fingerprinting also reject with unchanged bytes and zero worker calls. |
 
 The library build, three static Language cases, the same five-file Node command (37 passed, zero skipped), and `git diff --check` passed. These cases do not establish properties of changes invisible to all snapshots or OS isolation. Independent closure review `23c4195c-3ddc-4207-b660-0c6ac939b8dc` approved `af73181` with record `220b894` and closed T10-01 through T10-05. The reviewer independently inspected the source and assertions but did not rerun the checks.
+
+## Task 11 — Unified CLI (open)
+
+Candidate `76824ed`. The CLI uses the common binding planner, state reader and writer, and verdict policy. The explicit `--entry`/`--request` mode retains the canonical Language evaluator and is not mixed with binding filters.
+
+| Criterion | Executed evidence | Limit |
+|---|---|---|
+| Clean-project discovery and execution | `packages/cli/tests/verify.test.ts` creates real `.refinement.ts` files and `.uv` sources in a new directory. Public example, property, model, architecture and lint adapters run without JSDoc, a separate test harness, lint config or catalog. Deterministic qualitative, selected semantic and real pinned checks also pass, with separate bases in JSON. | Workspace module URLs substitute for installation in the fixture; packed offline install is a separate Task 12 gate. The qualitative provider is deterministic, not a live service. |
+| Listing, filters and freshness | Initial `--list --json` exposes unrun obligations and creates no lock or judge call. Repeated listing matches the executed view and leaves bytes and judge calls unchanged. Explicit binding selection, key and canonical ID filters, unknown filter rejection and stale executable evidence are asserted. A filtered refutation leaves every unselected stored record unchanged. | Covers named selector behavior and the exercised source edits, not arbitrary concurrent filesystem mutation. |
+| JSON and exit status | Accepted exits 0; refuted, unbound, invalid, faulted and inconclusive obligations exit 1. The dedicated semantic invocation still reports a verified point contract, and mixed workflow options fail. | Uses the existing state and kernel tests for lower-level classification and race coverage. |
+
+`npm test -w @archeonis/unvibe-cli` passed (6 tests, no skips), `node scripts/check-verifier-contract.mjs` passed three static Language cases, and `git diff --check` passed. Independent comprehensive baseline review pending.
