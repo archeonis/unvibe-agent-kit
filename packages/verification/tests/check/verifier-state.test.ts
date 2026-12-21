@@ -240,10 +240,12 @@ test("replacing a direct binding with a symlink to identical bytes rejects the o
   for (const dir of ["original","other"]) await mkdir(join(f.root,"refinements",dir));
   const api = import.meta.resolve("@archeonis/unvibe-verification");
   const requested = "refinements/original/a.refinement.ts";
+  const calls = join(f.root,"calls.txt");
   const body = `import {refinement,specification,source} from ${JSON.stringify(api)};
+    import {appendFileSync} from 'node:fs';
     import {answer} from './answer.mts';
     export default {a:refinement(specification("../../a.uv").claim("Demo.Claim"),source("../../a.ts",{kind:"executable",export:"run"}),{
-      verifiers:{x:{descriptor:{id:"x",version:"1",capabilities:[{target:"executable",bases:["empirical"]}],inputs:[]},verify(){return {verdict:answer,basis:"empirical"};}}}})};`;
+      verifiers:{x:{descriptor:{id:"x",version:"1",capabilities:[{target:"executable",bases:["empirical"]}],inputs:[]},verify(){appendFileSync(${JSON.stringify(calls)},'x');return {verdict:answer,basis:"empirical"};}}}})};`;
   await f.put(requested,body);
   await f.put("refinements/other/a.refinement.ts",body);
   await f.put("refinements/original/answer.mts",`export const answer = "passed";`);
@@ -257,7 +259,37 @@ test("replacing a direct binding with a symlink to identical bytes rejects the o
   assert.equal((await readVerificationState(inventory))[0].freshness,"stale");
   await assert.rejects(executeVerificationPlan({plan:reused}),/unavailable/);
   assert.deepEqual(await readFile(f.path),saved);
+  assert.equal(await readFile(calls,"utf8"),"x","stale verifier was not called");
   assert.equal((await executeVerificationPlan({plan:build}))[0].result?.verdict,"refuted");
+});
+
+test("re-export resolution drift invalidates evidence even with the same canonical files",async(t)=>{
+  const f = await fixture(t);
+  await f.put("a.ts",`export { selected as run } from './alias.mts'; export { base as selected } from './b.mts'; export const base=1;`);
+  await f.put("b.mts",`export { base as selected } from './a.ts'; export const base=2;`);
+  const alias = join(f.root,"alias.mts");
+  await symlink("b.mts",alias);
+  const inventory = await f.plan(), reused = async()=>inventory;
+  await executeVerificationPlan({plan:reused});
+  const saved = await readFile(f.path), [a] = await f.view();
+  f.effect(async()=>{ await rm(alias); await symlink("a.ts",alias); });
+  await assert.rejects(executeVerificationPlan({plan:reused,checkIds:[a.id]}),/changed during verification/);
+  const fresh = await f.plan();
+  assert.deepEqual(fresh.obligations[0].subject?.files,inventory.obligations[0].subject?.files);
+  assert.equal((await readVerificationState(fresh))[0].freshness,"stale");
+  assert.deepEqual(await readFile(f.path),saved);
+});
+
+test("a support path becoming a directory does not block an independent check",async(t)=>{
+  const f = await fixture(t);
+  await f.run();
+  const [a,b] = await f.view();
+  await rm(join(f.root,"a.json")); await mkdir(join(f.root,"a.json"));
+  const stale = {...a,freshness:"stale"};
+  assert.deepEqual(await f.view(),[stale,b]);
+  assert.equal((await f.run([b.id]))[1].freshness,"current");
+  assert.deepEqual((await f.view())[0],stale);
+  await assert.rejects(f.run([a.id]),/unavailable/);
 });
 
 test("corrupt UTF-8 in otherwise valid state is rejected without replacing its bytes",async(t)=>{
