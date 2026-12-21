@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, readFile, rm, symlink } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -184,7 +185,7 @@ test("retargeted specification import and newly matched subject prevent writes f
   assert.equal(await readFile(f.path,"utf8"),saved);
 });
 
-test("retargeted ESM helper invalidates even a reused binding plan",async(t)=>{
+for (const form of ["relative", "file URL", "absolute path"] as const) test(`retargeted ESM helper (${form}) invalidates even a reused binding plan`,async(t)=>{
   const f = await fixture(t), alias = join(f.root,"helper.mts");
   const api = import.meta.resolve("@archeonis/unvibe-verification");
   await f.put("first.mts",`export const verdict = "passed";`);
@@ -192,18 +193,50 @@ test("retargeted ESM helper invalidates even a reused binding plan",async(t)=>{
   await symlink("first.mts",alias);
   const binding = "refinements/a.refinement.ts";
   await f.put(binding,`import {refinement,specification,source} from ${JSON.stringify(api)};
-    import {verdict} from "../helper.mts";
+    import {verdict} from ${JSON.stringify(form === "relative" ? "../helper.mts" : form === "absolute path" ? alias : pathToFileURL(alias).href)};
     export default {a:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts",{kind:"executable",export:"run"}),{
       verifiers:{x:{descriptor:{id:"x",version:"1",capabilities:[{target:"executable",bases:["empirical"]}],inputs:[]},verify(){return {verdict,basis:"empirical"};}}}})};`);
   const plan = ()=>buildVerificationPlan({projectRoot:f.root,bindingFiles:[binding]});
   const reused = await plan();
   await executeVerificationPlan({plan:async()=>reused});
   const before = await readFile(f.path,"utf8");
-  await rm(alias); await symlink("second.mts",alias);
+  let calls = 0;
+  await assert.rejects(executeVerificationPlan({plan:async()=>{
+    if (++calls === 2) { await rm(alias); await symlink("second.mts",alias); }
+    return reused;
+  }}),/changed during verification/);
   assert.equal((await readVerificationState(reused))[0].freshness,"stale");
   await assert.rejects(executeVerificationPlan({plan:async()=>reused}),/unavailable/);
   assert.equal(await readFile(f.path,"utf8"),before);
   assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"refuted");
+});
+
+test("a local package-import alias cannot silently produce untracked binding evidence",async(t)=>{
+  const f = await fixture(t);
+  await f.put("package.json",JSON.stringify({type:"module",imports:{"#helper":"./helper.mts"}}));
+  await f.put("helper.mts","export const value = 1;");
+  const binding = "refinements/a.refinement.ts";
+  await f.put(binding,`import {value} from "#helper"; export default {value};`);
+  await assert.rejects(buildVerificationPlan({projectRoot:f.root,bindingFiles:[binding]}),/Unsupported project-local module reference: #helper/);
+  await assert.rejects(readFile(f.path),{code:"ENOENT"});
+});
+
+test("normalized settings are independent when two checks share one unchanged binding file",async(t)=>{
+  const f = await fixture(t);
+  const binding = "refinements/a.refinement.ts";
+  const bytes = await readFile(join(f.root,binding));
+  let setting = 1;
+  const check = (settings:number):Verifier=>({descriptor:{id:"fixture",version:"1",settings,inputs:[],
+    capabilities:[{target:"executable",bases:["empirical"]}]},verify(){return {verdict:"passed",basis:"empirical"};}});
+  const plan = ()=>buildVerificationPlan({projectRoot:f.root,bindingFiles:[binding],loadBindings:async()=>({
+    a:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts",{kind:"executable",export:"run"}),{
+      verifiers:{one:check(setting),two:check(1)},
+    }),
+  })});
+  await executeVerificationPlan({plan});
+  setting++;
+  assert.deepEqual((await readVerificationState(await plan())).map(({freshness})=>freshness),["stale","current"]);
+  assert.deepEqual(await readFile(join(f.root,binding)),bytes);
 });
 
 test("tracked input symlink outside the project is rejected before verifier execution",async(t)=>{
