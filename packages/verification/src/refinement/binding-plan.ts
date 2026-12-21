@@ -93,7 +93,8 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
     const module = options.loadBindings ? undefined : await importProjectModule(projectRoot,absolute);
     const loaded = options.loadBindings ? await options.loadBindings(absolute,file) : module?.exports.default;
     const bindingInputs = module && Object.freeze(module.inputs.filter(([name])=>name !== file));
-    const bindingLookups = requested === file ? module?.lookups : Object.freeze([
+    // A direct path is also a resolution edge: it may become a symlink later.
+    const bindingLookups = Object.freeze([
       Object.freeze([requested,file] as const),...(module?.lookups ?? []),
     ]);
     if (bindingDigest(await readFile(absolute)) !== digest) throw new Error(`Binding changed during plan construction: ${file}`);
