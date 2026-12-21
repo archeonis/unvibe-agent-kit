@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { auditVerifierDistribution } from "./check-verifier-boundary.mjs";
 
 test("install the public packages and validate and check canonical entries in a clean consumer", (t) => {
   const scratch = mkdtempSync(join(tmpdir(), "unvibe-pack-check-"));
@@ -36,6 +37,13 @@ test("install the public packages and validate and check canonical entries in a 
   assert.deepEqual(installedLanguage, ["node_modules/@archeonis/unvibe-language"]);
   assert.ok(archives.every((name) => !name.startsWith("archeonis-unvibe-" + "check-")));
 
+  auditVerifierDistribution(join(consumer,"node_modules/@archeonis/unvibe-verification/dist"));
+  const skillsDir=join(consumer,"node_modules/@archeonis/unvibe-agents/skills");
+  for(const path of readdirSync(skillsDir,{recursive:true}).filter((file)=>file.endsWith(".md"))) {
+    assert.doesNotMatch(readFileSync(join(skillsDir,path),"utf8"),/unvibe (?:obligations|refinement) (?:list|status|evaluate|verify|register|review|scaffold)|recorded with `review`|reasoned obligations .* by default/u,path);
+  }
+  assert.match(readFileSync(join(skillsDir,"unvibe-verification/references/verification-api.md"),"utf8"),/workspace reference 0\.11\.0/u);
+  assert.match(readFileSync(join(skillsDir,"unvibe-specification/references/tooling.md"),"utf8"),/language package version \(0\.5\.0\)/u);
   const agentGuide = readFileSync(join(consumer, "node_modules/@archeonis/unvibe-agents/README.md"), "utf8");
   assert.match(agentGuide, /^claude plugin marketplace add 'archeonis\/unvibe-agent-kit#v\d+\.\d+\.\d+'$/m);
   assert.match(agentGuide, /^claude plugin install unvibe@archeonis$/m);
