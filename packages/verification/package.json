@@ -7,6 +7,8 @@
   "engines": { "node": ">=26.15.0" },
   "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/verification" },
   "exports": {
+    "./judge": { "types": "./dist/judge.d.ts", "import": "./dist/judge.js" },
+    "./pi-judge": { "types": "./dist/pi-judge.d.ts", "import": "./dist/pi-judge.js" },
     "./archunit": { "types": "./dist/archunit.d.ts", "import": "./dist/archunit.js" },
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./oxlint": { "types": "./dist/oxlint.d.ts", "import": "./dist/oxlint.js" },
@@ -18,9 +20,9 @@
   "files": ["dist/", "examples/", "tests/examples.test.ts", "tests/challenge.test.ts"],
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
   "dependencies": { "@archeonis/unvibe-language": "0.5.0", "oxc-parser": "0.127.0", "archunit": "2.5.5" },
-  "peerDependencies": { "fast-check": ">=4.0.0" },
-  "peerDependenciesMeta": { "fast-check": { "optional": true } },
-  "devDependencies": { "@types/node": "26.6.12", "fast-check": "4.11.0", "typescript": "7.0.2" },
+  "peerDependencies": { "fast-check": ">=4.0.0", "@earendil-works/pi-coding-agent": "1.10.0" },
+  "peerDependenciesMeta": { "fast-check": { "optional": true }, "@earendil-works/pi-coding-agent": { "optional": true } },
+  "devDependencies": { "@earendil-works/pi-coding-agent": "1.10.0", "@types/node": "26.6.12", "fast-check": "4.11.0", "typescript": "7.0.2" },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node scripts/copy-grammar.mjs",
     "pretest": "npm run build",
