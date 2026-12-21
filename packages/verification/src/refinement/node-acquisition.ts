@@ -159,7 +159,7 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
       return states.every(([path, observed]) => observed === expected.get(path));
     };
     return {
-      identity: digest(JSON.stringify(["unvibe-node-acquisition-v6", artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
+      identity: digest(JSON.stringify(["unvibe-node-acquisition-v7", artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
         build.artifact.contentDigest, process.version, source, output])),
       // Match against the manifest using the very reads that produced identity.
       pinned: artifact.revision === build.artifact.revision && artifact.contentDigest === build.artifact.contentDigest &&

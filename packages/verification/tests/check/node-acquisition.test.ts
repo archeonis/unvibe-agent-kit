@@ -30,6 +30,16 @@ export function wrappedCollection(code: string): never {
   const error = Object.assign(new Error("inner"), {code});
   throw {causes: new Map([["inner", [error]]])};
 }
+export function accessorField(field: string): never {
+  const cause = new Error("inner");
+  Object.defineProperty(cause, field, { get: () => "computed field" });
+  throw new Error("outer", {cause});
+}
+export function inheritedAccessor(field: string): never {
+  class Inner extends Error {}
+  Object.defineProperty(Inner.prototype, field, { get: () => "computed field" });
+  throw new Error("outer", {cause: new Inner()});
+}
 export function unsupportedField(): never {
   throw new Error("outer", {cause: Object.assign(new Error("inner"), {value: () => 1n})});
 }
@@ -44,7 +54,7 @@ export function infrastructure() { process.exit(1); }`;
   const files = {
     source: [{path: "entry.ts", digest: digest(source)}, {path: "dep.ts", digest: digest(dependency)}],
     output: [{path: "entry.mjs", digest: digest(out)}, {path: "dep.mjs", digest: digest(dep)}],
-    targets: Object.fromEntries(["sync", "asynchronous", "wrong", "explode", "throwBare", "reject", "wrapped", "wrappedCollection", "unsupportedField", "returnFunction", "throwFunction", "timeout", "bad", "infrastructure"].map((target) => [target, "entry.mjs"])),
+    targets: Object.fromEntries(["sync", "asynchronous", "wrong", "explode", "throwBare", "reject", "wrapped", "wrappedCollection", "accessorField", "inheritedAccessor", "unsupportedField", "returnFunction", "throwFunction", "timeout", "bad", "infrastructure"].map((target) => [target, "entry.mjs"])),
   };
   const artifact = { locator: "entry.ts", revision: "example", contentDigest: nodeBuildDigest(files) };
   let replaceObserver = false, changeOutcome = false;
@@ -120,6 +130,14 @@ export function infrastructure() { process.exit(1); }`;
     assert.deepEqual(unauthorized.concrete,recordPoint({code:"UNAUTHORIZED"}));
     assert.notEqual(overdrawn.rawDigest,unauthorized.rawDigest);
     assert.deepEqual(await capture("OVERDRAWN"),overdrawn);
+  }
+  for (const [target,fields] of [["accessorField",["name","message","code"]],["inheritedAccessor",["name","message"]]] as const) {
+    for (const input of fields) {
+      const capture = async () => (await runtime.acquire({artifact,adapter:{id:adapter.id,digest:adapter.digest,target},inputs:[input]})).observations[0];
+      const rejected = await capture();
+      assert.deepEqual(rejected,{input,kind:"execution-fault",reason:"Raw target outcome could not be transported",targetOutcome:"target-threw",rawDigest:undefined});
+      assert.deepEqual(await capture(),rejected);
+    }
   }
   for (const [target,kind] of [["returnFunction","returned"],["throwFunction","target-threw"],["unsupportedField","target-threw"]] as const) {
     const observation = (await run(target)).observations[0];

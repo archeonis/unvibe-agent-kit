@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { registerHooks, isBuiltin } from "node:module";
+import { types } from "node:util";
 import { deserialize, serialize } from "node:v8";
 import { parentPort, workerData } from "node:worker_threads";
 
@@ -14,6 +15,22 @@ registerHooks({ resolve(specifier, context, next) {
 } });
 // Capture a data graph before hashing or sending it. Native Error serialization
 // strips custom fields and retains location-dependent stacks, even in causes.
+function errorText(error: Error, key: "name" | "message"): string {
+  // Inherited data fields are normal for built-in Errors. Inspect their
+  // descriptors without evaluating computed properties anywhere in the chain.
+  let value: object | null = error;
+  for (let depth = 0; value && depth <= 96; depth++) {
+    if (types.isProxy(value)) break;
+    const descriptor = Object.getOwnPropertyDescriptor(value,key);
+    if (descriptor) {
+      if ("value" in descriptor && typeof descriptor.value === "string") return descriptor.value;
+      break;
+    }
+    value = Object.getPrototypeOf(value);
+  }
+  throw new TypeError(`Cannot capture Error.${key} as a string data field`);
+}
+
 function captureGraph(root: unknown) {
   const seen = new WeakMap<object, object>();
   const errors: object[] = [];
@@ -22,7 +39,7 @@ function captureGraph(root: unknown) {
   function capture(value: unknown, depth: number): unknown {
     if (++visited > 100_000 || depth > 96) throw new RangeError("Raw outcome capture budget exhausted");
     if (value === null || value === undefined || ["string", "number", "bigint", "boolean"].includes(typeof value)) return value;
-    if (typeof value !== "object") throw new TypeError("Unsupported raw outcome value");
+    if (typeof value !== "object" || types.isProxy(value)) throw new TypeError("Unsupported raw outcome value");
     const prior = seen.get(value);
     if (prior) return prior;
     const read = (key: PropertyKey) => {
@@ -37,10 +54,8 @@ function captureGraph(root: unknown) {
       }
     };
     const proto: unknown = Object.getPrototypeOf(value);
-    if (value instanceof Error) {
-      const {name,message} = value;
-      if (typeof name !== "string" || typeof message !== "string") throw new TypeError("Invalid Error fields");
-      const error = {name,message,payload:{}};
+    if (types.isNativeError(value)) {
+      const error = {name:errorText(value,"name"),message:errorText(value,"message"),payload:{}};
       seen.set(value,error);
       errors.push(error);
       copyFields(error.payload,["stack","name","message"]);
