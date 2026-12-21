@@ -7,20 +7,8 @@ const help = `Usage: unvibe <command>
   verify [--list] [--json] [--root DIR] [--binding FILE ...] [--obligation KEY_OR_ID ...]
   verify --entry FILE --request FILE.json [--root DIR] [--module-source MODULE=FILE ...]
   parse FILE ...  (syntax only)
-  refinement list --config FILE [--root DIR]
-  refinement register ID --config FILE [--root DIR]
-  refinement verify ID --config FILE [--root DIR]
-  obligations list [--json] [--details]
-  obligations status [--json] [--allow-unbound]
-  obligations evaluate [--json]
-  obligations review RELATION_ID OBLIGATION_ID [BINDING_ID] [--json]
-  obligations scaffold MODULE.TERM --implementation FILE#EXPORT [--numbers] [--out FILE]
 
-Annotated result contracts in spec/**/*.uv carry reasoned obligations; review records the reasoning.
-Refinement configurations are explicitly trusted host code. Only refinement verify acquires implementation observations.
-A test attaches a verified obligation to a declaration with an @unvibe-verifies annotation. An optional unvibe.json sets specificationRoot, specification, moduleSources and
-verification. Use truthClaims to select truth claims.
-An obligations.config.{mjs,js,mts,ts} module, if present, replaces this derivation.`;
+Binding modules are trusted project code. Use verify --list to inspect obligations without running checks.`;
 
 const [command, ...args] = process.argv.slice(2);
 let validationFailure;
@@ -70,9 +58,6 @@ try {
   } else if (command === "verify") {
     if (args.includes("--help") || args.includes("-h")) console.log(help);
     else await (await import("./verify.mjs")).verify(args);
-  } else if (command === "refinement") {
-    if (args.includes("--help") || args.includes("-h")) console.log(help);
-    else await (await import("./refinement.mjs")).runRefinement(args);
   } else if (command === "parse") {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { help: { type: "boolean", short: "h" } } });
     if (values.help) console.log(help);
@@ -83,9 +68,6 @@ try {
       for (const file of positionals) parseSpecification(await readFile(file, "utf8"), file);
       console.log(`Parsed ${positionals.length} Unvibe candidate file(s) (syntax only).`);
     }
-  } else if (command === "obligations") {
-    if (!args.length || args[0] === "--help" || args[0] === "-h") console.log(help);
-    else await (await import("./obligations.mjs")).run(args, help);
   } else throw new Error(`Unknown command: ${command}`);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
