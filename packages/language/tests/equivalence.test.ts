@@ -11,6 +11,8 @@ test("scoped-equivalence checks both directions independently of structural equa
     type Singleton(n:Int) = Restricted(Int,x=>x=n) end type
     type Structural(n:Int) = Quote(Point(n))=Quote(Singleton(n)) end type
     type Undefined = [0][1] end type
+    type AllInts = Int end type
+    type AllStrings = String end type
   end module` }], resolver: { byPath: async () => undefined, byModule: async () => [] } });
   assert.equal(loaded.status, "loaded");
   const { model } = loaded;
@@ -31,6 +33,11 @@ test("scoped-equivalence checks both directions independently of structural equa
     assert.equal(compareScopedDescriptors({judgment: "equivalence", left, right, scope: {carrier: setPoint([])}}).status, "verified");
     assert.equal(compareScopedDescriptors({judgment: "equivalence", left: operand("Undefined"), right, scope: {carrier: setPoint([])}}).status, "incomplete");
   }), {numRuns: 20});
+  const left = operand("AllInts"), right = operand("AllStrings");
+  const incomplete = {carrier:setPoint([]),completeness:"incomplete" as const};
+  const malformed = {...incomplete,completeness:"partial"} as unknown as typeof incomplete;
+  assert.equal(compareScopedDescriptors({judgment:"equivalence",left,right,scope:incomplete}).status,"incomplete");
+  assert.equal(compareScopedDescriptors({judgment:"equivalence",left,right,scope:malformed}).status,"invalid");
 });
 
 test("refinement/scoped-quotation-preserves-prerequisites", async () => {

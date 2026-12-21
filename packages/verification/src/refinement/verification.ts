@@ -134,7 +134,6 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
     let scopeIdentity: string | undefined;
     try { if (scope) scopeIdentity = identifyScope(scope).identity; }
     catch { return failure("invalid", "Invalid verification carrier or quote catalog"); }
-    const evidenceScope = scope?.completeness === "incomplete" ? undefined : scope;
     const { timeoutMs } = plan;
     const inputs = Object.freeze([...plan.inputs]);
     const slots = (request.slots ?? []).map((slot) => Object.freeze({...slot}));
@@ -168,9 +167,9 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       return Object.freeze({ ...snapshot, digest: identity });
     }
     const reportFor = (values: readonly SlotValue[], observed?: Point) => {
-      const selected = registration.instantiate(refinement, values, evidenceScope, observed);
+      const selected = registration.instantiate(refinement, values, scope, observed);
       const report = verifySelection(selected.model.specification, { target: [declaration.claim.family.module, declaration.claim.family.name],
-        entry: selected.entry, args: selected.args, scope: evidenceScope, judgment: "truth" });
+        entry: selected.entry, args: selected.args, scope, judgment: "truth" });
       return { ...report, prerequisites: [...selected.prerequisites, ...(report.prerequisites ?? [])] };
     };
     try {
@@ -204,7 +203,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
           return failure("incomplete", "No independently authorized complete finite coverage");
         }
         const authorized = keySet(authorizedBasis.inputs);
-        const carrier = keySet(evidenceScope!.carrier.items);
+        const carrier = keySet(scope!.carrier.items);
         if (authorized.size !== authorizedBasis.inputs.length || [...authorized].some((key) => !carrier.has(key))) {
           return failure("invalid", "Independent required inputs are duplicated or outside the declared carrier");
         }

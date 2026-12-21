@@ -18,10 +18,11 @@ export type ScopedComparisonResult =
 export function compareScopedDescriptors(request: ScopedComparison): ScopedComparisonResult {
   const { scope, judgment } = request;
   if (judgment !== "inclusion" && judgment !== "equivalence") return { status: "invalid", reason: "Unknown comparison judgment" };
-  if (!scope || scope.completeness === "incomplete") return { status: "incomplete", reason: "Descriptor comparison requires an explicit complete carrier" };
+  if (!scope) return { status: "incomplete", reason: "Descriptor comparison requires an explicit complete carrier" };
   let evidence: ScopeEvidence;
   try { evidence = identifyScope(scope); }
   catch { return { status: "invalid", reason: "Invalid comparison scope" }; }
+  if (scope.completeness === "incomplete") return { status: "incomplete", reason: "Descriptor comparison requires an explicit complete carrier" };
   if (scope.carrier.items.length > 10_000) return { status: "incomplete", reason: "Descriptor comparison carrier exceeds its work budget" };
   const prerequisites = new Map<string, AnnotationPrerequisite>();
   const observe = <T>(model: ResolvedModel, evaluate: () => T): T =>
