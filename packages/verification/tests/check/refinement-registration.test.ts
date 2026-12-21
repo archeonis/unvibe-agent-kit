@@ -68,6 +68,23 @@ module M requires Refinement.* Operation.* end requires
     abstract:record domain:set[1],outcomes:if n in Members(Int) then M.Left.outcomes else set[] end record,
     concrete:Right,H:M.Record.H,G:M.Record.G end record end type
   type PartialWrongEndpoint(n:Int) = record domain:set[9],outcomes:if n in Members(Int) then M.WrongLeft.outcomes else set[] end record end type
+  type HiddenReversedH(n:Int) = record abstract:Left,concrete:Right,
+    H:set[record first:3,second:1 end record,if n in Members(Int) then record first:1,second:3 end record else record first:1,second:1 end record],
+    G:M.Record.G end record end type
+  type UnionReversedH(n:Int) = record abstract:Left,concrete:Right,
+    H:set[record first:3,second:1 end record] union (if n in Members(Int) then M.Record.H else set[]),
+    G:M.Record.G end record end type
+  type SharedReversedH(n:Int) = record abstract:Left,concrete:Right,
+    H:if n in Members(Int) then set[record first:3,second:1 end record,record first:1,second:3 end record]
+      else set[record first:3,second:1 end record] , G:M.Record.G end record end type
+  type HiddenReversedG(n:Int) = record abstract:Left,concrete:Right,H:M.Record.H,
+    G:set[record first:record first:1,second:2 end record,second:record first:3,second:4 end record end record,
+      if n in Members(Int) then record first:record first:3,second:4 end record,second:record first:1,second:2 end record end record
+      else record first:record first:3,second:4 end record,second:record first:1,second:1 end record end record] end record end type
+  type PartialReversedPair(n:Int) = record abstract:Left,concrete:Right,
+    H:set[record first:3,second:if n in Members(Int) then 1 else 3 end record],G:M.Record.G end record end type
+  type MixedOrientation(n:Int) = record abstract:Left,concrete:Right,
+    H:set[record first:if n in Members(Int) then 1 else 3,second:3 end record],G:M.Record.G end record end type
   type ReversedPartialH(n:Int) = record abstract:Left,concrete:Right,H:set[record first:3,second:1 end record],
     G:if n in Members(Int) then M.Record.G else set[] end record end type
 end module` };
@@ -180,7 +197,14 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   const deepMatch = partial("deep-match","DeepPartial","Left");
   assert.ok(deepMatch.obligations.some(({kind,endpoint})=>kind==="endpoint-correspondence" && endpoint==="abstract"));
   assert.equal(uv.instantiate(deepMatch,[],{carrier:setPoint([1n])}).args.length,5);
-  assert.throws(() => partial("reversed-h","ReversedPartialH","Left"), {status:"invalid", code:"correspondence", message:/witness H/});
+  for (const witness of ["ReversedPartialH", "HiddenReversedH", "PartialReversedPair", "UnionReversedH", "SharedReversedH"]) {
+    assert.throws(() => partial(`reversed-${witness}`, witness, "Left"), {status:"invalid", code:"correspondence", message:/witness H/});
+  }
+  assert.throws(() => partial("reversed-g", "HiddenReversedG", "Left"), {status:"invalid", code:"correspondence", message:/witness G/});
+  const mixedOrientation = partial("mixed-orientation", "MixedOrientation", "Left");
+  assert.ok(mixedOrientation.obligations.some(({kind}) => kind === "claim-admission"));
+  assert.equal(uv.instantiate(mixedOrientation, [], {carrier:setPoint([1n])}).args.length, 5);
+  assert.throws(() => uv.instantiate(mixedOrientation, [], {carrier:setPoint([2n])}), {status:"invalid",code:"correspondence"});
   const partialMatch = partial("partial-match","MatchedRecord","Left");
   assert.ok(partialMatch.obligations.some(({kind})=>kind==="claim-admission"));
   assert.equal(uv.instantiate(partialMatch,[],{carrier:setPoint([1n])}).args.length,5);

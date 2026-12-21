@@ -16,7 +16,7 @@ type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bou
 // Ordinary evaluation and admission still populate the environment eagerly.
 const decodeStep = Symbol("decode-type-code");
 type PayloadStep = Readonly<{ tag: string }>;
-type InspectionPath = readonly (string | typeof decodeStep | PayloadStep | { index: Point })[];
+type InspectionPath = readonly (string | typeof decodeStep | PayloadStep | { index: Point } | { members: readonly string[] })[];
 // An exclusion is valid only for the specific projection that requested it.
 class OtherVariantTag {
   constructor(readonly step: PayloadStep) {}
@@ -85,8 +85,8 @@ export type FormedDeclaration = Readonly<{
   descriptorIsPoint: boolean;
   descriptorSorts?: readonly PointSort[];
   parameterSorts(index: number): readonly PointSort[] | undefined;
-  descriptorFacts(args?: readonly Point[], view?: "point" | "quote", path?: readonly string[]):
-    Judgment<{ kind: "descriptor-facts"; rankFloor: bigint; candidate?: Point; recordFields?: readonly string[] }>;
+  descriptorFacts(args?: readonly Point[], view?: "point" | "quote", path?: readonly string[], memberPath?: readonly string[]):
+    Judgment<{ kind: "descriptor-facts"; rankFloor: bigint; candidate?: Point; recordFields?: readonly string[]; knownMembers?: CollectionPoint<"Set"> }>;
   admitsKnown(args: readonly (Point | undefined)[], quoteLevelFloors?: ReadonlyMap<number, bigint>): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
@@ -928,6 +928,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         if (value.kind !== "point" || !(value.value instanceof VariantPoint)) throw notStatic;
         if (value.value.tag !== label.tag) throw new OtherVariantTag(label);
         value = point(value.value.payload);
+      } else if (typeof label === "object" && "members" in label) {
+        if (value.kind !== "point" || !(value.value instanceof CollectionPoint) || value.value.sort !== "Set") throw notStatic;
+        value = projectMembers(value.value.items.map((item) => () => projectDescriptor(point(item), label.members)));
       } else if (typeof label === "object") {
         if (value.kind !== "point") throw notStatic;
         const {index} = label;
@@ -943,6 +946,21 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     }
     return value;
   }
+  // A member projection is a lower bound, never a complete set or evidence.
+  function projectMembers(items: Iterable<() => Descriptor>): Descriptor {
+    const known: Point[] = [];
+    for (const inspect of items) {
+      try {
+        const item = inspect();
+        if (item.kind === "point") known.push(item.value);
+      } catch (error) { if (error !== notStatic) throw error; }
+    }
+    return point(setPoint(known));
+  }
+  function isMemberInspection(path: InspectionPath): boolean {
+    const last = path[path.length - 1];
+    return typeof last === "object" && "members" in last;
+  }
   function sharedInspection(alternatives: Iterable<() => Descriptor>, path: InspectionPath): Descriptor {
     let common: Extract<Descriptor, {kind: "point"}> | undefined;
     let excluded: OtherVariantTag | undefined;
@@ -954,8 +972,16 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         excluded = error;
         continue;
       }
-      if (result.kind !== "point" || (common && !pointsEqual(common.value, result.value))) throw notStatic;
-      common = result;
+      if (result.kind !== "point") throw notStatic;
+      if (common && isMemberInspection(path)) {
+        const left = common.value, right = result.value;
+        if (!(left instanceof CollectionPoint) || left.sort !== "Set" || !(right instanceof CollectionPoint) || right.sort !== "Set") throw notStatic;
+        const keys = new Set(right.items.map(pointKey));
+        common = { kind:"point", value:setPoint(left.items.filter((item) => keys.has(pointKey(item)))) };
+      } else {
+        if (common && !pointsEqual(common.value, result.value)) throw notStatic;
+        common = result;
+      }
     }
     if (!common) throw excluded ?? notStatic;
     return common;
@@ -1187,7 +1213,11 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const collection = compositeRank(plan(node, sort, true, true, (env) => point(collectionPoint(node, sort,
             items.map((item) => actual(node, item.evaluate(env))))), element), items, {element: commonRank(items.map(({rank}) => rank)),
               ...(sort === "List" ? {length: items.length, positions: labeledRanks(items.entries())} : {})});
-          if (sort === "Set") return collection;
+          if (sort === "Set") return { ...collection, inspectPath: (env, path) => {
+            const step = path[0];
+            if (typeof step !== "object" || !("members" in step)) return projectDescriptor(collection.evaluate(env), path);
+            return projectMembers(items.map((item) => () => inspectAt(item, env, step.members)));
+          } };
           return { ...collection, inspectPath: (env, path) => {
             if (typeof path[0] !== "object" || !("index" in path[0])) return projectDescriptor(collection.evaluate(env), path);
             const index = path[0].index;
@@ -1505,11 +1535,26 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         requirePoint(node.left, left, "Set");
         requirePoint(node.right, right, "Set");
         const element = op === "union" ? joinElements(left, right) : left.element;
-        return plan(node, "Set", true, true, (env) => {
+        const combined = plan(node, "Set", true, true, (env) => {
           const a = collection(node, left.evaluate(env)).items, b = collection(node, right.evaluate(env)).items;
           const keys = new Set(b.map(pointKey));
           return point(collectionPoint(node, "Set", op === "union" ? [...a, ...b] : a.filter((item) => keys.has(pointKey(item)) === (op === "intersection"))));
         }, element);
+        if (op !== "union") return combined;
+        return { ...combined, inspectPath: (env, path) => {
+          const step = path[0];
+          if (typeof step !== "object" || !("members" in step)) return projectDescriptor(combined.evaluate(env), path);
+          const known: Point[] = [];
+          for (const operand of [left, right]) {
+            try {
+              const result = inspectAt(operand, env, path);
+              if (result.kind === "point" && result.value instanceof CollectionPoint && result.value.sort === "Set") {
+                for (const item of result.value.items) known.push(item);
+              }
+            } catch (error) { if (error !== notStatic) throw error; }
+          }
+          return point(setPoint(known));
+        } };
       }
       case "++":
         if (left.bound === "List" && right.bound === "List") {
@@ -2088,7 +2133,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       descriptorIsPoint: body.point,
       descriptorSorts: possibleSorts(body),
       parameterSorts: (index) => formals[index] && possibleSorts(formals[index].domain),
-      descriptorFacts: (args, view, path = []) => attempt(() => {
+      descriptorFacts: (args, view, path = [], memberPath) => attempt(() => {
         // Rank is conditional on the supplied valuation being admitted. Reading
         // these points here neither discharges admission nor accepts a premise.
         // If a computation needs a carrier, retain only the structural floor.
@@ -2103,6 +2148,11 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const previous = formingConstant;
         formingConstant = true;
         try {
+          if (view === "point" && memberPath) {
+            const result = inspectAt(body, env, [...path, {members: memberPath}]);
+            if (result.kind !== "point" || !(result.value instanceof CollectionPoint) || result.value.sort !== "Set") throw notStatic;
+            return { kind: "descriptor-facts", rankFloor: 0n, knownMembers: result.value as CollectionPoint<"Set"> };
+          }
           const computed = view === "point" ? inspectAt(body, env, path) : body.evaluate(env);
           const rankFloor = descriptorLevel(computed);
           const candidate = view === "quote" ? quoteDescriptor(computed, body)

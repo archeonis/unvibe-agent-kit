@@ -89,8 +89,8 @@ function projectPoint(value: Point, path: readonly string[]): Point {
   }
   return value;
 }
-type PointFact = Readonly<{ candidate?: Point; recordFields?: readonly string[] }>;
-type PointReader = (path: readonly string[]) => PointFact;
+type PointFact = Readonly<{ candidate?: Point; recordFields?: readonly string[]; knownMembers?: CollectionPoint<"Set"> }>;
+type PointReader = (path: readonly string[], memberPath?: readonly string[]) => PointFact;
 
 /** Reject a known differing field even when a sibling prevents whole-point comparison. */
 function checkKnownCorrespondence(readWitness: PointReader, readEndpoint: PointReader, reason: string): boolean {
@@ -120,19 +120,23 @@ function checkKnownCorrespondence(readWitness: PointReader, readEndpoint: PointR
   }
   return false;
 }
-function checkOperationOrientation(read: (path: readonly string[]) => Point | undefined): void {
-  const keys = (value: Point | undefined) => {
+function checkOperationOrientation(read: PointReader): void {
+  function set(value: Point | undefined): CollectionPoint | undefined {
     if (value === undefined) return undefined;
     if (!(value instanceof CollectionPoint) || value.sort !== "Set") return reject("correspondence", "Expected a set in the operation witness");
-    return new Set(value.items.map(pointKey));
-  };
+    return value;
+  }
   for (const [label, left, right, members] of [["H", "abstract", "concrete", "domain"], ["G", "concrete", "abstract", "outcomes"]] as const) {
-    const relation = read([label]);
-    if (relation === undefined) continue;
-    if (!(relation instanceof CollectionPoint) || relation.sort !== "Set") return reject("correspondence", `Expected a set for ${label}`);
-    const from = keys(read([left, members])), to = keys(read([right, members]));
-    for (const pair of relation.items) {
-      if ((from && !from.has(pointKey(projectPoint(pair, ["first"])))) || (to && !to.has(pointKey(projectPoint(pair, ["second"]))))) {
+    const relation = set(read([label]).candidate);
+    for (const [field, endpoint] of [["first", left], ["second", right]] as const) {
+      const projected = relation ? relation.items.map((pair) => projectPoint(pair, [field]))
+        : read([label], [field]).knownMembers?.items;
+      if (!projected?.length) continue;
+      // Only a complete endpoint set can witness nonmembership.
+      const allowed = set(read([endpoint, members]).candidate);
+      if (!allowed) continue;
+      const keys = new Set(allowed.items.map(pointKey));
+      if (projected.some((value) => !keys.has(pointKey(value)))) {
         reject("correspondence", `Operation witness ${label} has points outside its oriented endpoints`);
       }
     }
@@ -263,8 +267,8 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       const source = argument.kind === "model-point" ? descriptor(argument.descriptor)
         : argument.kind === "evidence-point" ? descriptor(slots.get(argument.slot)!.type) : undefined;
       if (!source?.descriptorIsPoint) return () => ({});
-      return (path) => {
-        const facts = source.descriptorFacts("point", path);
+      return (path, memberPath) => {
+        const facts = source.descriptorFacts("point", path, memberPath);
         return facts.kind === "descriptor-facts" ? facts : {};
       };
     }
@@ -308,7 +312,7 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       const selected = resolveModelDescriptor(model, { model: model.digest, symbol: claim.family, entry: claim.entry, arguments: args as Point[] }, scope);
       const result = selected.admits();
       if (result.kind !== "admission" || !result.admitted) rejectJudgment("shape", "Claim argument admission failed", result);
-      if (roles === builtinRoles.get("Operation.Refines")) checkOperationOrientation((path) => projectPoint(selected.args[4], path));
+      if (roles === builtinRoles.get("Operation.Refines")) checkOperationOrientation((path) => ({candidate:projectPoint(selected.args[4], path)}));
       return selected.args;
     };
     const known = claim.arguments.map((_, index) => {
@@ -364,7 +368,7 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
     // not on the admission of unrelated quote operands.
     if (roles === builtinRoles.get("Operation.Refines")) {
       const read = knownOperand(4, candidates[4]);
-      checkOperationOrientation((path) => read(path).candidate);
+      checkOperationOrientation(read);
     }
     const digest = `unvibe-refinement-v1:${hash(JSON.stringify([id, refKey(abstract.descriptor), refKey(concrete.descriptor),
       concrete.kind === "artifact" ? [concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,

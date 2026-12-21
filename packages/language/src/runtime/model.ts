@@ -39,7 +39,8 @@ export type DescriptorHandle = Readonly<{
   args: readonly Point[];
   descriptorIsPoint: boolean;
   descriptorSorts: FormedDeclaration["descriptorSorts"];
-  descriptorFacts(view?: "point" | "quote", path?: readonly string[]): ReturnType<FormedDeclaration["descriptorFacts"]>;
+  /** Inspect conditional facts; memberPath requests guaranteed projected set members, never an exact candidate. */
+  descriptorFacts(view?: "point" | "quote", path?: readonly string[], memberPath?: readonly string[]): ReturnType<FormedDeclaration["descriptorFacts"]>;
   admits(): ReturnType<FormedDeclaration["admits"]>;
   point(): ReturnType<FormedDeclaration["point"]>;
   defines(): ReturnType<FormedDeclaration["defines"]>;
@@ -142,7 +143,7 @@ export function resolveModelDescriptor(model: ResolvedModel, reference: Descript
   return Object.freeze({ model: model.digest, declarationId: target.id, args,
     descriptorIsPoint: formed.descriptorIsPoint,
     descriptorSorts: formed.descriptorSorts && Object.freeze([...formed.descriptorSorts]),
-    descriptorFacts: (view, path) => formed.descriptorFacts(args, view, path),
+    descriptorFacts: (view, path, memberPath) => formed.descriptorFacts(args, view, path, memberPath),
     defines: () => formed.defines(args),
     admits: () => formed.admits(args), point: () => {
       const result = formed.point(args);
