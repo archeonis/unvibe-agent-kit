@@ -1,7 +1,7 @@
 import { describeValue, encodePoint, type Point } from "@archeonis/unvibe-language";
 import { bindNodeTest, type NodeTestBindingOptions } from "./bindings/node/node-test-binding.ts";
 import { decode, encode } from "./bindings/host-points.ts";
-import { selectedExecutable, type Executable } from "./bindings/selected-executable.ts";
+import { withSelectedExecutable } from "./bindings/selected-executable.ts";
 import { pointOracleFromSpecification, type PointOracle } from "./specification/point-oracle.ts";
 import type { Verifier, VerifierResult } from "./refinement/verifier-kernel.ts";
 
@@ -17,33 +17,29 @@ export function examples(cases: readonly (readonly Point[])[], { numbers = false
       let oracle:PointOracle;
       try { oracle = pointOracleFromSpecification(claim.model.specification,{entry:claim.entry,declaration:JSON.parse(claim.declarationId) as string[]}); }
       catch { return {verdict:"inconclusive",basis:"none",reason:"No executable point oracle for this claim"}; }
-      let implementation: Executable | undefined, admitted = 0;
-      let skipped = 0;
-      for (const args of inputs) {
-        let expected:Point, host:unknown[];
-        try {
-          if (!oracle.admits(args)) { skipped++; continue; }
-          expected = oracle.expected(args);
-          host = args.map((point)=>encode(point,numbers));
-        } catch { return {verdict:"inconclusive",basis:"none",reason:"Example admission or expected point unavailable"}; }
-        if (!implementation) {
-          implementation = await selectedExecutable(request);
-          if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
+      let selected:readonly {args:readonly Point[];expected:Point;host:unknown[]}[];
+      try {
+        selected = inputs.filter((args)=>oracle.admits(args)).map((args)=>({args,expected:oracle.expected(args),host:args.map((point)=>encode(point,numbers))}));
+      } catch { return {verdict:"inconclusive",basis:"none",reason:"Example admission or expected point unavailable"}; }
+      const admitted = selected.length, skipped = inputs.length-admitted;
+      if (!admitted) return {verdict:"inconclusive",basis:"none",reason:"No selected examples were admitted"};
+      return withSelectedExecutable(request,async (implementation):Promise<VerifierResult>=>{
+        if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
+        for (const {args,expected,host} of selected) {
+          let raw:unknown;
+          try { raw = await Reflect.apply(implementation,undefined,host); }
+          catch { return {verdict:"refuted",basis:"empirical",reason:"Implementation threw instead of returning the specified point",
+            detail:{provenance:"specification-derived",args:args.map((point)=>encodePoint(point)),expected:encodePoint(expected)}}; }
+          try {
+            const actual = decode(raw,numbers), verdict = oracle.judge(args,actual);
+            if (!verdict.ok) return {verdict:"refuted",basis:"empirical",reason:verdict.reason,
+              detail:{provenance:"specification-derived",args:args.map((point)=>encodePoint(point)),expected:encodePoint(expected),actual:encodePoint(actual)}};
+          } catch { return {verdict:"inconclusive",basis:"none",reason:`Example observation could not be compared to ${describeValue(expected)}`}; }
         }
-        let raw:unknown;
-        try { raw = await Reflect.apply(implementation,undefined,host); }
-        catch { return {verdict:"refuted",basis:"empirical",reason:"Implementation threw instead of returning the specified point",
-          detail:{provenance:"specification-derived",args:args.map((point)=>encodePoint(point)),expected:encodePoint(expected)}}; }
-        try {
-          const actual = decode(raw,numbers), verdict = oracle.judge(args,actual);
-          if (!verdict.ok) return {verdict:"refuted",basis:"empirical",reason:verdict.reason,
-            detail:{provenance:"specification-derived",args:args.map((point)=>encodePoint(point)),expected:encodePoint(expected),actual:encodePoint(actual)}};
-        } catch { return {verdict:"inconclusive",basis:"none",reason:`Example observation could not be compared to ${describeValue(expected)}`}; }
-        admitted++;
-      }
-      if (!admitted || skipped) return {verdict:"inconclusive",basis:"none",reason:"Not all selected examples were admitted",
-        detail:{provenance:"specification-derived",admitted,skipped}};
-      return {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",admitted}};
+        if (skipped) return {verdict:"inconclusive",basis:"none",reason:"Not all selected examples were admitted",
+          detail:{provenance:"specification-derived",admitted,skipped}};
+        return {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",admitted}};
+      });
     },
   };
 }

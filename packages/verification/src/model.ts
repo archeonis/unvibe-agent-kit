@@ -3,7 +3,7 @@ import { fastCheck as fc } from "./bindings/fast-check-runtime.ts";
 import { encodePoint, CollectionPoint, RecordPoint, VariantPoint, describeValue, isPoint, pointsEqual, unit, type Point } from "@archeonis/unvibe-language";
 import { createPointOracle, pointOracleFromSpecification, OracleError, type OracleOptions, type PointOracle } from "./specification/point-oracle.ts";
 
-import { selectedExecutable, type Executable } from "./bindings/selected-executable.ts";
+import { withSelectedExecutable, type Executable } from "./bindings/selected-executable.ts";
 import type { Verifier, VerifierResult } from "./refinement/verifier-kernel.ts";
 
 export type ModelCommand = Readonly<{ label: Point; input: Point }>;
@@ -122,7 +122,7 @@ class TraceViolation extends Error {
 }
 
 class ModelCounterexample extends AssertionError {
-  constructor(message:string, readonly trace:readonly string[], readonly seed:number, readonly path:string) { super({message}); }
+  constructor(message:string, readonly trace:readonly string[], readonly seed:number, readonly path:string, readonly shrinks:number) { super({message}); }
 }
 
 /** Sample controllable traces from a finite projected Behavior.ValidLTS point. */
@@ -201,7 +201,7 @@ async function runModelTraces<T>(oracle:PointOracle, options:Omit<ModelTestOptio
     if (!(error instanceof TraceViolation)) throw new OracleError("Model execution or observation unavailable", { cause: error });
     if (result.counterexamplePath === null) throw new OracleError("No replay path for model counterexample");
     throw new ModelCounterexample(`${error.message} (seed=${result.seed}, path=${result.counterexamplePath})\n${error.trace.join("\n")}`,
-      error.trace,result.seed,result.counterexamplePath);
+      error.trace,result.seed,result.counterexamplePath,result.numShrinks);
   }
   if (unavailable) throw unavailable;
   if (result.interrupted || result.numRuns < runs) throw new OracleError("Model execution did not finish the required runs");
@@ -221,13 +221,14 @@ export function modelBased<T>(driver:(implementation:Executable)=>ModelTestOptio
       const {claim} = request;
       try {
         const oracle = pointOracleFromSpecification(claim.model.specification,{entry:claim.entry,declaration:JSON.parse(claim.declarationId) as string[]});
-        const implementation = await selectedExecutable(request);
-        if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
-        await runModelTraces(oracle,{args:points,runs,maxSteps,maxEvents,seed,path,adapter:driver(implementation)});
-        return {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",runs,seed,path:path ?? null}};
+        return await withSelectedExecutable(request,async (implementation):Promise<VerifierResult>=>{
+          if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
+          await runModelTraces(oracle,{args:points,runs,maxSteps,maxEvents,seed,path,adapter:driver(implementation)});
+          return {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",runs,seed,path:path ?? null}};
+        });
       } catch(error) {
         if (error instanceof ModelCounterexample) return {verdict:"refuted",basis:"empirical",reason:error.message,
-          detail:{provenance:"specification-derived",trace:error.trace,seed:error.seed,path:error.path}};
+          detail:{provenance:"specification-derived",trace:error.trace,seed:error.seed,path:error.path,shrinks:error.shrinks}};
         if (error instanceof OracleError) return {verdict:"inconclusive",basis:"none",reason:error.message};
         throw error;
       }

@@ -1,6 +1,6 @@
 import { __version as fastCheckVersion } from "fast-check";
 import { encodePoint } from "@archeonis/unvibe-language";
-import { selectedExecutable } from "../bindings/selected-executable.ts";
+import { withSelectedExecutable } from "../bindings/selected-executable.ts";
 import { pointOracleFromSpecification, OracleError } from "../specification/point-oracle.ts";
 import type { Verifier, VerifierResult } from "../refinement/verifier-kernel.ts";
 import { PropertyCounterexample, runPointProperties, type PropertyTestOptions } from "./property.ts";
@@ -17,13 +17,14 @@ export function properties({runs=200,seed=0x756e7669,path,numbers=false,bounds={
       const {claim} = request;
       try {
         const oracle = pointOracleFromSpecification(claim.model.specification,{entry:claim.entry,declaration:JSON.parse(claim.declarationId) as string[]});
-        const implementation = await selectedExecutable(request);
-        if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
-        await runPointProperties(oracle,{implementation,runs,seed,path,numbers,bounds:limits,samples});
-        return {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",runs,seed,path:path ?? null}};
+        return await withSelectedExecutable(request,async (implementation):Promise<VerifierResult>=>{
+          if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
+          await runPointProperties(oracle,{implementation,runs,seed,path,numbers,bounds:limits,samples});
+          return {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",runs,seed,path:path ?? null}};
+        });
       } catch(error) {
         if (error instanceof PropertyCounterexample) return {verdict:"refuted",basis:"empirical",reason:error.message,
-          detail:{provenance:"specification-derived",args:error.args.map((point)=>encodePoint(point)),seed:error.seed,path:error.path}};
+          detail:{provenance:"specification-derived",args:error.args.map((point)=>encodePoint(point)),seed:error.seed,path:error.path,shrinks:error.shrinks}};
         if (error instanceof OracleError) return {verdict:"inconclusive",basis:"none",reason:error.message};
         throw error;
       }
