@@ -5,10 +5,8 @@ It provides the `unvibe` executable; it does not modify project scripts.
 
 ```sh
 npm exec -- unvibe validate --root .
-npm exec -- unvibe obligations list
-npm exec -- unvibe obligations status
-npm exec -- unvibe obligations evaluate
-npm exec -- unvibe obligations review RELATION_ID OBLIGATION_ID BINDING_ID
+npm exec -- unvibe verify --list
+npm exec -- unvibe verify
 ```
 
 `validate` checks syntax and supported static rules. It accepts repeatable
@@ -27,42 +25,8 @@ Use `unvibe verify --entry FILE.uv --request request.json` to select one declara
 
 Each point is a versioned transport envelope (use `JSON.parse(encodePoint(point))` in an authoring script). Quotes must refer to the immutable loaded model digest; the canonical decoder verifies their identity and universe rank. The host supplies the complete finite carrier and its provenance; pass `"completeness":"incomplete"` to record an unfinished scope. Exit status zero means the selected valuation was verified. This command does not establish artifact conformance or universal validity.
 
-## Artifact refinement
+## Migrating to `verify`
 
-Use an explicit local `refinements.config.mts` (or `.mjs`) exporting a `defineRefinementProject` factory. It returns a `createUnvibe` runtime and its `RefinementDeclaration` / `VerificationRequest` pairs. Configuration is trusted host code, not a `.uv` import. The commands share the public library registry, point codec and verifier:
+Replace `refinement list`, `obligations list` and `obligations status` with `verify --list`. Replace `refinement verify` and `obligations evaluate` with `verify`, optionally selecting an obligation by key or exact ID. The former register, scaffold and review commands have no replacement: declare bindings explicitly and run their selected verifiers.
 
-```sh
-npm exec -- unvibe refinement list --config refinements.config.mts
-npm exec -- unvibe refinement register withdraw --config refinements.config.mts
-npm exec -- unvibe refinement verify withdraw --config refinements.config.mts
-```
-
-`list` and `register` report configured claims without running the targets. The configuration is the durable registration source; these commands do not write a second registry. `verify` acquires observations and emits the same JSON report as `verificationJSON` in the library. Successful samples report `not-falsified`, never `verified`. See the [verification package](../verification/README.md#artifact-refinement) for policies, acquisition and evidence.
-
-## Obligations
-
- Every annotated result contract in `spec/**/*.uv` carries a *reasoned*
-obligation about the specification itself; `review` records that it was reasoned about and the record reopens when the
-declaration changes. A test attaches a *verified* obligation to a declaration with an `@unvibe-verifies` JSDoc tag,
-and the commands evaluate and track it. See the
-[reference](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/verification/README.md#obligations-reasoning-and-verifiers).
-No configuration is needed.
-
-```sh
-npm exec -- unvibe obligations scaffold Accounts.Deposit --implementation src/deposit.ts#deposit --numbers
-```
-
-`scaffold` writes a test, `tests/unvibe/accounts-deposit.test.ts`, that derives its cases and oracle from the
-specification (it needs `fast-check` installed). It never overwrites a file, and the implementation mapping it
-contains is for you to review.
-
-An optional `unvibe.json` sets `specificationRoot`, `specification`, `moduleSources` and `verification`. If exactly one
-of `obligations.config.mjs`, `.js`, `.mts` or `.ts` exists in the working directory, its default-exported
-`createObligationWorkflow()` replaces the derivation. TypeScript configuration uses Node's native type stripping, so
-keep it to erasable syntax.
-
-List and status do not write to disk. Status exits with 1 if the inventory changed or an obligation is neither
-corroborated nor reasoned; verified obligations without a verifier are open unless `--allow-unbound` is given, and
-missing reasoning is always open. Evaluate and review update `proof-obligations.lock`; evaluation never reviews. A
-reasoned obligation needs no binding id when reviewed. Use `--json` for machine-readable output, or `list --details`
-to include statements and comparisons. Usage or configuration errors in obligations commands exit with 2.
+Move trusted artifact registrations into a `*.refinement.ts` or `*.refinement.mts` binding using `createUnvibe` and `pinnedArtifact`. Bind existing Node tests explicitly with `nativeNodeTests` from the examples adapter. Express selected specification-only requirements with `specificationObligation`. JSDoc, prior configuration files, `proof-obligations.lock` and old reviews do not create obligations or make them current; run the new workflow to generate new evidence.

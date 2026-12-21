@@ -13,6 +13,38 @@ const api=(sub="")=>JSON.stringify(import.meta.resolve(pkg+sub));
 const oxlint=fileURLToPath(new URL("../../../node_modules/.bin/oxlint",import.meta.url));
 const sha=(text:string)=>createHash("sha256").update(text).digest("hex");
 
+test("retired commands and legacy artifacts cannot create or close obligations",async(t)=>{
+  const root=await mkdtemp(join(tmpdir(),"uv-cli-cutover-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const run=(...args:string[])=>spawnSync(process.execPath,[cli,...args],{cwd:root,encoding:"utf8",timeout:5000});
+  const help=run("--help");
+  assert.equal(help.status,0);
+  assert.doesNotMatch(help.stdout,/\b(?:obligations|refinement) (?:list|register|verify|status|evaluate|scaffold|review)\b/u);
+  for (const [command, actions] of [["refinement",["list","register","verify"]],["obligations",["list","status","evaluate","scaffold","review"]]] as const) {
+    for (const action of actions) {
+      const result=run(command,action);
+      assert.equal(result.status,1);
+      assert.match(result.stderr,/Unknown command:/u);
+    }
+  }
+  await mkdir(join(root,"refinements"));
+  await writeFile(join(root,"main.uv"),"module Demo type Inc(n:Int):point Int = n+1 end type end module");
+  await writeFile(join(root,"implementation.ts"),"/** @unvibe-verifies Demo.Inc */ export const inc=(x:bigint)=>x+1n;");
+  await writeFile(join(root,"obligations.config.mjs"),"throw new Error('Legacy config loaded');");
+  const legacy=join(root,"proof-obligations.lock"), lock=join(root,"unvibe-verification.lock.json");
+  const old=JSON.stringify({format:"unvibe-relation-lock-v3",records:{review:{outcome:"passed",reviewed:true}}});
+  await writeFile(legacy,old);
+  const list=()=>{const result=run("verify","--list","--json");assert.equal(result.status,0,result.stderr);return JSON.parse(result.stdout).obligations;};
+  assert.deepEqual(list(),[]);
+  await writeFile(join(root,"refinements/main.refinement.ts"),`import {refinement,source,specification} from ${api()};
+    export default {inc:refinement(specification('../main.uv').claim('Demo.Inc'),source('../implementation.ts',{kind:'executable',export:'inc'}))};`);
+  const [bound]=list();
+  assert.equal(bound.assessment,"open"); assert.deepEqual(bound.checks,[]);
+  assert.equal(run("verify","--json").status,1);
+  assert.equal(await readFile(legacy,"utf8"),old);
+  await assert.rejects(stat(lock),{code:"ENOENT"});
+});
+
 test("unified verify discovers real binding files, preserves evidence and selects checks",async(t)=>{
   const root=await mkdtemp(join(tmpdir(),"uv-cli-clean-"));
   t.after(()=>rm(root,{recursive:true,force:true}));
