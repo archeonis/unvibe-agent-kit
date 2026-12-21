@@ -167,13 +167,14 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
     };
   }
   return Object.freeze({ fingerprint,
-    async matchesSource(artifact:ArtifactRef, target:string, absolute:string):Promise<boolean> {
+    async matchesSource(artifact:ArtifactRef, target:string, absolute:string, selected:readonly string[]):Promise<boolean> {
       const build=builds.get(artifact.locator);
       if (!build || !Object.hasOwn(build.targets,target)) return false;
       try {
         const root=await realpath(build.root);
         const file=relative(root,absolute).split(sep).join("/");
-        return file === artifact.locator && build.source.some(({path})=>path === file);
+        const pinned=new Set(build.source.map(({path})=>path));
+        return file === artifact.locator && pinned.has(file) && selected.every((path)=>pinned.has(relative(root,path).split(sep).join("/")));
       } catch { return false; }
     },
     async acquire(request: AcquisitionRequest): Promise<AcquisitionResult> {
