@@ -31,6 +31,18 @@ termination_checks() {
   bundle_checks
   copy packages/language/tests/size-change.test.ts
 }
+annotation_checks() {
+  # The dynamic observer predates scoped comparison and must be present at
+  # the annotation gate, including for quotations compiled beforehand.
+  git show --format= 8275603 -- packages/language/src/runtime/scalar.ts | git apply
+  copy packages/language/src/runtime/verify.ts
+  copy packages/language/tests/annotation-contracts.test.ts
+}
+comparison_checks() {
+  copy packages/language/src/runtime/equivalence.ts
+  copy packages/language/tests/equivalence.test.ts
+  copy scripts/audit-acceptance.mjs
+}
 checkpoint() {
   git diff --check
   git add -A
@@ -45,6 +57,7 @@ old_package_file() {
 }
 registration_engine() {
   for file in runtime/scalar.ts runtime/model.ts runtime/verify.ts index.ts; do copy "packages/language/src/$file"; done
+  copy packages/language/tests/annotation-contracts.test.ts
   if [[ ! -f packages/language/src/runtime/equivalence.ts ]]; then
     sed -i '/runtime\/equivalence\.ts/d' packages/language/src/index.ts
     local index
@@ -100,12 +113,14 @@ checkpoint 'Task 02: split annotations and preserve constructive syntax'
 
 git read-tree --reset -u f6a1175
 freeze
+annotation_checks
 npm run build:libraries
 node --test packages/language/tests/annotation-contracts.test.ts packages/check/tests/check/point-oracle.test.ts
 checkpoint 'Task 03: check annotation judgments and recursive prerequisites'
 
 git read-tree --reset -u 5aef55d
 bundle_checks
+annotation_checks
 npm run build
 node scripts/audit-semantics.mjs --strict > /tmp/uv-ordered-task04-formation.tsv
 node --test packages/language/tests/{link,migration-deltas,refinement-library}.test.ts
@@ -115,24 +130,28 @@ checkpoint 'Task 04: accept candidate bundle with exact deltas and executable be
 
 git read-tree --reset -u 07cd3c3
 bundle_checks
+annotation_checks
 npm run build:libraries
 node --test --test-name-pattern 'contextual|rank-boundaries|static tags' packages/language/tests/semantics.test.ts
 checkpoint 'Task 05: check contextual formation and rank constraints'
 
 git read-tree --reset -u beb3695
 termination_checks
+annotation_checks
 npm run build:libraries
 node --test packages/language/tests/{size-change,semantics}.test.ts
 checkpoint 'Task 06: check termination and generated recursive graph identity'
 
 git read-tree --reset -u ec50f2a
 termination_checks
+annotation_checks
 npm run build:libraries
 node --test packages/language/tests/model-snapshot.test.ts
 checkpoint 'Task 07: verify immutable model snapshots and explicit resolvers'
 
 git read-tree --reset -u 9a92e6b
 termination_checks
+annotation_checks
 npm run build:libraries
 node --test packages/language/tests/point-codec.test.ts
 checkpoint 'Task 08: verify canonical point transport and scope identity'
@@ -213,7 +232,7 @@ checkpoint 'Task 11: verify authorized complete inputs before acquisition and re
 git read-tree --reset -u 54f6745
 termination_checks
 live_engine
-copy scripts/audit-acceptance.mjs
+comparison_checks
 npm run build:libraries
 npm run test:acceptance
 checkpoint 'Task 12: verify scoped equivalence and executable acceptance inventory'
@@ -221,7 +240,7 @@ checkpoint 'Task 12: verify scoped equivalence and executable acceptance invento
 git read-tree --reset -u 57931e0
 termination_checks
 live_engine
-copy scripts/audit-acceptance.mjs
+comparison_checks
 npm run build:libraries
 node --test packages/check/tests/check/refinement-evidence.test.ts
 checkpoint 'Task 13: evaluate and review artifact evidence after trusted verification passes'

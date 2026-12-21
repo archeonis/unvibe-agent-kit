@@ -24,6 +24,8 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
         case Next(tail) then 1+Recursive(tail) end case
     end match end type
     type Claim(xs:Chain) = Recursive(xs)>0 end type
+    type Capture(xs:Chain) = Quote(Restricted(Int,i=>i=Recursive(xs))) end type
+    type DecodedClaim(code:U₀,i:Int) = i belongs to El(code) end type
   end module`;
   await writeFile(join(projectRoot, specification), source(true));
   const spec = await loadSpecification({ projectRoot, specification });
@@ -49,9 +51,23 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
     assert.equal(result.status, "verified");
     assert.equal(result.prerequisites?.length, depth);
   }), {numRuns: 20});
+  const chain = variantPoint("Next", variantPoint("End", unit));
+  const capture = (model: typeof spec) => {
+    const formed = compileDeclaration(model, '["M","Capture"]');
+    assert.equal(formed.kind, "formed");
+    const captured = formed.point([chain]);
+    assert.equal(captured.kind, "point");
+    return captured.value;
+  };
+  const tracked = verify("DecodedClaim", "truth", [capture(spec), 2n], scope);
+  assert.equal(tracked.status, "verified");
+  assert.deepEqual(tracked.prerequisites, verify("Claim", "truth", [chain]).prerequisites);
+  assert.equal(tracked.prerequisites?.length, 1);
   await writeFile(join(projectRoot, specification), source(false));
   const updated = await loadSpecification({ projectRoot, specification });
-  const chain = variantPoint("Next", variantPoint("End", unit));
+  const rejected = verifySelection(updated, {target:"M.DecodedClaim", judgment:"truth", args:[capture(updated), 1n], scope});
+  assert.equal(rejected.status, "incomplete");
+  assert.match(rejected.diagnostic?.reason ?? "", /Unaccepted point annotation prerequisite/);
   const compiled = compileDeclaration(updated, '["M","Recursive"]');
   assert.equal(compiled.kind, "formed");
   assert.deepEqual(compiled.point([chain]), { kind: "point", value: 1n });

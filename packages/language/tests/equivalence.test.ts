@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
-import { compareScopedDescriptors, loadModel, resolveModelDescriptor, setPoint, unit } from "@archeonis/unvibe-language";
+import { compareScopedDescriptors, loadModel, resolveModelDescriptor, setPoint, unit, variantPoint, type Point } from "@archeonis/unvibe-language";
 
 test("scoped-equivalence checks both directions independently of structural equality", async () => {
   const loaded = await loadModel({ roots: [{ id: "model.uv", text: `module M
@@ -31,4 +31,33 @@ test("scoped-equivalence checks both directions independently of structural equa
     assert.equal(compareScopedDescriptors({judgment: "equivalence", left, right, scope: {carrier: setPoint([])}}).status, "verified");
     assert.equal(compareScopedDescriptors({judgment: "equivalence", left: operand("Undefined"), right, scope: {carrier: setPoint([])}}).status, "incomplete");
   }), {numRuns: 20});
+});
+
+test("refinement/scoped-quotation-preserves-prerequisites", async () => {
+  const loaded = await loadModel({roots:[{id:"premises.uv",text:`module M
+    type Chain=recursive X . sum End:Unit, Next:X end sum end type
+    type Count(base:Int,n:Chain):point Restricted(Int,i=>i>0) = match n
+      case End then base end case case Next(tail) then 1+Count(base,tail) end case end match end type
+    type Direct(base:Int,n:Chain)=Restricted(Int,i=>i=Count(base,n)) end type
+    type Capture(base:Int,n:Chain)=Quote(Direct(base,n)) end type
+    type Decode(code:U₀)=El(code) end type
+    type Singleton(value:Int)=value end type
+  end module`}],resolver:{byPath:async()=>undefined,byModule:async()=>[]}});
+  assert.equal(loaded.status,"loaded");
+  const {model} = loaded;
+  const operand = (name:string, ...args:Point[]) => ({model,descriptor:{model:model.digest,symbol:{module:"M",name},arguments:args}});
+  const argument = variantPoint("Next",variantPoint("End",unit));
+  const scope = {carrier:setPoint([1n,2n])};
+  for (const base of [0n,1n]) {
+    const capture = resolveModelDescriptor(model,operand("Capture",base,argument).descriptor).point();
+    assert.equal(capture.kind,"point");
+    for (const judgment of ["equivalence","inclusion"] as const) {
+      const right = operand("Singleton",base+1n);
+      const direct = compareScopedDescriptors({judgment,left:operand("Direct",base,argument),right,scope});
+      const decoded = compareScopedDescriptors({judgment,left:operand("Decode",capture.value),right,scope});
+      assert.equal(direct.status,base === 0n ? "incomplete" : "verified");
+      if (direct.status === "verified") assert.equal(direct.prerequisites.length,1);
+      assert.deepEqual(decoded,direct);
+    }
+  }
 });
