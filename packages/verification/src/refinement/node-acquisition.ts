@@ -23,7 +23,8 @@ export type NodeObservationAdapter = Readonly<{
   observe(input: Point, result: TargetOutcome, context: NodeAdapterContext): Point;
 }>;
 export type TargetOutcome = Readonly<{ kind: "returned"; value: unknown }> |
-  Readonly<{ kind: "target-threw"; value: Readonly<{ name: string; message: string }> }>;
+  /** Non-Error throws carry the thrown value; Errors carry their own data properties other than name, message and stack. */
+  Readonly<{ kind: "target-threw"; value: Readonly<{ name: string; message: string; payload: unknown }> }>;
 export type NodeObservation = Readonly<{ input: Point; kind: TargetOutcome["kind"]; concrete: Point; receipt: string; rawDigest: string }> |
   Readonly<{ input: Point; kind: "incomplete" | "execution-fault"; reason: string; rawDigest?: string; targetOutcome?: TargetOutcome["kind"] }>;
 export type AcquisitionRequest = Readonly<{ artifact: ArtifactRef; adapter: AdapterRef; inputs: readonly Point[]; timeoutMs?: number }>;
@@ -158,7 +159,7 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
       return states.every(([path, observed]) => observed === expected.get(path));
     };
     return {
-      identity: digest(JSON.stringify(["unvibe-node-acquisition-v4", artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
+      identity: digest(JSON.stringify(["unvibe-node-acquisition-v5", artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
         build.artifact.contentDigest, process.version, source, output])),
       // Match against the manifest using the very reads that produced identity.
       pinned: artifact.revision === build.artifact.revision && artifact.contentDigest === build.artifact.contentDigest &&

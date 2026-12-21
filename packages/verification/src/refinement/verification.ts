@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { encodePoint, identifyScope, languageRevision, pointKey, pointsEqual, RecordPoint, recordPoint, semanticEvaluatorRevision, setPoint, verifySelection,
+import { encodePoint, identifyScope, isPoint, languageRevision, pointKey, pointsEqual, RecordPoint, recordPoint, semanticEvaluatorRevision, setPoint, verifySelection,
   type EvaluationScope, type ModelLoadRequest, type Point, type VerificationReport } from "@archeonis/unvibe-language";
 import { createNodeAcquisition, PinnedArtifactDrift, validateAcquisitionResult, type NodeObservation, type NodeBuild, type NodeObservationAdapter } from "./node-acquisition.ts";
 import { createRefinementHost, RefinementError, type AdapterRef, type Refinement, type SlotValue, type TrustedClaim } from "./registration.ts";
@@ -20,10 +20,12 @@ export type VerificationPolicy = Readonly<{
   digest: string; verifierId: string; verifierDigest: string; acceptedArtifactAdapters: readonly AdapterRef[];
   requiredCoverage: "complete" | "sample" | "judgment"; allowScopedProof: boolean;
 }>;
+/** An independently required worker classification and its adapted point. */
+export type EnumeratedOutcome = Readonly<{ kind: "returned" | "target-threw"; concrete: Point }>;
 export type CoverageBasis = Readonly<{
   /** Independently established required domain, not the set of inputs supplied by the test. */
   inputs: readonly Point[];
-  outcomes: Readonly<{ kind: "deterministic" } | { kind: "enumerated"; entries: readonly Readonly<{ input: Point; outcomes: readonly Point[] }>[] }>;
+  outcomes: Readonly<{ kind: "deterministic" } | { kind: "enumerated"; entries: readonly Readonly<{ input: Point; outcomes: readonly EnumeratedOutcome[] }>[] }>;
   justification: string;
 }>;
 export type CoverageAuthority = Readonly<{
@@ -71,6 +73,14 @@ const inputKey = encodePoint;
 const inputKeys = (values: readonly Point[]) => new Set(values.map(inputKey));
 const uniqueInputs = (values: readonly Point[]) => [...new Map(values.map((value) => [inputKey(value), value])).values()];
 const keySet = (values: readonly Point[]) => new Set(values.map(pointKey));
+const outcomeKey = ({kind,concrete}: EnumeratedOutcome) => JSON.stringify([kind, pointKey(concrete)]);
+function captureOutcome(outcome: EnumeratedOutcome): EnumeratedOutcome {
+  const {kind,concrete} = outcome ?? {};
+  if ((kind !== "returned" && kind !== "target-threw") || !isPoint(concrete)) {
+    throw new RefinementError("shape", "Independent inventory requires an outcome kind and canonical point");
+  }
+  return {kind,concrete};
+}
 const failure = (status: "invalid" | "incomplete" | "execution-fault", reason: string): VerificationResult => ({ status, reason });
 const resultKind = (report: VerificationReport) => report.status === "fault" ? "execution-fault" : report.status === "invalid" ? "invalid" : "incomplete";
 
@@ -103,9 +113,9 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
     // Carry the identity that authorized this basis into evidence assembly.
     const basis = source && authority && { authority, inputs: [...source.inputs], justification: source.justification,
       outcomes: source.outcomes.kind === "deterministic" ? {kind: "deterministic" as const} : {kind: "enumerated" as const,
-        entries: source.outcomes.entries.map(({ input, outcomes }) => ({ input, outcomes: [...outcomes] })) } };
+        entries: source.outcomes.entries.map(({ input, outcomes }) => ({ input, outcomes: outcomes.map(captureOutcome) })) } };
     const coverage = basis && [basis.justification, basis.inputs.map(inputKey).sort(), basis.outcomes.kind,
-      basis.outcomes.kind === "enumerated" ? basis.outcomes.entries.map(({ input, outcomes }) => [inputKey(input), outcomes.map(pointKey).sort()]).sort() : null];
+      basis.outcomes.kind === "enumerated" ? basis.outcomes.entries.map(({ input, outcomes }) => [inputKey(input), outcomes.map(outcomeKey).sort()]).sort() : null];
     const artifactState = concrete.kind === "artifact" ? await node?.fingerprint(concrete.artifact) : undefined;
     const planKey = "inputs" in plan ? [plan.kind, plan.inputs.map(concrete.kind === "artifact" ? inputKey : pointKey), plan.timeoutMs, "seed" in plan ? plan.seed : null] :
       plan.kind === "proof" ? [plan.kind, plan.certificate] : [plan.kind, plan.rubric];
@@ -239,11 +249,10 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       const acquired = await node.acquire(acquisition);
       validateAcquisitionResult(acquisition, acquired);
       observations = acquired.observations;
-      const outcomes = new Map<string, Point[]>(), reports: VerificationReport[] = [];
+      const outcomes = new Map<string, Extract<NodeObservation, { receipt: string }>[]>(), reports: VerificationReport[] = [];
       let counterexample: Point | undefined;
       let aggregateRefuted = false;
       let issue: { status: "execution-fault" | "incomplete" | "invalid"; reason: string } | undefined;
-      const observedInputKeys = new Set<string>();
       for (const o of observations) {
         const key = inputKey(o.input);
         attempted.push(o.input);
@@ -253,9 +262,8 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
           if (!issue || status === "execution-fault") issue = { status, reason: o.reason };
           continue;
         }
-        observedInputKeys.add(key);
         const existing = outcomes.get(key) ?? [];
-        existing.push(o.concrete);
+        existing.push(o);
         outcomes.set(key, existing);
         if (!singletonSafe) { completed.push(o.input); continue; }
         let report: VerificationReport;
@@ -281,12 +289,12 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       if (counterexample !== undefined) return { status: "refuted", counterexample, evidence: evidence(reports), coverage: coverage() };
       if (issue) return { ...issue, evidence: evidence(reports), coverage: coverage() };
       if (!singletonSafe) {
-        const acquiredPoints = [...outcomes.values()].flat();
+        const acquiredPoints = [...outcomes.values()].flatMap((items) => items.map(({concrete}) => concrete));
         let report: VerificationReport;
         if (operation) {
           const supplied = slots.find(({ name }) => name === operationSlot)?.value;
           if (!(supplied instanceof RecordPoint) || !(supplied.fields.concrete instanceof RecordPoint)) return failure("incomplete", "Missing operation witness with an independently specified concrete domain");
-          for (const [input, obtained] of outcomes) for (const point of obtained) {
+          for (const [input, obtained] of outcomes) for (const {concrete:point} of obtained) {
             if (!(point instanceof RecordPoint) || !Object.hasOwn(point.fields, "first") || inputKey(point.fields.first) !== input) {
               return failure("invalid", "Acquired operation pair does not identify its actual input");
             }
@@ -308,7 +316,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
         ? { status: "incomplete", reason: "The selected witness did not cover the sample; an aggregate sample cannot establish complete correspondence", evidence: evidence(reports), coverage: coverage() }
         : { status: "not-falsified", evidence: evidence(reports), coverage: coverage() };
       const required = inputKeys(authorizedBasis!.inputs);
-      const missingInputs = authorizedBasis!.inputs.filter((input) => !observedInputKeys.has(inputKey(input)));
+      const missingInputs = authorizedBasis!.inputs.filter((input) => !outcomes.has(inputKey(input)));
       if (missingInputs.length) {
         missing.push(...missingInputs);
         return { status: "incomplete", reason: "Required inputs were not observed", evidence: evidence(reports), coverage: coverage() };
@@ -328,11 +336,19 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
         }
         outcomeIdentity = "deterministic";
       } else {
-        const known = new Map(authorizedBasis!.outcomes.entries.map(({input, outcomes}) => [inputKey(input), keySet(outcomes)]));
-        if (known.size !== authorizedBasis!.outcomes.entries.length || known.size !== required.size || [...known].some(([key, set]) => !required.has(key) || !set.size)) return failure("invalid", "Malformed independent outcome inventory");
+        const known = new Map<string, Set<string>>();
+        for (const {input, outcomes} of authorizedBasis!.outcomes.entries) {
+          const key = inputKey(input), cases = new Set(outcomes.map(outcomeKey));
+          if (!required.has(key) || known.has(key) || !cases.size || cases.size !== outcomes.length) {
+            return failure("invalid", "Malformed independent outcome inventory");
+          }
+          known.set(key,cases);
+        }
+        if (known.size !== required.size) return failure("invalid", "Malformed independent outcome inventory");
         for (const input of authorizedBasis!.inputs) {
-          const key = inputKey(input), allowed = known.get(key)!, actual = keySet(outcomes.get(key)!);
-          if ([...actual].some((value) => !allowed.has(value))) return failure("invalid", "Observed outcomes contradict the independent inventory");
+          const key = inputKey(input), allowed = known.get(key)!, actual = new Set(outcomes.get(key)!.map(outcomeKey));
+          if ([...actual].some((value) => !allowed.has(value))) return {status:"invalid", reason:"Observed outcomes contradict the independent inventory",
+            evidence:evidence(reports), coverage:coverage()};
           if ([...allowed].some((value) => !actual.has(value))) missing.push(input);
         }
         if (missing.length) return { status: "incomplete", reason: "Required outcomes were not observed", evidence: evidence(reports), coverage: coverage() };
