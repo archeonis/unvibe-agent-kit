@@ -490,6 +490,45 @@ test("refinement cannot discard a recursive point premise when quoting an endpoi
   }
 });
 
+test("refinement rejects stale recursive premises during dependent endpoint admission", async () => {
+  const policy = { digest:"stale-endpoint", verifierId:"fixture", verifierDigest:"revision", requiredCoverage:"complete", allowScopedProof:true, acceptedArtifactAdapters:[] } as const;
+  const runtime = createUnvibe({policies:[{policy}]});
+  const {resolveModelDescriptor, unit, variantPoint, verifySelection} = await import("@archeonis/unvibe-language");
+  const load = (base: number) => runtime.load({roots:[{id:"premise-revision.uv",text:`import "./refinement.uv"
+    module M requires Refinement.* end requires
+      type Chain=recursive X . sum End:Unit, Next:X end sum end type
+      type Count(x:Chain):point Restricted(Int,i=>i>0) = match x case End then ${base} end case
+        case Next(tail) then 1+Count(tail) end case end match end type
+      type Capture(x:Chain) = Quote(Restricted(Int,i=>i=Count(x))) end type
+      type Endpoint(q:U₀,i:El(q)):point i = i end type
+      type Allowed = Int end type
+    end module`}],resolver});
+  const original = await load(1), revised = await load(0);
+  assert.equal(original.status,"loaded");
+  assert.equal(revised.status,"loaded");
+  const scope = {carrier:setPoint([1n,2n])};
+  const chain = variantPoint("Next",variantPoint("End",unit));
+  const reference = (model: string, name: string, args: readonly import("@archeonis/unvibe-language").Point[] = []) =>
+    ({model,symbol:{module:"M",name},arguments:args});
+  const old = resolveModelDescriptor(original.model,reference(original.model.digest,"Capture",[chain]),scope).point();
+  assert.equal(old.kind,"point");
+  const direct = verifySelection(revised.model.specification, {target:"M.Endpoint",judgment:"point-contract",args:[old.value,2n],scope});
+  assert.equal(direct.status,"incomplete");
+  const check = async (loaded: typeof original, id: string) => {
+    const model = loaded.model.digest, args = [old.value,2n];
+    const registered = runtime.refinement({id,abstract:{kind:"model",descriptor:reference(model,"Allowed")},
+      concrete:{kind:"model",descriptor:reference(model,"Endpoint",args)},
+      claim:{model,family:{module:"Refinement",name:"Included"},arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"}]},evidenceSlots:[]});
+    return runtime.verify(registered,{plan:{kind:"complete-finite",inputs:[],scope},policy});
+  };
+  const valid = await check(original,"valid-endpoint-revision");
+  assert.equal(valid.status,"verified");
+  assert.equal(valid.evidence.prerequisites.length,1);
+  const stale = await check(revised,"stale-endpoint-revision");
+  assert.equal(stale.status,"incomplete");
+  assert.match(stale.reason,/Stale point annotation prerequisite/);
+});
+
 test("deferred endpoint admission is recorded and rechecked with the selected carrier", async () => {
   const policy = { digest: "scope-binding", verifierId: "fixture", verifierDigest: "revision", requiredCoverage: "complete", allowScopedProof: true, acceptedArtifactAdapters: [] } as const;
   const runtime = createUnvibe({ policies: [{ policy }] });
