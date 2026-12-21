@@ -65,3 +65,15 @@ Reviewed candidate `a2fb16e`. Separate task self-review; independent interim rev
 | Explicit Node test selection and provenance | A real subprocess executes the named Node test. Passing and assertion-violating cases yield `passed` and `refuted`; absent, skipped, duplicate and harness/error cases are nonpassing. Results are marked `hand-authored`, not specification-derived. | Existing Node event-selection engine behind the neutral verifier contract without JSDoc. | Correctness of handwritten assertions, generic test framework support or exhaustive evidence. |
 
 The existing property tests exercised the shared host-point codec after extraction, including numbers, collections, records, maps and variants. Task 06 adds the property/model-based verifier adapters; no claim of completion for those adapters follows from these tests.
+
+## Task 06 — Property and model-based adapters (open)
+
+Candidate `5a54a97`. `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, and `node --test packages/verification/tests/check/{generated-verifiers,property,model-based,verifier-examples,verifier-kernel}.test.ts` passed: 20 tests without skips.
+
+| Criterion | Fixture and result | Covers | Does not cover |
+|---|---|---|---|
+| Generated point checks and replay | A real correct export passes as empirical; a separate incorrect export yields shrunk canonical arguments, seed and path, and replays the same arguments. No admitted input is inconclusive. | Public planner and verifier dispatch; point oracle from the immutable selected model; Fast-check adapter generation and shrinking. | Exhaustive conformance, fresh Node processes per run or every point shape. |
+| Model trace, driver and reset | Real wallet allows two steps. The defective export changes the second result; two-step refutation reproduces with its seed/path and a fresh reset. Missing driver output is inconclusive. Existing model tests cover nondeterministic successors and silent transitions. | Selected LTS through real executable subject and driver, execution and replay; passing is empirical. | Driver correspondence in general, liveness or arbitrary traces. |
+| Tool isolation | The emitted kernel dependency test remains green; Fast-check version is recorded in concrete adapter descriptors. | Kernel module boundary and adapter tool identity. | Installed distribution, CLI or OS-level isolation. |
+
+Independent interim review pending.
