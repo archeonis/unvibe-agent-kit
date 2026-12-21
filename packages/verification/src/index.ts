@@ -5,12 +5,8 @@ export type {
   CheckOptions, CheckReport, OracleOrigin, VerificationMethod, VerificationOracle,
 } from "./manual/check.ts";
 export { readSpecificationFingerprint, type SpecificationBinding } from "./specification/specification-fingerprint.ts";
-export { createObligationWorkflow } from "./workflow/obligations.ts";
 export { expandTrackedPaths } from "./core/tracked-paths.ts";
-export type { SemanticClaimBinding, ArtifactClaimBinding, ObligationBinding, ObligationCorrespondence, ObligationDefinition,
-  ObligationKind, ObligationOutcome, ObligationRelation, ObligationReview } from "./core/obligation.ts";
 export { createPointOracle, OracleError, type OracleOptions, type OracleDiagnostic, type OracleJudgment, type PointOracle, type Verdict } from "./specification/point-oracle.ts";
-export { formatObligationList, formatObligationStatus } from "./workflow/obligation-format.ts";
 export { bindNodeTest, type NodeTestBindingOptions } from "./bindings/node/node-test-binding.ts";
 export * from "@archeonis/unvibe-language";
 

@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ObligationBinding, ObligationOutcome } from "../../core/obligation.ts";
+type NodeTestOutcome = "passed" | "violation" | "inconclusive";
 
 export type NodeTestBindingOptions = Readonly<{
   id: string;
@@ -21,7 +21,7 @@ const reporter = fileURLToPath(new URL("./node-test-reporter.js", import.meta.ur
 type Event = { type: string; kind?: string; name?: string; file?: string; skipped?: boolean; failure?: string; code?: string };
 
 /** Bind exact, unique Node test names from one project-owned test file. */
-export function bindNodeTest({ id, file, tests = [], patterns = [], subject, inputs = [], timeoutMs = 30_000 }: NodeTestBindingOptions): ObligationBinding {
+export function bindNodeTest({ id, file, tests = [], patterns = [], subject, inputs = [], timeoutMs = 30_000 }: NodeTestBindingOptions) {
   const expected = new Set(tests);
   const generated = [...new Set(patterns)].sort();
   if (expected.size + generated.length === 0 || expected.size !== tests.length || generated.length !== patterns.length ||
@@ -32,7 +32,7 @@ export function bindNodeTest({ id, file, tests = [], patterns = [], subject, inp
   const selected = (name: string) => expected.has(name) || matchers.some((matcher) => matcher.test(name));
   const pattern = [...[...expected].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), ...generated].map((source) => `^(?:${source})$`).join("|");
   return { id, files: [...new Set([file, ...inputs])], ...(subject ? { subject } : {}),
-    selection: { method: "node:test", file, tests: [...expected].sort(), patterns: generated, timeoutMs }, async run({ projectRoot }): Promise<ObligationOutcome> {
+    selection: { method: "node:test", file, tests: [...expected].sort(), patterns: generated, timeoutMs }, async run({ projectRoot }:Readonly<{projectRoot:string}>): Promise<NodeTestOutcome> {
     try {
       const root = await realpath(projectRoot);
       const path = await realpath(resolve(root, file));

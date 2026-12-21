@@ -1,15 +1,6 @@
 import { encodePoint } from "@archeonis/unvibe-language";
-import type { Refinement, RefinementDeclaration } from "./registration.ts";
-import type { RefinementRuntime, VerificationRequest, VerificationResult } from "./verification.ts";
-
-export type RefinementProject = Readonly<{
-  runtime: RefinementRuntime;
-  refinements: readonly Readonly<{ declaration: RefinementDeclaration; request: VerificationRequest }>[];
-}>;
-export type RefinementProjectFactory = (context: Readonly<{ projectRoot: string }>) => RefinementProject | Promise<RefinementProject>;
-
-/** Typed configuration for an explicitly trusted host program, not a DSL import. */
-export const defineRefinementProject = (factory: RefinementProjectFactory): RefinementProjectFactory => factory;
+import type { Refinement } from "./registration.ts";
+import type { VerificationResult } from "./verification.ts";
 
 export function describeRefinement(refinement: Refinement) {
   const { declaration, digest, obligations } = refinement;

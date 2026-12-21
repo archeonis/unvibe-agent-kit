@@ -6,7 +6,6 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs
 import { parseSync } from "oxc-parser";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
-import type { ObligationBinding } from "../core/obligation.ts";
 import { resolveStaticClaim } from "../refinement/static-claim.ts";
 import type { Verifier, VerifierResult } from "../refinement/verifier-kernel.ts";
 
@@ -245,7 +244,7 @@ export function oxlint({executable}:Readonly<{executable:string}>):Verifier {
 }
 
 /** Bind source lint or a rule contract with both clean and intentionally violating fixtures. */
-export function bindOxlint(options: OxlintWorkflowOptions): ObligationBinding {
+export function bindOxlint(options: OxlintWorkflowOptions) {
   const { id, executable, config, inputs = [], files, mode = "source", subject } = options;
   const project = options.project === true;
   const selected = new Set<string>(options.rules ?? (options.rule === undefined ? [] : [options.rule]));
@@ -262,7 +261,7 @@ export function bindOxlint(options: OxlintWorkflowOptions): ObligationBinding {
   return { id, files: [...new Set([config, ...files, ...inputs])], ...(subject ? { subject } : {}), selection: {
     method: "oxlint", version: supportedVersion, mode, project, config, rules: [...selected].sort(), files: [...files].sort(),
     expected: expected.map((entry) => JSON.parse(entry) as [string, string]),
-  }, async run(context) {
+  }, async run(context:Readonly<{projectRoot:string}>):Promise<"passed"|"violation"|"inconclusive"> {
     try {
       const list = project ? expandTrackedPaths(await realpath(context.projectRoot), files) : files;
       const result = await adapter(selection(list), context);
