@@ -1,21 +1,13 @@
 import { resolve } from "node:path";
-import { encodePoint, selectDeclaration } from "@archeonis/unvibe-language";
+import { selectDeclaration } from "@archeonis/unvibe-language";
 import { RefinementError, type Refinement } from "./registration.ts";
 import type { RefinementRuntime, VerificationRequest, VerificationResult, VerificationSnapshot } from "./verification.ts";
 import type { EvidenceValue, Verifier, VerifierRequest } from "./verifier-kernel.ts";
 
+import { verificationJSON } from "./project.ts";
+
 function details(result:VerificationResult): EvidenceValue {
-  const {status,evidence,coverage} = result;
-  // Points use the canonical wire codec; optional runtime fields are omitted.
-  return JSON.parse(JSON.stringify({status,
-    ...("code" in result ? {code:result.code} : {}),
-    ...("strength" in result ? {strength:result.strength} : {}),
-    ...("counterexample" in result && result.counterexample !== undefined ? {counterexample:encodePoint(result.counterexample)} : {}),
-    ...(evidence ? {evidence:{...evidence,observations:evidence.observations.map((observation)=>({
-      ...observation,input:encodePoint(observation.input),...("concrete" in observation ? {concrete:encodePoint(observation.concrete)} : {}),
-    }))}} : {}),
-    ...(coverage ? {coverage:{...coverage,attempted:coverage.attempted.map(encodePoint),completed:coverage.completed.map(encodePoint),missing:coverage.missing.map(encodePoint)}} : {}),
-  })) as EvidenceValue;
+  return JSON.parse(JSON.stringify(verificationJSON(result))) as EvidenceValue;
 }
 
 /** Dispatch the canonical pinned runtime through the shared verifier workflow. */
