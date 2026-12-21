@@ -1,22 +1,28 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { serialize } from "node:v8";
+import { writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { AcquisitionResult, CoverageAuthority, NodeObservationAdapter, VerificationPolicy } from "@archeonis/unvibe-verification";
-import { RecordPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
+import { encodePoint, RecordPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 test("withdrawal-live, complete-coverage and provider-unavailable", async (t) => {
   const moduleUrl = new URL("../../dist/refinement/node-acquisition.js", import.meta.url);
   const actual = await import(moduleUrl.href) as typeof import("../../src/refinement/node-acquisition.ts");
-  let calls = 0, dropReceipt = false;
+  let calls = 0, dropReceipt = false, restoreAfterFingerprint: (()=>void) | undefined;
   t.mock.module(moduleUrl, { exports: { ...actual, createNodeAcquisition(settings: Parameters<typeof actual.createNodeAcquisition>[0]) {
     const source = actual.createNodeAcquisition(settings);
-    return { ...source, async acquire(request: Parameters<typeof source.acquire>[0]) {
+    return { ...source, async fingerprint(artifact:Parameters<typeof source.fingerprint>[0]) {
+      const result=await source.fingerprint(artifact);
+      if (!result.pinned) { restoreAfterFingerprint?.(); restoreAfterFingerprint=undefined; }
+      return result;
+    }, async acquire(request: Parameters<typeof source.acquire>[0]) {
       calls++;
       const acquired = await source.acquire(request);
       if (!dropReceipt) return acquired;
@@ -27,7 +33,8 @@ test("withdrawal-live, complete-coverage and provider-unavailable", async (t) =>
       return { ...acquired, observations: [sameInputAndOutcome, ...rest] } as AcquisitionResult;
     } };
   } } });
-  const { createUnvibe, nodeBuildDigest } = await import("@archeonis/unvibe-verification");
+  const { createUnvibe, nodeBuildDigest, pinnedArtifact, buildVerificationPlan, executeVerificationPlan, readVerificationState,
+    refinement: bindRefinement, source, specification } = await import("@archeonis/unvibe-verification");
   const root = await mkdtemp(join(tmpdir(), "unvibe-withdrawal-"));
   t.after(() => rm(root, {recursive: true, force: true}));
   const ts = `export async function withdraw(balance: bigint, amount: bigint): Promise<bigint> { return balance-amount; }
@@ -42,7 +49,7 @@ export function mixedKind(balance: bigint, amount: bigint, shouldThrow: boolean)
   const files = { source: [{path: "withdraw.ts", digest: hash(ts)}], output: [{path: "withdraw.mjs", digest: hash(js)}],
     targets: {withdraw: "withdraw.mjs", mixed: "withdraw.mjs", wrong: "withdraw.mjs", partitioned: "withdraw.mjs", throws: "withdraw.mjs", throwsValue: "withdraw.mjs", mixedKind: "withdraw.mjs"} };
   const artifact = { locator: "withdraw.ts", revision: "test", contentDigest: nodeBuildDigest(files) };
-  let replaceObserver = false, changeOutcome = false;
+  let replaceObserver = false, changeOutcome = false, driftDuringObservation = false;
   let exceptionMessage: string | number = "withdrawal rejected";
   const adapter: NodeObservationAdapter = {
     id: "withdrawal", digest: "withdrawal-fixture", arguments(input) {
@@ -55,6 +62,11 @@ export function mixedKind(balance: bigint, amount: bigint, shouldThrow: boolean)
       return [input.fields.balance, input.fields.amount, exceptionMessage];
     },
     observe(input, result) {
+      if (driftDuringObservation) {
+        driftDuringObservation=false;
+        writeFileSync(join(root,"withdraw.mjs"),js+"\n// transient drift");
+        restoreAfterFingerprint=()=>writeFileSync(join(root,"withdraw.mjs"),js);
+      }
       assert.ok(input instanceof RecordPoint);
       if (changeOutcome && result.kind === "target-threw") {
         const {balance, amount} = input.fields;
@@ -112,7 +124,7 @@ export function mixedKind(balance: bigint, amount: bigint, shouldThrow: boolean)
   const uv = createUnvibe({node: {mode: "trusted-local", builds: [{root, artifact, ...files}], adapters: [adapter, omit, operationAdapter, collapse]},
     policies: [{policy, coverage: completeness}, {policy: none}, {policy: nondeterministic, coverage: missingOutcome},
       ...enumerated.map((policy)=>({policy,coverage:enumeration(policy.digest)}))] });
-  const model = await uv.load({ roots: [{ id: "main.uv", text: `import "./refinement.uv" import "./operation.uv"
+  const modelText = `import "./refinement.uv" import "./operation.uv"
 module M requires Refinement.* Operation.* end requires
   type Step = product balance:Int,amount:Int,result:balance-amount end product end type
   type Return = product balance:Int,amount:Int,result:Int end product end type
@@ -126,10 +138,14 @@ module M requires Refinement.* Operation.* end requires
   type Exact = record domain:set[record balance:8,amount:1 end record,record balance:8,amount:2 end record],
     outcomes:set[record first:record balance:8,amount:1 end record,second:7 end record,
       record first:record balance:8,amount:2 end record,second:6 end record] end record end type
-end module` }], resolver: {
-    async byPath(_, path) { return {id: path.slice(2), text: await readFile(new URL(import.meta.resolve(`@archeonis/unvibe-language/stdlib/${path.slice(2)}`)), "utf8")}; },
-    async byModule() { return []; },
-  } });
+end module`;
+  await mkdir(join(root,"refinements"));
+  await writeFile(join(root,"refinements/main.refinement.ts"),"export default {};");
+  await writeFile(join(root,"main.uv"),modelText);
+  for (const file of ["refinement.uv","operation.uv","collection.uv","relation.uv"]) {
+    await writeFile(join(root,file),await readFile(new URL(import.meta.resolve(`@archeonis/unvibe-language/stdlib/${file}`))));
+  }
+  const model = await uv.load({projectRoot:root,specification:"main.uv"});
   assert.equal(model.status, "loaded");
   const ref = (name: string) => ({ model: model.model.digest, symbol: {module: "M", name}, arguments: [] });
   const register = (target: string, a = adapter) => uv.refinement({ id: `${target}:${a.id}`, abstract: {kind: "model", descriptor: ref("Step")},
@@ -141,6 +157,63 @@ end module` }], resolver: {
   assert.equal(calls, 0, "Registration must not invoke the installed acquisition path");
   const sample = (inputs: readonly RecordPoint[]) => ({kind: "sample", inputs} as const);
   const complete = (inputs: readonly RecordPoint[]) => ({kind: "complete-finite", inputs, scope} as const);
+  const wrongTarget=register("wrong"), partitioned=register("partitioned");
+  const unified = (registration:typeof good, plan:ReturnType<typeof sample>|ReturnType<typeof complete>,
+      selectedPolicy=policy, target=registration.declaration.concrete.kind === "artifact" ? registration.declaration.concrete.adapter.target : "withdraw") =>
+    ()=>buildVerificationPlan({projectRoot:root,loadBindings:async()=>({pinned:bindRefinement(
+      specification("../main.uv").claim("Refinement.ActualIncluded"),source("../withdraw.ts",{kind:"pinned",export:target}),
+      {verifiers:{run:pinnedArtifact({runtime:uv,registration,request:{plan,policy:selectedPolicy}})}},
+    )})});
+  for (const [registration,plan,selectedPolicy,verdict,basis,status] of [
+    [good,sample(inputs),policy,"inconclusive","empirical","not-falsified"],
+    [good,complete(inputs),policy,"passed","exhaustive","verified"],
+    [partitioned,complete(inputs),policy,"passed","exhaustive","verified"],
+    [wrongTarget,complete(inputs),policy,"refuted","empirical","refuted"],
+    [good,complete(inputs.slice(0,1)),policy,"inconclusive","none","incomplete"],
+    [good,complete(inputs),nondeterministic,"inconclusive","none","incomplete"],
+    [good,sample(inputs),{...policy,verifierDigest:"untrusted"},"invalid","none","invalid"],
+    [mixed,sample(inputs.slice(1)),policy,"execution-fault","none","execution-fault"],
+  ] as const) {
+    const build=unified(registration,plan,selectedPolicy);
+    const before=calls;
+    await readVerificationState(await build());
+    assert.equal(calls,before,"listing does not acquire an artifact");
+    const [row]=await executeVerificationPlan({plan:build});
+    assert.deepEqual([row.freshness,row.result?.verdict,row.result?.basis],["current",verdict,basis]);
+    const detail=row.result?.detail as {status:string;evidence?:{receipts:string[];observations:{input:string;concrete:string}[]}};
+    assert.equal(detail.status,status);
+    if (status === "verified") {
+      const expected=await uv.verify(registration,{plan,policy:selectedPolicy});
+      assert.deepEqual(detail.evidence?.receipts,expected.evidence?.receipts);
+      assert.equal(detail.evidence?.receipts.length,2);
+      assert.deepEqual(detail.evidence?.observations.map(({input})=>input),inputs.map(encodePoint));
+      const target=registration.declaration.concrete;
+      assert.equal(target.kind,"artifact");
+      const wire=(fields:readonly (readonly [string,bigint])[])=>JSON.stringify(["unvibe-point-v1",["record",fields.map(([name,value])=>[name,["int",String(value)]])]]);
+      assert.deepEqual(detail.evidence?.receipts,[1n,2n].map((amount,index)=>{
+        const result=8n-amount, input=wire([["amount",amount],["balance",8n]]);
+        const rawDigest=createHash("sha256").update(serialize(["returned",{payload:result,errors:[],nullRecords:[]}])).digest("hex");
+        const concrete=wire([["amount",amount],["balance",8n],["result",result]]);
+        return `unvibe-node-receipt-v1:${hash(JSON.stringify([artifact.locator,artifact.revision,artifact.contentDigest,adapter.id,
+          adapter.digest,target.adapter.target,process.version,index,input,"returned",rawDigest,concrete]))}`;
+      }));
+    }
+  }
+  const beforeMismatch=calls;
+  const [mismatched]=await executeVerificationPlan({plan:unified(good,complete(inputs),policy,"wrong")});
+  assert.equal(mismatched.result?.verdict,"invalid");
+  assert.equal(calls,beforeMismatch);
+  const pinned=unified(good,complete(inputs)), lock=join(root,"unvibe-verification.lock.json");
+  await executeVerificationPlan({plan:pinned});
+  dropReceipt=true;
+  try { assert.equal((await executeVerificationPlan({plan:pinned}))[0].result?.verdict,"invalid"); }
+  finally { dropReceipt=false; }
+  await executeVerificationPlan({plan:pinned});
+  const before=await readFile(lock);
+  driftDuringObservation=true;
+  await assert.rejects(executeVerificationPlan({plan:pinned}),/changed during verification/);
+  assert.equal(await readFile(join(root,"withdraw.mjs"),"utf8"),js);
+  assert.deepEqual(await readFile(lock),before);
   const empirical = await uv.verify(good, {plan: sample(inputs), policy});
   assert.equal(empirical.status, "not-falsified");
   assert.equal(empirical.evidence.receipts.length, 2);
@@ -150,7 +223,7 @@ end module` }], resolver: {
   assert.deepEqual(wrong.counterexample, recordPoint({...inputs[0].fields, result: 9n}));
   assert.equal(wrong.coverage.missing.length, 1);
   assert.equal(wrong.coverage.attempted.length, 2);
-  const wrongTarget = register("wrong"), completeWrong = {plan:complete(inputs),policy};
+  const completeWrong = {plan:complete(inputs),policy};
   const baselineWrong = await uv.verify(wrongTarget,completeWrong);
   assert.equal(baselineWrong.status,"refuted");
   replaceObserver = true;
@@ -220,7 +293,6 @@ end module` }], resolver: {
     assert.equal(calls, before + 1);
     assert.deepEqual(missingReceipt, {status: "invalid", reason: "Missing required observation receipt"});
   } finally { dropReceipt = false; }
-  const partitioned = register("partitioned");
   assert.equal((await uv.verify(partitioned,{plan:complete(inputs),policy})).status,"verified");
   const outside = input(3n);
   assert.equal((await uv.verify(partitioned,{plan:sample([outside]),policy})).status,"refuted");
