@@ -50,7 +50,7 @@ function endpoint(value:string):string {
 }
 function chatModel(value:unknown):ChatModel {
   const model = value as Partial<ChatModel> | undefined;
-  if (!model || !model.provider || !model.id || !model.api || !model.baseUrl || !model.input?.includes("text") ||
+  if (!model || !model.provider || !model.id || !model.api || model.api === "pi-virtual" || !model.baseUrl || !model.input?.includes("text") ||
       !Number.isSafeInteger(model.contextWindow) || !Number.isSafeInteger(model.maxTokens) || model.contextWindow! < 1 || model.maxTokens! < 1) {
     throw new TypeError("Expected a concrete Pi catalog chat model");
   }

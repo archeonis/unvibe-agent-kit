@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, writeFile, rm, stat, symlink } from "node:fs/promises";
+import fs, { mkdtemp, mkdir, readFile, writeFile, rm, stat, symlink } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -119,6 +120,49 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
   await rm(join(root,material)); await symlink(join(outside,"file.md"),join(root,material));
   before=calls;
   assert.equal((await run()).result.verdict,"inconclusive"); assert.equal(calls,before);
+});
+
+test("T09-08: persisted oversized material is not read and does not block a sibling check",async(t)=>{
+  const root=await mkdtemp(join(tmpdir(),"uv-judge-budget-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await mkdir(join(root,"refinements"));
+  await writeFile(join(root,"refinements/judge.refinement.ts"),"export default {};");
+  await writeFile(join(root,"main.uv"),`module Docs
+    type C = product id:String,requirement:String end product end type
+    type Rule:point List(C) = [record id:"behavior",requirement:"Describe rejection." end record] end type end module`);
+  const path=join(root,"oversized.md");
+  await writeFile(path,"x".repeat(32_768));
+  let calls=0, reads=0, opens=0;
+  const check=llmJudge({provider:{identity:{id:"fixture",model:"fake",version:"1"},async judge(){calls++;return answer();}},materials:["oversized.md"],maxBytes:64});
+  const plan=()=>buildVerificationPlan({projectRoot:root,loadBindings:async()=>({assessment:specificationObligation(specification("../main.uv").claim("Docs.Rule"),{
+    verifiers:{judge:check,sibling:{descriptor:{id:"fixture",version:"1",inputs:[],capabilities:[{target:"specification",bases:["qualitative"]}]},
+      verify(){return {verdict:"passed",basis:"qualitative"};}}},
+  })})});
+  const open=fs.open, read=fs.readFile;
+  const readFileMock=t.mock.method(fs,"readFile",async(...args:Parameters<typeof read>)=>{
+    assert.notEqual(args[0],path,"state must not read the entire material");
+    return Reflect.apply(read,fs,args);
+  });
+  const openMock=t.mock.method(fs,"open",async(...args:Parameters<typeof open>)=>{
+    const handle=await Reflect.apply(open,fs,args) as Awaited<ReturnType<typeof open>>;
+    if (args[0]===path) {
+      opens++;
+      const original=handle.read.bind(handle);
+      handle.read=((...args:unknown[])=>{reads++;return Reflect.apply(original,handle,args);}) as typeof handle.read;
+    }
+    return handle;
+  });
+  syncBuiltinESMExports();
+  try {
+    const [a,b]=await readVerificationState(await plan());
+    assert.equal(a.freshness,"not-run");
+    const [failed]=await executeVerificationPlan({plan,checkIds:[a.id]});
+    assert.deepEqual([failed.result?.verdict,failed.result?.basis],["inconclusive","none"]);
+    const [same,passed]=await executeVerificationPlan({plan,checkIds:[b.id]});
+    assert.deepEqual(same,failed);
+    assert.equal(passed.result?.verdict,"passed");
+    assert.ok(opens>0); assert.equal(reads,0); assert.equal(calls,0);
+  } finally { openMock.mock.restore();readFileMock.mock.restore();syncBuiltinESMExports(); }
 });
 
 test("Pi judge opens bounded, fresh, tool-free sessions only after authorization",async()=>{
@@ -244,9 +288,26 @@ test("T09-01/02/07: the installed Pi session gates the effective offline transpo
   }});
   assert.deepEqual(await judge.judge(request),answer());
   assert.deepEqual(sends,[endpoint]);
+  await mkdir(join(root,"refinements"));
+  await writeFile(join(root,"refinements/judge.refinement.ts"),"export default {};");
+  await writeFile(join(root,"readme.md"),"Reports rejection.");
+  await writeFile(join(root,"main.uv"),`module Docs
+    type C = product id:String,requirement:String end product end type
+    type Rule:point List(C) = [record id:"behavior",requirement:"Check it" end record] end type end module`);
+  const persisted=(configured=selected)=>()=>buildVerificationPlan({projectRoot:root,loadBindings:async()=>({assessment:specificationObligation(
+    specification("../main.uv").claim("Docs.Rule"),{verifiers:{judge:llmJudge({materials:["readme.md"],provider:piJudge({model:configured,runtime,
+      revision:"offline-fixture",authorize:()=>true})})}},
+  )})});
+  const plan=persisted();
+  const [approved]=await executeVerificationPlan({plan});
+  assert.deepEqual([approved.freshness,approved.result?.verdict,approved.result?.basis],["current","passed","qualitative"]);
+  assert.deepEqual((approved.result?.detail as {provider:unknown}).provider,judge.identity);
+  assert.equal((await readVerificationState(await persisted({...selected,endpoint:"https://another.invalid/v1"})()))[0].freshness,"stale");
   for(const reason of ["error","aborted","length"]) {
     stopReason=reason;
-    assert.deepEqual(await judge.judge(request),{status:"insufficient"},reason);
+    const [result]=await executeVerificationPlan({plan});
+    assert.deepEqual([result.result?.verdict,result.result?.basis],["inconclusive","none"],reason);
+    assert.deepEqual(await readVerificationState(await plan()),[result]);
   }
   stopReason="stop";
   const before=sends.length;
@@ -261,6 +322,13 @@ test("T09-01/02/07: the installed Pi session gates the effective offline transpo
   const excessive="a".repeat(262145);
   assert.deepEqual(await bounded.judge({...large,materials:[{id:"large.md",digest:sha(excessive),text:excessive}]}),{status:"insufficient"});
   assert.equal(readTurn,2);
-  assert.throws(()=>piJudge({model:{...selected,id:"virtual-or-unknown"},runtime,revision:"offline",authorize:()=>true}),/catalog/);
+  let routed=0;
+  runtime.registerVirtualModel({provider:model.provider,id:"fixture-route",name:"Fixture route",route(){
+    routed++;
+    return {model:runtime.getPhysicalModel("anthropic","claude-sonnet-4-6")!,thinkingLevel:"off"};
+  }});
+  assert.throws(()=>piJudge({model:{...selected,id:"fixture-route"},runtime,revision:"offline",authorize:()=>true}),/catalog/);
+  assert.equal(routed,0);
+  assert.equal(readTurn,2);
   assert.throws(()=>piJudge({model:selected,runtime:{getPhysicalModel:()=>model},revision:"offline",authorize:()=>true}),/configuration/);
 });
