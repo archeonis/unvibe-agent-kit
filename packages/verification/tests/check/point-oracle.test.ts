@@ -44,14 +44,15 @@ test("point oracle matches selected contracts for captured recursive premises", 
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-oracle-premises-"));
   t.after(() => rm(projectRoot, {recursive:true,force:true}));
   const specification = "model.uv";
-  for (const base of [1n,0n]) {
-    await writeFile(join(projectRoot,specification), `module Model
+  const source = (base: bigint) => `module Model
       type Chain=recursive X . sum End:Unit, Next:X end sum end type
       type Count(n:Chain):point Restricted(Int,i=>i>0) = match n
         case End then ${base} end case case Next(tail) then 1+Count(tail) end case end match end type
       type Capture(n:Chain)=Quote(Restricted(Int,i=>i=Count(n))) end type
       type Identity(q:U₀,i:El(q)):point El(q)=i end type
-    end module`);
+    end module`;
+  for (const base of [1n,0n]) {
+    await writeFile(join(projectRoot,specification), source(base));
     const spec = await loadSpecification({projectRoot,specification});
     const formed = compileDeclaration(spec, '["Model","Capture"]');
     assert.equal(formed.kind,"formed");
@@ -67,6 +68,10 @@ test("point oracle matches selected contracts for captured recursive premises", 
     } else {
       assert.equal(selected.status,"verified");
       assert.deepEqual(oracle.judge(args,base+1n),{ok:true});
+      await writeFile(join(projectRoot,specification), source(0n).replaceAll("Count(", "NewCount("));
+      const revisedOracle = await createPointOracle({projectRoot,specification,declaration});
+      assert.throws(() => revisedOracle.judge(args,2n),(error) => error instanceof OracleError &&
+        error.details?.diagnostic.kind === "incomplete" && /Stale point annotation prerequisite/.test(error.message));
     }
   }
 });

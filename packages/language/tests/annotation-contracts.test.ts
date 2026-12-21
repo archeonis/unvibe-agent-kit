@@ -98,6 +98,19 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
     assert.equal(verifySelection(source, {target:"M.Identity",judgment:"point-contract",args,scope}).status,
       expected === "contract" ? "verified" : "incomplete");
   }
+  const oldQuote = capture(spec);
+  for (const revisedText of [source(false).replaceAll("Recursive(", "Renamed("),
+    `module M type Identity(q:U₀,i:El(q)):point El(q) = i end type end module`]) {
+    await writeFile(join(projectRoot, specification), revisedText);
+    const revised = await loadSpecification({projectRoot, specification});
+    const args = [oldQuote, 2n];
+    const identity = compileDeclaration(revised, '["M","Identity"]', undefined, scope);
+    assert.equal(identity.kind, "formed");
+    const contract = identity.verifyAnnotation(args);
+    assert.equal(contract.kind, "incomplete");
+    assert.match(contract.reason, /Stale point annotation prerequisite/);
+    assert.equal(verifySelection(revised, {target:"M.Identity",judgment:"point-contract",args,scope}).status, "incomplete");
+  }
   const compiled = compileDeclaration(updated, '["M","Recursive"]');
   assert.equal(compiled.kind, "formed");
   assert.deepEqual(compiled.point([chain]), { kind: "point", value: 1n });
