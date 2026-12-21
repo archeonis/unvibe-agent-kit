@@ -15,8 +15,12 @@ type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bou
 // Deferred bindings exist only during conditional descriptor inspection.
 // Ordinary evaluation and admission still populate the environment eagerly.
 const decodeStep = Symbol("decode-type-code");
-const payloadStep = Symbol("variant-payload");
-type InspectionPath = readonly (string | typeof decodeStep | typeof payloadStep | { index: Point })[];
+type PayloadStep = Readonly<{ tag: string }>;
+type InspectionPath = readonly (string | typeof decodeStep | PayloadStep | { index: Point })[];
+// An exclusion is valid only for the specific projection that requested it.
+class OtherVariantTag {
+  constructor(readonly step: PayloadStep) {}
+}
 type InspectedBinding = { inspect(path: InspectionPath): Descriptor };
 type Env = ReadonlyMap<string, Descriptor | InspectedBinding>;
 // These bounds describe an evaluated descriptor, not the members of a domain.
@@ -920,8 +924,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const decoded = value.kind === "point" && value.value instanceof QuotedPoint && quotedDescriptors.get(value.value);
         if (!decoded) throw notStatic;
         value = decoded.descriptor;
-      } else if (label === payloadStep) {
+      } else if (typeof label === "object" && "tag" in label) {
         if (value.kind !== "point" || !(value.value instanceof VariantPoint)) throw notStatic;
+        if (value.value.tag !== label.tag) throw new OtherVariantTag(label);
         value = point(value.value.payload);
       } else if (typeof label === "object") {
         if (value.kind !== "point") throw notStatic;
@@ -937,6 +942,23 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       }
     }
     return value;
+  }
+  function sharedInspection(alternatives: Iterable<() => Descriptor>, path: InspectionPath): Descriptor {
+    let common: Extract<Descriptor, {kind: "point"}> | undefined;
+    let excluded: OtherVariantTag | undefined;
+    for (const inspect of alternatives) {
+      let result: Descriptor;
+      try { result = inspect(); }
+      catch (error) {
+        if (!(error instanceof OtherVariantTag) || !path.includes(error.step)) throw error;
+        excluded = error;
+        continue;
+      }
+      if (result.kind !== "point" || (common && !pointsEqual(common.value, result.value))) throw notStatic;
+      common = result;
+    }
+    if (!common) throw excluded ?? notStatic;
+    return common;
   }
   function inspectAt(value: Plan, env: Env, path: InspectionPath): Descriptor {
     return charge(undefined, () => value.inspectPath ? value.inspectPath(env, path) : projectDescriptor(value.evaluate(env), path));
@@ -1097,9 +1119,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
               try { branch = member(unit, test.evaluate(env)) ? yes : no; }
               catch (error) {
                 if (error !== notStatic) throw error;
-                const left = inspectAt(yes, env, path), right = inspectAt(no, env, path);
-                if (left.kind === "point" && right.kind === "point" && pointsEqual(left.value, right.value)) return left;
-                throw notStatic;
+                return sharedInspection([() => inspectAt(yes, env, path), () => inspectAt(no, env, path)], path);
               }
               return inspectAt(branch, env, path);
             } };
@@ -1148,7 +1168,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const map = compositeRank(plan(node, "Map", true, true, (env) => point(new MapPoint(entries.map(({ k, v }) =>
             [actual(node, k.evaluate(env)), actual(node, v.evaluate(env))]))), items, undefined, keys), entries.flatMap(({k,v}) => [k,v]), {element: commonRank(entries.map(({v}) => v.rank)), keys: keyRanks});
           return { ...map, inspectPath: (env, path) => {
-            if (typeof path[0] !== "object") return projectDescriptor(map.evaluate(env), path);
+            if (typeof path[0] !== "object" || !("index" in path[0])) return projectDescriptor(map.evaluate(env), path);
             for (const {k,v} of entries) {
               let key: Point;
               try { key = actual(node, inspectAt(k, env, [])); }
@@ -1169,7 +1189,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
               ...(sort === "List" ? {length: items.length, positions: labeledRanks(items.entries())} : {})});
           if (sort === "Set") return collection;
           return { ...collection, inspectPath: (env, path) => {
-            if (typeof path[0] !== "object") return projectDescriptor(collection.evaluate(env), path);
+            if (typeof path[0] !== "object" || !("index" in path[0])) return projectDescriptor(collection.evaluate(env), path);
             const index = path[0].index;
             if (typeof index !== "bigint" || index < 0n || index >= BigInt(items.length)) throw notStatic;
             return inspectAt(items[Number(index)], env, path.slice(1));
@@ -1281,8 +1301,12 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       checkLabel?.(env);
       return point(new VariantPoint(tag, actual(node, payload.evaluate(env))));
     }, undefined, new Map([[tag, payload]])), [payload], {cases: new Map([[tag, payload.rank]])});
-    return { ...variant, inspectPath: (env, path) => path[0] === payloadStep
-      ? inspectAt(payload, env, path.slice(1)) : projectDescriptor(variant.evaluate(env), path) };
+    return { ...variant, inspectPath: (env, path) => {
+      const step = path[0];
+      if (typeof step !== "object" || !("tag" in step)) return projectDescriptor(variant.evaluate(env), path);
+      if (step.tag !== tag) throw new OtherVariantTag(step);
+      return inspectAt(payload, env, path.slice(1));
+    } };
   }
   function match(node: Extract<Expression, { kind: "match" }>, scope: ReadonlyMap<string, Plan>, expected?: Shape): Plan {
     const subject = form(node.subject, scope);
@@ -1298,7 +1322,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     const bodies = [...branches.values()].map(({ body }) => body);
     const shape = bodies.reduce<Shape>(alternatives, { bound: "Never" });
     const cases = subject.rank?.cases;
-    const reachable = cases ? [...branches].filter(([tag]) => cases.has(tag)).map(([, branch]) => branch) : [...branches.values()];
+    const reachable = [...branches].filter(([tag]) => !cases || cases.has(tag));
     function select(value: Point, env: Env) {
       if (!(value instanceof VariantPoint)) return invalid(node.subject, "Expected a variant point");
       const branch = branches.get(value.tag);
@@ -1309,25 +1333,24 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const {body, local} = select(actual(node.subject, subject.evaluate(env)), env);
       return body.evaluate(local);
     }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts),
-      staticString: shape.staticString, rank: commonRank(reachable.map(({body}) => body.rank)),
+      staticString: shape.staticString, rank: commonRank(reachable.map(([, {body}]) => body.rank)),
       inspectPath: (env, path) => {
         let value: Point;
         try { value = actual(node.subject, inspectAt(subject, env, [])); }
         catch (error) {
           if (error !== notStatic) throw error;
-          // If the subject is unknown, only keep results shared by all
-          // reachable arms. A payload projection may still be invariant even
-          // when another part of the payload needs a carrier.
-          let common: Extract<Descriptor, {kind: "point"}> | undefined;
-          for (const {body, payload} of reachable) {
+          // Join the arm results, not the unconditioned payloads. Each binder
+          // sees only the subject alternatives tagged for its own arm.
+          return sharedInspection(reachable.map(([tag, {body, payload}]) => () => {
             const local = new Map(env);
-            if (payload) local.set(payload.name, { inspect: (path) => inspectAt(subject, env, [payloadStep, ...path]) });
-            const result = inspectAt(body, local, path);
-            if (result.kind !== "point" || (common && !pointsEqual(common.value, result.value))) throw notStatic;
-            common = result;
-          }
-          if (!common) throw notStatic;
-          return common;
+            const step: PayloadStep = {tag};
+            if (payload) local.set(payload.name, { inspect: (path) => inspectAt(subject, env, [step, ...path]) });
+            try { return inspectAt(body, local, path); }
+            catch (error) {
+              if (error instanceof OtherVariantTag && error.step === step) throw notStatic;
+              throw error;
+            }
+          }), path);
         }
         const {body, local} = select(value, env);
         return inspectAt(body, local, path);
@@ -1501,7 +1524,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           ])), element), [left, right], {element: commonRank([left.rank?.element, right.rank?.element]), positions,
             length: leftLength === undefined || rightLength === undefined ? undefined : leftLength + rightLength});
           return { ...concatenated, inspectPath: (env, path) => {
-            if (typeof path[0] !== "object") return projectDescriptor(concatenated.evaluate(env), path);
+            if (typeof path[0] !== "object" || !("index" in path[0])) return projectDescriptor(concatenated.evaluate(env), path);
             const index = path[0].index;
             if (typeof index !== "bigint" || index < 0n) throw notStatic;
             const split = BigInt(leftLength ?? collection(node, left.evaluate(env)).items.length);

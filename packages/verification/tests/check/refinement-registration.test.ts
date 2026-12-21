@@ -50,6 +50,17 @@ module M requires Refinement.* Operation.* end requires
   type ChangingPayload(n:Int) =
     match Variant("Box",record endpoint:if n in Members(Int) then Left else WrongLeft,other:0 end record)
       case Box(x) then record abstract:x.endpoint,concrete:Right,H:M.Record.H,G:M.Record.G end record end case end match end type
+  type TagCorrelated(n:Int) =
+    let t=if n in Members(Int) then Variant("L",Left) else Variant("R",Right) in
+    match t
+      case L(x) then record abstract:x,concrete:Right,H:M.Record.H,G:M.Record.G end record end case
+      case R(y) then record abstract:Left,concrete:y,H:M.Record.H,G:M.Record.G end record end case end match end type
+  type TagCorrelatedDecoded(n:Int) =
+    let t=El(if n in Members(Int) then Quote(Variant("L",record endpoint:Left,extra:0 end record))
+      else Quote(Variant("R",record endpoint:Right,extra:1 end record))) in
+    match t
+      case L(x) then record abstract:x.endpoint,concrete:Right,H:M.Record.H,G:M.Record.G end record end case
+      case R(y) then record abstract:Left,concrete:y.endpoint,H:M.Record.H,G:M.Record.G end record end case end match end type
   type IndexedRecord(n:Int) = [PartialRecord(n)][0] end type
   type ConcatenatedRecord(n:Int) = ([Record] ++ [PartialRecord(n)])[1] end type
   type KeyedRecord(n:Int) = let cases=map "fixed"->PartialRecord(n),"other"->Record end map in cases["fixed"] end type
@@ -159,7 +170,7 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   assert.equal(uv.instantiate(carrierDependent,[],{carrier:setPoint([1n])}).args.length,5);
   const partial = (id: string, witness: string, endpoint: string) => uv.refinement({id,abstract:{kind:"model",descriptor:ref(endpoint)},concrete,
     claim:{...claim,arguments:[...claim.arguments.slice(0,4),{kind:"model-point",descriptor:ref(witness,[1n])}]},evidenceSlots:[]});
-  for (const witness of ["PartialRecord", "PartialCall", "JoinedRecord", "NestedAlias", "QuotedPartial", "ConstantMatch", "MatchedRecord", "JoinedMatch", "PartialPayload", "JoinedPayload", "IndexedRecord", "ConcatenatedRecord", "KeyedRecord", "DeepPartial"]) {
+  for (const witness of ["PartialRecord", "PartialCall", "JoinedRecord", "NestedAlias", "QuotedPartial", "ConstantMatch", "MatchedRecord", "JoinedMatch", "PartialPayload", "JoinedPayload", "TagCorrelated", "TagCorrelatedDecoded", "IndexedRecord", "ConcatenatedRecord", "KeyedRecord", "DeepPartial"]) {
     assert.throws(() => partial(`wrong-${witness}`,witness,"WrongLeft"), {status:"invalid", code:"correspondence"});
   }
   assert.throws(() => partial("non-point-endpoint","PartialRecord","A"), {status:"invalid", code:"shape"});
@@ -173,8 +184,10 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   const partialMatch = partial("partial-match","MatchedRecord","Left");
   assert.ok(partialMatch.obligations.some(({kind})=>kind==="claim-admission"));
   assert.equal(uv.instantiate(partialMatch,[],{carrier:setPoint([1n])}).args.length,5);
-  const matchingPayload = partial("matching-payload", "PartialPayload", "Left");
-  for (const value of [1n, 2n]) assert.equal(uv.instantiate(matchingPayload, [], {carrier:setPoint([value])}).args.length, 5);
+  for (const witness of ["PartialPayload", "TagCorrelated", "TagCorrelatedDecoded"]) {
+    const matchingPayload = partial(`matching-${witness}`, witness, "Left");
+    for (const value of [1n, 2n]) assert.equal(uv.instantiate(matchingPayload, [], {carrier:setPoint([value])}).args.length, 5);
+  }
   for (const witness of ["CarrierWitness", "ChangingPayload"]) {
     const carrierWitness = partial(`carrier-${witness}`,witness,"Left");
     assert.ok(carrierWitness.obligations.some(({kind,endpoint})=>kind==="endpoint-correspondence" && endpoint==="abstract"));
