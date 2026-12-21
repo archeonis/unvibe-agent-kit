@@ -31,6 +31,8 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
   let plan: VerificationPlan = ordinaryPlan, sourceChange = "", endpoint = "Abstract";
   let adapterRevision = "one", verifierRevision = "one", policyRevision = "one", assumptions = ["fixture"], coverageRevision = "one", authorityNote = "finite catalog";
   let revision = "build one", mutateDuringObservation = false, observedBias = 0n;
+  let transientCoverage = false;
+  const coverageCalls: ("A" | "B")[] = [];
   const create = async (id: string) => {
     const changing = id === "affected";
     const inventory = {source: [{path:`${id}.ts`,digest:hash(source)}], output: [{path:`${id}.mjs`,digest:hash(js)}], targets: {invoke:`${id}.mjs`}};
@@ -43,7 +45,11 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
         if (changing && mutateDuringObservation) writeFileSync(join(root, `${id}.ts`), `${source}\n// mid-run drift`);
         assert.equal(outcome.kind, "returned"); assert.equal(typeof outcome.value, "bigint"); return outcome.value + (changing ? observedBias : 0n);
       } }]}, policies: [{policy, assumptions: changing ? assumptions : ["fixed"], coverage: {
-        id, digest: changing ? coverageRevision : "fixed", analyze: (): CoverageBasis => ({inputs: required, outcomes: {kind:"deterministic"}, justification: changing ? authorityNote : "fixed"}),
+        id, digest: changing ? coverageRevision : "fixed", analyze: (): CoverageBasis => {
+          const narrow = changing && transientCoverage && [1,2].includes(coverageCalls.length);
+          if (changing && transientCoverage) coverageCalls.push(narrow ? "B" : "A");
+          return {inputs:narrow ? required.slice(0,1) : required,outcomes:{kind:"deterministic"},justification:changing ? authorityNote : "fixed"};
+        },
       }}]});
     const loaded = await runtime.load({ roots: [{ id: "model.uv", text: `import "./refinement.uv"
 module Fixture requires Refinement.* end requires
@@ -102,6 +108,15 @@ end module ${changing ? sourceChange : ""}`}], resolver });
   await drift(() => {coverageRevision="two";}, () => {coverageRevision="one";}, "verifier");
   await drift(() => {authorityNote="different basis";}, () => {authorityNote="finite catalog";}, "verifier");
   await drift(() => writeFile(join(root,"affected.evidence.mjs"), "// changed verifier"), () => writeFile(join(root,"affected.evidence.mjs"), "// pinned verification input"), "verifier");
+  plan = {...ordinaryPlan,inputs:[1n]};
+  const stable = await create("affected");
+  assert.equal((await stable.runtime.verify(stable.refinement,stable.request)).status,"incomplete");
+  transientCoverage = true;
+  try {
+    await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation; lock not updated/);
+    assert.deepEqual(coverageCalls.slice(0,3),["A","B","B"]);
+    assert.equal(await readFile(lock,"utf8"),before);
+  } finally { transientCoverage = false; plan = ordinaryPlan; }
   mutateDuringObservation = true;
   await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation/);
   mutateDuringObservation = false;

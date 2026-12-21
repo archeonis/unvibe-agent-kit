@@ -10,6 +10,10 @@ import { expandTrackedPaths } from "../core/tracked-paths.ts";
 
 import { encode, fields, outcomes, readLock, writeLock, type Inputs, type RecordEntry, type RefinementRecord } from "./lock.ts";
 
+class ArtifactSnapshotDrift extends Error {
+  constructor() { super("Tracked inputs changed during evaluation; lock not updated"); }
+}
+
 const reasoningBinding = "reasoning";
 const hash = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const key = (...parts: string[]) => JSON.stringify(parts);
@@ -135,11 +139,16 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
             const snapshot = await runtime.snapshot(refinement, request);
             const inputs = {
               definition: hash(encode([definition, snapshot.definition])), subject: hash(encode([relationSubject, snapshot.subject])),
-              reference: hash(encode([reference, snapshot.reference])), verifier: hash(encode([filesDigest, snapshot.verifier])),
+              reference: hash(encode([reference, snapshot.reference])), verifier: hash(encode(["artifact-evidence-snapshot-v1", filesDigest, snapshot.verifier])),
             };
             bindings.push({ id: binding.id, key: key(relation.id, obligation.id, binding.id), inputs, artifact: async () => {
               const result = await runtime.verify(refinement, request);
               const { evidence } = result;
+              // Matching outer snapshots cannot rule out a temporary change
+              // in the basis used by the verifier itself.
+              if (evidence && fields.some((field) => evidence.inputs[field] !== snapshot[field])) {
+                throw new ArtifactSnapshotDrift();
+              }
               return { status: result.status, ...(result.status === "verified" ? { strength: result.strength } : {}), ...("reason" in result ? { reason: result.reason } : {}),
                 ...(evidence ? { digest: evidence.digest, reference: evidence.refinementDigest, policy: evidence.policyDigest,
                   completeness: result.coverage?.completenessEvidence, assumptions: evidence.assumptions, dependencies: evidence.dependencies,
@@ -241,7 +250,11 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
       for (const { bindings } of inventory) for (const { key, inputs, run, artifact } of bindings) {
         if (artifact) {
           let result: RefinementRecord;
-          try { result = await artifact(); } catch { result = { status: "execution-fault" }; }
+          try { result = await artifact(); }
+          catch (error) {
+            if (error instanceof ArtifactSnapshotDrift) throw error;
+            result = { status: "execution-fault" };
+          }
           const outcome = result.status === "verified" ? "passed" : result.status === "refuted" ? "violation" : "inconclusive";
           records[key] = { ...records[key], evaluation: { inputs, outcome, artifact: result } };
           continue;
