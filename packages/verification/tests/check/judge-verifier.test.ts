@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, writeFile, rm, stat, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { assessObligation, buildVerificationPlan, executeVerificationPlan, readVerificationState, runVerifier, specification, specificationObligation } from "@archeonis/unvibe-verification";
+import { llmJudge, type JudgeProvider, type JudgeRequest } from "@archeonis/unvibe-verification/judge";
+import { piJudge } from "@archeonis/unvibe-verification/pi-judge";
+
+const answer = (status:"accepted"|"rejected"="accepted",material="readme.md")=>({status,criteria:[{id:"behavior",verdict:status === "accepted" ? "met" : "unmet",
+  reason:"The supplied text addresses the named criterion.",references:[{material,quote:"Reports rejection."}]}]});
+
+test("judge assessment resolves a named rubric, validates citations and tracks model, material and rubric freshness",async(t)=>{
+  const root = await mkdtemp(join(tmpdir(),"uv-judge-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await mkdir(join(root,"refinements"));
+  await writeFile(join(root,"refinements/judge.refinement.ts"),"export default {};");
+  const material = "readme.md";
+  await writeFile(join(root,material),"Reports rejection.");
+  const rubric = (requirement:string)=>writeFile(join(root,"qualitative.uv"),`module Docs
+    type Criterion = product id:String,requirement:String end product end type
+    type Rejection:point List(Criterion) = [record id:"behavior",requirement:"${requirement}" end record] end type
+  end module`);
+  await rubric("Describe rejections.");
+  let response:unknown = answer(), calls = 0, version = "1", cap = 4096;
+  const provider = ():JudgeProvider=>({identity:{id:"fixture",model:"fake",version},async judge(request) {
+    calls++;
+    assert.deepEqual(request.materials.map(({id})=>id),[material]);
+    assert.equal(request.criteria[0].id,"behavior");
+    if (response instanceof Error) throw response;
+    return response;
+  }});
+  const plan = () => buildVerificationPlan({projectRoot:root,loadBindings:async()=>({assessment:specificationObligation(
+    specification("../qualitative.uv").claim("Docs.Rejection"),{verifiers:{judge:llmJudge({provider:provider(),materials:[material],maxBytes:cap})}}),
+  })});
+  const run = async()=>{
+    const {obligations:[binding]} = await plan();
+    const [check] = binding.verifiers;
+    const result = await runVerifier(binding,check,{projectRoot:root});
+    return {result,status:assessObligation(binding,new Map([[check.id,result]]))};
+  };
+  assert.equal((await run()).status,"accepted");
+  assert.equal((await run()).result.basis,"qualitative");
+  for (const [value,verdict] of [[answer("rejected"),"refuted"],[{status:"insufficient"},"inconclusive"],
+    [answer("accepted","unselected.md"),"invalid"],[{},"invalid"],[new Error("offline"),"execution-fault"]] as const) {
+    response = value;
+    assert.equal((await run()).result.verdict,verdict);
+  }
+  response = answer();
+  await executeVerificationPlan({plan});
+  for (const change of [()=>writeFile(join(root,material),"Reports rejection. Edited."),()=>rubric("Describe rejection handling."),()=>{version="2"}]) {
+    await change();
+    assert.equal((await readVerificationState(await plan()))[0].freshness,"stale");
+    await executeVerificationPlan({plan});
+  }
+  let before = calls;
+  cap = 2;
+  assert.equal((await run()).result.verdict,"inconclusive"); assert.equal(calls,before);
+  cap = 4096;
+  const outside = await mkdtemp(join(tmpdir(),"uv-judge-outside-"));
+  t.after(()=>rm(outside,{recursive:true,force:true}));
+  await writeFile(join(outside,"file.md"),"Reports rejection.");
+  await rm(join(root,material)); await symlink(join(outside,"file.md"),join(root,material));
+  before=calls;
+  assert.equal((await run()).result.verdict,"inconclusive"); assert.equal(calls,before);
+});
+
+test("Pi judge opens bounded, fresh, tool-free sessions only after authorization",async()=>{
+  const model = {provider:"fixture",id:"model"}, request:JudgeRequest = {claim:"Claim",criteria:[{id:"behavior",requirement:"Check it"}],
+    materials:[{id:"readme.md",digest:"fixture",text:"Reports rejection."}]};
+  let open = 0, dispose = 0;
+  let allow = false, foreignTool = false, hang = false, substitute = false;
+  const dirs:string[] = [];
+  const sdk = async()=>({SessionManager:{inMemory:()=>({inMemory:true})},SettingsManager:{inMemory:(value:unknown)=>value},createExtensionRuntime:()=>({}),
+    async createAgentSession(options:Record<string,unknown>) {
+      open++; dirs.push(String(options.cwd));
+      assert.deepEqual(options.tools,[]); assert.equal(options.noTools,"all");
+      const resources = options.resourceLoader as {getExtensions():{extensions:unknown[]};getAgentsFiles():{agentsFiles:unknown[]}};
+      assert.deepEqual(resources.getExtensions().extensions,[]); assert.deepEqual(resources.getAgentsFiles().agentsFiles,[]);
+      assert.deepEqual(options.sessionManager,{inMemory:true});
+      return {session:{model:substitute ? {...model,id:"different"} : model,getActiveToolNames:()=>foreignTool ? ["read"] : [],async prompt(prompt:string) {
+        assert.match(prompt,/Reports rejection/);
+        assert.doesNotMatch(prompt,/unselected\.md/);
+        if(hang) await new Promise<void>(()=>{});
+      }, getLastAssistantText:()=>JSON.stringify(answer()),dispose(){dispose++;}}};
+    },
+  });
+  const provider = piJudge({model,runtime:{},revision:"fixture",authorize:()=>allow,sdk,timeoutMs:100});
+  assert.deepEqual(await provider.judge(request),{status:"insufficient"}); assert.equal(open,0);
+  allow = true;
+  assert.deepEqual(await provider.judge(request),answer());
+  assert.deepEqual(await provider.judge(request),answer());
+  assert.equal(dispose,2); assert.notEqual(dirs[0],dirs[1]);
+  for (const cwd of dirs) await assert.rejects(stat(cwd),{code:"ENOENT"});
+  foreignTool = true;
+  await assert.rejects(provider.judge(request),/capabilities/);
+  foreignTool = false; substitute = true;
+  await assert.rejects(provider.judge(request),/model/);
+  substitute = false; hang = true;
+  await assert.rejects(provider.judge(request),/deadline/);
+  assert.equal(dispose,5);
+  await assert.rejects(stat(dirs[4]),{code:"ENOENT"});
+});
