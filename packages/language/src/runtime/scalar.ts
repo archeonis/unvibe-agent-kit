@@ -15,7 +15,7 @@ type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bou
 // Deferred bindings exist only during conditional descriptor inspection.
 // Ordinary evaluation and admission still populate the environment eagerly.
 const decodeStep = Symbol("decode-type-code");
-type InspectionPath = readonly (string | typeof decodeStep)[];
+type InspectionPath = readonly (string | typeof decodeStep | { index: Point })[];
 type InspectedBinding = { inspect(path: InspectionPath): Descriptor };
 type Env = ReadonlyMap<string, Descriptor | InspectedBinding>;
 // These bounds describe an evaluated descriptor, not the members of a domain.
@@ -81,7 +81,7 @@ export type FormedDeclaration = Readonly<{
   descriptorSorts?: readonly PointSort[];
   parameterSorts(index: number): readonly PointSort[] | undefined;
   descriptorFacts(args?: readonly Point[], view?: "point" | "quote", path?: readonly string[]):
-    Judgment<{ kind: "descriptor-facts"; rankFloor: bigint; candidate?: Point }>;
+    Judgment<{ kind: "descriptor-facts"; rankFloor: bigint; candidate?: Point; recordFields?: readonly string[] }>;
   admitsKnown(args: readonly (Point | undefined)[], quoteLevelFloors?: ReadonlyMap<number, bigint>): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
@@ -919,6 +919,14 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const decoded = value.kind === "point" && value.value instanceof QuotedPoint && quotedDescriptors.get(value.value);
         if (!decoded) throw notStatic;
         value = decoded.descriptor;
+      } else if (typeof label === "object") {
+        if (value.kind !== "point") throw notStatic;
+        const {index} = label;
+        const item = value.value instanceof MapPoint ? value.value.get(index)
+          : value.value instanceof CollectionPoint && value.value.sort === "List" && typeof index === "bigint" && index >= 0n && index < BigInt(value.value.items.length)
+            ? value.value.items[Number(index)] : undefined;
+        if (item === undefined) throw notStatic;
+        value = point(item);
       } else {
         if (value.kind !== "point" || !(value.value instanceof RecordPoint) || !Object.hasOwn(value.value.fields, label)) throw notStatic;
         value = point(value.value.fields[label]);
@@ -1060,7 +1068,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
             const item = value instanceof MapPoint ? value.get(key)
               : value instanceof CollectionPoint && typeof key === "bigint" && key >= 0n && key < BigInt(value.items.length) ? value.items[Number(key)] : undefined;
             return item === undefined ? undefinedAt(node, "Missing map key or list index") : point(item);
-          }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank: indexedRank ?? base.rank?.element }, base);
+          }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank: indexedRank ?? base.rank?.element,
+            inspectPath: (env, path) => inspectAt(base, env, [{index:actual(node.index, inspectAt(index, env, []))}, ...path]) }, base);
         }
         case "call": return application(node, node.callee, node.arguments, scope, expected);
         case "group": return form(node.expression, scope, expected);
@@ -1114,7 +1123,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           }, undefined, fields, undefined, undefined, undefined, maximumLevel(fields.values())), fields.values(), node.kind === "record" ? {fields: labeledRanks(fields)} : undefined);
           if (node.kind === "sum") return aggregate;
           return { ...aggregate, inspectPath: (env, path) => {
-            if (!path.length || path[0] === decodeStep) return projectDescriptor(aggregate.evaluate(env), path);
+            if (typeof path[0] !== "string") return projectDescriptor(aggregate.evaluate(env), path);
             const field = fields.get(path[0]);
             if (!field) throw notStatic;
             return inspectAt(field, env, path.slice(1));
@@ -1132,8 +1141,18 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
             const id = v.rank && fixedPoint(k, pointKey);
             return id === undefined ? [] : [[id, v] as const];
           }));
-          return compositeRank(plan(node, "Map", true, true, (env) => point(new MapPoint(entries.map(({ k, v }) =>
+          const map = compositeRank(plan(node, "Map", true, true, (env) => point(new MapPoint(entries.map(({ k, v }) =>
             [actual(node, k.evaluate(env)), actual(node, v.evaluate(env))]))), items, undefined, keys), entries.flatMap(({k,v}) => [k,v]), {element: commonRank(entries.map(({v}) => v.rank)), keys: keyRanks});
+          return { ...map, inspectPath: (env, path) => {
+            if (typeof path[0] !== "object") return projectDescriptor(map.evaluate(env), path);
+            for (const {k,v} of entries) {
+              let key: Point;
+              try { key = actual(node, inspectAt(k, env, [])); }
+              catch (error) { if (error !== notStatic) throw error; continue; }
+              if (pointsEqual(key, path[0].index)) return inspectAt(v, env, path.slice(1));
+            }
+            throw notStatic;
+          } };
         }
         case "match": return match(node, scope, expected);
         case "list": case "set": {
@@ -1141,9 +1160,16 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           for (const [index, item] of items.entries()) requirePoint(node.items[index], item);
           const element = items.reduce<Shape>(alternatives, { bound: "Never" });
           const sort = node.kind === "set" ? "Set" : "List";
-          return compositeRank(plan(node, sort, true, true, (env) => point(collectionPoint(node, sort,
+          const collection = compositeRank(plan(node, sort, true, true, (env) => point(collectionPoint(node, sort,
             items.map((item) => actual(node, item.evaluate(env))))), element), items, {element: commonRank(items.map(({rank}) => rank)),
               ...(sort === "List" ? {length: items.length, positions: labeledRanks(items.entries())} : {})});
+          if (sort === "Set") return collection;
+          return { ...collection, inspectPath: (env, path) => {
+            if (typeof path[0] !== "object") return projectDescriptor(collection.evaluate(env), path);
+            const index = path[0].index;
+            if (typeof index !== "bigint" || index < 0n || index >= BigInt(items.length)) throw notStatic;
+            return inspectAt(items[Number(index)], env, path.slice(1));
+          } };
         }
         case "forall": case "exists": case "collect": return iterate(node, scope, expected);
         case "binary": return binary(node, scope, expected);
@@ -1432,10 +1458,18 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const leftLength = left.rank?.length, rightLength = right.rank?.length;
           const positions = new Map(left.rank?.positions);
           if (leftLength !== undefined) for (const [position, rank] of right.rank?.positions ?? []) positions.set(leftLength + position, rank);
-          return compositeRank(plan(node, "List", true, true, (env) => point(collectionPoint(node, "List", [
+          const concatenated = compositeRank(plan(node, "List", true, true, (env) => point(collectionPoint(node, "List", [
             ...collection(node, left.evaluate(env)).items, ...collection(node, right.evaluate(env)).items,
           ])), element), [left, right], {element: commonRank([left.rank?.element, right.rank?.element]), positions,
             length: leftLength === undefined || rightLength === undefined ? undefined : leftLength + rightLength});
+          return { ...concatenated, inspectPath: (env, path) => {
+            if (typeof path[0] !== "object") return projectDescriptor(concatenated.evaluate(env), path);
+            const index = path[0].index;
+            if (typeof index !== "bigint" || index < 0n) throw notStatic;
+            const split = BigInt(leftLength ?? collection(node, left.evaluate(env)).items.length);
+            return index < split ? inspectAt(left, env, path)
+              : inspectAt(right, env, [{index:index - split}, ...path.slice(1)]);
+          } };
         }
         requirePoint(node.left, left, "String");
         requirePoint(node.right, right, "String");
@@ -2004,6 +2038,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const property = Object.getOwnPropertyDescriptor(args, index);
           if (property && "value" in property && sortOf(property.value) !== undefined) env.set(name, point(property.value));
         }
+        const selected = path.reduce<Shape | undefined>((shape, label) => shape?.fields?.get(label), body);
+        const recordFields = view === "point" && selected?.bound === "Record" && selected.fields
+          ? [...selected.fields.keys()].sort() : undefined;
         const previous = formingConstant;
         formingConstant = true;
         try {
@@ -2011,11 +2048,11 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const rankFloor = descriptorLevel(computed);
           const candidate = view === "quote" ? quoteDescriptor(computed, body)
             : view === "point" && computed.kind === "point" ? computed.value : undefined;
-          return { kind: "descriptor-facts", rankFloor, candidate };
+          return { kind: "descriptor-facts", rankFloor, candidate, recordFields };
         } catch (error) {
           if (error !== notStatic && !(error instanceof SemanticStop && ["undefined", "incomplete", "unsupported", "exhausted"].includes(error.diagnostic.kind))) throw error;
           const rank = path.reduce<RankEvidence | undefined>((value, label) => value?.fields?.get(label), body.rank);
-          return { kind: "descriptor-facts", rankFloor: rank?.minimum ?? 0n };
+          return { kind: "descriptor-facts", rankFloor: rank?.minimum ?? 0n, recordFields };
         }
         finally { formingConstant = previous; }
       }),

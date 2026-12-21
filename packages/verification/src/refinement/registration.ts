@@ -89,6 +89,37 @@ function projectPoint(value: Point, path: readonly string[]): Point {
   }
   return value;
 }
+type PointFact = Readonly<{ candidate?: Point; recordFields?: readonly string[] }>;
+type PointReader = (path: readonly string[]) => PointFact;
+
+/** Reject a known differing field even when a sibling prevents whole-point comparison. */
+function checkKnownCorrespondence(readWitness: PointReader, readEndpoint: PointReader, reason: string): boolean {
+  const pending: (readonly string[])[] = [[]];
+  // Bound supplementary inspection; any uninspected value remains deferred.
+  for (let checked = 0; checked < 256 && pending.length; checked++) {
+    const path = pending.pop()!;
+    const witness = readWitness(path), endpoint = readEndpoint(path);
+    const left = witness.candidate, right = endpoint.candidate;
+    if (left !== undefined && right !== undefined) {
+      if (!pointsEqual(left, right)) reject("correspondence", reason);
+      if (!path.length) return true;
+      continue;
+    }
+    const fields = (fact: PointFact) => fact.candidate instanceof RecordPoint ? Object.keys(fact.candidate.fields) : fact.recordFields;
+    const leftFields = fields(witness), rightFields = fields(endpoint);
+    if (left !== undefined && rightFields && (!(left instanceof RecordPoint) || rightFields.some((label) => !Object.hasOwn(left.fields,label)))) {
+      reject("correspondence", reason);
+    }
+    if (right !== undefined && leftFields && (!(right instanceof RecordPoint) || leftFields.some((label) => !Object.hasOwn(right.fields,label)))) {
+      reject("correspondence", reason);
+    }
+    if (leftFields && rightFields) {
+      const available = new Set(rightFields);
+      for (const label of leftFields) if (available.has(label) && pending.length < 256) pending.push([...path, label]);
+    }
+  }
+  return false;
+}
 function checkOperationOrientation(read: (path: readonly string[]) => Point | undefined): void {
   const keys = (value: Point | undefined) => {
     if (value === undefined) return undefined;
@@ -219,15 +250,23 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       const result = descriptor(ref, scope)[kind]();
       return result.kind === "point" ? result.value : rejectJudgment("shape", `Cannot resolve ${kind} claim argument`, result);
     }
-    function knownOperandAt(index: number, candidate: Point | undefined, path: readonly string[]): Point | undefined {
-      if (candidate !== undefined) return projectPoint(candidate, path);
-      if (!path.length) return undefined;
+    function modelPointReader(ref: DescriptorRef, view: "point" | "quote"): PointReader {
+      const handle = descriptor(ref);
+      return (path) => {
+        const facts = handle.descriptorFacts(view, path);
+        return facts.kind === "descriptor-facts" ? facts : {};
+      };
+    }
+    function knownOperand(index: number, candidate: Point | undefined): PointReader {
+      if (candidate !== undefined) return (path) => ({candidate:projectPoint(candidate, path)});
       const argument = claim.arguments[index];
       const source = argument.kind === "model-point" ? descriptor(argument.descriptor)
         : argument.kind === "evidence-point" ? descriptor(slots.get(argument.slot)!.type) : undefined;
-      if (!source?.descriptorIsPoint) return undefined;
-      const facts = source.descriptorFacts("point", path);
-      return facts.kind === "descriptor-facts" ? facts.candidate : undefined;
+      if (!source?.descriptorIsPoint) return () => ({});
+      return (path) => {
+        const facts = source.descriptorFacts("point", path);
+        return facts.kind === "descriptor-facts" ? facts : {};
+      };
     }
     type CorrespondenceCheck = { kind: "preflight"; candidate: Point | undefined }
       | { kind: "instantiate"; supplied: ReadonlyMap<string, SlotValue>; scope?: EvaluationScope; observed?: Point };
@@ -238,30 +277,27 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
         return reject("correspondence", `Claim quote is not the registered ${name} endpoint`);
       }
       if (endpoint.kind === "artifact" && arg.kind !== "evidence-point") reject("slot", "Nested artifact endpoint requires a witness assembled from acquired observations");
-      const expectedModel = check.kind === "preflight" && endpoint.kind === "model" ? descriptor(endpoint.descriptor) : undefined;
-      if (expectedModel && role.kind === "point" && !expectedModel.descriptorIsPoint) {
-        reject("shape", `The ${name} endpoint must produce a canonical point`);
-      }
       const path = role.path ?? [];
-      const supplied = check.kind === "instantiate" ? getArgument(role.index, check.supplied, check.scope) : check.candidate;
-      const value = check.kind === "preflight" ? knownOperandAt(role.index, supplied, path)
-        : supplied === undefined ? undefined : projectPoint(supplied, path);
-      if (value === undefined) return false;
-      const scope = check.kind === "instantiate" ? check.scope : undefined;
-      let expected: Point;
+      const mismatch = `Claim operand differs from the registered ${name} endpoint`;
+      if (check.kind === "preflight") {
+        const read = knownOperand(role.index, check.candidate);
+        if (endpoint.kind === "artifact") {
+          read(path); // Validate any known projection without treating it as an observation.
+          return false;
+        }
+        if (role.kind === "point" && !descriptor(endpoint.descriptor).descriptorIsPoint) {
+          reject("shape", `The ${name} endpoint must produce a canonical point`);
+        }
+        return checkKnownCorrespondence((extra) => read([...path, ...extra]), modelPointReader(endpoint.descriptor, role.kind), mismatch);
+      }
+      const supplied = getArgument(role.index, check.supplied, check.scope);
+      if (supplied === undefined) return false;
+      const value = projectPoint(supplied, path);
+      const expected = endpoint.kind === "artifact" ? check.observed : evaluateRef(endpoint.descriptor, role.kind, check.scope);
+      if (expected === undefined) return false;
+      if (!pointsEqual(value, expected)) reject("correspondence", mismatch);
       if (endpoint.kind === "artifact") {
-        if (check.kind !== "instantiate" || check.observed === undefined) return false;
-        expected = check.observed;
-      } else if (expectedModel) {
-        const facts = expectedModel.descriptorFacts(role.kind);
-        // A carrier can decide admission without changing the endpoint value.
-        // Conditional facts can rule out equality, never authorize evidence.
-        expected = facts.kind === "descriptor-facts" && facts.candidate !== undefined
-          ? facts.candidate : evaluateRef(endpoint.descriptor, role.kind);
-      } else expected = evaluateRef(endpoint.descriptor, role.kind, scope);
-      if (!pointsEqual(value, expected)) reject("correspondence", `Claim operand differs from the registered ${name} endpoint`);
-      if (endpoint.kind === "artifact") {
-        const accepted = descriptor(endpoint.descriptor, scope).member(value);
+        const accepted = descriptor(endpoint.descriptor, check.scope).member(value);
         if (accepted.kind !== "membership" || !accepted.member) rejectJudgment("correspondence", "Concrete observation is outside the registered descriptor", accepted);
       }
       return true;
@@ -326,7 +362,10 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
     }, deferClaim);
     // H/G direction depends on the known witness and its embedded endpoints,
     // not on the admission of unrelated quote operands.
-    if (roles === builtinRoles.get("Operation.Refines")) checkOperationOrientation((path) => knownOperandAt(4, candidates[4], path));
+    if (roles === builtinRoles.get("Operation.Refines")) {
+      const read = knownOperand(4, candidates[4]);
+      checkOperationOrientation((path) => read(path).candidate);
+    }
     const digest = `unvibe-refinement-v1:${hash(JSON.stringify([id, refKey(abstract.descriptor), refKey(concrete.descriptor),
       concrete.kind === "artifact" ? [concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,
         concrete.adapter.id, concrete.adapter.digest, concrete.adapter.target] : null,
