@@ -360,7 +360,7 @@ comparison_checks
 old_package_file src/workflow/obligations.ts
 old_package_file tests/check/refinement-evidence.test.ts
 npm run build:libraries
-node --test packages/check/tests/check/refinement-evidence.test.ts
+node --experimental-test-module-mocks --test packages/check/tests/check/refinement-evidence.test.ts
 node --test --test-name-pattern 'artifact input identity' packages/check/tests/check/refinement-verification.test.ts
 node --test --test-name-pattern 'stale recursive premises|preserves supplied incomplete scope' packages/check/tests/check/refinement-registration.test.ts
 checkpoint 'Task 13: evaluate and review artifact evidence after trusted verification passes'
