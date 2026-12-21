@@ -117,3 +117,43 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
   assert.equal(compiled.verifyAnnotation([chain]).kind, "incomplete");
   assert.equal(verifySelection(updated, { target: "M.Claim", judgment: "truth", args: [chain] }).status, "incomplete");
 });
+
+test("annotation prerequisites follow resolved imports, not just entry bytes", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-import-premises-"));
+  t.after(() => rm(projectRoot, {recursive:true,force:true}));
+  const specification = "main.uv";
+  await writeFile(join(projectRoot,specification), `import Support.*
+    module M requires Support.Capture end requires
+      type Identity(q:U₀,i:El(q)):point El(q) = i end type
+    end module`);
+  const support = (name: string, base: number) => `module Support provides Capture end provides
+    type Chain=recursive X . sum End:Unit, Next:X end sum end type
+    type ${name}(n:Chain):point Restricted(Int,i=>i>0) = match n
+      case End then ${base} end case case Next(tail) then 1+${name}(tail) end case end match end type
+    type Capture(n:Chain)=Quote(Restricted(Int,i=>i=${name}(n))) end type
+  end module`;
+  await writeFile(join(projectRoot,"old.uv"),support("Count",1));
+  await writeFile(join(projectRoot,"new.uv"),support("NewCount",0));
+  const load = (file: string) => loadSpecification({projectRoot,specification,moduleSources:new Map([["Support",file]])});
+  const original = await load("old.uv"), revised = await load("new.uv");
+  const chain = variantPoint("Next",variantPoint("End",unit));
+  const scope = {carrier:setPoint([1n,2n])};
+  const quote = (spec: typeof original) => {
+    const capture = compileDeclaration(spec, '["Support","Capture"]', undefined, scope);
+    assert.equal(capture.kind,"formed");
+    const value = capture.point([chain]);
+    assert.equal(value.kind,"point");
+    return value.value;
+  };
+  const old = quote(original), fresh = quote(revised);
+  const identity = compileDeclaration(revised, '["M","Identity"]', undefined, scope);
+  assert.equal(identity.kind,"formed");
+  const selected = (spec: typeof original, args: readonly [typeof old,bigint]) =>
+    verifySelection(spec,{target:"M.Identity",judgment:"point-contract",args,scope});
+  assert.equal(selected(await load("old.uv"),[old,2n]).status,"verified");
+  assert.equal(selected(revised,[fresh,1n]).status,"incomplete");
+  assert.equal(selected(revised,[old,2n]).status,"incomplete");
+  const direct = identity.verifyAnnotation([old,2n]);
+  assert.equal(direct.kind,"incomplete");
+  assert.match(direct.reason,/Stale point annotation prerequisite/);
+});
