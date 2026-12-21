@@ -138,7 +138,7 @@ Independent baseline `5167edf6-452b-4f7d-888a-c798f615985e` rejected `f612658`. 
 
 `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `node --test packages/verification/tests/check/{generated-verifiers,property,model-based,verifier-examples,verifier-kernel,verifier-state,binding-plan}.test.ts` (65 passed, no skips), and `git diff --check` passed. The withdrawal fixture was also rerun after a test-only newline cleanup. These fixtures cover the declared local ESM fragment and the cited replay boundaries, not arbitrary package loaders, detached work, arbitrary driver fidelity or exhaustive conformance. Independent closure review `f32c75d5-7116-488a-bb02-799202b55359` approved `5aa77ca` with evidence `d98c0b8` and closed T06-01 through T06-06. The reviewer inspected the changed files and acceptance record without independently executing the checks.
 
-## Task 07 — ArchUnitTS adapter support for .uv claims (open)
+## Task 07 — ArchUnitTS adapter support for .uv claims (accepted)
 
 Candidate `010f430`. Before implementation the fixture failed because the adapter subpath was missing. `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, and `node --test packages/verification/tests/check/{archunit-verifier,verifier-kernel,verifier-state}.test.ts` passed: 15 tests without skips.
 
@@ -161,7 +161,7 @@ Independent baseline `a6347a3b-803d-4d1a-858a-1379b4f42df4` rejected `f7e1811`. 
 | T07-04 | A lock round trip exposes the resolved files, adapter identity and version, and installed ArchUnitTS and TypeScript resolver versions. Changing only the descriptor version stales the stored record. |
 | T07-05 | The empty export-from fixture refutes the exact forbidden edge, becomes inconclusive with incomplete selection, and passes after changing only `.uv`. |
 
-`npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `node --test packages/verification/tests/check/{archunit-verifier,verifier-kernel,verifier-state,binding-plan}.test.ts` (44 passed, no skips), and `git diff --check` passed. This covers the supported relative static import/re-export fragment and persistent resolver drift, not arbitrary package aliases, other TypeScript configurations, unobserved transient changes, or an audit of production architecture. Independent closure-only decision pending.
+`npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `node --test packages/verification/tests/check/{archunit-verifier,verifier-kernel,verifier-state,binding-plan}.test.ts` (44 passed, no skips), and `git diff --check` passed. This covers the supported relative static import/re-export fragment and persistent resolver drift, not arbitrary package aliases, other TypeScript configurations, unobserved transient changes, or an audit of production architecture. Independent closure review `e8502f26-e56c-4b00-b50a-961f11ff7f3a` approved `3d697d2` with evidence `271c432` and closed T07-01 through T07-05. The reviewer inspected the source, emitted adapter and fixture assertions without independently running the checks.
 
 ## Task 09 — Qualitative verification and Pi JudgeProvider (open)
 
