@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { atStart, SpecificationError, type Span, type Specification } from "../core/model.ts";
 import type { SemanticDiagnostic } from "../core/diagnostics.ts";
-import { CollectionPoint, MapPoint, RecordPoint, VariantPoint, semanticIdentityVersion, type Point, QuotedPoint } from "../core/values.ts";
+import { CollectionPoint, MapPoint, RecordPoint, VariantPoint, semanticIdentityVersion, type Point, QuotedPoint, bindPortableQuote, portableQuoteReference } from "../core/values.ts";
 import { loadSpecification, loadSpecificationFromSources, SourceUnavailableError, type LoadOptions, type SourceResolver, type SourceSnapshot } from "../frontend/load.ts";
 import { selectDeclaration } from "../frontend/resolve.ts";
 import { validateFormation } from "./formation.ts";
@@ -48,10 +48,6 @@ export type DescriptorHandle = Readonly<{
   member(point: Point, coverage?: "scoped"): ReturnType<FormedDeclaration["member"]>;
 }>;
 
-type PortableQuote = Readonly<DescriptorRef & { via: "quote" | "point" }>;
-const quoteReferences = new WeakMap<QuotedPoint, PortableQuote>();
-export const portableQuoteReference = (quote: QuotedPoint): PortableQuote | undefined => quoteReferences.get(quote);
-
 function containsQuote(values: readonly Point[], quote: QuotedPoint): boolean {
   const pending = [...values], visited = new WeakSet<object>();
   while (pending.length) {
@@ -63,7 +59,7 @@ function containsQuote(values: readonly Point[], quote: QuotedPoint): boolean {
     else if (value instanceof RecordPoint) for (const child of Object.values(value.fields)) pending.push(child);
     else if (value instanceof MapPoint) for (const [key, child] of value.entries) pending.push(key, child);
     else if (value instanceof VariantPoint) pending.push(value.payload);
-    else if (value instanceof QuotedPoint) for (const argument of quoteReferences.get(value)?.arguments ?? []) pending.push(argument);
+    else if (value instanceof QuotedPoint) for (const argument of portableQuoteReference(value)?.arguments ?? []) pending.push(argument);
   }
   return false;
 }
@@ -165,13 +161,13 @@ export function resolveModelDescriptor(model: ResolvedModel, reference: Descript
     defines: (coverage) => evaluate(() => formed.defines(args, coverage)),
     admits: () => evaluate(() => formed.admits(args)), point: () => {
       const result = evaluate(() => formed.point(args));
-      if (!scope && result.kind === "point" && result.value instanceof QuotedPoint && !quoteReferences.has(result.value) && !containsQuote(args, result.value)) {
-        quoteReferences.set(result.value, Object.freeze({ ...origin, via: "point" }));
+      if (!scope && result.kind === "point" && result.value instanceof QuotedPoint && !portableQuoteReference(result.value) && !containsQuote(args, result.value)) {
+        bindPortableQuote(result.value, Object.freeze({ ...origin, via: "point" }));
       }
       return result;
     }, quote: () => {
       const result = evaluate(() => formed.quote(args));
-      if (!scope && result.kind === "point") quoteReferences.set(result.value, Object.freeze({ ...origin, via: "quote" }));
+      if (!scope && result.kind === "point") bindPortableQuote(result.value, Object.freeze({ ...origin, via: "quote" }));
       return result;
     },
     member: (point, coverage) => evaluate(() => formed.member(args, point, coverage)) });

@@ -1,5 +1,5 @@
-import { CollectionPoint, MapPoint, QuotedPoint, RecordPoint, VariantPoint, listPoint, mapPoint, setMemberRepresentations, setPoint, unit, variantPoint, type Point } from "../core/values.ts";
-import { portableQuoteReference, resolveModelDescriptor, type DescriptorHandle, type ResolvedModel } from "./model.ts";
+import { CollectionPoint, MapPoint, QuotedPoint, RecordPoint, VariantPoint, listPoint, mapPoint, portableQuoteReference, setPoint, unit, variantPoint, type Point } from "../core/values.ts";
+import { resolveModelDescriptor, type DescriptorHandle, type ResolvedModel } from "./model.ts";
 
 export const pointTransportVersion = "unvibe-point-v1";
 export type PointTransportOptions = Readonly<{
@@ -54,22 +54,7 @@ export function encodePoint(value: Point): string {
       if ((item < 0n ? -item : item).toString(16).length > 1024) throw new RangeError("Point transport integer budget exhausted");
       return ["int", emit(item.toString())];
     }
-    if (item instanceof CollectionPoint) {
-      if (item.sort === "List") return ["list", item.items.map(child)];
-      return ["set", item.items.map((member) => {
-        const candidates = setMemberRepresentations(item, member);
-        if (candidates.length === 1) return child(member);
-        // A tie can contain different pinned references to the same point.
-        // Choose among the supplied references, not from ambient models.
-        let canonical: unknown[] | undefined, key: string | undefined;
-        for (const candidate of candidates) {
-          const encoded = child(candidate);
-          const serialized = JSON.stringify(encoded);
-          if (key === undefined || serialized < key) { canonical = encoded; key = serialized; }
-        }
-        return canonical!;
-      })];
-    }
+    if (item instanceof CollectionPoint) return [item.sort === "List" ? "list" : "set", item.items.map(child)];
     if (item instanceof RecordPoint) return ["record", Object.keys(item.fields).sort().map((label) => [emit(label), child(item.fields[label])])];
     if (item instanceof MapPoint) return ["map", item.entries.map(([key, result]) => [child(key), child(result)])];
     if (item instanceof VariantPoint) return ["variant", emit(item.tag), child(item.payload)];

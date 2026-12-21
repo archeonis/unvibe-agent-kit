@@ -256,6 +256,18 @@ termination_checks
 annotation_checks
 copy packages/language/tests/point-codec.test.ts
 copy packages/language/src/runtime/point-codec.ts
+# Port only the reference store, preserving the historical descriptor API.
+python3 - packages/language/src/runtime/model.ts <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+begin = s.index("type PortableQuote =")
+end = s.index("function containsQuote", begin)
+s = s[:begin] + s[end:]
+s = s.replace("type Point, QuotedPoint }", "type Point, QuotedPoint, bindPortableQuote, portableQuoteReference }")
+s = s.replace("quoteReferences.get(", "portableQuoteReference(").replace("quoteReferences.has(", "portableQuoteReference(").replace("quoteReferences.set(", "bindPortableQuote(")
+p.write_text(s)
+PY
 npm run build:libraries
 node --test packages/language/tests/point-codec.test.ts
 checkpoint 'Task 08: verify canonical point transport and scope identity'

@@ -30,6 +30,10 @@ test("scope-identity and portable quote admission are independent of actual memb
   const load = (text: string) => loadModel({ roots: [{ id: "main.uv", text }], resolver });
   const source = `module M type Exact(n:Int) = n end type type IntCode = Int end type type Low = U₀ end type type Code:point U₀ = Quote(Int) end type type Options = sum Yes:Int end sum end type type Scoped = Quote(Restricted(Int,n=>n in Members(Int))) end type type Decode(code:U₀) = El(code) end type
     type CaptureUnits(s:String)=Quote(Restricted(Int,n=>s in Members(String))) end type
+    type OtherInt=Int end type
+    type Normal(s:Set(U₀)) = s union set[] end type
+    type Filter(s:Set(U₀)) = (s intersection s) difference set[] end type
+    type Wrap(s:Set(product code:U₀ end product)) = s union set[] end type
     type CountCodes(n:Int) = cardinality(Members(U₀)) = n end type
     type CountRestricted(n:Int) = cardinality(Members(Restricted(U₀,c=>Unit))) = n end type
     type UniverseInclusion:U₀ = U₀ end type
@@ -57,11 +61,21 @@ test("scope-identity and portable quote admission are independent of actual memb
   const alias = ref("IntCode").quote();
   assert.equal(alias.kind,"point");
   assert.ok(pointsEqual(alias.value,code.value));
-  for (const wrap of [(point:Point)=>point, (point:Point)=>recordPoint({code:point})]) {
+  const third = ref("OtherInt").quote();
+  assert.equal(third.kind,"point");
+  for (const [family,wrap] of [["Normal",(point:Point)=>point], ["Filter",(point:Point)=>point],
+    ["Wrap",(point:Point)=>recordPoint({code:point})]] as const) {
     const a=wrap(code.value), b=wrap(alias.value);
     const wire=encodePoint(setPoint([a,b]));
     assert.equal(wire,encodePoint(setPoint([b,a])));
     assert.equal(encodePoint(decodePoint(wire,{models:[result.model]})),wire);
+    const inputs=[a,b,wrap(third.value)];
+    const expected=encodePoint(setPoint(inputs));
+    fc.assert(fc.property(fc.shuffledSubarray(inputs,{minLength:inputs.length,maxLength:inputs.length}), (permutation) => {
+      const normalized=ref(family,[setPoint(permutation)]).point();
+      assert.equal(normalized.kind,"point");
+      assert.equal(encodePoint(normalized.value),expected);
+    }), {numRuns:12,examples:[[inputs],[inputs.toReversed()]]});
   }
   const high = ref("Low").quote();
   assert.equal(high.kind, "point");

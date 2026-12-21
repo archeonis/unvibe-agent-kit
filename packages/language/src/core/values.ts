@@ -10,13 +10,6 @@ export const semanticIdentityVersion = "unvibe-structural-v5";
 
 export type ScalarPoint = bigint | string | boolean | null | UnitValue;
 
-// Structural equality ignores portable reference provenance. Keep tied input
-// representations for transport without exposing them as additional members.
-const tiedSetMembers = new WeakMap<CollectionPoint, ReadonlyMap<Point, readonly Point[]>>();
-export function setMemberRepresentations(set: CollectionPoint, member: Point): readonly Point[] {
-  return tiedSetMembers.get(set)?.get(member) ?? [member];
-}
-
 export class CollectionPoint<K extends "List" | "Set" = "List" | "Set"> {
   readonly items: readonly Point[];
 
@@ -30,17 +23,13 @@ export class CollectionPoint<K extends "List" | "Set" = "List" | "Set"> {
     }
     if (sort === "Set") {
       const unique = new Map<string, Point>();
-      const ties = new Map<string, Set<Point>>();
+      const representations = new WeakMap<object, string>();
       for (const value of values) {
         const key = pointKey(value), previous = unique.get(key);
-        if (previous !== undefined && previous !== value && typeof value === "object" && value !== null) {
-          const group = ties.get(key) ?? new Set([previous]);
-          group.add(value);
-          ties.set(key, group);
+        if (previous === undefined || (previous !== value && preferRepresentation(value, previous, representations))) {
+          unique.set(key, value);
         }
-        unique.set(key, value);
       }
-      if (ties.size) tiedSetMembers.set(this, new Map([...ties].map(([key, group]) => [unique.get(key)!, [...group]])));
       this.items = Object.freeze([...unique.values()].sort(comparePoints));
     } else this.items = Object.freeze(values);
     Object.freeze(this);
@@ -115,6 +104,19 @@ export class QuotedPoint {
   get normalizedKey(): string | undefined { return this.#key ??= this.#computeKey?.(); }
 }
 
+type PortableQuote = Readonly<{
+  via: "quote" | "point";
+  model: string;
+  symbol: Readonly<{ module: string; name: string }>;
+  entry?: string;
+  arguments: readonly Point[];
+}>;
+const quoteReferences = new WeakMap<QuotedPoint, PortableQuote>();
+export const portableQuoteReference = (quote: QuotedPoint): PortableQuote | undefined => quoteReferences.get(quote);
+export function bindPortableQuote(quote: QuotedPoint, reference: PortableQuote): void {
+  quoteReferences.set(quote, reference);
+}
+
 export const mapPoint = (entries: Iterable<readonly [Point, Point]>) => new MapPoint(entries);
 export const variantPoint = (tag: string, payload: Point) => new VariantPoint(tag, payload);
 export const recordPoint = (fields: Readonly<Record<string, Point>>) => new RecordPoint(Object.entries(fields));
@@ -137,7 +139,8 @@ export function pointKey(value: Point): string {
   if (!isPoint(value)) throw new TypeError("Expected an Unvibe point");
   return keyAt(value, 0);
 }
-function keyAt(value: Point, depth: number): string {
+const noPortableRepresentation = Symbol("no portable point representation");
+function keyAt(value: Point, depth: number, representations?: WeakMap<object, string>): string {
   if (depth > 192) throw new PointKeyBudgetError();
   if (value === unit) return "u";
   if (value === null) return "n";
@@ -147,7 +150,8 @@ function keyAt(value: Point, depth: number): string {
     if (value.length >= 1_000_000) throw new PointKeyBudgetError();
     return `s${value}`;
   }
-  const known = keys.get(value);
+  const cache = representations ?? keys;
+  const known = cache.get(value);
   if (known !== undefined) return known;
   const parts: string[] = [];
   let length = 1;
@@ -162,27 +166,54 @@ function keyAt(value: Point, depth: number): string {
     tag = "r";
     for (const label of Object.keys(value.fields).sort()) {
       add(label);
-      add(keyAt(value.fields[label], depth + 1));
+      add(keyAt(value.fields[label], depth + 1, representations));
     }
   } else if (value instanceof QuotedPoint) {
     const identity = value.normalizedKey;
     if (identity === undefined) throw new OpaqueQuoteError();
     tag = "q";
     add(identity);
+    if (representations) {
+      const ref = portableQuoteReference(value);
+      if (!ref) throw noPortableRepresentation;
+      add(ref.via);
+      add(ref.model);
+      add(ref.symbol.module);
+      add(ref.symbol.name);
+      add(ref.entry === undefined ? "0" : `1${ref.entry}`);
+      add(value.level.toString());
+      for (const argument of ref.arguments) add(keyAt(argument, depth + 1, representations));
+    }
   } else if (value instanceof MapPoint) {
     tag = "m";
-    for (const [key, item] of value.entries) { add(keyAt(key, depth + 1)); add(keyAt(item, depth + 1)); }
+    for (const [key, item] of value.entries) { add(keyAt(key, depth + 1, representations)); add(keyAt(item, depth + 1, representations)); }
   } else if (value instanceof VariantPoint) {
     tag = "v";
     add(value.tag);
-    add(keyAt(value.payload, depth + 1));
+    add(keyAt(value.payload, depth + 1, representations));
   } else if (value instanceof CollectionPoint) {
     tag = value.sort === "List" ? "l" : "e";
-    for (const item of value.items) add(keyAt(item, depth + 1));
+    for (const item of value.items) add(keyAt(item, depth + 1, representations));
   }
   const key = tag + parts.join("");
-  keys.set(value, key);
+  cache.set(value, key);
   return key;
+}
+
+/** Pick one supplied representation before any evaluator operation can project
+ * or rebuild the set. This ordering never changes structural point equality. */
+function preferRepresentation(value: Point, previous: Point, cache: WeakMap<object, string>): boolean {
+  const representation = (point: Point) => {
+    try { return keyAt(point, 0, cache); }
+    catch (error) {
+      if (error === noPortableRepresentation || error instanceof PointKeyBudgetError) return undefined;
+      throw error;
+    }
+  };
+  const candidate = representation(value);
+  if (candidate === undefined) return false;
+  const incumbent = representation(previous);
+  return incumbent === undefined || candidate < incumbent;
 }
 
 export const pointsEqual = (left: Point, right: Point): boolean => left === right || pointKey(left) === pointKey(right);
