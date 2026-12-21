@@ -929,10 +929,14 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       }
     });
   }
-  function attempt<T>(work: () => T): Judgment<T> {
+  function attempt<T>(work: () => T, verifyPremises = false): Judgment<T> {
     const location = declarations.get(declarationId)?.span ?? span;
     return withBudget(location, () => {
-      try { return budget({ span: location }, work); } catch (error) {
+      try {
+        const evaluate = () => budget({ span: location }, work);
+        const observer = prerequisiteObserver ?? options?.onAcceptedPrerequisite;
+        return observer || verifyPremises ? withAnnotationPrerequisites(observer ?? (() => {}), evaluate, spec) : evaluate();
+      } catch (error) {
         if (error instanceof SemanticStop) return error.diagnostic;
         return { kind: "execution-fault", reason: "Unexpected failure while evaluating the judgment or reading a host value", span: location };
       }
@@ -955,7 +959,6 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   const missingPartialArgument = Symbol();
   let checkingPartialAdmission = false;
   let formingConstant = false;
-  let checkingAnnotation = false;
   function recordLayout(labels: Iterable<string>): Descriptor {
     return point(setPoint([listPoint([...labels].sort())]));
   }
@@ -1796,8 +1799,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const values = actuals.map((argument) => actual(node, argument.evaluate(env)));
           const admitted = admit(callee, values) ?? invalid(node, "Inadmissible recursive family argument");
           const answer = callee.body.evaluate(admitted);
-          const observer = prerequisiteObserver ?? options?.onAcceptedPrerequisite;
-          if (premise && (checkingAnnotation || observer)) {
+          const observer = prerequisiteObserver;
+          if (premise && observer) {
             const revision = premiseRevision ??= specificationRevision(spec);
             const selected = currentPrerequisiteModel;
             if (selected && selected.spec !== spec && selected.revision() !== revision && indexSpecification(selected.spec).declarations.has(target.id)) {
@@ -1808,7 +1811,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
             if (answer.kind !== "point" || !observeTruth(() => member(answer.value, premise.evaluate(admitted)))) {
               return stop("incomplete", `Unaccepted point annotation prerequisite for ${target.id}`, node.span);
             }
-            observer?.({ declarationId: target.id, specificationRevision: revision, kind: "point", arguments: values.map(pointKey) });
+            observer({ declarationId: target.id, specificationRevision: revision, kind: "point", arguments: values.map(pointKey) });
           }
           return answer;
         }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts);
@@ -2223,12 +2226,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       truthDomain: body.bound === "Unit" || body.bound === "Never",
       parameters: formals.map(({ name, domain }) => ({ name, ...publicShape(domain) })),
       ...(result && annotationKind ? { annotationKind, ...(annotationKind === "point" ? { resultSort: result.bound } : {}) } : {}),
-      verifyAnnotation: (args) => attempt(() => {
-        const previous = checkingAnnotation;
-        checkingAnnotation = true;
-        try { return observeAnnotation(args); }
-        finally { checkingAnnotation = previous; }
-      }),
+      verifyAnnotation: (args) => attempt(() => observeAnnotation(args), true),
       descriptorIsPoint: body.point,
       descriptorSorts: possibleSorts(body),
       parameterSorts: (index) => formals[index] && possibleSorts(formals[index].domain),

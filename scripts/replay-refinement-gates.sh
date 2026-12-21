@@ -61,7 +61,15 @@ staged = staged.replace("  const span = atStart(spec.entry);", "  const span = a
 begin = current.index("            const revision = premiseRevision")
 end = current.index("            // Verification validates", begin)
 staged = staged.replace("            // Verification validates", current[begin:end] + "            // Verification validates", 1)
-staged = staged.replace("observer?.({ declarationId: target.id, kind:", "observer?.({ declarationId: target.id, specificationRevision: revision, kind:", 1)
+staged = staged.replace("observer?.({ declarationId: target.id, kind:", "observer({ declarationId: target.id, specificationRevision: revision, kind:", 1)
+staged = staged.replace("const observer = prerequisiteObserver ?? options?.onAcceptedPrerequisite;\n          if (premise && (checkingAnnotation || observer))", "const observer = prerequisiteObserver;\n          if (premise && observer)", 1)
+staged = staged.replace("  let checkingAnnotation = false;\n", "", 1)
+begin = current.index("  function attempt<T>")
+end = current.index("  function plan(", begin)
+start = staged.index("  function attempt<T>")
+staged = staged[:start] + current[begin:end] + staged[staged.index("  function plan(", start):]
+staged, count = re.subn(r"      verifyAnnotation: \(args\) => attempt\(\(\) => \{.*?\n      \}\),", "      verifyAnnotation: (args) => attempt(() => observeAnnotation(args), true),", staged, count=1, flags=re.S)
+assert count == 1
 inline = re.compile(r"        const descriptor = input.evaluate\(env\);\n        const identity = input.comparable .*?\n        return point\(value\);", re.S)
 staged = inline.sub("        return point(quoteDescriptor(input.evaluate(env), input));", staged, count=1)
 staged = staged.replace("quoteDescriptor(input.evaluate(env), input)", "quoteDescriptor(input.evaluate(env), input, evaluationScope)")
@@ -73,6 +81,8 @@ p.write_text(staged)
   copy packages/language/src/core/values.ts
   copy packages/language/src/runtime/verify.ts
   copy packages/language/tests/annotation-contracts.test.ts
+  old_package_file src/specification/point-oracle.ts
+  old_package_file tests/check/point-oracle.test.ts
 }
 comparison_checks() {
   copy packages/language/src/runtime/equivalence.ts
@@ -94,6 +104,8 @@ old_package_file() {
 registration_engine() {
   for file in runtime/scalar.ts runtime/model.ts runtime/verify.ts index.ts; do copy "packages/language/src/$file"; done
   copy packages/language/tests/annotation-contracts.test.ts
+  old_package_file src/specification/point-oracle.ts
+  old_package_file tests/check/point-oracle.test.ts
   if [[ ! -f packages/language/src/runtime/equivalence.ts ]]; then
     sed -i '/runtime\/equivalence\.ts/d' packages/language/src/index.ts
     local index
