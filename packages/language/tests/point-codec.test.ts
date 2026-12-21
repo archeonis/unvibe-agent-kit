@@ -28,7 +28,7 @@ test("point-invalid: transport rejects malformed tags, lossy integers and duplic
 test("scope-identity and portable quote admission are independent of actual membership", async () => {
   const resolver = { byPath: async () => undefined, byModule: async () => [] };
   const load = (text: string) => loadModel({ roots: [{ id: "main.uv", text }], resolver });
-  const source = `module M type Exact(n:Int) = n end type type IntCode = Int end type type Low = U₀ end type type Code:point U₀ = Quote(Int) end type type Options = sum Yes:Int end sum end type end module`;
+  const source = `module M type Exact(n:Int) = n end type type IntCode = Int end type type Low = U₀ end type type Code:point U₀ = Quote(Int) end type type Options = sum Yes:Int end sum end type type Scoped = Quote(Restricted(Int,n=>n in Members(Int))) end type type Decode(code:U₀) = El(code) end type end module`;
   const result = await load(source), changed = await load(source.replace("= n end type", "= n+1 end type"));
   assert.equal(result.status, "loaded"); assert.equal(changed.status, "loaded");
   const ref = (name: string, args: Point[] = []) => resolveModelDescriptor(result.model, { model: result.model.digest, symbol: { module: "M", name }, arguments: args });
@@ -52,6 +52,21 @@ test("scope-identity and portable quote admission are independent of actual memb
   assert.notEqual(identifyScope(scope).identity, identifyScope({ ...scope, provenance: "different" }).identity);
   assert.notEqual(identifyScope(scope).identity, identifyScope({ ...scope, completeness: "incomplete" }).identity);
   assert.notEqual(identifyScope({carrier: setPoint([])}).identity, identifyScope(scope).identity);
+  const capture = (scope: Parameters<typeof resolveModelDescriptor>[2]) => {
+    const code = resolveModelDescriptor(result.model, {model:result.model.digest,symbol:{module:"M",name:"Scoped"},arguments:[]},scope).point();
+    assert.equal(code.kind,"point");
+    return code.value;
+  };
+  const scoped = capture(scope);
+  assert.ok(pointsEqual(scoped, capture({...scope,carrier:setPoint([2n,1n])})));
+  assert.ok(!pointsEqual(scoped, capture({...scope,carrier:setPoint([2n])})));
+  assert.ok(!pointsEqual(scoped, capture({...scope,provenance:"new provenance"})));
+  const decode = (under?: typeof scope) => resolveModelDescriptor(result.model, {model:result.model.digest,
+    symbol:{module:"M",name:"Decode"},arguments:[scoped]},under);
+  assert.deepEqual(decode(scope).member(1n),{kind:"membership",member:true});
+  assert.equal(decode({...scope,carrier:setPoint([2n])}).member(1n).kind,"incomplete");
+  assert.equal(decode().member(1n).kind,"incomplete");
+  assert.throws(() => encodePoint(scoped), /quote|quotation/i);
   const universe = { carrier: setPoint([quoted.value, high.value]), provenance: "bounded catalog" };
   const lowCatalog = { universe: 0n, codes: setPoint([quoted.value]) };
   const highCatalog = { universe: 1n, codes: setPoint([high.value]) };
