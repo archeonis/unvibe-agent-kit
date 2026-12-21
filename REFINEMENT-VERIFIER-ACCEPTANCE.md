@@ -262,4 +262,17 @@ Candidate `76824ed`. The CLI uses the common binding planner, state reader and w
 | Listing, filters and freshness | Initial `--list --json` exposes unrun obligations and creates no lock or judge call. Repeated listing matches the executed view and leaves bytes and judge calls unchanged. Explicit binding selection, key and canonical ID filters, unknown filter rejection and stale executable evidence are asserted. A filtered refutation leaves every unselected stored record unchanged. | Covers named selector behavior and the exercised source edits, not arbitrary concurrent filesystem mutation. |
 | JSON and exit status | Accepted exits 0; refuted, unbound, invalid, faulted and inconclusive obligations exit 1. The dedicated semantic invocation still reports a verified point contract, and mixed workflow options fail. | Uses the existing state and kernel tests for lower-level classification and race coverage. |
 
-`npm test -w @archeonis/unvibe-cli` passed (6 tests, no skips), `node scripts/check-verifier-contract.mjs` passed three static Language cases, and `git diff --check` passed. Independent comprehensive baseline review pending.
+`npm test -w @archeonis/unvibe-cli` passed (6 tests, no skips), `node scripts/check-verifier-contract.mjs` passed three static Language cases, and `git diff --check` passed.
+
+### Frozen Task 11 baseline and closure evidence
+
+Independent baseline `4edf11d4-1f58-45d3-a235-2a3ef3216cab` rejected `76824ed` with record `92bb0f4`. The reviewer inspected sources without running the proposed cases. Candidate `02ba7cf` addresses these four frozen conditions in `packages/cli/tests/verify.test.ts`:
+
+| ID | Executed closure evidence |
+|---|---|
+| T11-01 | Record an example-only pass on a local ESM export with a declared helper. Change only the helper: the listing is stale/open and preserves the lock; a new run exits 1 with `refuted/empirical`, expected 3 and observed 4, and the same result is read from disk. Examples now use the same local tracking policy as generated checks. |
+| T11-02 | Real binding import and executable logs reach stderr. List, accepted run and nonpassing run each yield exactly one parseable stdout document, with the expected exit status and state. This covers ordinary Node stream logging, not direct writes to the OS file descriptor by arbitrary trusted code. |
+| T11-03 | A real separate binding throws from its snapshot. The filtered list and filtered execution omit it before state preparation, do not call it, and affect only selected records. Selecting the fault fails for both modes without rewriting state. The planner still validates discovered bindings before selection. |
+| T11-04 | A subprocess uses `--root` from a separate cwd, two explicit `.ts`/`.mts` files, repeatable keys and canonical IDs. The fixture checks exact inventory, duplicate selection deduplication, record keys and execution markers, and rejects duplicate binding paths, ambiguous keys and unknown selectors without writes. The plan now names `--binding`. |
+
+Library build, CLI suite (7 passed), focused example/generated/state suites (43 passed), three static Language contract cases, and `git diff --check` passed without skips. The fixture uses workspace package URLs; an offline installed-consumer audit remains separate. Independent closure-only decision pending.
