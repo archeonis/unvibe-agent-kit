@@ -138,6 +138,10 @@ test("install the public packages and validate and check canonical entries in a 
       assert.match(readFileSync(modelUrl, "utf8"), /export async function modelBasedTest/);
       assert.match(import.meta.resolve("@archeonis/unvibe-verification/property"), /dist\\/property\\.js$/);
       assert.deepEqual((await buildVerificationPlan()).obligations, []);
+      const publicApi=await import('@archeonis/unvibe-verification');
+      for(const retired of ['createObligationWorkflow','createAutoWorkflow','defineRefinementProject','scaffoldPropertyTest','scanVerificationAnnotations']) {
+        assert.ok(!Object.hasOwn(publicApi,retired),retired);
+      }
       const grammar = (packageName) => readFileSync(new URL(import.meta.resolve(packageName + "/Unvibe.g4")));
       assert.deepEqual(grammar("@archeonis/unvibe-verification"), grammar("@archeonis/unvibe-language"));
       const grammarFile = new URL(import.meta.resolve("@archeonis/unvibe-language/Unvibe.g4"));
@@ -420,6 +424,18 @@ test("install the public packages and validate and check canonical entries in a 
   assert.equal(lintViolation.status,1,lintViolation.stdout+lintViolation.stderr);
   const observed=JSON.parse(lintViolation.stdout).obligations[0].checks[0].result;
   assert.deepEqual(observed.detail.diagnostics.map(({file,rule})=>[file,rule]),[["subject.ts","no-debugger"]]);
+  mkdirSync(join(consumer,"unselected"));
+  writeFileSync(join(consumer,"unselected/amount.ts"),"export const amount=1n;");
+  writeFileSync(join(consumer,"subject.ts"),"import {amount} from './unselected/amount.ts'; export const increment=(n:bigint)=>n+amount;\n");
+  const omitted=unified(...binding,"--obligation","architecture");
+  assert.equal(omitted.status,1,omitted.stdout+omitted.stderr);
+  assert.equal(JSON.parse(omitted.stdout).obligations[0].checks[0].result.verdict,"inconclusive");
+  const derivedPath=join(consumer,"refinements/derived.refinement.ts");
+  writeFileSync(derivedPath,readFileSync(derivedPath,"utf8").replace("source('../subject.ts'),{verifiers:{run:archunit()}})",
+    "source('../{subject,unselected/amount}.ts'),{verifiers:{run:archunit()}})"));
+  const forbidden=unified(...binding,"--obligation","architecture");
+  assert.equal(forbidden.status,1,forbidden.stdout+forbidden.stderr);
+  assert.deepEqual(JSON.parse(forbidden.stdout).obligations[0].checks[0].result.detail.violations,[["subject.ts","unselected/amount.ts"]]);
 
   // Materialize a second installed copy beneath Verification, as in a wrongly deduplicated install.
   const nestedScopes = join(consumer, "node_modules/@archeonis/unvibe-verification/node_modules/@archeonis");
