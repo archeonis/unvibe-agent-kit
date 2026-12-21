@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { parseSync } from "oxc-parser";
-import { loadModel } from "@archeonis/unvibe-language";
+import { compileDeclaration, loadModel, setPoint, unit, variantPoint, verifySelection } from "@archeonis/unvibe-language";
 import { runVerifier, assessObligation, semanticVerifier, type Verifier, type PlannedObligation } from "@archeonis/unvibe-verification";
 
 async function obligation(kind: PlannedObligation["kind"] = "implementation", name = "True"): Promise<PlannedObligation> {
@@ -40,6 +40,22 @@ test("unknown verifier produces normalized outcomes; unavailable and malformed e
   }
 });
 
+test("verifier methods retain their receiver and invalid tracked paths never run",async()=>{
+  const claim = await obligation();
+  const verifier = plugin(function(this: Verifier) {
+    assert.equal(this.descriptor.version,"1");
+    return {verdict:"passed",basis:"empirical"};
+  });
+  assert.equal((await runVerifier(claim,check(verifier))).verdict,"passed");
+  let calls = 0;
+  for (const path of ["../outside.txt", "/tmp/fixture.json", "C:/outside.txt", "support/../input.json"]) {
+    const result = await runVerifier(claim,check({...verifier,descriptor:{...verifier.descriptor,inputs:[path]},
+      verify(){ calls++; return {verdict:"passed",basis:"empirical"}; }}));
+    assert.equal(result.verdict,"invalid",path);
+  }
+  assert.equal(calls,0);
+});
+
 test("mandatory evidence and counterexamples govern acceptance without vacuous passes",async()=>{
   const claim = await obligation(), required = check({},"required",true,"exhaustive"), optional = check({},"optional",false);
   const plan = {...claim,verifiers:[required,optional]};
@@ -65,22 +81,50 @@ test("canonical evaluator checks a selected specification judgment only",async()
   assert.equal((await runVerifier(await obligation(),selected)).verdict,"inconclusive");
 });
 
+test("local quoted arguments and premises survive semantic normalization",async()=>{
+  const loaded = await loadModel({roots:[{id:"fixture.uv",text:`module Fixture
+    type Chain = recursive X . sum End:Unit, Next:X end sum end type
+    type Count(xs:Chain):point Restricted(Int,i=>i>0) = match xs
+        case End then 1 end case case Next(tail) then 1+Count(tail) end case end match end type
+    type Capture(xs:Chain) = Quote(Restricted(Int,i=>i=Count(xs))) end type
+    type Decoded(code:U₀,i:Int) = i belongs to El(code) end type
+  end module`}],resolver:{async byPath(){return undefined},async byModule(){return []}}});
+  assert.equal(loaded.status,"loaded");
+  const target = '["Fixture","Decoded"]';
+  const capture = compileDeclaration(loaded.model.specification,'["Fixture","Capture"]');
+  assert.equal(capture.kind,"formed");
+  const quote = capture.point([variantPoint("Next",variantPoint("End",unit))]);
+  assert.equal(quote.kind,"point");
+  const selection = {judgment:"truth" as const,args:[quote.value,2n],scope:{carrier:setPoint([1n,2n])}};
+  const expected = verifySelection(loaded.model.specification,{...selection,target:["Fixture","Decoded"]});
+  assert.equal(expected.status,"verified");
+  assert.equal(expected.prerequisites?.length,1);
+  const claim = {...await obligation("specification"),claim:{model:loaded.model,entry:"fixture.uv",declarationId:target}};
+  const result = await runVerifier(claim,check(semanticVerifier(selection)));
+  assert.equal(result.verdict,"passed");
+  assert.deepEqual((result.detail as {prerequisites:unknown}).prerequisites,expected.prerequisites);
+});
+
+function runtimeImports(file: string, text: string) {
+  const {module,errors} = parseSync(file,text);
+  assert.equal(errors.length,0);
+  assert.equal(module.dynamicImports.length,0);
+  return [...module.staticImports.filter(({entries})=>entries.length === 0 || entries.some((entry)=>!entry.isType)).map(({moduleRequest})=>moduleRequest.value),
+    ...module.staticExports.flatMap(({entries})=>entries.filter((entry)=>!entry.isType && entry.moduleRequest).map((entry)=>entry.moduleRequest!.value))];
+}
+
 test("runtime dependencies of kernel stay inside the tool-neutral boundary",async()=>{
   const seen = new Set<string>();
   async function visit(file: URL): Promise<void> {
     if (seen.has(file.href)) return;
     seen.add(file.href);
-    const parsed = parseSync(file.pathname,await readFile(file,"utf8"));
-    assert.equal(parsed.errors.length,0);
-    assert.equal(parsed.module.dynamicImports.length,0);
-    const imports = parsed.module.staticImports.filter(({entries})=>entries.some((entry)=>!entry.isType)).map(({moduleRequest})=>moduleRequest.value);
-    const exports = parsed.module.staticExports.flatMap(({entries})=>entries.filter((entry)=>!entry.isType && entry.moduleRequest).map((entry)=>entry.moduleRequest!.value));
-    for (const target of [...imports,...exports]) {
+    for (const target of runtimeImports(file.pathname,await readFile(file,"utf8"))) {
       if (target === "@archeonis/unvibe-language" || target === "node:util") continue;
       assert.match(target,/^\.\/(?:verifier-kernel|binding-data)\.ts$/u,`${file.pathname}: unexpected dependency ${target}`);
       await visit(new URL(target,file));
     }
   }
+  assert.deepEqual(runtimeImports("fixture.ts",`import "oxc-parser"; import type { Point } from "@archeonis/unvibe-language";`),["oxc-parser"]);
   await visit(new URL("../../src/refinement/verifier-kernel.ts",import.meta.url));
   await visit(new URL("../../src/refinement/semantic-verifier.ts",import.meta.url));
 });
