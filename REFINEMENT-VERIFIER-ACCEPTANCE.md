@@ -194,4 +194,22 @@ Candidate `f0b70ea`. `npm run build:libraries`, `node scripts/check-verifier-con
 | Bound material and freshness | Fixture rejects an over-budget file and an out-of-project symlink before provider invocation. Edits to rubric, material and provider version each stale the prior record. | Approved local input boundary and ordinary observed drift; tracked qualitative evidence identity. | Untrusted process isolation, hidden provider internals or remote retention guarantees. |
 | First provider: Pi | Deterministic SDK seam checks approval prior to open, no tools/resources, route match, distinct fresh scratch sessions, in-memory state, response and disposal including timed-out prompt. | Actual provider orchestration and arguments handed to the SDK; no credentials or network. | Live provider credentials, service behavior or installed distribution. |
 
-Independent interim review pending.
+### Frozen Task 09 baseline — rejected
+
+Independent baseline `b2c851db-5626-45a7-953e-05e5d59e42ab` rejected `93c01f0`. It was source-only. Follow-up review is limited to these closure conditions:
+
+| ID | Executable closure condition |
+|---|---|
+| T09-01 | Offline installed-SDK transport: approved concrete recipient succeeds; virtual routing and endpoint drift with unchanged IDs cannot send material to unapproved recipients. Evidence and freshness identify the effective destination without credentials. |
+| T09-02 | Identical assessment text from normal, failed, aborted and truncated terminal turns counts only after normal completion; no persisted pass for the others. |
+| T09-03 | Sole and mixed leading-`!` material selections are rejected before use or tracked literally. |
+| T09-04 | Different bytes at the consumption boundary between equal state observations prevent an accepted record and preserve existing lock bytes on rejection. |
+| T09-05 | Extra inert provider identity metadata does not appear in settings, evidence or state. |
+| T09-06 | Delayed preflight cannot start transport after deadline; late session creation and already-dispatched cancellation are covered, with one disposal and eventual scratch removal. |
+| T09-07 | The documented minimum configuration works with the installed SDK and offline transport; invalid model/runtime configuration cannot dispatch. |
+| T09-08 | Read accounting for oversized material shows bounded reads during listing and execution, no provider call or new pass, and an independent selected check still works. |
+| T09-09 | Noncanonical criteria and citation arrays cannot produce an accepted judgment; ordinary complete arrays still work. |
+| T09-10 | Beyond-inline material within budget is accessible only through a bounded reader over the authorized capture. Unselected IDs, invalid ranges and over-total-budget requests do not pass; no workspace, shell or write access. |
+| T09-11 | Two exact named requirements reach the provider, including a rubric-only change. The reopened state has the exact identity, current qualitative pass, reasons, citations and provenance, with no approval record. |
+
+Partial implementation and test evidence: `524adae` covers T09-03/05/09, `b187510` adds capture-bound state observations for T09-04/08, and `23e5b7a` exercises T09-11. The library build, three static Language contract cases, and 35 judge/kernel/state tests passed after the capture change; both judge tests passed after the rubric fixture expansion. The oversized case currently checks no provider call and no passing record; read accounting and independent selection still need explicit coverage. No Pi transport or session closure is claimed yet.
