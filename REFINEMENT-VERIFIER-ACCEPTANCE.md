@@ -87,6 +87,19 @@ Independent `unvibe-assessor` review `c2e52bee-ea47-4dcb-957a-899450495fc3` cove
 | T04-06 | Settings identity: distinguish `-0` from `0` in check identity and reject a selected mid-run change without rewriting state, or reject/canonicalize at the boundary consistently. |
 | T04-07 | Observed binding bytes: reject an entry whose loader digest differs from the planner reads even when those two reads agree; stable control commits and existing bytes survive rejection. |
 
+Closure candidate `fe57093`: the approach now distinguishes unavailable inputs from hard validation errors at selection and re-resolution, rather than allowing all failures to cross a check boundary or treating all failures as missing. It also checks the loader's independently observed binding entry against the planner's bytes and distinguishes signed-zero settings. Against the previous emitted build all six new test cases failed (T04-03 and T04-04 share a fixture; T04-04 was a coverage gap, not an observed old dispatch failure). After rebuilding, all 39 targeted tests passed without skips. The library build, three documented contract fixtures and `git diff --check` passed.
+
+| Baseline ID | Closure evidence in `packages/verification/tests/check/verifier-state.test.ts` |
+|---|---|
+| T04-01 | A controlled stat injects both absence codes after glob enumeration, verifies exclusion precedes stat, preserves A's result through B's write, prevents A dispatch and leaves hard `EIO` visible. |
+| T04-02 | A new preferred export path that resolves outside the project is rejected on reused read and before the independent hook, and preserves state if introduced during the hook. The existing subject-directory fixture is the ordinary availability control. |
+| T04-03/04 | A directory is skipped in favor of the regular `.js` fallback, removing the fallback marks the selection unavailable, and direct dispatch into the same verifier gives exactly `inconclusive/none` without a call then passes and calls it after restoration. T04-02 supplies the hard-error control. |
+| T04-05 | A nested recursive selection contains exactly its regular file and commits; deleting the only matching file leaves the independent check runnable. |
+| T04-06 | `Object.is` distinguishes signed-zero settings; changing the input stales only its own record, and changing during the run rejects before replacing state. |
+| T04-07 | A real local module hook substitutes the loaded binding and the module restores the original file before load returns to the planner. The planner rejects the differing observed digest and preserves existing bytes; an unchanged run commits. |
+
+Execution: `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `node --test packages/verification/tests/check/{verifier-state,binding-plan,verifier-kernel}.test.ts`, `git diff --check`. The fixtures cover the frozen conditions, not arbitrary package loaders, undetected transient changes, or crash recovery. Independent closure review pending.
+
 ## Task 05 — Examples and native Node tests (accepted)
 
 Reviewed candidate `a2fb16e`. Separate task self-review; independent interim review is not required for Task 05. `npm run build:libraries` and `UNVIBE_TEST_OXLINT="$PWD/node_modules/.bin/oxlint" node --test packages/verification/tests/check/{binding-plan,verifier-kernel,verifier-state,verifier-examples,property,native-bindings}.test.ts` passed: 28 tests, no failures or skips.
