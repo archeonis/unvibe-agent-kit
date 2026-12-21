@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { isAbsolute, relative, sep } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export type ProjectModuleInput = readonly [path: string,digest: string];
@@ -10,16 +10,23 @@ export type ProjectModuleLookup = readonly [requested:string,canonical:string];
 const generationKey = "unvibe-module-generation";
 const activeGeneration = new AsyncLocalStorage<string>();
 
+function explicitFileUrl(specifier:string,parent:URL):URL|undefined {
+  if (/^file:/iu.test(specifier) || /^\.\.?\//u.test(specifier) || specifier.startsWith("/")) return new URL(specifier,parent);
+  if (isAbsolute(specifier)) return pathToFileURL(specifier);
+  return undefined;
+}
+
 /** Refresh the project-local graph, without reloading installed package instances. */
 export async function withProjectModule<T>(root:string, absolute:string, use:(exports:Record<string,unknown>)=>T|Promise<T>) {
-  root = realpathSync(root);
+  const suppliedRoot = resolve(root);
+  root = realpathSync(suppliedRoot);
   const generation = randomUUID();
   const seen = new Map<string,string>();
   const lookups = new Map<string,string>();
   const entry = pathToFileURL(realpathSync(absolute));
   entry.searchParams.set(generationKey,generation);
-  function local(path:string) {
-    const name = relative(root,path);
+  function local(path:string,base = root) {
+    const name = relative(base,path);
     if (!name || name === ".." || name.startsWith(`..${sep}`) || isAbsolute(name) || name.split(sep).includes("node_modules")) return undefined;
     return name.split(sep).join("/");
   }
@@ -30,12 +37,20 @@ export async function withProjectModule<T>(root:string, absolute:string, use:(ex
   }
   const hook = registerHooks({
     resolve(specifier,context,next) {
-      if (activeGeneration.getStore() !== generation || !context.parentURL || !/^\.\.?\//u.test(specifier)) return next(specifier,context);
+      if (activeGeneration.getStore() !== generation || !context.parentURL) return next(specifier,context);
       const parent = new URL(context.parentURL);
       if (parent.protocol !== "file:" || !local(fileURLToPath(parent))) return next(specifier,context);
-      const requested = new URL(specifier,parent);
-      const name = local(fileURLToPath(requested));
-      if (!name) return next(specifier,context);
+      const requested = explicitFileUrl(specifier,parent);
+      const requestedPath = requested && fileURLToPath(requested);
+      const name = requestedPath && (local(requestedPath) ?? local(requestedPath,suppliedRoot));
+      if (!requested || !name) {
+        const resolved = next(specifier,context);
+        const url = new URL(resolved.url);
+        if (url.searchParams.get(generationKey) !== generation && tracked(url)) {
+          throw new Error(`Unsupported project-local module reference: ${specifier}`);
+        }
+        return resolved;
+      }
       // Resolve the filesystem edge before Node can reuse a cached symlink target.
       const file = tracked(requested);
       if (!file) throw new Error(`Local project module resolves outside project: ${name}`);
