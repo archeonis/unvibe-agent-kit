@@ -111,15 +111,17 @@ import {archunit} from ${api("/archunit")}; import {oxlint} from ${api("/oxlint"
 const claim=(name)=>specification('../main.uv').claim('Demo.'+name);
 const exec=(name)=>source('../src/ledger.ts',{kind:'executable',export:name});
 const driver=(factory)=>({reset:()=>factory(),execute:(real,{input})=>({output:real(input)})});
-const marker = async()=> (await import('node:fs/promises')).appendFile('judge.calls','x');
+const marker = async(file)=> (await import('node:fs/promises')).appendFile(file,'x');
+const judge=llmJudge({materials:['notes.md'],provider:{identity:{id:'fixture',model:'offline',version:'1'},async judge(){
+  await marker('judge.calls');return {status:'accepted',criteria:[{id:'behavior',verdict:'met',reason:'The report addresses rejection.',references:[{material:'notes.md',quote:'Reports rejection.'}]}]};}}});
 export default {
   inc:refinement(claim('Inc'),exec('inc'),{verifiers:{examples:examples([[2n]],{inputs:['src/domain/value.ts']}),property:properties({runs:3,seed:10,inputs:['src/domain/value.ts']})}}),
   model:refinement(claim('Protocol'),exec('make'),{verifiers:{model:modelBased(driver,{runs:3,seed:10,maxSteps:3,inputs:['src/domain/value.ts']})}}),
   architecture:refinement(claim('Architecture'),source('../src/**/*.ts'),{verifiers:{graph:archunit()}}),
   lint:refinement(claim('Lint'),source('../src/ledger.ts'),{verifiers:{lint:oxlint({executable:${JSON.stringify(oxlint)}})}}),
   logical:specificationObligation(claim('Inc'),{verifiers:{evaluate:semanticVerifier({judgment:'point-contract',args:[2n]})}}),
-  qualitative:specificationObligation(claim('Rubric'),{verifiers:{judge:llmJudge({materials:['notes.md'],provider:{identity:{id:'fixture',model:'offline',version:'1'},async judge(){
-    await marker();return {status:'accepted',criteria:[{id:'behavior',verdict:'met',reason:'The report addresses rejection.',references:[{material:'notes.md',quote:'Reports rejection.'}]}]};}}})}}),
+  qualitative:specificationObligation(claim('Rubric'),{verifiers:{judge:{...judge,async snapshotInputs(request){
+    await marker('snapshot.calls');return judge.snapshotInputs(request);}}}}),
 };`);
   await put("refinements/pinned.refinement.ts",`import {createUnvibe,refinement,source,specification,pinnedArtifact,nodeBuildDigest,setPoint} from ${api()};
 const manifest={source:[{path:'pinned.ts',digest:${JSON.stringify(sha(pinnedSource))}}],output:[{path:'pinned.mjs',digest:${JSON.stringify(sha(pinnedOutput))}}],targets:{invoke:'pinned.mjs'}};
@@ -140,6 +142,7 @@ verifiers:{run:pinnedArtifact({runtime,registration,request:{policy,plan:{kind:'
   assert.ok(before.obligations.every((o)=>o.checks.every((c)=>c.freshness === "not-run" && !c.result)));
   await assert.rejects(stat(lock),{code:"ENOENT"});
   await assert.rejects(stat(join(root,"judge.calls")),{code:"ENOENT"});
+  await assert.rejects(stat(join(root,"snapshot.calls")),{code:"ENOENT"});
   const all=json(0);
   assert.equal(all.status,"accepted");
   const results=Object.fromEntries(all.obligations.map((o)=>[o.key,o]));
@@ -149,8 +152,16 @@ verifiers:{run:pinnedArtifact({runtime,registration,request:{policy,plan:{kind:'
   assert.equal(results.pinned.checks[0].result.detail.evidence.receipts.length,1);
   assert.equal(await readFile(join(root,"judge.calls"),"utf8"),"x");
   const saved=await readFile(lock);
-  assert.deepEqual(json(0,"--list"),all); assert.deepEqual(await readFile(lock),saved);
+  const snapshotCalls=await readFile(join(root,"snapshot.calls"),"utf8");
+  assert.ok(snapshotCalls.length>0);
+  const listedAfterRun=json(0,"--list");
+  const needsSnapshot=new Set(["architecture","lint","pinned","qualitative"]);
+  assert.deepEqual(listedAfterRun,{...all,status:"unmet",obligations:all.obligations.map((obligation)=>needsSnapshot.has(obligation.key) ? {
+    ...obligation,assessment:"open",checks:obligation.checks.map((check)=>({...check,freshness:"stale"})),
+  } : obligation)});
+  assert.deepEqual(await readFile(lock),saved);
   assert.equal(await readFile(join(root,"judge.calls"),"utf8"),"x");
+  assert.equal(await readFile(join(root,"snapshot.calls"),"utf8"),snapshotCalls);
   const explicit=json(0,"--binding","refinements/core.refinement.ts","--list");
   assert.equal(explicit.obligations.length,6);
   assert.equal(json(1,"--obligation","missing").status,"error");
@@ -228,12 +239,16 @@ test("T11-01–04: example dependencies, JSON logs and independent selection",as
   const ids=executed.report.obligations.flatMap((o)=>o.checks.map((c)=>c.id)).sort();
   assert.deepEqual(Object.keys(JSON.parse(saved.toString()).records).sort(),ids);
   for(const args of [["--binding",first,"--binding",`./${first}`],[...bindings,"--obligation","duplicate"],
-    [...bindings,"--obligation","missing"],["--obligation","fault"],["--list","--obligation","fault"]]) {
+    [...bindings,"--obligation","missing"],["--obligation","fault"]]) {
     const error=invoke(1,...args);
     assert.equal(error.report.status,"error");
     assert.doesNotMatch(error.stderr,/fault verifier|example executed|logical executed/);
     await assert.deepEqual(await readFile(lock),saved);
   }
+  const listedFault=invoke(0,"--list","--obligation","fault");
+  assert.doesNotMatch(listedFault.stderr,/fault snapshot|fault verifier/);
+  assert.equal(listedFault.report.obligations[0].checks[0].freshness,"not-run");
+  assert.deepEqual(await readFile(lock),saved);
   await put("helper.ts","export const amount=2n;");
   const stale=invoke(0,"--list","--obligation","example").report.obligations[0];
   assert.equal(stale.assessment,"open"); assert.equal(stale.checks[0].freshness,"stale");

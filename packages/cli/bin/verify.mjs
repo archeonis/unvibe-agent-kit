@@ -75,7 +75,7 @@ async function verifyBindings(values,output) {
   const ids = (obligations) => JSON.stringify(obligations.map(({id,verifiers})=>[id,verifiers.map(({id,required,requireBasis})=>[id,required,requireBasis])]));
   const selectedIds = ids(selection);
   let reportPlan = selection, preparedPlan = initial;
-  const rows = values.list ? await readVerificationState({...initial,obligations:selection}) : await executeVerificationPlan({
+  const rows = values.list ? await readVerificationState({...initial,obligations:selection},{snapshots:false}) : await executeVerificationPlan({
     checkIds:selection.flatMap(({verifiers})=>verifiers.map(({id})=>id)),
     async plan() {
       const next = preparedPlan ?? await buildVerificationPlan(options);

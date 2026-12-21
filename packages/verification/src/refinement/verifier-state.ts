@@ -63,7 +63,7 @@ async function readState(root:string): Promise<{text:string|undefined; records:M
   } catch (error) { throw new TypeError("Invalid or unsupported verification state",{cause:error}); }
 }
 
-async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<string>): Promise<Prepared[]> {
+async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<string>, snapshots = true): Promise<Prepared[]> {
   const root = plan.projectRoot;
   const cache = new Map<string,Promise<readonly [string,string|null,string|null]>>();
   function within(absolute:string) {
@@ -109,7 +109,7 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
         throw error;
       });
     const binding = await file(obligation.file);
-    const omittedSnapshot = selected !== undefined && !selected.has(check.id) && hasVerifierSnapshot(obligation,check);
+    const omittedSnapshot = (!snapshots || (selected !== undefined && !selected.has(check.id))) && hasVerifierSnapshot(obligation,check);
     const ready = !omittedSnapshot && !subject?.unavailable && !!binding[2] && (!obligation.bindingDigest || binding[2] === obligation.bindingDigest) &&
       currentSubject?.file === subject?.path && JSON.stringify(currentSubject?.files) === JSON.stringify(subject?.files) && (!subject?.lookups || JSON.stringify(currentSubject?.lookups) === JSON.stringify(subject.lookups)) &&
       lookups.every(({actual,expected})=>actual[1] === expected && actual[2] !== null) &&
@@ -130,10 +130,10 @@ function view(prepared:readonly Prepared[], records:ReadonlyMap<string,StateReco
   });
 }
 
-/** Read the latest records for the current plan; never run verifiers or write. */
-export async function readVerificationState(plan:VerificationPlanInventory): Promise<readonly VerificationCheckState[]> {
+/** Read stored results without dispatching or writing. Disable snapshots for a hook-free view. */
+export async function readVerificationState(plan:VerificationPlanInventory, {snapshots=true}:Readonly<{snapshots?:boolean}> = {}): Promise<readonly VerificationCheckState[]> {
   const {records} = await readState(plan.projectRoot);
-  return view(await prepare(plan),records);
+  return view(await prepare(plan,undefined,snapshots),records);
 }
 
 /** Evaluate selected checks and commit against the original state revision. */
