@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { chmod, realpath, mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { chmod, symlink, realpath, mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, type TestContext } from "node:test";
-import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification } from "@archeonis/unvibe-verification";
+import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification, type Verifier } from "@archeonis/unvibe-verification";
 import { oxlint } from "@archeonis/unvibe-verification/oxlint";
 
 const executable = process.env.UNVIBE_TEST_OXLINT ?? fileURLToPath(new URL("../../../../node_modules/.bin/oxlint", import.meta.url));
@@ -21,8 +21,8 @@ async function fixture(t:TestContext) {
       record kind:"forbid-construct",construct:${JSON.stringify(construct)}${specifier === undefined ? '' : ',specifier:'+JSON.stringify(specifier)} end record
     end type end module`);
   const sourceFile = "subject.ts";
-  const plan = (bin=executable,pattern=`../${sourceFile}`)=>()=>buildVerificationPlan({projectRoot:root,loadBindings:async()=>({
-    lint:refinement(specification("../main.uv").claim("Lint.Rule"),source(pattern),{verifiers:{lint:oxlint({executable:bin})}}),
+  const plan = (bin=executable,pattern=`../${sourceFile}`,wrap:(verifier:Verifier)=>Verifier=(value)=>value)=>()=>buildVerificationPlan({projectRoot:root,loadBindings:async()=>({
+    lint:refinement(specification("../main.uv").claim("Lint.Rule"),source(pattern),{verifiers:{lint:wrap(oxlint({executable:bin}))}}),
   })});
   const run = async (bin=executable,pattern=`../${sourceFile}`)=>{
     const {obligations:[binding]} = await plan(bin,pattern)();
@@ -143,6 +143,34 @@ test("T08-03: project-local temporary directory does not inherit repository igno
   const bin=await launcher(root,"if(a.includes('--debug=files')) { console.log('subject.ts');process.exit(0); }");
   const result=await run(bin,"../{subject,second}.ts");
   assert.deepEqual([result.verdict,result.basis],["inconclusive","none"]);
+});
+
+test("FA-03: Oxlint cannot persist transient staging or launcher observations",async(t)=>{
+  const {root,put,claim,plan}=await fixture(t);
+  await claim("debugger");
+  const alternate=await launcher(root,"console.log('unapproved launcher fixture');process.exit(0);");
+  const selected=join(root,"selected-oxlint");
+  await symlink(executable,selected);
+  let drift:"source"|"launcher"|undefined;
+  const build=plan(selected,"../subject.ts",(adapter)=>({...adapter,async verify(request){
+    const mode=drift;
+    if (mode === "source") await put("subject.ts","export {};");
+    if (mode === "launcher") {await rm(selected);await symlink(alternate,selected);}
+    try {return await adapter.verify(request);}
+    finally {
+      if (mode === "source") await put("subject.ts","debugger;");
+      if (mode === "launcher") {await rm(selected);await symlink(executable,selected);}
+    }
+  }}));
+  await put("subject.ts","export {};");
+  assert.equal((await executeVerificationPlan({plan:build}))[0].result?.verdict,"passed");
+  await put("subject.ts","debugger;");
+  assert.equal((await executeVerificationPlan({plan:build}))[0].result?.verdict,"refuted");
+  const lock=join(root,"unvibe-verification.lock.json"), before=await readFile(lock);
+  for(drift of ["source","launcher"]) {
+    await assert.rejects(executeVerificationPlan({plan:build}),/changed during verification/);
+    assert.deepEqual(await readFile(lock),before);
+  }
 });
 
 test("T08-04: losing execute permission makes evidence stale without launching Oxlint",{skip:process.platform === "win32"},async(t)=>{

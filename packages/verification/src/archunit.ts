@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -53,6 +54,7 @@ type Observation = Readonly<{
   edges:readonly (readonly [source:string,target:string])[];
   forbidden:string;
   sources:ReadonlyMap<string,ObservedSource>;
+  digests:readonly (readonly [string,string])[];
 }>;
 
 /** Resolve only imports required by this rule, on the full project filesystem. */
@@ -61,12 +63,14 @@ async function observe(request:VerifierRequest):Promise<Observation|string> {
   if (claim?.kind !== "forbid-dependency" || subject?.kind !== "source") return "Unsupported architecture claim";
   const root=await realpath(projectRoot), files=new Set(subject.files), edges=new Map<string,readonly [string,string]>();
   const sources=new Map<string,ObservedSource>();
+  const digests:[string,string][]=[];
   if (![...files].some((file)=>matchesGlob(file,claim.from))) return "No selected source matches the claim";
   for (const file of [...files].sort()) {
     if (!supported.test(file)) return `Unsupported source: ${file}`;
     const absolute = await realpath(resolve(root,file));
     if (local(root,absolute) !== file) return `Changed source identity: ${file}`;
-    const text=await readFile(absolute,"utf8"), parsed=parseSync(file,text);
+    const bytes=await readFile(absolute), text=bytes.toString("utf8"), parsed=parseSync(file,text);
+    digests.push([file,createHash("sha256").update(bytes).digest("hex")]);
     if (parsed.errors.length || parsed.module.dynamicImports.length || parsed.program.body.some((node)=>node.type === "TSImportEqualsDeclaration")) {
       return `Only static ECMAScript imports and re-exports are supported: ${file}`;
     }
@@ -85,7 +89,12 @@ async function observe(request:VerifierRequest):Promise<Observation|string> {
     }
     sources.set(file,{text,requests});
   }
-  return {files:[...files].sort(),edges:[...edges.values()],forbidden:claim.forbidden,sources};
+  return {files:[...files].sort(),edges:[...edges.values()],forbidden:claim.forbidden,sources,digests};
+}
+
+function snapshot(result:Observation|string) {
+  return typeof result === "string" ? result : {files:result.digests,resolutions:[...result.sources].map(([file,{requests}])=>
+    [file,requests.map(({reference,target})=>[reference,target])])};
 }
 
 /** Use ArchUnitTS as the dependency observer for a supported .uv claim. */
@@ -94,11 +103,11 @@ export function archunit():Verifier {
     descriptor:{...identity,inputs:[],capabilities:[{target:"source",bases:["static"]}]},
     async snapshotInputs(request) {
       const result=await observe(request);
-      return typeof result === "string" ? result : [...result.sources].map(([file,{requests}])=>
-        [file,requests.map(({reference,target})=>[reference,target])]);
+      return snapshot(result);
     },
     async verify(request):Promise<VerifierResult> {
       const observed=await observe(request);
+      request.confirmInputs?.(snapshot(observed));
       if (typeof observed === "string") return {verdict:"inconclusive",basis:"none",reason:observed};
       const {files,edges,forbidden,sources}=observed;
       const staged=new Map(files.map((file,index)=>[file,`source-${index}${file.match(/(?:\.d)?\.[cm]?[jt]sx?$/u)![0]}`]));

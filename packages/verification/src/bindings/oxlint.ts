@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { parseSync } from "oxc-parser";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { parseStrictJson } from "../core/strict-json.ts";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import { resolveStaticClaim } from "../refinement/static-claim.ts";
 import type { Verifier, VerifierResult } from "../refinement/verifier-kernel.ts";
@@ -38,26 +39,6 @@ const record = (value: unknown): value is Record<string, unknown> => typeof valu
 const requireEvidence: (condition: unknown, message: string) => asserts condition = (condition, message) => {
   if (!condition) throw new Error(message);
 };
-
-// Parse syntax first, then reject duplicate object keys before trusting the result.
-function parseToolJson(text:string):unknown {
-  const parsed:unknown=JSON.parse(text);
-  const objects:(Set<string>|null)[]=[];
-  for (const token of text.matchAll(/"(?:[^"\\]|\\[\s\S])*"(\s*:)?|[{}\[\]]/gu)) {
-    switch (token[0]) {
-      case "{": objects.push(new Set()); break;
-      case "[": objects.push(null); break;
-      case "}": case "]": objects.pop(); break;
-      default: if (token[1]) {
-        const key=JSON.parse(token[0].slice(0,-token[1].length)) as string;
-        const keys=objects.at(-1);
-        requireEvidence(keys && !keys.has(key),"Oxlint JSON includes duplicate object keys");
-        keys.add(key);
-      }
-    }
-  }
-  return parsed;
-}
 
 function invoke(executable: string, cwd: string, args: string[], admitViolation = false): Promise<{ stdout: string; status: number }> {
   return new Promise((accept, reject) => {
@@ -95,7 +76,7 @@ type LintDiagnostic = OxlintFixtureDiagnostic & Readonly<{message:string}>;
 type Verification = Readonly<{ status: "passed" | "violation"; evidence: Readonly<Record<string, unknown> & {diagnostics:readonly LintDiagnostic[]}> }>;
 
 /** Use a caller-selected executable already installed by the target project. Anything unconfirmed throws. */
-function oxlintVerifier(executable: string): (options: unknown, context: Readonly<{ projectRoot: string; isolated?:boolean }>) => Promise<Verification> {
+function oxlintVerifier(executable: string, beforeInvoke?:()=>Promise<void>): (options: unknown, context: Readonly<{ projectRoot: string; isolated?:boolean }>) => Promise<Verification> {
   if (typeof executable !== "string" || !isAbsolute(executable)) throw new TypeError("Supply the absolute path to the project's Oxlint executable");
   return async (options, { projectRoot, isolated }) => {
     requireEvidence(record(options) && Object.keys(options).every((key) => ["config", "rule", "rules", "files", "project"].includes(key)) &&
@@ -146,11 +127,15 @@ function oxlintVerifier(executable: string): (options: unknown, context: Readonl
     }
     const files = [...new Set(requested)].sort();
     requireEvidence(files.length === requested.length, "Duplicate Oxlint source files");
-    const version = (await invoke(executable, root, ["--version"])).stdout.trim();
+    async function launch(args:string[], admitViolation=false) {
+      await beforeInvoke?.();
+      return invoke(executable,root,args,admitViolation);
+    }
+    const version = (await launch(["--version"])).stdout.trim();
     requireEvidence(version === `Version: ${supportedVersion}`, `Unsupported Oxlint version; expected ${supportedVersion}, received ${version}`);
     const base = ["--config", configPath, "--disable-nested-config"];
     const lintArgs = isolated ? [...base,"--no-ignore"] : base;
-    const printed = parseToolJson((await invoke(executable, root, [...lintArgs, "--print-config"])).stdout);
+    const printed = parseStrictJson((await launch([...lintArgs, "--print-config"])).stdout);
     const active = record(printed) && record(printed.rules) ? printed.rules : undefined;
     requireEvidence(active, "Could not read the effective Oxlint rules");
     const effective = Object.entries(active).filter(([, setting]) => severity(setting) !== "allow");
@@ -164,11 +149,11 @@ function oxlintVerifier(executable: string): (options: unknown, context: Readonl
     }
     const byCode = new Map(keys.map((key) => [project ? diagnosticCode(key) : rules.get(key), key]));
     const paths = files.map((path) => `./${path}`);
-    const listed = (await invoke(executable, root, [...lintArgs, "--debug=files", "--", ...paths])).stdout
+    const listed = (await launch([...lintArgs, "--debug=files", "--", ...paths])).stdout
       .split(/\r?\n/).filter(Boolean).map((path) => path.split(sep).join("/").replace(/^\.\//, "")).sort();
     requireEvidence(JSON.stringify(listed) === JSON.stringify(files), "Oxlint did not select exactly the expected files (check ignores and file support)");
-    const run = await invoke(executable, root, [...lintArgs, "--format", "json", "--", ...paths], true);
-    const result = parseToolJson(run.stdout);
+    const run = await launch([...lintArgs, "--format", "json", "--", ...paths], true);
+    const result = parseStrictJson(run.stdout);
     requireEvidence(record(result) && result.number_of_files === files.length && result.number_of_rules === keys.length &&
       Array.isArray(result.diagnostics), "Oxlint run did not confirm the expected file and rule counts");
     const diagnostics = result.diagnostics.map((diagnostic: unknown) => {
@@ -188,11 +173,9 @@ function oxlintVerifier(executable: string): (options: unknown, context: Readonl
 
 /** Run only lint rules derived from the selected .uv claim on its bound files. */
 export function oxlint({executable}:Readonly<{executable:string}>):Verifier {
-  const run = oxlintVerifier(executable);
-  const adapter = Object.freeze({id:"unvibe-oxlint",version:`2:${supportedVersion}`});
-  return {
-    descriptor:{...adapter,settings:{executable},inputs:[],capabilities:[{target:"source",bases:["static"]}]},
-    async snapshotInputs() {
+  if (!isAbsolute(executable)) throw new TypeError("Supply the absolute path to the project's Oxlint executable");
+  const adapter = Object.freeze({id:"unvibe-oxlint",version:`3:${supportedVersion}`});
+  async function launcher() {
       try {
         const path=await realpath(executable);
         const info=await stat(path);
@@ -204,6 +187,14 @@ export function oxlint({executable}:Readonly<{executable:string}>):Verifier {
         if (["ENOENT","ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
         throw error;
       }
+  }
+  const digest=(bytes:Buffer)=>createHash("sha256").update(bytes).digest("hex");
+  return {
+    descriptor:{...adapter,settings:{executable},inputs:[],capabilities:[{target:"source",bases:["static"]}]},
+    async snapshotInputs({projectRoot,subject}) {
+      const root=await realpath(projectRoot);
+      const files=await Promise.all((subject?.files ?? []).map(async(file)=>[file,digest(await readFile(await canonicalFile(root,file)))]));
+      return {files,launcher:await launcher()};
     },
     async verify(request):Promise<VerifierResult> {
       const claim=resolveStaticClaim(request), {subject}=request;
@@ -218,21 +209,33 @@ export function oxlint({executable}:Readonly<{executable:string}>):Verifier {
         work=await mkdtemp(resolve(tmpdir(),"uv-oxlint-"));
         const config=".unvibe-derived-oxlint.json";
         await writeFile(resolve(work,config),JSON.stringify(settings),{flag:"wx"});
+        const files:string[][]=[];
+        let unsupported:string|undefined;
         for (const file of subject.files) {
           const bytes=await readFile(await canonicalFile(root,file));
+          files.push([file,digest(bytes)]);
           if (claim.construct === "import") {
             const parsed=parseSync(file,bytes.toString("utf8"));
             // Only ordinary static ECMAScript imports are mapped by this claim.
             if (parsed.errors.length || parsed.module.dynamicImports.length || parsed.program.body.some((node)=>
               node.type === "TSImportEqualsDeclaration" || ((node.type === "ExportNamedDeclaration" || node.type === "ExportAllDeclaration") && node.source))) {
-              return {verdict:"inconclusive",basis:"none",reason:`Unsupported import syntax in ${file}`};
+              unsupported ??= `Unsupported import syntax in ${file}`;
             }
           }
           const target=resolve(work,file);
           await mkdir(dirname(target),{recursive:true});
           await writeFile(target,bytes,{flag:"wx"});
         }
+        const selected=await launcher();
+        request.confirmInputs?.({files,launcher:selected});
+        if (unsupported || !selected) return {verdict:"inconclusive",basis:"none",reason:unsupported ?? "Oxlint executable is unavailable"};
+        const run=oxlintVerifier(selected.path,async()=>{
+          const actual=await launcher();
+          request.confirmInputs?.({files,launcher:actual});
+          if (JSON.stringify(actual) !== JSON.stringify(selected)) throw new Error("Oxlint executable changed");
+        });
         const checked=await run({config,rule,files:subject.files},{projectRoot:work,isolated:true});
+        request.confirmInputs?.({files,launcher:await launcher()});
         const diagnostics=checked.evidence.diagnostics.map(({file,rule,message})=>({file,rule,message}));
         return {verdict:checked.status === "passed" ? "passed" : "refuted",basis:"static",detail:{adapter,toolVersion:supportedVersion,
           files:[...subject.files],rule,diagnostics}};

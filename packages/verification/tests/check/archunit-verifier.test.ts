@@ -139,7 +139,8 @@ test("T07-02: unrelated links do not participate in architecture resolution",asy
   assert.equal(a.result?.verdict,"passed");
   await symlink(join(outside,"notes.ts"),join(root,"scratch/notes.ts"));
   assert.deepEqual(await readVerificationState(await plan()),[a,b]);
-  assert.deepEqual(await executeVerificationPlan({plan,checkIds:[b.id]}),[a,b]);
+  assert.deepEqual(await executeVerificationPlan({plan,checkIds:[b.id]}),[{...a,freshness:"stale"},b]);
+  assert.deepEqual(await readVerificationState(await plan()),[a,b]);
   await assert.rejects(makePlan("../{src/**/*.ts,scratch/*.ts}")(),/escapes project/);
   await ledger("../../scratch/notes.js");
   assert.equal((await run()).verdict,"inconclusive");
@@ -163,6 +164,29 @@ test("T07-03/04: ordinary file names and historical tool identities survive the 
   const blocked=await run(pattern);
   assert.equal(blocked.verdict,"refuted");
   assert.deepEqual((blocked.detail as {violations:unknown}).violations,[[file,target]]);
+});
+
+test("FA-03: ArchUnitTS cannot record a transient clean graph",async(t)=>{
+  const {root,put,rule,ledger,makePlan}=await fixture(t);
+  await rule("src/http/**");
+  let drift=false;
+  const plan=makePlan("../src/**/*.ts",()=>{
+    const adapter=archunit();
+    return {...adapter,async verify(request){
+      if (!drift) return adapter.verify(request);
+      await ledger("../domain/amount.js");
+      try { return await adapter.verify(request); }
+      finally { await ledger("../http/client.js"); }
+    }};
+  });
+  await ledger("../domain/amount.js");
+  assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"passed");
+  await ledger("../http/client.js");
+  assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"refuted");
+  const lock=join(root,"unvibe-verification.lock.json"), before=await readFile(lock);
+  drift=true;
+  await assert.rejects(executeVerificationPlan({plan}),/changed during verification/);
+  assert.deepEqual(await readFile(lock),before);
 });
 
 test("T07-05: an empty export-from still requires and checks its dependency",async(t)=>{
