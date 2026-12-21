@@ -20,7 +20,9 @@ export type VerifierDescriptor = Readonly<{
   inputs: readonly string[];
   settings?: EvidenceValue;
 }>;
-export type VerifierRequest = Readonly<Omit<PlannedObligation,"verifiers"> & { verifierId: string; projectRoot: string }>;
+export type VerifierRequest = Readonly<Omit<PlannedObligation,"verifiers"> & { verifierId: string; projectRoot: string;
+  /** Confirm that the input consumed by this run matches the prepared state observation. */
+  confirmInputs?: (observation: EvidenceValue) => void }>;
 export interface Verifier {
   readonly descriptor: VerifierDescriptor;
   /** Observe tool-specific resolution inputs without executing the check. */
@@ -124,8 +126,9 @@ function normalizeDescriptor(raw: unknown): VerifierDescriptor {
     ...(settings === undefined ? {} : {settings:snapshotEvidenceData(settings)})});
 }
 
-function verifierRequest({id,file,key,kind,claim,subject}:PlannedObligation, check:PlannedVerifier, projectRoot:string): VerifierRequest {
-  return Object.freeze({id,file,key,kind,claim,subject,verifierId:check.id,projectRoot});
+function verifierRequest({id,file,key,kind,claim,subject}:PlannedObligation, check:PlannedVerifier, projectRoot:string,
+    confirmInputs?:VerifierRequest["confirmInputs"]): VerifierRequest {
+  return Object.freeze({id,file,key,kind,claim,subject,verifierId:check.id,projectRoot,...(confirmInputs ? {confirmInputs} : {})});
 }
 
 export async function snapshotVerifierInputs(obligation:PlannedObligation, check:PlannedVerifier, projectRoot:string): Promise<EvidenceValue> {
@@ -134,7 +137,7 @@ export async function snapshotVerifierInputs(obligation:PlannedObligation, check
 }
 
 export async function runVerifier(obligation: PlannedObligation, check: PlannedVerifier,
-    {projectRoot = process.cwd()}: Readonly<{projectRoot?: string}> = {}): Promise<VerifierResult> {
+    {projectRoot = process.cwd(),confirmInputs}: Readonly<{projectRoot?: string;confirmInputs?:VerifierRequest["confirmInputs"]}> = {}): Promise<VerifierResult> {
   let descriptor: VerifierDescriptor, invoke: Verifier["verify"];
   try {
     ({descriptor,verify:invoke} = readVerifier(check.verifier));
@@ -143,7 +146,7 @@ export async function runVerifier(obligation: PlannedObligation, check: PlannedV
   const target = obligation.kind === "specification" ? "specification" : obligation.subject?.kind;
   const capability = descriptor.capabilities.find((item)=>item.target === target && (!item.claims || item.claims.includes(obligation.claim.declarationId)));
   if (!capability) return failure("inconclusive","Verifier does not support this obligation target");
-  const request = verifierRequest(obligation,check,projectRoot);
+  const request = verifierRequest(obligation,check,projectRoot,confirmInputs);
   let response: unknown;
   try { response = await Reflect.apply(invoke,check.verifier,[request]); }
   catch { return failure("execution-fault","Verifier execution failed"); }

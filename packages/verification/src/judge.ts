@@ -96,23 +96,31 @@ export function llmJudge({provider,materials,maxBytes=64_000}: Readonly<{provide
   const {id,model,version} = bindingData(provider.identity,"judge provider identity");
   if (!text(id,200) || !text(model,200) || !text(version,200)) throw new TypeError("Invalid judge provider identity");
   const ids = Object.freeze([...materials].sort()), identity = Object.freeze({id,model,version});
+  async function capture(projectRoot:string) {
+    const captured:JudgeMaterial[] = [];
+    try {
+      const root = await realpath(projectRoot);
+      let remaining = maxBytes;
+      for (const id of ids) {
+        const item = await material(root,id,remaining);
+        remaining -= Buffer.byteLength(item.text);
+        captured.push(item);
+      }
+      return Object.freeze(captured);
+    } catch { return undefined; }
+  }
+  const observe = (captured:readonly JudgeMaterial[]|undefined) => captured?.map(({id,digest})=>({id,digest})) ?? "unavailable";
   return {
-    descriptor:{id:"unvibe-llm-judge",version:"1",inputs:ids,settings:{...identity,maxBytes},capabilities:[
+    descriptor:{id:"unvibe-llm-judge",version:"2",inputs:[],settings:{...identity,maxBytes,materials:ids},capabilities:[
       {target:"specification",bases:["qualitative"]},{target:"source",bases:["qualitative"]}]},
-    async verify({claim,projectRoot}):Promise<VerifierResult> {
+    async snapshotInputs({projectRoot}) { return observe(await capture(projectRoot)); },
+    async verify({claim,projectRoot,confirmInputs}):Promise<VerifierResult> {
       const criteria = criteriaFromClaim(claim.model.specification,claim.declarationId);
       if (!criteria) return {verdict:"inconclusive",basis:"none",reason:"No supported rubric at the selected claim"};
-      const materials:JudgeMaterial[] = [];
-      try {
-        const root = await realpath(projectRoot);
-        let remaining = maxBytes;
-        for (const id of ids) {
-          const captured = await material(root,id,remaining);
-          remaining -= Buffer.byteLength(captured.text);
-          materials.push(captured);
-        }
-      } catch { return {verdict:"inconclusive",basis:"none",reason:"Selected judge material unavailable or over budget"}; }
-      const request = Object.freeze({claim:claim.declarationId,criteria,materials:Object.freeze(materials)});
+      const materials = await capture(projectRoot);
+      confirmInputs?.(observe(materials));
+      if (!materials) return {verdict:"inconclusive",basis:"none",reason:"Selected judge material unavailable or over budget"};
+      const request = Object.freeze({claim:claim.declarationId,criteria,materials});
       const response = await provider.judge(request);
       try {
         const judged = assessment(response,request);
