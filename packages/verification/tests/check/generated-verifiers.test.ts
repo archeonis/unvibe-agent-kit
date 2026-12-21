@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -116,13 +117,15 @@ test("unavailable candidates do not replace replayable property or model violati
   assert.equal((await run("Choice","partialWallet",modelBased(driver,{runs:12,seed:42,maxSteps:4}))).verdict,"inconclusive");
 });
 
-test("deferred imports in real calls use the selected execution generation even under a symlink root",async(t)=>{
+for (const form of ["relative", "file URL", "absolute path"] as const) test(`deferred imports (${form}) use the selected execution generation under a symlink root`,async(t)=>{
   const {root,run,edit,helper} = await fixture(t);
   const dir = await mkdtemp(join(tmpdir(),"uv-generated-alias-"));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const alias = join(dir,"project");
   await symlink(root,alias);
-  await edit(`export const good = async (n:bigint) => (await import("./helper.mts")).step(n);`);
+  const path = join(alias,"helper.mts");
+  const specifier = form === "relative" ? "./helper.mts" : form === "absolute path" ? path : pathToFileURL(path).href;
+  await edit(`export const good = async (n:bigint) => (await import(${JSON.stringify(specifier)})).step(n);`);
   await helper(`export const step = (n:bigint)=>n+1n;`);
   const testFactory = properties({runs:1,seed:42});
   assert.equal((await run("Inc","good",testFactory,alias)).verdict,"passed");
