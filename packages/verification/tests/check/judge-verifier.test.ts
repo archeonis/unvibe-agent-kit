@@ -17,13 +17,18 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
   await writeFile(join(root,"refinements/judge.refinement.ts"),"export default {};");
   const material = "readme.md";
   await writeFile(join(root,material),"Reports rejection.");
+  await writeFile(join(root,"!notes.md"),"Reports rejection.");
+  const unused:JudgeProvider = {identity:{id:"fixture",model:"fake",version:"1"},async judge(){assert.fail("invalid material reached provider");}};
+  for (const materials of [["!notes.md"],[material,"!notes.md"]]) {
+    assert.throws(()=>llmJudge({provider:unused,materials}),/Invalid judge material/);
+  }
   const rubric = (requirement:string)=>writeFile(join(root,"qualitative.uv"),`module Docs
     type Criterion = product id:String,requirement:String end product end type
     type Rejection:point List(Criterion) = [record id:"behavior",requirement:"${requirement}" end record] end type
   end module`);
   await rubric("Describe rejections.");
   let response:unknown = answer(), calls = 0, version = "1", cap = 4096;
-  const provider = ():JudgeProvider=>({identity:{id:"fixture",model:"fake",version},async judge(request) {
+  const provider = ():JudgeProvider=>({identity:{...{id:"fixture",model:"fake",version,canary:"not-evidence"}},async judge(request) {
     calls++;
     assert.deepEqual(request.materials.map(({id})=>id),[material]);
     assert.equal(request.criteria[0].id,"behavior");
@@ -46,8 +51,18 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
     response = value;
     assert.equal((await run()).result.verdict,verdict);
   }
+  for (const field of ["criteria","references"] as const) {
+    const malformed=answer();
+    const list=field === "criteria" ? malformed.criteria : malformed.criteria[0].references;
+    Object.defineProperty(list, Symbol.iterator, {value:function*(){}});
+    response=malformed;
+    assert.equal((await run()).result.verdict,"invalid");
+  }
   response = answer();
+  const {obligations:[binding]}=await plan();
+  assert.doesNotMatch(JSON.stringify(binding.verifiers[0].verifier),/canary|not-evidence/);
   await executeVerificationPlan({plan});
+  assert.doesNotMatch(await (await import("node:fs/promises")).readFile(join(root,"unvibe-verification.lock.json"),"utf8"),/canary|not-evidence/);
   for (const change of [()=>writeFile(join(root,material),"Reports rejection. Edited."),()=>rubric("Describe rejection handling."),()=>{version="2"}]) {
     await change();
     assert.equal((await readVerificationState(await plan()))[0].freshness,"stale");
