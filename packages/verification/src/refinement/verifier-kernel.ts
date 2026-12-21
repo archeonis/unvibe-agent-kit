@@ -1,0 +1,117 @@
+import { types } from "node:util";
+import { bindingData, requiredVerifierKeys } from "./binding-data.ts";
+import type { PlannedObligation, PlannedVerifier } from "./binding-plan.ts";
+
+export const evidenceBases = ["selected-specification", "empirical", "exhaustive", "static", "qualitative"] as const;
+export type EvidenceBasis = typeof evidenceBases[number];
+export type VerifierTarget = "specification" | NonNullable<PlannedObligation["subject"]>["kind"];
+export type EvidenceValue = null | boolean | number | string | readonly EvidenceValue[] | { readonly [key: string]: EvidenceValue };
+export type VerifierResult = Readonly<{
+  verdict: "passed" | "refuted" | "inconclusive" | "invalid" | "execution-fault";
+  basis: EvidenceBasis | "none";
+  reason?: string;
+  detail?: EvidenceValue;
+}>;
+export type VerifierDescriptor = Readonly<{
+  id: string;
+  version: string;
+  capabilities: readonly Readonly<{target: VerifierTarget; bases: readonly EvidenceBasis[]; claims?: readonly string[]}>[];
+  /** Tracked project-relative paths or patterns. */
+  inputs: readonly string[];
+  settings?: EvidenceValue;
+}>;
+export type VerifierRequest = Readonly<Omit<PlannedObligation,"verifiers"> & { verifierId: string }>;
+export interface Verifier {
+  readonly descriptor: VerifierDescriptor;
+  verify(request: VerifierRequest): VerifierResult | Promise<VerifierResult>;
+}
+
+const targets = new Set(["specification","source","executable","declaration","pinned"]);
+const bases = new Set<string>(evidenceBases);
+const verdicts = new Set(["passed","refuted","inconclusive","invalid","execution-fault"]);
+const label = (value:unknown): value is string => typeof value === "string" && !!value.trim() && value === value.trim();
+const failure = (verdict: "invalid"|"inconclusive"|"execution-fault",reason:string): VerifierResult => Object.freeze({verdict,basis:"none",reason});
+
+function entries(value:unknown): unknown[] {
+  if (!Array.isArray(value) || types.isProxy(value)) throw new TypeError("Expected an array");
+  const length = value.length;
+  if (length > 100_000 || length !== Object.keys(value).length) throw new TypeError("Expected a dense data array");
+  return Array.from({length},(_,i)=>{
+    const descriptor = Reflect.getOwnPropertyDescriptor(value,String(i));
+    if (!descriptor || !("value" in descriptor)) throw new TypeError("Expected a data array element");
+    return descriptor.value;
+  });
+}
+
+function snapshotData(root:unknown): EvidenceValue {
+  let visited = 0;
+  function copy(value:unknown,depth:number): EvidenceValue {
+    if (++visited > 100_000 || depth > 64) throw new TypeError("Evidence data exceeds limits");
+    if (value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) return value;
+    if (Array.isArray(value)) return Object.freeze(entries(value).map((item)=>copy(item,depth+1)));
+    const fields = bindingData(value,"evidence");
+    return Object.freeze(Object.fromEntries(Object.keys(fields).sort().map((key)=>[key,copy(fields[key],depth+1)])));
+  }
+  return copy(root,0);
+}
+
+export function describeVerifier(plugin: object): VerifierDescriptor {
+  const verifier = bindingData(plugin,"verifier");
+  if (typeof verifier.verify !== "function") throw new TypeError("Expected verifier verify method");
+  const {id,version,capabilities,inputs,settings} = bindingData(verifier.descriptor,"verifier descriptor");
+  if (!label(id) || !label(version)) throw new TypeError("Expected stable verifier identity and version");
+  const seen = new Set<string>();
+  const advertised = entries(capabilities).map((raw)=>{
+    const {target,bases: offered,claims} = bindingData(raw,"verifier capability");
+    const keys = requiredVerifierKeys(offered);
+    if (typeof target !== "string" || !targets.has(target) || seen.has(target) || !keys.length || new Set(keys).size !== keys.length ||
+        keys.some((key)=>!bases.has(key) || (target === "specification" ? key !== "selected-specification" && key !== "qualitative" : key === "selected-specification"))) {
+      throw new TypeError("Invalid verifier capability");
+    }
+    const selected = claims === undefined ? undefined : requiredVerifierKeys(claims);
+    if (selected && (!selected.length || selected.some((id)=>!label(id)) || new Set(selected).size !== selected.length)) throw new TypeError("Invalid supported claims");
+    seen.add(target);
+    return Object.freeze({target:target as VerifierTarget,bases:Object.freeze([...keys].sort()) as readonly EvidenceBasis[],
+      ...(selected ? {claims:Object.freeze([...selected].sort())} : {})});
+  });
+  const files = requiredVerifierKeys(inputs);
+  if (!advertised.length || files.some((path)=>!label(path)) || new Set(files).size !== files.length) throw new TypeError("Invalid verifier descriptor");
+  return Object.freeze({id,version,capabilities:Object.freeze(advertised.sort((a,b)=>a.target < b.target ? -1 : 1)),inputs:Object.freeze([...files].sort()),
+    ...(settings === undefined ? {} : {settings:snapshotData(settings)})});
+}
+
+export async function runVerifier(obligation: PlannedObligation, check: PlannedVerifier): Promise<VerifierResult> {
+  let descriptor: VerifierDescriptor, invoke: Verifier["verify"];
+  try {
+    descriptor = describeVerifier(check.verifier);
+    invoke = bindingData(check.verifier,"verifier").verify as Verifier["verify"];
+  } catch { return failure("invalid","Malformed verifier descriptor"); }
+  const target = obligation.kind === "specification" ? "specification" : obligation.subject?.kind;
+  const capability = descriptor.capabilities.find((item)=>item.target === target && (!item.claims || item.claims.includes(obligation.claim.declarationId)));
+  if (!capability) return failure("inconclusive","Verifier does not support this obligation target");
+  const {id,file,key,kind,claim,subject} = obligation;
+  const request = Object.freeze({id,file,key,kind,claim,subject,verifierId:check.id});
+  let response: unknown;
+  try { response = await invoke(request); }
+  catch { return failure("execution-fault","Verifier execution failed"); }
+  try {
+    const {verdict,basis,reason,detail} = bindingData(response,"verifier result");
+    if (typeof verdict !== "string" || !verdicts.has(verdict) || (reason !== undefined && typeof reason !== "string") ||
+        (basis !== "none" && !capability.bases.includes(basis as EvidenceBasis)) ||
+        ((verdict === "passed" || verdict === "refuted") && basis === "none")) throw new TypeError("Invalid evidence");
+    return Object.freeze({verdict:verdict as VerifierResult["verdict"],basis:basis as VerifierResult["basis"],
+      ...(reason === undefined ? {} : {reason}),...(detail === undefined ? {} : {detail:snapshotData(detail)})});
+  } catch { return failure("invalid","Verifier result does not match the advertised evidence contract"); }
+}
+
+/** Assess only current, admitted evidence; freshness is the caller's responsibility. */
+export function assessObligation(obligation: PlannedObligation, current: ReadonlyMap<string,VerifierResult>): "open" | "accepted" | "refuted" {
+  if (obligation.verifiers.some(({id})=>current.get(id)?.verdict === "refuted")) return "refuted";
+  const required = obligation.verifiers.filter(({required})=>required);
+  if (!required.length) return "open";
+  const passes = ({id,requireBasis}: PlannedVerifier) => {
+    const result = current.get(id);
+    return result?.verdict === "passed" && result.basis !== "none" && (requireBasis === undefined || result.basis === requireBasis);
+  };
+  return required.every(passes) ? "accepted" : "open";
+}
