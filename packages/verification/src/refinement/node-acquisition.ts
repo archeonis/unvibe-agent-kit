@@ -33,6 +33,10 @@ const digest = (bytes: string | Buffer) => createHash("sha256").update(bytes).di
 const canonical = (path: string) => typeof path === "string" && !!path && !isAbsolute(path) && !path.includes("\\") && !path.includes("\0") &&
   !path.startsWith("../") && posix.normalize(path) === path && path !== ".." && path !== ".";
 const artifactError = (reason: string): never => { throw new RefinementError("artifact", reason); };
+/** Acquisition could not confirm the pinned build; a later fingerprint cannot erase this observation. */
+export class PinnedArtifactDrift extends RefinementError {
+  constructor(reason: string) { super("artifact", reason); }
+}
 const sorted = (files: readonly BuildFile[]) => [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 const adapterKey = ({id, digest}: { id: string; digest: string }) => JSON.stringify([id, digest]);
 
@@ -78,14 +82,14 @@ async function readPinned(root: string, file: BuildFile): Promise<Buffer> {
     const path = await realpath(resolve(root, file.path));
     const within = relative(root, path);
     if (within === ".." || within.startsWith(`..${sep}`) || isAbsolute(within)) {
-      return artifactError(`Pinned file drift: ${file.path}`);
+      throw new PinnedArtifactDrift(`Pinned file drift: ${file.path}`);
     }
     const bytes = await readFile(path);
-    if (digest(bytes) !== file.digest) return artifactError(`Pinned file drift: ${file.path}`);
+    if (digest(bytes) !== file.digest) throw new PinnedArtifactDrift(`Pinned file drift: ${file.path}`);
     return bytes;
   } catch (error) {
     if (error instanceof RefinementError) throw error;
-    return artifactError(`Pinned file unavailable: ${file.path}`);
+    throw new PinnedArtifactDrift(`Pinned file unavailable: ${file.path}`);
   }
 }
 
@@ -151,7 +155,7 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
     if (build.artifact.contentDigest !== artifact.contentDigest || build.artifact.revision !== artifact.revision) artifactError("Artifact revision or content changed");
     const observer = adapters.get(adapterKey(adapter)) ?? artifactError("Adapter identity is not trusted");
     const entry = Object.hasOwn(build.targets, adapter.target) ? build.targets[adapter.target] : artifactError("Export is not a trusted target");
-    const root = await realpath(build.root).catch(() => artifactError("Pinned build root is unavailable"));
+    const root = await realpath(build.root).catch(() => { throw new PinnedArtifactDrift("Pinned build root is unavailable"); });
     for (const source of build.source) await readPinned(root, source);
     const snapshot = await mkdtemp(resolve(tmpdir(), "unvibe-node-build-"));
     const url = (path: string) => pathToFileURL(resolve(snapshot, path)).href;

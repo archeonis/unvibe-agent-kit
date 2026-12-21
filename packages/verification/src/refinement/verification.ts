@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { encodePoint, identifyScope, languageRevision, pointKey, pointsEqual, RecordPoint, recordPoint, semanticEvaluatorRevision, setPoint, verifySelection,
   type EvaluationScope, type ModelLoadRequest, type Point, type VerificationReport } from "@archeonis/unvibe-language";
-import { createNodeAcquisition, validateAcquisitionResult, type NodeObservation, type NodeBuild, type NodeObservationAdapter } from "./node-acquisition.ts";
+import { createNodeAcquisition, PinnedArtifactDrift, validateAcquisitionResult, type NodeObservation, type NodeBuild, type NodeObservationAdapter } from "./node-acquisition.ts";
 import { createRefinementHost, RefinementError, type AdapterRef, type Refinement, type SlotValue, type TrustedClaim } from "./registration.ts";
 
 export type VerificationPlan = Readonly<{ kind: "sample"; inputs: readonly Point[]; scope?: EvaluationScope; seed?: string; timeoutMs?: number }> |
@@ -59,7 +59,7 @@ export type VerificationSnapshot = Readonly<{ definition: string; subject: strin
 export type VerificationRequest = Readonly<{ plan: VerificationPlan; policy: VerificationPolicy; slots?: readonly SlotValue[] }>;
 const sameSnapshot = (a: VerificationSnapshot, b: VerificationSnapshot) =>
   a.definition === b.definition && a.subject === b.subject && a.reference === b.reference && a.verifier === b.verifier;
-const inputDrift = (): VerificationResult => ({status:"invalid", code:"input-drift", reason:"Tracked refinement inputs changed during evaluation"});
+const inputDrift = (reason = "Tracked refinement inputs changed during evaluation"): VerificationResult => ({status:"invalid", code:"input-drift", reason});
 const digest = (tag: string, value: unknown) => `${tag}:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
 const adapterKey = ({id, digest, target}: AdapterRef) => JSON.stringify([id, digest, target]);
 const policyKey = (policy: VerificationPolicy) => JSON.stringify([policy.digest, policy.verifierId, policy.verifierDigest,
@@ -322,6 +322,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       return aggregateRefuted ? { status: "refuted", evidence: evidence(reports), coverage: coverage() }
         : { status: "verified", strength: "scoped", evidence: evidence(reports), coverage: coverage() };
     } catch (error) {
+      if (error instanceof PinnedArtifactDrift) return inputDrift(error.message);
       if (error instanceof RefinementError) return failure(error.status, error.message);
       return failure("execution-fault", "Verification or trusted provider failed");
     }

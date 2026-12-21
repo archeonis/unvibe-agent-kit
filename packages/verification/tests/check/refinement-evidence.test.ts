@@ -5,8 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createObligationWorkflow, createUnvibe, formatObligationStatus, nodeBuildDigest, type ArtifactClaimBinding, type CoverageBasis,
-  type VerificationPlan, type VerificationPolicy } from "@archeonis/unvibe-verification";
+import type { ArtifactClaimBinding, CoverageBasis, VerificationPlan, VerificationPolicy } from "@archeonis/unvibe-verification";
 import { decodePoint, setPoint } from "@archeonis/unvibe-language";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -18,6 +17,20 @@ const resolver = {
 test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "unvibe-refinement-evidence-"));
   t.after(() => rm(root, {recursive: true, force: true}));
+  const fs = await import("node:fs/promises");
+  let transientFile: "affected.ts" | "affected.mjs" | undefined;
+  const pinnedReads: ("pinned" | "changed")[] = [];
+  t.mock.module("node:fs/promises", {exports:{...fs,async readFile(path: Parameters<typeof fs.readFile>[0], ...options: unknown[]) {
+    if (transientFile && path === join(root,transientFile)) {
+      // Initial inventory and verification fingerprints see the pinned file;
+      // only the acquisition read sees different bytes.
+      const changed = pinnedReads.length === 2;
+      pinnedReads.push(changed ? "changed" : "pinned");
+      if (changed) return Buffer.from("// transient pinned file drift");
+    }
+    return Reflect.apply(fs.readFile,fs,[path,...options]);
+  }}});
+  const {createObligationWorkflow,createUnvibe,formatObligationStatus,nodeBuildDigest} = await import("@archeonis/unvibe-verification");
   const scope = { carrier: setPoint([1n, 2n]), provenance: "scope one" };
   const required = [1n, 2n] as const;
   const ordinaryPlan = {kind: "complete-finite", inputs: required, scope} as const;
@@ -128,6 +141,15 @@ end module ${changing ? sourceChange : ""}`}], resolver });
       assert.equal(await readFile(lock,"utf8"),before);
     }
   } finally { transientCoverage = []; plan = ordinaryPlan; }
+  try {
+    for (const file of ["affected.ts","affected.mjs"] as const) {
+      pinnedReads.length = 0;
+      transientFile = file;
+      await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation; lock not updated/,file);
+      assert.deepEqual(pinnedReads,["pinned","pinned","changed","pinned"]);
+      assert.equal(await readFile(lock,"utf8"),before);
+    }
+  } finally { transientFile = undefined; }
   mutateDuringObservation = true;
   await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation/);
   mutateDuringObservation = false;
