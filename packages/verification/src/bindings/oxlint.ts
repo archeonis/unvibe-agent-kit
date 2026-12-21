@@ -1,9 +1,13 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile, realpath, stat } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { createReadStream } from "node:fs";
+import { tmpdir } from "node:os";
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import type { ObligationBinding } from "../core/obligation.ts";
+import { resolveStaticClaim } from "../refinement/static-claim.ts";
+import type { Verifier, VerifierResult } from "../refinement/verifier-kernel.ts";
 
 /**
  * Verification mode (default): a dedicated JSON config enabling exactly the selected rules, limited to
@@ -67,7 +71,8 @@ function diagnosticCode(rule: string): string {
   return parts.length === 2 ? `${parts[0]}(${parts[1]})` : `eslint(${rule})`;
 }
 
-type Verification = Readonly<{ status: "passed" | "violation"; evidence: Readonly<Record<string, unknown>> }>;
+type LintDiagnostic = OxlintFixtureDiagnostic & Readonly<{message:string}>;
+type Verification = Readonly<{ status: "passed" | "violation"; evidence: Readonly<Record<string, unknown> & {diagnostics:readonly LintDiagnostic[]}> }>;
 
 /** Use a caller-selected executable already installed by the target project. Anything unconfirmed throws. */
 function oxlintVerifier(executable: string): (options: unknown, context: Readonly<{ projectRoot: string }>) => Promise<Verification> {
@@ -91,6 +96,7 @@ function oxlintVerifier(executable: string): (options: unknown, context: Readonl
     const root = await realpath(projectRoot);
     const configPath = await canonicalFile(root, config);
     const configBytes = await readFile(configPath);
+    let expectedRuleOptions: Record<string,unknown> | undefined;
     if (!project) {
       const expected = selected!;
       const settings: unknown = JSON.parse(configBytes.toString("utf8"));
@@ -98,6 +104,7 @@ function oxlintVerifier(executable: string): (options: unknown, context: Readonl
         record(settings.categories) && Object.keys(settings.categories).length === 1 && settings.categories.correctness === "off" &&
         record(settings.rules) && Object.keys(settings.rules).length === expected.length,
         "Oxlint verification config must disable default correctness rules and enable exactly the selected rules");
+      expectedRuleOptions = settings.rules;
       for (const rule of expected) {
         const setting = settings.rules[rule];
         requireEvidence(severity(setting) === "error", `Oxlint rule ${rule} must be an error`);
@@ -129,6 +136,11 @@ function oxlintVerifier(executable: string): (options: unknown, context: Readonl
     requireEvidence(effective.length > 0 && effective.every(([, setting]) => severity(setting) === "deny"), "Only error-level Oxlint rules can be verified");
     const keys = effective.map(([key]) => key).sort();
     requireEvidence(selected === undefined || JSON.stringify(keys) === JSON.stringify([...selected].sort()), "Could not confirm exactly the selected Oxlint rules are active");
+    if (expectedRuleOptions) for (const [key,setting] of effective) {
+      const configured = expectedRuleOptions[key];
+      requireEvidence(Array.isArray(configured) ? Array.isArray(setting) && setting.length === 2 &&
+        JSON.stringify(setting[1]) === JSON.stringify(configured[1]) : setting === "deny", "Oxlint did not confirm the expected rule options");
+    }
     const byCode = new Map(keys.map((key) => [project ? diagnosticCode(key) : rules.get(key), key]));
     const paths = files.map((path) => `./${path}`);
     const listed = (await invoke(executable, root, [...base, "--debug=files", "--", ...paths])).stdout
@@ -140,7 +152,7 @@ function oxlintVerifier(executable: string): (options: unknown, context: Readonl
       Array.isArray(result.diagnostics), "Oxlint run did not confirm the expected file and rule counts");
     const diagnostics = result.diagnostics.map((diagnostic: unknown) => {
       requireEvidence(record(diagnostic) && typeof diagnostic.code === "string" && byCode.has(diagnostic.code) && diagnostic.severity === "error" &&
-        typeof diagnostic.filename === "string" && typeof diagnostic.message === "string", "Unexpected Oxlint diagnostic (including parse errors)");
+        typeof diagnostic.filename === "string" && typeof diagnostic.message === "string" && diagnostic.message.trim().length > 0, "Unexpected Oxlint diagnostic (including parse errors)");
       const file = diagnostic.filename.split(sep).join("/").replace(/^\.\//, "");
       requireEvidence(files.includes(file), "Oxlint reported a diagnostic outside the selected files");
       return { file, rule: byCode.get(diagnostic.code)!, message: diagnostic.message, labels: diagnostic.labels };
@@ -150,6 +162,54 @@ function oxlintVerifier(executable: string): (options: unknown, context: Readonl
       version: supportedVersion, config, configSha256: createHash("sha256").update(configBytes).digest("hex"), project,
       ...(typeof options.rule === "string" ? { rule: options.rule } : { rules: keys }), files, diagnostics,
     } };
+  };
+}
+
+/** Run only lint rules derived from the selected .uv claim on its bound files. */
+export function oxlint({executable}:Readonly<{executable:string}>):Verifier {
+  const run = oxlintVerifier(executable);
+  const adapter = Object.freeze({id:"unvibe-oxlint",version:`1:${supportedVersion}`});
+  return {
+    descriptor:{...adapter,settings:{executable},inputs:[],capabilities:[{target:"source",bases:["static"]}]},
+    async snapshotInputs() {
+      try {
+        const path=await realpath(executable);
+        if (!(await stat(path)).isFile()) return null;
+        const hash=createHash("sha256");
+        for await (const chunk of createReadStream(path)) hash.update(chunk);
+        return {path,digest:hash.digest("hex")};
+      } catch (error) {
+        if (["ENOENT","ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
+        throw error;
+      }
+    },
+    async verify(request):Promise<VerifierResult> {
+      const claim=resolveStaticClaim(request), {subject}=request;
+      if (claim?.kind !== "forbid-construct" || subject?.kind !== "source" || !subject.files.length) {
+        return {verdict:"inconclusive",basis:"none",reason:"Unsupported lint claim or empty source selection"};
+      }
+      const rule=claim.construct === "debugger" ? "no-debugger" : "no-restricted-imports";
+      const settings = {categories:{correctness:"off"},rules:{[rule]:claim.construct === "debugger" ? "error" : ["error",{paths:[claim.specifier]}]}};
+      let work:string|undefined;
+      try {
+        const root=await realpath(request.projectRoot);
+        work=await mkdtemp(resolve(tmpdir(),"uv-oxlint-"));
+        const config=".unvibe-derived-oxlint.json";
+        await writeFile(resolve(work,config),JSON.stringify(settings),{flag:"wx"});
+        for (const file of subject.files) {
+          const bytes=await readFile(await canonicalFile(root,file));
+          const target=resolve(work,file);
+          await mkdir(dirname(target),{recursive:true});
+          await writeFile(target,bytes,{flag:"wx"});
+        }
+        const checked=await run({config,rule,files:subject.files},{projectRoot:work});
+        const diagnostics=checked.evidence.diagnostics.map(({file,rule,message})=>({file,rule,message}));
+        return {verdict:checked.status === "passed" ? "passed" : "refuted",basis:"static",detail:{adapter,toolVersion:supportedVersion,
+          files:[...subject.files],rule,diagnostics}};
+      } catch {
+        return {verdict:"inconclusive",basis:"none",reason:"Oxlint did not confirm the derived rule and complete source coverage"};
+      } finally { if (work) await rm(work,{recursive:true,force:true}); }
+    },
   };
 }
 
@@ -176,7 +236,7 @@ export function bindOxlint(options: OxlintWorkflowOptions): ObligationBinding {
       const list = project ? expandTrackedPaths(await realpath(context.projectRoot), files) : files;
       const result = await adapter(selection(list), context);
       if (mode === "source") return result.status;
-      const actual = (result.evidence.diagnostics as OxlintFixtureDiagnostic[]).map(signature).sort();
+      const actual = result.evidence.diagnostics.map(signature).sort();
       return JSON.stringify(actual) === JSON.stringify(expected) ? "passed" : "violation";
     } catch { return "inconclusive"; }
   } };
