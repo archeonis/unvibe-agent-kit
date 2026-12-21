@@ -43,6 +43,8 @@ Generated property and model checks use the selected executable's explicit ESM g
 
 An adapter may provide a read-only `snapshotInputs` observation when file globs cannot represent the verifier's relevant inputs. The state compares that observation before execution and again before committing, without running the verifier to list state. The ArchUnitTS adapter uses this hook to re-resolve the selected relative static imports and re-exports, including a change from a usable target to an unresolved or unselected target. It does not recursively track unrelated project sources. It stages the selected graph under neutral file names and maps graph evidence back to project paths; accepted static evidence records both adapter and tool identities.
 
+Derived lint uses `oxlint({ executable })` with an explicit, trusted Oxlint installation. The adapter translates the selected construct to an isolated configuration and stages only the bound sources. Repository lint settings and ignore files are not inputs; inline overrides, unsupported claims or tool versions, and missing or inconsistent file, rule or diagnostic evidence cannot produce a pass. The state observes the selected executable's canonical path and bytes; a launcher with external dependencies remains part of the trusted tool installation.
+
 ## Fixture inventory
 
 | Verifier | Positive | Negative / nonpassing |
