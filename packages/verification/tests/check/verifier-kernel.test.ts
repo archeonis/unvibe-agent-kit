@@ -47,6 +47,14 @@ test("verifier methods retain their receiver and invalid tracked paths never run
     return {verdict:"passed",basis:"empirical"};
   });
   assert.equal((await runVerifier(claim,check(verifier))).verdict,"passed");
+  class ClassVerifier implements Verifier {
+    readonly descriptor = verifier.descriptor;
+    verify() {
+      assert.equal(this.descriptor.version,"1");
+      return {verdict:"passed",basis:"empirical"} as const;
+    }
+  }
+  assert.equal((await runVerifier(claim,check(new ClassVerifier()))).verdict,"passed");
   let calls = 0;
   for (const path of ["../outside.txt", "/tmp/fixture.json", "C:/outside.txt", "support/../input.json"]) {
     const result = await runVerifier(claim,check({...verifier,descriptor:{...verifier.descriptor,inputs:[path]},
@@ -109,22 +117,28 @@ function runtimeImports(file: string, text: string) {
   const {module,errors} = parseSync(file,text);
   assert.equal(errors.length,0);
   assert.equal(module.dynamicImports.length,0);
-  return [...module.staticImports.filter(({entries})=>entries.length === 0 || entries.some((entry)=>!entry.isType)).map(({moduleRequest})=>moduleRequest.value),
-    ...module.staticExports.flatMap(({entries})=>entries.filter((entry)=>!entry.isType && entry.moduleRequest).map((entry)=>entry.moduleRequest!.value))];
+  return [...module.staticImports.map(({moduleRequest})=>moduleRequest.value),
+    ...module.staticExports.flatMap(({entries})=>entries.filter((entry)=>entry.moduleRequest).map((entry)=>entry.moduleRequest!.value))];
 }
 
 test("runtime dependencies of kernel stay inside the tool-neutral boundary",async()=>{
   const seen = new Set<string>();
-  async function visit(file: URL): Promise<void> {
+  async function visit(file: URL, read: (file: URL)=>Promise<string>): Promise<void> {
     if (seen.has(file.href)) return;
     seen.add(file.href);
-    for (const target of runtimeImports(file.pathname,await readFile(file,"utf8"))) {
+    for (const target of runtimeImports(file.pathname,await read(file))) {
       if (target === "@archeonis/unvibe-language" || target === "node:util") continue;
-      assert.match(target,/^\.\/(?:verifier-kernel|binding-data)\.ts$/u,`${file.pathname}: unexpected dependency ${target}`);
-      await visit(new URL(target,file));
+      assert.match(target,/^\.\/(?:verifier-kernel|binding-data)\.js$/u,`${file.pathname}: unexpected dependency ${target}`);
+      await visit(new URL(target,file),read);
     }
   }
-  assert.deepEqual(runtimeImports("fixture.ts",`import "oxc-parser"; import type { Point } from "@archeonis/unvibe-language";`),["oxc-parser"]);
-  await visit(new URL("../../src/refinement/verifier-kernel.ts",import.meta.url));
-  await visit(new URL("../../src/refinement/semantic-verifier.ts",import.meta.url));
+  // Check emitted modules; all imports surviving compilation count, including empty braces.
+  assert.deepEqual(runtimeImports("fixture.js",`import "oxc-parser"; import {} from "fast-check";`),["oxc-parser","fast-check"]);
+  const kernel = new URL("../../dist/refinement/verifier-kernel.js",import.meta.url);
+  for (const text of [`import {} from "fast-check";`, `import "./binding-data.js";`]) {
+    await assert.rejects(visit(kernel, async (file)=>file.href === kernel.href ? text : `import {} from "fast-check";`),/unexpected dependency fast-check/);
+    seen.clear();
+  }
+  await visit(kernel,(file)=>readFile(file,"utf8"));
+  await visit(new URL("../../dist/refinement/semantic-verifier.js",import.meta.url),(file)=>readFile(file,"utf8"));
 });
