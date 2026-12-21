@@ -20,6 +20,9 @@ export const sync = (n: bigint) => sub(n, 2n);
 export const asynchronous = async (n: bigint) => sub(n, 2n);
 export const wrong = (n: bigint) => n + 2n;
 export function explode(): never { throw new RangeError("target failure"); }
+export function throwBare(): never { throw Object.create(null); }
+export function returnFunction() { return () => 1n; }
+export function throwFunction(): never { throw () => 1n; }
 export function timeout() { for (;;) {} }
 export const bad = 1;
 export function infrastructure() { process.exit(1); }`;
@@ -29,7 +32,7 @@ export function infrastructure() { process.exit(1); }`;
   const files = {
     source: [{path: "entry.ts", digest: digest(source)}, {path: "dep.ts", digest: digest(dependency)}],
     output: [{path: "entry.mjs", digest: digest(out)}, {path: "dep.mjs", digest: digest(dep)}],
-    targets: Object.fromEntries(["sync", "asynchronous", "wrong", "explode", "timeout", "bad", "infrastructure"].map((target) => [target, "entry.mjs"])),
+    targets: Object.fromEntries(["sync", "asynchronous", "wrong", "explode", "throwBare", "returnFunction", "throwFunction", "timeout", "bad", "infrastructure"].map((target) => [target, "entry.mjs"])),
   };
   const artifact = { locator: "entry.ts", revision: "example", contentDigest: nodeBuildDigest(files) };
   let replaceObserver = false, changeOutcome = false;
@@ -82,6 +85,15 @@ export function infrastructure() { process.exit(1); }`;
   changeOutcome = true;
   assert.deepEqual((await run("explode")).observations[0],error);
   changeOutcome = false;
+  const bare = (await run("throwBare")).observations[0];
+  assert.equal(bare.kind,"target-threw");
+  assert.match(bare.rawDigest,/^[0-9a-f]{64}$/);
+  for (const [target,kind] of [["returnFunction","returned"],["throwFunction","target-threw"]] as const) {
+    const observation = (await run(target)).observations[0];
+    assert.equal(observation.kind,"execution-fault");
+    assert.equal(observation.targetOutcome,kind);
+    assert.equal(observation.rawDigest,undefined);
+  }
   assert.equal((await run("timeout", 0n, 250)).observations[0].kind, "incomplete");
   assert.equal((await run("infrastructure")).observations[0].kind, "execution-fault");
   await assert.rejects(run("bad"), /not callable/);

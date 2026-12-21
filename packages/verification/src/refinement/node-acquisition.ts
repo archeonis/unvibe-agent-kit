@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { serialize } from "node:v8";
 import { Worker } from "node:worker_threads";
 import { encodePoint, isPoint, type Point } from "@archeonis/unvibe-language";
 import { RefinementError, type AdapterRef, type ArtifactRef } from "./registration.ts";
@@ -56,7 +55,7 @@ export function validateAcquisitionResult(request: AcquisitionRequest, received:
     if ("reason" in o) {
       if (o.kind !== "incomplete" && o.kind !== "execution-fault") artifactError("Unknown acquisition outcome");
       if ((o.rawDigest !== undefined || o.targetOutcome !== undefined) && (o.kind !== "execution-fault" ||
-          !/^[0-9a-f]{64}$/.test(o.rawDigest ?? "") || (o.targetOutcome !== "returned" && o.targetOutcome !== "target-threw"))) {
+          (o.rawDigest !== undefined && !/^[0-9a-f]{64}$/.test(o.rawDigest)) || (o.targetOutcome !== "returned" && o.targetOutcome !== "target-threw"))) {
         artifactError("Invalid raw outcome metadata for failed observation");
       }
       continue;
@@ -98,7 +97,8 @@ async function readPinned(root: string, file: BuildFile): Promise<Buffer> {
   }
 }
 
-type WorkerReply = TargetOutcome | Readonly<{ kind: "invalid" | "incomplete" | "execution-fault"; reason: string }>;
+type WorkerReply = (TargetOutcome & Readonly<{rawDigest: string}>) |
+  Readonly<{kind: "invalid" | "incomplete" | "execution-fault"; reason: string; rawDigest?: string; targetOutcome?: TargetOutcome["kind"]}>;
 async function execute(entry: string, allowed: string[], target: string, args: readonly unknown[], timeout: number): Promise<WorkerReply> {
   let worker: Worker;
   try { worker = new Worker(new URL("./node-worker.js", import.meta.url), {
@@ -158,7 +158,7 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
       return states.every(([path, observed]) => observed === expected.get(path));
     };
     return {
-      identity: digest(JSON.stringify(["unvibe-node-acquisition-v3", artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
+      identity: digest(JSON.stringify(["unvibe-node-acquisition-v4", artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
         build.artifact.contentDigest, process.version, source, output])),
       // Match against the manifest using the very reads that produced identity.
       pinned: artifact.revision === build.artifact.revision && artifact.contentDigest === build.artifact.contentDigest &&
@@ -194,17 +194,18 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
           const raw = await execute(url(entry), allowed, adapter.target, observer.arguments(input, context), timeoutMs);
           if (raw.kind === "invalid") artifactError(raw.reason);
           if (!("value" in raw)) {
-            observations.push({ input, kind: raw.kind === "incomplete" ? "incomplete" : "execution-fault", reason: raw.reason });
+            observations.push({ input, kind: raw.kind === "incomplete" ? "incomplete" : "execution-fault", reason: raw.reason,
+              ...(raw.targetOutcome ? {targetOutcome:raw.targetOutcome,rawDigest:raw.rawDigest} : {}) });
             continue;
           }
-          const targetOutcome = raw.kind;
-          const rawDigest = digest(serialize(raw));
-          // An adapter maps the observed payload; it cannot reclassify the
-          // worker's returned/threw distinction or the digest of that outcome.
-          if (raw.kind === "target-threw") Object.freeze(raw.value);
-          Object.freeze(raw);
+          const {kind:targetOutcome,rawDigest} = raw;
+          if (!/^[0-9a-f]{64}$/.test(rawDigest)) artifactError("Missing or invalid raw worker outcome digest");
+          // Only the captured kind and digest bind receipts; the adapter sees
+          // an immutable envelope for its conversion of the actual payload.
+          const outcome: TargetOutcome = raw.kind === "target-threw"
+            ? Object.freeze({kind:raw.kind,value:Object.freeze(raw.value)}) : Object.freeze({kind:raw.kind,value:raw.value});
           try {
-            const concrete = observer.observe(input, raw, context);
+            const concrete = observer.observe(input, outcome, context);
             const receipt = receiptFor(context, index, bytes, targetOutcome, rawDigest, encodePoint(concrete));
             observations.push({ input, concrete, kind: targetOutcome, receipt, rawDigest });
           } catch {

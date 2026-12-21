@@ -315,7 +315,17 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       }
       let outcomeIdentity: unknown;
       if (authorizedBasis!.outcomes.kind === "deterministic") {
-        if ([...outcomes.values()].some((items) => keySet(items).size !== 1)) return failure("invalid", "Observed outcomes contradict the independent determinism premise");
+        const seen = new Map<string,string>();
+        for (const observation of observations) {
+          if (!("receipt" in observation)) continue;
+          const input = inputKey(observation.input);
+          const rawAndAdapted = JSON.stringify([observation.kind, observation.rawDigest, pointKey(observation.concrete)]);
+          const previous = seen.get(input);
+          if (previous !== undefined && previous !== rawAndAdapted) return {
+            status:"invalid", reason:"Observed outcomes contradict the independent determinism premise", evidence:evidence(reports), coverage:coverage(),
+          };
+          seen.set(input,rawAndAdapted);
+        }
         outcomeIdentity = "deterministic";
       } else {
         const known = new Map(authorizedBasis!.outcomes.entries.map(({input, outcomes}) => [inputKey(input), keySet(outcomes)]));
