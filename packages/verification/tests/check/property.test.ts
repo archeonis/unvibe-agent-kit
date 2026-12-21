@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { test, type TestContext } from "node:test";
-import { createAutoWorkflow, OracleError, scaffoldPropertyTest, variantPoint, type VariantPoint } from "@archeonis/unvibe-verification";
+import { OracleError, variantPoint, type VariantPoint } from "@archeonis/unvibe-verification";
 import { propertyTest } from "@archeonis/unvibe-verification/property";
 
 const source = `module Counter
@@ -52,20 +52,6 @@ test("unavailable oracle judgments never count as a conformance violation or suc
     ["Counter.Next", () => new Date()],
   ] as const) await assert.rejects(propertyTest({ ...config, declaration, implementation }), OracleError);
 });
-
-test("scaffolded property tests attach artifact evidence via annotations", async (t) => {
-  const { projectRoot } = await project(t);
-  await writeFile(join(projectRoot, "counter.ts"), "export const next = (n: number) => n + 1;");
-  const options = { projectRoot, declaration: "Counter.Next", implementation: "counter.ts#next", numbers: true } as const;
-  const { path, source: generated } = await scaffoldPropertyTest(options);
-  assert.match(generated, /@unvibe-verifies Counter.Next/);
-  assert.match(generated, /spec\/counter.uv/);
-  await assert.rejects(scaffoldPropertyTest(options), /already exists/);
-  await assert.rejects(scaffoldPropertyTest({ ...options, declaration: "Counter.NonScalar" }), /unsupported/);
-  const inventory = await (await createAutoWorkflow({ projectRoot })).inventory();
-  assert.ok(inventory[0].obligations.some(({ id, bindings }) => id === 'conformance:["Counter","Next"]' && bindings[0]?.files.includes(path)));
-});
-
 
 test("collection property cases use structural equality and encode Set arguments for the implementation", async (t) => {
   const config = await project(t);

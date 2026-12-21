@@ -10,12 +10,8 @@ export { expandTrackedPaths } from "./core/tracked-paths.ts";
 export type { SemanticClaimBinding, ArtifactClaimBinding, ObligationBinding, ObligationCorrespondence, ObligationDefinition,
   ObligationKind, ObligationOutcome, ObligationRelation, ObligationReview } from "./core/obligation.ts";
 export { createPointOracle, OracleError, type OracleOptions, type OracleDiagnostic, type OracleJudgment, type PointOracle, type Verdict } from "./specification/point-oracle.ts";
-export { deriveReasonedObligations, type ReasonedObligationOptions } from "./discovery/reasoned-obligations.ts";
 export { formatObligationList, formatObligationStatus } from "./workflow/obligation-format.ts";
 export { bindNodeTest, type NodeTestBindingOptions } from "./bindings/node/node-test-binding.ts";
-export { createAutoWorkflow, deriveAnnotatedRelations, type AnnotatedSettings } from "./discovery/annotated-obligations.ts";
-export { scaffoldPropertyTest, type PropertyScaffoldOptions } from "./property/property-scaffold.ts";
-export { scanVerificationAnnotations, type VerificationAnnotation } from "./discovery/annotation-scanner.ts";
 export * from "@archeonis/unvibe-language";
 
 export { RefinementError, type RefinementErrorCode, type ArtifactRef, type AdapterRef, type Endpoint, type ClaimArgument,
