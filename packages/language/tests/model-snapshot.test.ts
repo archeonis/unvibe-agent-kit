@@ -67,7 +67,7 @@ test("retargeting a resolved import invalidates captured annotation prerequisite
     module M requires Support.Capture end requires
       type Identity(q:U₀,i:El(q)):point El(q)=i end type
     end module`};
-  const load = (id: string, name: string, base: number) => loadModel({roots:[root],resolver:{
+  const load = (id: string, name: string, base: number, entry = root.id) => loadModel({roots:[{...root,id:entry}],resolver:{
     byPath:async()=>undefined,
     byModule:async(module)=>module === "Support" ? [{id,text:`module Support provides Capture end provides
       type Chain=recursive X . sum End:Unit, Next:X end sum end type
@@ -76,9 +76,8 @@ test("retargeting a resolved import invalidates captured annotation prerequisite
       type Capture(n:Chain)=Quote(Restricted(Int,i=>i=${name}(n))) end type
     end module`}] : [],
   }});
-  const original = await load("old/support.uv","Count",1), revised = await load("new/support.uv","NewCount",0);
+  const original = await load("old/support.uv","Count",1);
   assert.equal(original.status,"loaded");
-  assert.equal(revised.status,"loaded");
   const scope = {carrier:setPoint([1n,2n])};
   const chain = variantPoint("Next",variantPoint("End",unit));
   const quote = (model: typeof original.model) => {
@@ -86,15 +85,20 @@ test("retargeting a resolved import invalidates captured annotation prerequisite
     assert.equal(result.kind,"point");
     return result.value;
   };
-  const old = quote(original.model), fresh = quote(revised.model);
+  const old = quote(original.model);
   const select = (model: typeof original.model, code: typeof old, value: bigint) =>
     verifySelection(model.specification,{target:"M.Identity",judgment:"point-contract",args:[code,value],scope});
   assert.equal(select(original.model,old,2n).status,"verified");
-  assert.equal(select(revised.model,fresh,1n).status,"incomplete");
-  const stale = select(revised.model,old,2n);
-  assert.equal(stale.status,"incomplete");
-  assert.match(stale.diagnostic?.reason ?? "",/Stale point annotation prerequisite/);
-  const identity = compileDeclaration(revised.model.specification, '["M","Identity"]', undefined, scope);
-  assert.equal(identity.kind,"formed");
-  assert.equal(identity.verifyAnnotation([old,2n]).kind,"incomplete");
+  for (const entry of [root.id, "new/main.uv"]) {
+    const revised = await load("new/support.uv","NewCount",0,entry);
+    assert.equal(revised.status,"loaded");
+    const fresh = quote(revised.model);
+    assert.equal(select(revised.model,fresh,1n).status,"incomplete");
+    const stale = select(revised.model,old,2n);
+    assert.equal(stale.status,"incomplete",`captured premise must not cross into ${entry}`);
+    assert.match(stale.diagnostic?.reason ?? "",/Stale point annotation prerequisite/);
+    const identity = compileDeclaration(revised.model.specification, '["M","Identity"]', undefined, scope);
+    assert.equal(identity.kind,"formed");
+    assert.equal(identity.verifyAnnotation([old,2n]).kind,"incomplete");
+  }
 });
