@@ -31,7 +31,7 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
   let plan: VerificationPlan = ordinaryPlan, sourceChange = "", endpoint = "Abstract";
   let adapterRevision = "one", verifierRevision = "one", policyRevision = "one", assumptions = ["fixture"], coverageRevision = "one", authorityNote = "finite catalog";
   let revision = "build one", mutateDuringObservation = false, observedBias = 0n;
-  let transientCoverage = false;
+  let transientCoverage: readonly number[] = [];
   const coverageCalls: ("A" | "B")[] = [];
   const create = async (id: string) => {
     const changing = id === "affected";
@@ -46,8 +46,8 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
         assert.equal(outcome.kind, "returned"); assert.equal(typeof outcome.value, "bigint"); return outcome.value + (changing ? observedBias : 0n);
       } }]}, policies: [{policy, assumptions: changing ? assumptions : ["fixed"], coverage: {
         id, digest: changing ? coverageRevision : "fixed", analyze: (): CoverageBasis => {
-          const narrow = changing && transientCoverage && [1,2].includes(coverageCalls.length);
-          if (changing && transientCoverage) coverageCalls.push(narrow ? "B" : "A");
+          const narrow = changing && transientCoverage.includes(coverageCalls.length);
+          if (changing && transientCoverage.length) coverageCalls.push(narrow ? "B" : "A");
           return {inputs:narrow ? required.slice(0,1) : required,outcomes:{kind:"deterministic"},justification:changing ? authorityNote : "fixed"};
         },
       }}]});
@@ -111,12 +111,23 @@ end module ${changing ? sourceChange : ""}`}], resolver });
   plan = {...ordinaryPlan,inputs:[1n]};
   const stable = await create("affected");
   assert.equal((await stable.runtime.verify(stable.refinement,stable.request)).status,"incomplete");
-  transientCoverage = true;
   try {
-    await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation; lock not updated/);
-    assert.deepEqual(coverageCalls.slice(0,3),["A","B","B"]);
-    assert.equal(await readFile(lock,"utf8"),before);
-  } finally { transientCoverage = false; plan = ordinaryPlan; }
+    transientCoverage = [0];
+    const drift = await stable.runtime.verify(stable.refinement,stable.request);
+    assert.equal(drift.status,"invalid");
+    assert.ok("code" in drift && drift.code === "input-drift");
+    assert.equal(drift.evidence,undefined);
+    assert.deepEqual(coverageCalls,["B","A"]);
+    for (const changedCalls of [[1], [1,2], [2]]) {
+      coverageCalls.length = 0;
+      transientCoverage = changedCalls;
+      await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation; lock not updated/,
+        `coverage authority changed on calls ${changedCalls.join(", ")}`);
+      assert.equal(coverageCalls[0],"A");
+      assert.ok(coverageCalls.includes("B"));
+      assert.equal(await readFile(lock,"utf8"),before);
+    }
+  } finally { transientCoverage = []; plan = ordinaryPlan; }
   mutateDuringObservation = true;
   await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation/);
   mutateDuringObservation = false;

@@ -139,10 +139,11 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
             const snapshot = await runtime.snapshot(refinement, request);
             const inputs = {
               definition: hash(encode([definition, snapshot.definition])), subject: hash(encode([relationSubject, snapshot.subject])),
-              reference: hash(encode([reference, snapshot.reference])), verifier: hash(encode(["artifact-evidence-snapshot-v1", filesDigest, snapshot.verifier])),
+              reference: hash(encode([reference, snapshot.reference])), verifier: hash(encode(["artifact-evidence-snapshot-v2", filesDigest, snapshot.verifier])),
             };
             bindings.push({ id: binding.id, key: key(relation.id, obligation.id, binding.id), inputs, artifact: async () => {
-              const result = await runtime.verify(refinement, request);
+              const result = await runtime.verify(refinement, request, snapshot);
+              if ("code" in result && result.code === "input-drift") throw new ArtifactSnapshotDrift();
               const { evidence } = result;
               // Matching outer snapshots cannot rule out a temporary change
               // in the basis used by the verifier itself.
