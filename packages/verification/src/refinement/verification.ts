@@ -185,7 +185,9 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       const identity = digest("unvibe-verification-v2", [refinement.digest, currentInputs, semanticEvaluatorRevision, languageRevision, policyKey(trusted?.policy ?? policy),
         scopeIdentity, plan.kind, "seed" in plan ? plan.seed : undefined, timeoutMs, inputs.map(inputKey),
         slots.map(({name, origin, value}) => [name, origin, pointKey(value)]), dependencies, prerequisites, snapshot.assumptions,
-        observations.map((o) => [inputKey(o.input), o.kind, "receipt" in o ? o.receipt : o.reason]),
+        observations.map((o) => "receipt" in o
+          ? [inputKey(o.input), o.kind, o.receipt, o.rawDigest]
+          : [inputKey(o.input), o.kind, o.reason, o.rawDigest, o.targetOutcome]),
         reports.map(({status, diagnostic}) => [status, diagnostic?.kind]), coverageBasis, missing.map(inputKey)]);
       return Object.freeze({ ...snapshot, digest: identity });
     }

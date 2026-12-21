@@ -156,6 +156,7 @@ export function createObligationWorkflow({ projectRoot = process.cwd(), relation
                   observations: evidence.observations.map((observation) => ({ kind: observation.kind, input: encodePoint(observation.input),
                     ...("receipt" in observation ? { receipt: observation.receipt, concrete: encodePoint(observation.concrete) } : {}),
                     rawDigest: observation.rawDigest,
+                    ...("reason" in observation && observation.targetOutcome ? { targetOutcome: observation.targetOutcome } : {}),
                   })) } : {}) };
             } });
             continue;

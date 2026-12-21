@@ -45,6 +45,7 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
   let plan: VerificationPlan = ordinaryPlan, sourceChange = "", endpoint = "Abstract";
   let adapterRevision = "one", verifierRevision = "one", policyRevision = "one", assumptions = ["fixture"], coverageRevision = "one", authorityNote = "finite catalog";
   let revision = "build one", mutateDuringObservation = false, observedBias = 0n;
+  let unrepresentableRaw: bigint | undefined;
   let transientCoverage: readonly number[] = [];
   let scopeMutation: "try" | "throw-on-verify" | undefined;
   let mutateCoverageIdentity = false;
@@ -60,7 +61,8 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
     const policy: VerificationPolicy = {digest: changing ? policyRevision : "fixed", verifierId: "fixture", verifierDigest: changing ? verifierRevision : "fixed",
       acceptedArtifactAdapters: [adapter], requiredCoverage: "complete", allowScopedProof: true};
     const runtime = createUnvibe({node: {mode: "trusted-local", builds: [{root, artifact, ...inventory}], adapters: [{ ...adapter,
-      arguments: (input) => [input], observe(_input, outcome) {
+      arguments: (input) => [changing ? unrepresentableRaw ?? input : input], observe(_input, outcome) {
+        if (changing && unrepresentableRaw !== undefined) throw new TypeError("Fixture declines the raw result");
         if (changing && mutateCoverageIdentity && authorityReceiver) {
           Reflect.set(authorityReceiver,"id","unfingerprinted-authority");
           Reflect.set(authorityReceiver,"digest","unfingerprinted-digest");
@@ -226,6 +228,20 @@ end module ${changing ? sourceChange : ""}`}], resolver });
   assert.equal(empirical.obligations[0].assessment,"unknown");
   assert.match(formatObligationStatus(empirical), /not-falsified/);
   assert.equal(empirical.obligations[1].assessment,"verified-artifact");
+  const recordUnrepresentable = async (value: bigint) => {
+    unrepresentableRaw = value;
+    await workflow.evaluate();
+    const affected = (await workflow.status()).obligations[0];
+    assert.equal(affected.assessment,"unknown");
+    const artifact = affected.bindings[0].artifact!;
+    assert.equal(artifact.status,"execution-fault");
+    assert.equal(artifact.observations?.[0].targetOutcome,"returned");
+    assert.match(artifact.observations?.[0].rawDigest ?? "",/^[0-9a-f]{64}$/);
+    return artifact;
+  };
+  const firstFault = await recordUnrepresentable(9n), secondFault = await recordUnrepresentable(10n);
+  assert.notEqual(firstFault.observations?.[0].rawDigest,secondFault.observations?.[0].rawDigest);
+  assert.notEqual(firstFault.digest,secondFault.digest);
   await writeFile(lock, before.replace("unvibe-relation-lock-v3","unvibe-relation-lock-v2"));
   await assert.rejects(() => workflow.status(), /Unsupported obligation lock format/);
 });

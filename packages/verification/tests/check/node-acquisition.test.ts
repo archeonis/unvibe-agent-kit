@@ -32,7 +32,7 @@ export function infrastructure() { process.exit(1); }`;
     targets: Object.fromEntries(["sync", "asynchronous", "wrong", "explode", "timeout", "bad", "infrastructure"].map((target) => [target, "entry.mjs"])),
   };
   const artifact = { locator: "entry.ts", revision: "example", contentDigest: nodeBuildDigest(files) };
-  let replaceObserver = false;
+  let replaceObserver = false, changeOutcome = false;
   const replacementAttempts: boolean[] = [];
   const adapter: NodeObservationAdapter = {
     id: "fixture", digest: "trusted-adapter-fixture", arguments(input, context) {
@@ -48,7 +48,11 @@ export function infrastructure() { process.exit(1); }`;
     observe(input, result, context) {
       assert.deepEqual(context.artifact, artifact);
       assert.ok(Object.hasOwn(files.targets, context.adapter.target));
-      if (result.kind === "target-threw") return recordPoint({input, name: result.value.name, message: result.value.message});
+      if (result.kind === "target-threw") {
+        const concrete = recordPoint({input, name: result.value.name, message: result.value.message});
+        if (changeOutcome) Reflect.set(result,"kind","returned");
+        return concrete;
+      }
       assert.equal(typeof result.value, "bigint");
       return result.value;
     },
@@ -75,6 +79,9 @@ export function infrastructure() { process.exit(1); }`;
   const error = (await run("explode")).observations[0];
   assert.equal(error.kind, "target-threw");
   assert.deepEqual(error.concrete, recordPoint({input: 10n, name: "RangeError", message: "target failure"}));
+  changeOutcome = true;
+  assert.deepEqual((await run("explode")).observations[0],error);
+  changeOutcome = false;
   assert.equal((await run("timeout", 0n, 250)).observations[0].kind, "incomplete");
   assert.equal((await run("infrastructure")).observations[0].kind, "execution-fault");
   await assert.rejects(run("bad"), /not callable/);
