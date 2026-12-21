@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { globSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { importProjectModule, type ProjectModuleInput } from "./project-module.ts";
+import { importProjectModule, type ProjectModuleInput, type ProjectModuleLookup } from "./project-module.ts";
 import { isVerificationOutput } from "./verification-output.ts";
 import { bindingData, requiredVerifierKeys } from "./binding-data.ts";
 import { loadModel, selectDeclaration, type ResolvedModel } from "@archeonis/unvibe-language";
@@ -12,7 +12,7 @@ export type PlannedSubject = Readonly<SubjectReference & { files: readonly strin
 import { evidenceBases, type EvidenceBasis } from "./verifier-kernel.ts";
 export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; verifier: object }>;
 export type PlannedObligation = Readonly<{
-  id: string; file: string; bindingDigest?: string; bindingInputs?: readonly ProjectModuleInput[]; key: string; kind: RefinementBinding["kind"];
+  id: string; file: string; bindingDigest?: string; bindingInputs?: readonly ProjectModuleInput[]; bindingLookups?: readonly ProjectModuleLookup[]; key: string; kind: RefinementBinding["kind"];
   claim: Readonly<{ model: ResolvedModel; entry: string; declarationId: string; lookups?: readonly (readonly [string,string])[] }>;
   subject?: PlannedSubject; verifiers: readonly PlannedVerifier[];
 }>;
@@ -136,7 +136,7 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
         if (!identifier(name) || !verifier || typeof verifier !== "object") throw new TypeError(`Invalid verifier for ${key}:${name}`);
         return Object.freeze({id:JSON.stringify([...idParts,name]),key:name,required:requiredKeys.has(name),requireBasis:basis[name] as EvidenceBasis | undefined,verifier});
       });
-      obligations.push(Object.freeze({id:JSON.stringify(idParts),file,bindingDigest:digest,bindingInputs,key,kind:binding.kind,
+      obligations.push(Object.freeze({id:JSON.stringify(idParts),file,bindingDigest:digest,bindingInputs,bindingLookups:module?.lookups,key,kind:binding.kind,
         claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id,lookups:path === entry ? lookups : Object.freeze([...lookups,Object.freeze([path,entry] as const)])}),subject,verifiers:Object.freeze(verifiers)}));
     }
   }

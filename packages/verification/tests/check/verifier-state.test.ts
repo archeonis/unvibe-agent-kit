@@ -184,6 +184,28 @@ test("retargeted specification import and newly matched subject prevent writes f
   assert.equal(await readFile(f.path,"utf8"),saved);
 });
 
+test("retargeted ESM helper invalidates even a reused binding plan",async(t)=>{
+  const f = await fixture(t), alias = join(f.root,"helper.mts");
+  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  await f.put("first.mts",`export const verdict = "passed";`);
+  await f.put("second.mts",`export const verdict = "refuted";`);
+  await symlink("first.mts",alias);
+  const binding = "refinements/a.refinement.ts";
+  await f.put(binding,`import {refinement,specification,source} from ${JSON.stringify(api)};
+    import {verdict} from "../helper.mts";
+    export default {a:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts",{kind:"executable",export:"run"}),{
+      verifiers:{x:{descriptor:{id:"x",version:"1",capabilities:[{target:"executable",bases:["empirical"]}],inputs:[]},verify(){return {verdict,basis:"empirical"};}}}})};`);
+  const plan = ()=>buildVerificationPlan({projectRoot:f.root,bindingFiles:[binding]});
+  const reused = await plan();
+  await executeVerificationPlan({plan:async()=>reused});
+  const before = await readFile(f.path,"utf8");
+  await rm(alias); await symlink("second.mts",alias);
+  assert.equal((await readVerificationState(reused))[0].freshness,"stale");
+  await assert.rejects(executeVerificationPlan({plan:async()=>reused}),/unavailable/);
+  assert.equal(await readFile(f.path,"utf8"),before);
+  assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"refuted");
+});
+
 test("tracked input symlink outside the project is rejected before verifier execution",async(t)=>{
   const f = await fixture(t);
   const outside = await mkdtemp(join(tmpdir(),"uv-state-external-"));

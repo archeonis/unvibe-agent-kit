@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildVerificationPlan, refinement, runVerifier, source, specification } from "@archeonis/unvibe-verification";
+import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification } from "@archeonis/unvibe-verification";
 import { archunit } from "@archeonis/unvibe-verification/archunit";
 
 test("ArchUnitTS checks only the derived specification rule and requires complete source coverage",async(t)=>{
@@ -19,10 +19,11 @@ test("ArchUnitTS checks only the derived specification rule and requires complet
     type Layers:point Rule = record kind:"${kind}",from:"src/ledger/**",forbidden:"${forbidden}" end record end type
   end module`);
   const ledger = (path:string)=>put("src/ledger/post.ts",`export { value } from "${path}";`);
+  const makePlan = (pattern:string) => () => buildVerificationPlan({projectRoot:root,loadBindings:async()=>({
+    layers:refinement(specification("../main.uv").claim("Fixture.Layers"),source(pattern),{verifiers:{architecture:archunit()}}),
+  })});
   const run = async(pattern="../src/**/*.ts")=>{
-    const {obligations:[binding]} = await buildVerificationPlan({projectRoot:root,loadBindings:async()=>({
-      layers:refinement(specification("../main.uv").claim("Fixture.Layers"),source(pattern),{verifiers:{architecture:archunit()}}),
-    })});
+    const {obligations:[binding]} = await makePlan(pattern)();
     return runVerifier(binding,binding.verifiers[0],{projectRoot:root});
   };
   await rule("src/http/**");
@@ -56,5 +57,23 @@ test("ArchUnitTS checks only the derived specification rule and requires complet
   assert.equal((await run()).verdict,"inconclusive");
   await ledger("../http/client.js");
   await rule("src/domain/**","unsupported");
+  assert.equal((await run()).verdict,"inconclusive");
+
+  await rule("src/http/*.ts");
+  await put("src/http/only-fallback.js","export const value = 2;");
+  await ledger("../http/only-fallback.js");
+  const filtered = makePlan("../src/{ledger/post.ts,http/only-fallback.js}");
+  assert.equal((await executeVerificationPlan({plan:filtered}))[0].result?.verdict,"passed");
+  await put("src/http/only-fallback.ts","export const value = 3;");
+  assert.equal((await readVerificationState(await filtered()))[0].freshness,"stale");
+  assert.equal((await executeVerificationPlan({plan:filtered}))[0].result?.verdict,"inconclusive");
+
+  await mkdir(join(root,"distribution"));
+  await put("distribution/client.ts","export const value = 1;");
+  await ledger("../../distribution/client.js");
+  await rule("distribution/**");
+  assert.equal((await run("../{src,distribution}/**/*.ts")).verdict,"refuted");
+  await symlink("post.ts",join(root,"src/ledger/self.ts"));
+  await ledger("./self.js");
   assert.equal((await run()).verdict,"inconclusive");
 });
