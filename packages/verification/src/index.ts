@@ -22,6 +22,7 @@ export { RefinementError, type RefinementErrorCode, type ArtifactRef, type Adapt
   type EvidenceSlot, type ClaimTemplate, type RefinementDeclaration, type EndpointOperand, type ClaimRoles, type TrustedClaim,
   type Refinement, type SlotValue, type InstantiatedClaim } from "./refinement/registration.ts";
 export * from "./refinement/verification.ts";
+export { pinnedArtifact } from "./refinement/pinned-verifier.ts";
 export * from "./refinement/node-acquisition.ts";
 export * from "./refinement/project.ts";
 export * from "./refinement/binding.ts";

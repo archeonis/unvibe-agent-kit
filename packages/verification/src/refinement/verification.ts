@@ -366,6 +366,12 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
   }
   return Object.freeze({ load: (request: ModelLoadRequest) => registration.load(request), refinement: registration.refinement,
     list: registration.list, instantiate: registration.instantiate, verify,
+    async matchesPinnedSource(refinement:Refinement, target:string, absolute:string) {
+      if (!registration.owns(refinement)) return false;
+      const {concrete}=refinement.declaration;
+      return concrete.kind === "artifact" && concrete.adapter.target === target &&
+        (await node?.matchesSource(concrete.artifact,target,absolute)) === true;
+    },
     async snapshot(refinement: Refinement, request: VerificationRequest) { return (await prepare(refinement, copyRequest(request))).snapshot; } });
 }
 
