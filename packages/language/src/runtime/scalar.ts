@@ -87,7 +87,7 @@ export type FormedDeclaration = Readonly<{
   descriptorSorts?: readonly PointSort[];
   parameterSorts(index: number): readonly PointSort[] | undefined;
   descriptorFacts(args?: readonly Point[], view?: "point" | "quote", path?: readonly string[], memberPath?: readonly string[]):
-    Judgment<{ kind: "descriptor-facts"; rankFloor: bigint; candidate?: Point; recordFields?: readonly string[]; recordLayouts?: readonly (readonly string[])[]; knownMembers?: CollectionPoint<"Set"> }>;
+    Judgment<{ kind: "descriptor-facts"; rankFloor: bigint; candidate?: Point; recordFields?: readonly string[]; recordLayouts?: readonly (readonly string[] | null)[]; knownMembers?: CollectionPoint<"Set"> }>;
   admitsKnown(args: readonly (Point | undefined)[], quoteLevelFloors?: ReadonlyMap<number, bigint>): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
@@ -929,8 +929,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         if (!decoded) throw notStatic;
         value = decoded.descriptor;
       } else if (label === recordLayoutStep) {
-        if (value.kind !== "point" || !(value.value instanceof RecordPoint)) throw notStatic;
-        value = recordLayout(Object.keys(value.value.fields));
+        if (value.kind !== "point") throw notStatic;
+        value = value.value instanceof RecordPoint ? recordLayout(Object.keys(value.value.fields)) : point(setPoint([null]));
       } else if (typeof label === "object" && "tag" in label) {
         if (value.kind !== "point" || !(value.value instanceof VariantPoint)) throw notStatic;
         if (value.value.tag !== label.tag) throw new OtherVariantTag(label);
@@ -997,7 +997,12 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     return common;
   }
   function inspectAt(value: Plan, env: Env, path: InspectionPath): Descriptor {
-    return charge(undefined, () => value.inspectPath ? value.inspectPath(env, path) : projectDescriptor(value.evaluate(env), path));
+    return charge(undefined, () => {
+      if (path.length === 1 && path[0] === recordLayoutStep && value.point && possibleSorts(value)?.every((sort) => sort !== "Record")) {
+        return point(setPoint([null])); // A known non-record alternative, not an unknown layout.
+      }
+      return value.inspectPath ? value.inspectPath(env, path) : projectDescriptor(value.evaluate(env), path);
+    });
   }
   function inspectedBinding(value: Plan, env: Env): InspectedBinding {
     return { inspect: (path) => inspectAt(value, env, path) };
@@ -2180,13 +2185,14 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         } catch (error) {
           if (error !== notStatic && !(error instanceof SemanticStop && ["undefined", "incomplete", "unsupported", "exhausted"].includes(error.diagnostic.kind))) throw error;
           const rank = path.reduce<RankEvidence | undefined>((value, label) => value?.fields?.get(label), body.rank);
-          let recordLayouts: string[][] | undefined;
-          if (recordFields && !memberPath) {
+          let recordLayouts: (string[] | null)[] | undefined;
+          if (view === "point" && !memberPath) {
             try {
               const result = inspectAt(body, env, [...path, recordLayoutStep]);
               if (result.kind === "point" && result.value instanceof CollectionPoint && result.value.sort === "Set") {
                 recordLayouts = [];
                 for (const layout of result.value.items) {
+                  if (layout === null) { recordLayouts.push(null); continue; }
                   if (!(layout instanceof CollectionPoint) || layout.sort !== "List" || !layout.items.every((label) => typeof label === "string")) {
                     recordLayouts = undefined;
                     break;

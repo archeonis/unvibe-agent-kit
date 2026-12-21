@@ -73,6 +73,9 @@ module M requires Refinement.* Operation.* end requires
   type DisjointFieldsEndpoint(n:Int) = if n in Members(Int) then ExtraFieldEndpoint(n)
     else record domain:set[1],outcomes:set[],different:0 end record end type
   type SometimesExtraEndpoint(n:Int) = if n in Members(Int) then PartialLeft(n) else ExtraFieldEndpoint(n) end type
+  type DisjointMixedEndpoint(n:Int) = if n in Members(Int) then ExtraFieldEndpoint(n) else 0 end type
+  type PossibleMixedEndpoint(n:Int) = if n in Members(Int) then PartialLeft(n) else 0 end type
+  type ScalarEndpoint(n:Int) = if n in Members(Int) then 1 else 0 end type
   type ExtraFieldWitness(n:Int) = record abstract:ExtraFieldEndpoint(n),concrete:Right,H:M.Record.H,G:M.Record.G end record end type
   type HiddenReversedH(n:Int) = record abstract:Left,concrete:Right,
     H:set[record first:3,second:1 end record,if n in Members(Int) then record first:1,second:3 end record else record first:1,second:1 end record],
@@ -217,13 +220,16 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   {status:"invalid", code:"correspondence"});
   const partialEndpoints = (id: string, witness: string, endpoint: string) => uv.refinement({id,abstract:{kind:"model",descriptor:ref(endpoint,[1n])},concrete,
     claim:{...claim,arguments:[...claim.arguments.slice(0,4),{kind:"model-point",descriptor:ref(witness,[1n])}]},evidenceSlots:[]});
-  for (const [witness, endpoint] of [["DeepPartial", "ExtraFieldEndpoint"], ["DeepPartial", "DisjointFieldsEndpoint"], ["ExtraFieldWitness", "PartialLeft"]]) {
+  for (const [witness, endpoint] of [["DeepPartial", "ExtraFieldEndpoint"], ["DeepPartial", "DisjointFieldsEndpoint"], ["ExtraFieldWitness", "PartialLeft"],
+    ["DeepPartial", "DisjointMixedEndpoint"], ["DeepPartial", "ScalarEndpoint"]]) {
     assert.throws(() => partialEndpoints(`layout-${endpoint}`, witness, endpoint), {status:"invalid", code:"correspondence"});
   }
-  const overlappingFields = partialEndpoints("overlapping-fields", "DeepPartial", "SometimesExtraEndpoint");
-  assert.ok(overlappingFields.obligations.some(({kind,endpoint}) => kind === "endpoint-correspondence" && endpoint === "abstract"));
-  assert.equal(uv.instantiate(overlappingFields,[],{carrier:setPoint([1n])}).args.length,5);
-  assert.throws(() => uv.instantiate(overlappingFields,[],{carrier:setPoint([2n])}), {status:"invalid",code:"correspondence"});
+  for (const endpoint of ["SometimesExtraEndpoint", "PossibleMixedEndpoint"]) {
+    const overlappingFields = partialEndpoints(`overlapping-${endpoint}`, "DeepPartial", endpoint);
+    assert.ok(overlappingFields.obligations.some(({kind,endpoint}) => kind === "endpoint-correspondence" && endpoint === "abstract"));
+    assert.equal(uv.instantiate(overlappingFields,[],{carrier:setPoint([1n])}).args.length,5);
+    assert.throws(() => uv.instantiate(overlappingFields,[],{carrier:setPoint([2n])}), {status:"invalid",code:"correspondence"});
+  }
   const deepMatch = partial("deep-match","DeepPartial","Left");
   assert.ok(deepMatch.obligations.some(({kind,endpoint})=>kind==="endpoint-correspondence" && endpoint==="abstract"));
   assert.equal(uv.instantiate(deepMatch,[],{carrier:setPoint([1n])}).args.length,5);
