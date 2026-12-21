@@ -91,11 +91,25 @@ function projectPoint(value: Point, path: readonly string[]): Point {
 }
 type PointFact = Readonly<{
   candidate?: Point;
+  possiblePoints?: readonly Point[];
   recordFields?: readonly string[];
   recordLayouts?: readonly (readonly string[] | null)[];
   knownMembers?: CollectionPoint<"Set">;
 }>;
 type PointReader = (path: readonly string[], memberPath?: readonly string[]) => PointFact;
+
+function disjointPointAlternatives(left: PointFact, right: PointFact): boolean {
+  const alternatives = (fact: PointFact) => fact.candidate === undefined ? fact.possiblePoints : [fact.candidate];
+  const a = alternatives(left), b = alternatives(right);
+  if (!a?.length || !b?.length) return false;
+  try {
+    const keys = new Set(b.map(pointKey));
+    return a.every((value) => !keys.has(pointKey(value)));
+  } catch {
+    // Opaque or over-budget point identities do not prove disjointness.
+    return false;
+  }
+}
 
 /** Reject a known differing field even when a sibling prevents whole-point comparison. */
 function checkKnownCorrespondence(readWitness: PointReader, readEndpoint: PointReader, reason: string): boolean {
@@ -110,6 +124,7 @@ function checkKnownCorrespondence(readWitness: PointReader, readEndpoint: PointR
       if (!path.length) return true;
       continue;
     }
+    if (disjointPointAlternatives(witness, endpoint)) reject("correspondence", reason);
     const layouts = (fact: PointFact) => fact.candidate !== undefined
       ? [fact.candidate instanceof RecordPoint ? Object.keys(fact.candidate.fields) : null] : fact.recordLayouts;
     const leftLayouts = layouts(witness), rightLayouts = layouts(endpoint);
