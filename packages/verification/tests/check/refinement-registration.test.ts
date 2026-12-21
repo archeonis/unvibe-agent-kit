@@ -127,6 +127,11 @@ module M requires Refinement.* Operation.* end requires
   type WrongCoordinateAlternatives(n:Int) = record abstract:Left,concrete:Right,
     H:if n in Members(Int) then set[record first:8,second:3 end record]
       else set[record first:1,second:9 end record],G:M.Record.G end record end type
+  type SplitBindingFailure(n:Int) = if n in Members(Int) then
+    record abstract:Left,concrete:Right,H:set[record first:3,second:1 end record],G:M.Record.G end record else
+    record abstract:WrongLeft,concrete:Right,H:set[record first:9,second:3 end record],
+      G:set[record first:record first:3,second:4 end record,second:record first:9,second:2 end record end record] end record end type
+  type PotentiallyValidBinding(n:Int) = if n in Members(Int) then Record else SplitBindingFailure(n) end type
   type JointlyWrongOrientation(n:Int) = if n in Members(Int) then
     record abstract:Left,concrete:Right,H:set[record first:8,second:3 end record],G:M.Record.G end record else
     record abstract:Left,concrete:Right,H:M.Record.H,
@@ -266,11 +271,12 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   }
   assert.throws(() => partial("reversed-g", "HiddenReversedG", "Left"), {status:"invalid", code:"correspondence", message:/witness G/});
   assert.throws(() => partial("jointly-wrong", "JointlyWrongOrientation", "Left"), {status:"invalid", code:"correspondence", message:/orientation/});
+  assert.throws(() => partial("split-binding-failure", "SplitBindingFailure", "Left"), {status:"invalid", code:"correspondence"});
   for (const witness of ["DisjointIntersectionH", "RemovedReversedH"]) {
     const binding = partial(`filtered-${witness}`, witness, "Left");
     for (const value of [1n, 2n]) assert.equal(uv.instantiate(binding, [], {carrier:setPoint([value])}).args.length, 5);
   }
-  for (const witness of ["MixedOrientation", "PossiblyRemovedH", "PotentiallyOriented"]) {
+  for (const witness of ["MixedOrientation", "PossiblyRemovedH", "PotentiallyOriented", "PotentiallyValidBinding"]) {
     const mixedOrientation = partial(`mixed-${witness}`, witness, "Left");
     assert.ok(mixedOrientation.obligations.some(({kind}) => kind === "claim-admission"));
     assert.equal(uv.instantiate(mixedOrientation, [], {carrier:setPoint([1n])}).args.length, 5);

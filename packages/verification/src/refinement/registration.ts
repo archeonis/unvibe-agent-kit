@@ -369,6 +369,7 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
     // These are conditional values for mismatch detection only. They neither
     // fill evidence slots nor establish endpoint or argument admission.
     const candidates = [...known];
+    const pointAlternatives: (readonly Point[] | undefined)[] = new Array(known.length);
     const quoteLevelFloors = new Map<number, bigint>();
     for (const [index, argument] of claim.arguments.entries()) {
       if (known[index] !== undefined || argument.kind === "point") continue;
@@ -395,6 +396,7 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       const facts = pointSource.descriptorFacts("point");
       if (facts.kind !== "descriptor-facts") continue;
       candidates[index] = facts.candidate;
+      pointAlternatives[index] = facts.possiblePoints;
       if (supplied?.length === 1 && supplied[0] === "Quote" && facts.rankFloor > 0n) {
         // A singleton code's descriptor rank includes one extra universe level.
         quoteLevelFloors.set(index, facts.rankFloor - 1n);
@@ -412,19 +414,52 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
     }, deferClaim);
     // H/G direction depends on the known witness and its embedded endpoints,
     // not on the admission of unrelated quote operands.
-    if (roles === builtinRoles.get("Operation.Refines")) {
-      const read = knownOperand(4, candidates[4]);
-      checkOperationOrientation(read);
-      // Where whole witnesses are bounded, keep H/G and endpoint facts
-      // correlated within each option instead of mixing feasible fragments.
-      if (candidates[4] === undefined) {
-        const options = read([]).possiblePoints;
-        if (options?.length && options.every((option) => {
-          try { checkOperationOrientation((path) => ({candidate:projectPoint(option, path)})); }
-          catch (error) { return error instanceof RefinementError && error.status === "invalid" && error.code === "correspondence"; }
-          return false;
-        })) reject("correspondence", "No possible operation witness has valid H/G orientation");
+    const operation = roles === builtinRoles.get("Operation.Refines");
+    if (operation) checkOperationOrientation(knownOperand(4, candidates[4]));
+
+    function boundedBindings(): (Point | undefined)[][] | undefined {
+      let bindings = [candidates];
+      let expanded = false;
+      for (const [index, candidate] of candidates.entries()) {
+        const alternatives = candidate === undefined ? pointAlternatives[index] : undefined;
+        if (!alternatives?.length) continue;
+        if (alternatives.length * bindings.length > 32) return undefined;
+        expanded = true;
+        // Independent source bounds may introduce combinations that cannot
+        // occur; keep them. A whole witness value is never split into fields.
+        bindings = bindings.flatMap((binding) => alternatives.map((value) => {
+          const combined = [...binding];
+          combined[index] = value;
+          return combined;
+        }));
       }
+      return expanded ? bindings : undefined;
+    }
+    function ruledOut(check: () => void): "shape" | "correspondence" | undefined {
+      try { check(); }
+      catch (error) {
+        if (error instanceof RefinementError && error.status === "invalid" && (error.code === "shape" || error.code === "correspondence")) return error.code;
+      }
+      return undefined;
+    }
+    const bindings = boundedBindings();
+    if (bindings) {
+      let code: "shape" | "correspondence" = "shape";
+      const allRuledOut = bindings.every((binding) => {
+        for (const name of ["abstract", "concrete"] as const) {
+          if (ruledOut(() => { checkEndpoint(name, {kind:"preflight", candidate:binding[roles[name].index]}); })) {
+            code = "correspondence";
+            return true;
+          }
+        }
+        if (operation && ruledOut(() => checkOperationOrientation(knownOperand(4, binding[4])))) {
+          code = "correspondence";
+          return true;
+        }
+        const admission = formed.admitsKnown(binding, quoteLevelFloors);
+        return admission.kind === "partial-admission" && !admission.admitted;
+      });
+      if (allRuledOut) reject(code, "No possible claim binding satisfies argument admission, endpoint correspondence and witness orientation");
     }
     const digest = `unvibe-refinement-v1:${hash(JSON.stringify([id, refKey(abstract.descriptor), refKey(concrete.descriptor),
       concrete.kind === "artifact" ? [concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,
