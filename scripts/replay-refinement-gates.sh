@@ -54,7 +54,9 @@ staged = staged.replace("{ descriptor: Descriptor; shape: DescriptorShape }>();"
 begin = current.index("export type AnnotationPrerequisite")
 end = current.index("export type FormedDeclaration", begin)
 start = staged.index("export type AnnotationPrerequisite")
-staged = staged[:start] + current[begin:end] + staged[staged.index("export type FormedDeclaration", start):]
+# The early snapshots have a source digest and AST, but not sourceText.
+observer = current[begin:end].replace("file.sourceDigest ?? file.sourceText ?? file.ast", "file.sourceDigest ?? file.ast")
+staged = staged[:start] + observer + staged[staged.index("export type FormedDeclaration", start):]
 staged = staged.replace("  const span = atStart(spec.entry);", "  const span = atStart(spec.entry);\n  const evaluationScope = scope;\n  let premiseRevision: string | undefined;", 1)
 begin = current.index("            const revision = premiseRevision")
 end = current.index("            // Verification validates", begin)
