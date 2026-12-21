@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { buildVerificationPlan, defineRefinements, refinement, specification, source, specificationObligation } from "@archeonis/unvibe-verification";
 
 const files = ["refinements/a.refinement.ts", "refinements/b.refinement.mts"];
-async function fixture(t: Parameters<Parameters<typeof test>[1]>[0]) {
+async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "unvibe-binding-plan-"));
   t.after(() => rm(root,{recursive:true,force:true}));
   await mkdir(join(root,"refinements"));
@@ -55,6 +55,30 @@ test("invalid bindings do not produce a plan or invoke any verifier", async (t) 
   await assert.rejects(plan({},[files[0],files[0]]),/duplicate/i);
   await symlink(join(projectRoot,files[0]),join(projectRoot,"refinements/alias.refinement.ts"));
   await assert.rejects(plan({},[files[0],"refinements/alias.refinement.ts"]),/duplicate/i);
+});
+
+test("export resolution distinguishes erased namespaces, destructured exports and local re-exports", async (t) => {
+  const projectRoot = await fixture(t);
+  await writeFile(join(projectRoot,"types.ts"),"export interface Input { n: bigint }");
+  await writeFile(join(projectRoot,"subject.ts"),`export namespace Types { export interface Nested {} }
+    export const { increment } = { increment: (n: bigint) => n + 1n };
+    export type { Input as InputAlias } from "./types.ts";`);
+  const plan = (name:string,kind:"executable"|"declaration") => buildVerificationPlan({projectRoot,bindingFiles:[files[0]],
+    loadBindings:async()=>({run:refinement(model.claim("Check.Inc"),source("../subject.ts",{kind,export:name}))})});
+  await assert.rejects(plan("Types","executable"),/Types/);
+  assert.equal((await plan("increment","executable")).obligations.length,1);
+  assert.deepEqual((await plan("InputAlias","declaration")).obligations[0].subject?.files,["subject.ts","types.ts"]);
+});
+
+test("planner rejects accessors and sparse required keys instead of evaluating or weakening them", async (t) => {
+  const projectRoot = await fixture(t);
+  const good = refinement(model.claim("Check.Inc"),subject);
+  let calls = 0;
+  const selected = (data:unknown) => buildVerificationPlan({projectRoot,bindingFiles:[files[0]],loadBindings:async()=>data});
+  await assert.rejects(selected({get run() { calls++; return good; }}),/data propert/i);
+  await assert.rejects(selected({run:{...good,get options() { calls++; return {}; }}}),/data propert/i);
+  await assert.rejects(selected({run:{...good,options:{verifiers:{z:unexpected}, require:new Array(1)}}}),/required verifier/i);
+  assert.equal(calls,0);
 });
 
 test("default discovery loads only binding modules, not executable subjects or JSDoc tests", async (t) => {

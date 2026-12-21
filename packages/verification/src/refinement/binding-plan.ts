@@ -1,7 +1,8 @@
 import { globSync } from "node:fs";
-import { readFile, realpath, stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { types } from "node:util";
 import { loadModel, selectDeclaration, type ResolvedModel } from "@archeonis/unvibe-language";
 import type { RefinementBinding, SubjectReference } from "./binding.ts";
 
@@ -20,8 +21,13 @@ export type BindingPlanOptions = Readonly<{
   loadBindings?: (absolute: string, projectRelative: string) => Promise<unknown>;
 }>;
 
-const record = (value: unknown): value is Record<string,unknown> => !!value && typeof value === "object" &&
-  [null,Object.prototype].includes(Object.getPrototypeOf(value));
+function record(value: unknown): value is Record<string,unknown> {
+  if (!value || typeof value !== "object" || types.isProxy(value) || ![null,Object.prototype].includes(Object.getPrototypeOf(value))) return false;
+  for (const [key,descriptor] of Object.entries(Object.getOwnPropertyDescriptors(value))) {
+    if (!("value" in descriptor)) throw new TypeError(`Binding ${key} must be a data property`);
+  }
+  return true;
+}
 const identifier = (value: unknown): value is string => typeof value === "string" && !!value && value === value.trim() && !/[\x00-\x1f]/u.test(value);
 const bindingName = /\.refinement\.(ts|mts)$/u;
 const ignored = (name: string) => name === "node_modules" || name === ".git";
@@ -56,9 +62,9 @@ async function resolveSubject(root: string, base: string, value: unknown): Promi
     throw new TypeError("Invalid binding export selector");
   }
   const file = await canonicalFile(root,resolve(root,path));
-  const {requireLocalExport} = await import("./subject-syntax.ts");
-  requireLocalExport(file,await readFile(resolve(root,file),"utf8"),value.export,value.kind !== "declaration");
-  return Object.freeze({kind:value.kind,path:file,export:value.export,files:Object.freeze([file])});
+  const {resolveExport} = await import("./subject-syntax.ts");
+  const files = await resolveExport(root,file,value.export,value.kind !== "declaration",canonicalFile);
+  return Object.freeze({kind:value.kind,path:file,export:value.export,files});
 }
 
 /** Resolve trusted definitions without running verifiers or importing subjects. */
@@ -98,13 +104,19 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
       if (!record(configured)) throw new TypeError(`Invalid verifier map for ${key}`);
       const keys = Object.keys(configured).sort();
       const required = binding.options.require === undefined ? keys : binding.options.require;
-      if (!Array.isArray(required) || required.some((name)=>!keys.includes(name)) || new Set(required).size !== required.length) {
-        throw new TypeError(`Invalid required verifier keys for ${key}`);
+      const requiredKeys = new Set<string>();
+      if (!Array.isArray(required) || types.isProxy(required) || required.length > keys.length) throw new TypeError(`Invalid required verifier keys for ${key}`);
+      for (let index = 0; index < required.length; index++) {
+        const descriptor = Object.getOwnPropertyDescriptor(required,index);
+        if (!descriptor || !("value" in descriptor) || !keys.includes(descriptor.value) || requiredKeys.has(descriptor.value)) {
+          throw new TypeError(`Invalid required verifier keys for ${key}`);
+        }
+        requiredKeys.add(descriptor.value);
       }
       const verifiers = keys.map((name): PlannedVerifier=>{
         const verifier = configured[name];
         if (!identifier(name) || !verifier || typeof verifier !== "object") throw new TypeError(`Invalid verifier for ${key}:${name}`);
-        return Object.freeze({id:JSON.stringify([...idParts,name]),key:name,required:required.includes(name),verifier});
+        return Object.freeze({id:JSON.stringify([...idParts,name]),key:name,required:requiredKeys.has(name),verifier});
       });
       obligations.push(Object.freeze({id:JSON.stringify(idParts),file,key,kind:binding.kind,
         claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id}),subject,verifiers:Object.freeze(verifiers)}));
