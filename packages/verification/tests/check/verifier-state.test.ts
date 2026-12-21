@@ -235,6 +235,31 @@ test("retargeting a binding entry invalidates a reused plan before state replace
   assert.equal((await executeVerificationPlan({plan:build}))[0].result?.verdict,"refuted");
 });
 
+test("replacing a direct binding with a symlink to identical bytes rejects the old plan before execution",async(t)=>{
+  const f = await fixture(t);
+  for (const dir of ["original","other"]) await mkdir(join(f.root,"refinements",dir));
+  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  const requested = "refinements/original/a.refinement.ts";
+  const body = `import {refinement,specification,source} from ${JSON.stringify(api)};
+    import {answer} from './answer.mts';
+    export default {a:refinement(specification("../../a.uv").claim("Demo.Claim"),source("../../a.ts",{kind:"executable",export:"run"}),{
+      verifiers:{x:{descriptor:{id:"x",version:"1",capabilities:[{target:"executable",bases:["empirical"]}],inputs:[]},verify(){return {verdict:answer,basis:"empirical"};}}}})};`;
+  await f.put(requested,body);
+  await f.put("refinements/other/a.refinement.ts",body);
+  await f.put("refinements/original/answer.mts",`export const answer = "passed";`);
+  await f.put("refinements/other/answer.mts",`export const answer = "refuted";`);
+  const build = ()=>buildVerificationPlan({projectRoot:f.root,bindingFiles:[requested]});
+  const inventory = await build(), reused = async()=>inventory;
+  assert.equal((await executeVerificationPlan({plan:reused}))[0].result?.verdict,"passed");
+  const saved = await readFile(f.path);
+  await rm(join(f.root,requested));
+  await symlink("../other/a.refinement.ts",join(f.root,requested));
+  assert.equal((await readVerificationState(inventory))[0].freshness,"stale");
+  await assert.rejects(executeVerificationPlan({plan:reused}),/unavailable/);
+  assert.deepEqual(await readFile(f.path),saved);
+  assert.equal((await executeVerificationPlan({plan:build}))[0].result?.verdict,"refuted");
+});
+
 test("corrupt UTF-8 in otherwise valid state is rejected without replacing its bytes",async(t)=>{
   const f = await fixture(t);
   await f.run();
