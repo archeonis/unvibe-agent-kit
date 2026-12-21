@@ -126,14 +126,16 @@ test("Pi judge opens bounded, fresh, tool-free sessions only after authorization
   const request:JudgeRequest = {claim:"Claim",criteria:[{id:"behavior",requirement:"Check it"}],
     materials:[{id:"readme.md",digest:sha("Reports rejection."),text:"Reports rejection."}]};
   const runtime={getPhysicalModel:()=>model,async prepareRequest(model:unknown,options:unknown){
-    return {model,options,provider:{streamSimple(){return {};}}};
+    return {model,options,provider:{streamSimple(_model:unknown,_context:unknown,options:{signal:AbortSignal}){starts++;lastSignal=options.signal;return {};}}};
   }};
-  let open = 0, dispose = 0;
+  let open = 0, dispose = 0, starts = 0, lastSignal:AbortSignal|undefined;
+  let creation:Promise<void>|undefined, preflight:Promise<void>|undefined, promptExited:(()=>void)|undefined;
   let allow = false, foreignTool = false, hang = false, substitute = false;
   const dirs:string[] = [];
   const sdk = async()=>({SessionManager:{inMemory:()=>({inMemory:true})},SettingsManager:{inMemory:(value:unknown)=>value},createExtensionRuntime:()=>({}),
     async createAgentSession(options:Record<string,unknown>) {
       open++; dirs.push(String(options.cwd));
+      await creation;
       assert.deepEqual(options.tools,[]); assert.equal(options.noTools,"all");
       const resources = options.resourceLoader as {getExtensions():{extensions:unknown[]};getAgentsFiles():{agentsFiles:unknown[]}};
       assert.deepEqual(resources.getExtensions().extensions,[]); assert.deepEqual(resources.getAgentsFiles().agentsFiles,[]);
@@ -142,8 +144,11 @@ test("Pi judge opens bounded, fresh, tool-free sessions only after authorization
       return {session:{agent,model:substitute ? {...model,id:"different"} : model,getActiveToolNames:()=>foreignTool ? ["read"] : [],async prompt(prompt:string) {
         assert.match(prompt,/Reports rejection/);
         assert.doesNotMatch(prompt,/unselected\.md/);
-        await agent.streamFunction(model,{});
-        if(hang) await new Promise<void>(()=>{});
+        try {
+          await preflight;
+          await agent.streamFunction(model,{});
+          if(hang) await new Promise<void>((done)=>lastSignal?.addEventListener("abort",()=>done(),{once:true}));
+        } finally { promptExited?.(); }
       }, messages:[{role:"assistant",stopReason:"stop",content:[{type:"text",text:JSON.stringify(answer())}]}],dispose(){dispose++;}}};
     },
   });
@@ -161,7 +166,30 @@ test("Pi judge opens bounded, fresh, tool-free sessions only after authorization
   substitute = false; hang = true;
   await assert.rejects(provider.judge(request),/deadline/);
   assert.equal(dispose,5);
+  assert.equal(lastSignal?.aborted,true);
   await assert.rejects(stat(dirs[4]),{code:"ENOENT"});
+
+  hang=false;
+  let release!:()=>void;
+  preflight=new Promise<void>((done)=>{release=done;});
+  const exited=new Promise<void>((done)=>{promptExited=done;});
+  const before=starts;
+  await assert.rejects(provider.judge(request),/deadline/);
+  release(); await exited;
+  assert.equal(starts,before);
+  assert.equal(dispose,6);
+  await assert.rejects(stat(dirs[5]),{code:"ENOENT"});
+
+  preflight=undefined;
+  let releaseCreation!:()=>void;
+  creation=new Promise<void>((done)=>{releaseCreation=done;});
+  await assert.rejects(provider.judge(request),/deadline/);
+  assert.equal(dispose,6);
+  releaseCreation();
+  await new Promise<void>((done)=>setImmediate(done));
+  assert.equal(dispose,7);
+  assert.equal(starts,before);
+  await assert.rejects(stat(dirs[6]),{code:"ENOENT"});
 });
 
 test("T09-01/02/07: the installed Pi session gates the effective offline transport and terminal result",async(t)=>{
