@@ -68,14 +68,22 @@ export function identifyScope(scope: EvaluationScope): ScopeEvidence {
   const identity = createHash("sha256").update(frameKey("unvibe-scope-v2", [semanticIdentityVersion, provenance, scope.completeness ?? "complete", pointKey(scope.carrier), ...catalogs])).digest("hex");
   return { identity: `unvibe-scope-v2:${identity}`, provenance, candidates: scope.carrier.items.length };
 }
-export type AnnotationPrerequisite = Readonly<{ declarationId: string; arguments: readonly string[]; kind: "point" }>;
+export type AnnotationPrerequisite = Readonly<{ declarationId: string; specificationRevision: string; arguments: readonly string[]; kind: "point" }>;
 export type EvaluationOptions = Readonly<{ onAcceptedPrerequisite?: (premise: AnnotationPrerequisite) => void }>;
+function specificationRevision(spec: Specification): string {
+  const files = [...spec.files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  return `unvibe-prerequisite-spec-v1:${createHash("sha256").update(JSON.stringify(files.map((file) =>
+    [file.path, file.sourceDigest ?? file.sourceText ?? file.ast, file.imports.map(({file}) => file)]))).digest("hex")}`;
+}
 let prerequisiteObserver: EvaluationOptions["onAcceptedPrerequisite"];
-/** Track premises across synchronous evaluations, including descriptors captured by another compilation. */
-export function withAnnotationPrerequisites<T>(observer: NonNullable<EvaluationOptions["onAcceptedPrerequisite"]>, evaluate: () => T): T {
-  const previous = prerequisiteObserver;
+let currentPrerequisiteModel: { spec: Specification; revision: () => string } | undefined;
+/** Track concrete premises and, for selected judgments, reject stale declarations in captured evaluators. */
+export function withAnnotationPrerequisites<T>(observer: NonNullable<EvaluationOptions["onAcceptedPrerequisite"]>, evaluate: () => T, spec?: Specification): T {
+  const previous = prerequisiteObserver, previousModel = currentPrerequisiteModel;
   prerequisiteObserver = observer;
-  try { return evaluate(); } finally { prerequisiteObserver = previous; }
+  let revision: string | undefined;
+  if (spec) currentPrerequisiteModel = { spec, revision: () => revision ??= specificationRevision(spec) };
+  try { return evaluate(); } finally { prerequisiteObserver = previous; currentPrerequisiteModel = previousModel; }
 }
 export type FormedDeclaration = Readonly<{
   kind: "formed";
@@ -606,6 +614,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   // Escaping descriptors must not keep a caller-mutable scope or catalog list.
   scope = scope && Object.freeze({ ...scope, quoteCatalogs: scope.quoteCatalogs?.map((catalog) => Object.freeze({ ...catalog })) });
   const evaluationScope = scope;
+  let premiseRevision: string | undefined;
   const { declarations, references } = indexSpecification(spec);
   const constructorCandidates = new Set((spec.contextualCalls ?? []).filter(({ unresolved }) => unresolved).map(referenceKey));
   const hasContextualCall = ({ span }: Located) => spec.contextualCalls?.some((candidate) =>
@@ -1782,12 +1791,17 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const answer = callee.body.evaluate(admitted);
           const observer = prerequisiteObserver ?? options?.onAcceptedPrerequisite;
           if (premise && (checkingAnnotation || observer)) {
+            const revision = premiseRevision ??= specificationRevision(spec);
+            const selected = currentPrerequisiteModel;
+            if (selected && selected.spec !== spec && selected.revision() !== revision && indexSpecification(selected.spec).declarations.has(target.id)) {
+              return stop("incomplete", `Stale point annotation prerequisite for ${target.id}`, node.span);
+            }
             // Verification validates this concrete, structurally smaller call.
             // Plain descriptor computation does not evaluate the annotation.
             if (answer.kind !== "point" || !observeTruth(() => member(answer.value, premise.evaluate(admitted)))) {
               return stop("incomplete", `Unaccepted point annotation prerequisite for ${target.id}`, node.span);
             }
-            observer?.({ declarationId: target.id, kind: "point", arguments: values.map(pointKey) });
+            observer?.({ declarationId: target.id, specificationRevision: revision, kind: "point", arguments: values.map(pointKey) });
           }
           return answer;
         }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts);

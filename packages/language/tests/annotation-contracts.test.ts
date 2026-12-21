@@ -66,6 +66,11 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
   assert.equal(tracked.status, "verified");
   assert.deepEqual(tracked.prerequisites, verify("Claim", "truth", [chain]).prerequisites);
   assert.equal(tracked.prerequisites?.length, 1);
+  assert.match(tracked.prerequisites?.[0]?.specificationRevision ?? "", /^unvibe-prerequisite-spec-v1:[0-9a-f]{64}$/);
+  const reloaded = await loadSpecification({projectRoot, specification});
+  const sameRevision = verifySelection(reloaded, {target:"M.DecodedClaim", judgment:"truth", args:[capture(spec), 2n], scope});
+  assert.equal(sameRevision.status, "verified");
+  assert.deepEqual(sameRevision.prerequisites, tracked.prerequisites);
   const captureScope = {carrier:setPoint([1n])}, studyScope = {carrier:setPoint([2n])};
   const scoped = compileDeclaration(spec, '["M","ScopedCapture"]', undefined, captureScope);
   assert.equal(scoped.kind,"formed");
@@ -77,6 +82,10 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
   assert.match(crossed.diagnostic?.reason ?? "",/captured under a different scope/);
   await writeFile(join(projectRoot, specification), source(false));
   const updated = await loadSpecification({ projectRoot, specification });
+  const stale = verifySelection(updated, {target:"M.DecodedClaim", judgment:"truth", args:[capture(spec), 2n], scope});
+  assert.equal(stale.status, "incomplete");
+  assert.match(stale.diagnostic?.reason ?? "", /stale.*prerequisite/i);
+  assert.equal(stale.prerequisites, undefined);
   const rejected = verifySelection(updated, {target:"M.DecodedClaim", judgment:"truth", args:[capture(updated), 1n], scope});
   assert.equal(rejected.status, "incomplete");
   assert.match(rejected.diagnostic?.reason ?? "", /Unaccepted point annotation prerequisite/);

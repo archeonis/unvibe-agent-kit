@@ -24,26 +24,28 @@ export function compareScopedDescriptors(request: ScopedComparison): ScopedCompa
   catch { return { status: "invalid", reason: "Invalid comparison scope" }; }
   if (scope.carrier.items.length > 10_000) return { status: "incomplete", reason: "Descriptor comparison carrier exceeds its work budget" };
   const prerequisites = new Map<string, AnnotationPrerequisite>();
-  return withAnnotationPrerequisites((premise) => { prerequisites.set(JSON.stringify(premise), premise); }, () => compare(scope));
+  const observe = <T>(model: ResolvedModel, evaluate: () => T): T =>
+    withAnnotationPrerequisites((premise) => { prerequisites.set(JSON.stringify(premise), premise); }, evaluate, model.specification);
+  return compare(scope);
 
   function compare(scope: EvaluationScope): ScopedComparisonResult {
     try {
-      const left = resolveModelDescriptor(request.left.model, request.left.descriptor, scope);
-      const right = resolveModelDescriptor(request.right.model, request.right.descriptor, scope);
-      for (const handle of [left, right]) {
-        const admission = handle.admits();
+      const resolve = ({model, descriptor}: ScopedComparison["left"]) => observe(model, () => resolveModelDescriptor(model, descriptor, scope));
+      const left = resolve(request.left), right = resolve(request.right);
+      for (const [handle, model] of [[left, request.left.model], [right, request.right.model]] as const) {
+        const admission = observe(model, handle.admits);
         if (admission.kind === "execution-fault") return {status: "execution-fault", reason: admission.reason};
         if (admission.kind === "incomplete" || admission.kind === "unsupported" || admission.kind === "exhausted" || admission.kind === "undefined") return {status: "incomplete", reason: admission.reason};
         if (admission.kind !== "admission" || !admission.admitted) return {status: "invalid", reason: "Inadmissible descriptor comparison arguments"};
-        const formation = handle.defines();
+        const formation = observe(model, handle.defines);
         if (formation.kind !== "defined") return { status: formation.kind === "execution-fault" ? "execution-fault" :
           formation.kind === "invalid-model" || formation.kind === "evaluation-error" ? "invalid" : "incomplete", reason: formation.reason };
       }
       let undecided = false;
       for (const witness of scope.carrier.items) {
-        const a = left.member(witness);
+        const a = observe(request.left.model, () => left.member(witness));
         if (request.judgment === "inclusion" && a.kind === "membership" && !a.member) continue;
-        const b = right.member(witness);
+        const b = observe(request.right.model, () => right.member(witness));
         for (const value of [a, b]) {
           if (value.kind === "execution-fault") return {status: "execution-fault", reason: value.reason};
           if (value.kind === "invalid-model" || value.kind === "evaluation-error") return {status: "invalid", reason: value.reason};
