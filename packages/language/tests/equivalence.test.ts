@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
-import { compareScopedDescriptors, loadModel, resolveModelDescriptor, setPoint, unit, variantPoint, type Point } from "@archeonis/unvibe-language";
+import { compareScopedDescriptors, loadModel, pointKey, resolveModelDescriptor, setPoint, unit, variantPoint, type Point } from "@archeonis/unvibe-language";
 
 test("scoped-equivalence checks both directions independently of structural equality", async () => {
   const loaded = await loadModel({ roots: [{ id: "model.uv", text: `module M
@@ -42,6 +42,10 @@ test("refinement/scoped-quotation-preserves-prerequisites", async () => {
     type Capture(base:Int,n:Chain)=Quote(Direct(base,n)) end type
     type Decode(code:U₀)=El(code) end type
     type Singleton(value:Int)=value end type
+    type ScopedCount(n:Chain):point Restricted(Int,i=>i+1 in Members(Int)) = match n
+      case End then 0 end case case Next(tail) then 1+ScopedCount(tail) end case end match end type
+    type ScopedCapture(n:Chain)=Quote(Restricted(Int,i=>i=ScopedCount(n))) end type
+    type ScopedDirect(n:Chain)=Restricted(Int,i=>i=ScopedCount(n)) end type
   end module`}],resolver:{byPath:async()=>undefined,byModule:async()=>[]}});
   assert.equal(loaded.status,"loaded");
   const {model} = loaded;
@@ -60,4 +64,21 @@ test("refinement/scoped-quotation-preserves-prerequisites", async () => {
       assert.deepEqual(decoded,direct);
     }
   }
+  const captureScope = {carrier:setPoint([1n])}, comparisonScope = {carrier:setPoint([2n])};
+  const captureUnder = (scope: typeof captureScope) => {
+    const quote = resolveModelDescriptor(model,operand("ScopedCapture",argument).descriptor,scope).point();
+    assert.equal(quote.kind,"point");
+    return quote.value;
+  };
+  const first = captureUnder(captureScope), second = captureUnder(comparisonScope);
+  for (const judgment of ["equivalence","inclusion"] as const) {
+    const compare = (left: ReturnType<typeof operand>, scope: typeof captureScope) => compareScopedDescriptors({judgment,left,right:operand("Singleton",1n),scope});
+    assert.equal(compare(operand("ScopedDirect",argument),comparisonScope).status,"incomplete");
+    assert.equal(compare(operand("Decode",second),comparisonScope).status,"incomplete");
+    assert.equal(compare(operand("Decode",first),comparisonScope).status,"incomplete");
+    const valid = compare(operand("Decode",first),captureScope);
+    assert.equal(valid.status,"verified");
+    assert.equal(valid.prerequisites.length,1);
+  }
+  assert.notEqual(pointKey(first),pointKey(second));
 });

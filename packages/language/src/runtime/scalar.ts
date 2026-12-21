@@ -177,7 +177,7 @@ function checkMember(value: Point, descriptor: Descriptor): boolean {
     Object.hasOwn(value.fields, label) && member(value.fields[label], field));
   return true;
 }
-const quotedDescriptors = new WeakMap<QuotedPoint, { descriptor: Descriptor; shape: DescriptorShape }>();
+const quotedDescriptors = new WeakMap<QuotedPoint, { descriptor: Descriptor; shape: DescriptorShape; scopeIdentity?: string }>();
 const max = (a: bigint, b: bigint) => a > b ? a : b;
 const pointLevels = new WeakMap<object, bigint>();
 function pointLevel(value: Point, depth = 0): bigint {
@@ -235,11 +235,27 @@ function checkedCatalogs(scope: EvaluationScope): readonly QuoteCatalog[] {
   }
   return catalogs.sort((a, b) => a.universe < b.universe ? -1 : a.universe > b.universe ? 1 : 0);
 }
-function quoteDescriptor(descriptor: Descriptor, shape: DescriptorShape): QuotedPoint {
-  const identity = shape.comparable ? () => frameKey(semanticIdentityVersion, [descriptorKey(descriptor)]) : undefined;
+// Structural values carry their own semantics. Lazy domain evaluators can
+// still observe the compilation carrier after the quotation has escaped.
+function capturesDomainEvaluator(value: Descriptor): boolean {
+  return charge(undefined, () => value.kind === "domain" && (
+    !!(value.restriction || value.valueAt || value.unfold || value.recursive) ||
+    [value.element, value.key, ...(value.fields?.values() ?? []), ...(value.parts ?? [])]
+      .some((part) => part !== undefined && capturesDomainEvaluator(part))));
+}
+function quoteDescriptor(descriptor: Descriptor, shape: DescriptorShape, scope?: EvaluationScope): QuotedPoint {
+  const scopeIdentity = scope && capturesDomainEvaluator(descriptor) ? identifyScope(scope).identity : undefined;
+  const identity = shape.comparable ? () => frameKey(semanticIdentityVersion,
+    scopeIdentity === undefined ? [descriptorKey(descriptor)] : [descriptorKey(descriptor), scopeIdentity]) : undefined;
   const value = new QuotedPoint(descriptorLevel(descriptor), identity);
-  quotedDescriptors.set(value, { descriptor, shape });
+  quotedDescriptors.set(value, { descriptor, shape, scopeIdentity });
   return value;
+}
+function decodeQuotation(quote: NonNullable<ReturnType<typeof quotedDescriptors.get>>, scope: EvaluationScope | undefined, node: Located): Descriptor {
+  if (quote.scopeIdentity !== undefined && (!scope || identifyScope(scope).identity !== quote.scopeIdentity)) {
+    return stop("incomplete", "Quoted descriptor was captured under a different scope", node.span);
+  }
+  return quote.descriptor;
 }
 function frameKey(tag: string, parts: readonly string[]): string {
   let length = tag.length;
@@ -587,6 +603,9 @@ function boundedInteger(node: Located, value: bigint): bigint {
  */
 export function compileDeclaration(spec: Specification, declarationId: string, typeArguments: ReadonlyMap<number, QuotedPoint> = new Map(), scope?: EvaluationScope, options?: EvaluationOptions): FormedDeclaration | SemanticDiagnostic {
   const span = atStart(spec.entry);
+  // Escaping descriptors must not keep a caller-mutable scope or catalog list.
+  scope = scope && Object.freeze({ ...scope, quoteCatalogs: scope.quoteCatalogs?.map((catalog) => Object.freeze({ ...catalog })) });
+  const evaluationScope = scope;
   const { declarations, references } = indexSpecification(spec);
   const constructorCandidates = new Set((spec.contextualCalls ?? []).filter(({ unresolved }) => unresolved).map(referenceKey));
   const hasContextualCall = ({ span }: Located) => spec.contextualCalls?.some((candidate) =>
@@ -929,7 +948,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (label === decodeStep) {
         const decoded = value.kind === "point" && value.value instanceof QuotedPoint && quotedDescriptors.get(value.value);
         if (!decoded) throw notStatic;
-        value = decoded.descriptor;
+        value = decodeQuotation(decoded, scope, {span});
       } else if (label === recordLayoutStep) {
         if (value.kind !== "point") throw notStatic;
         value = value.value instanceof RecordPoint ? recordLayout(Object.keys(value.value.fields)) : point(setPoint([null]));
@@ -1808,7 +1827,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const input = argument(args[0]);
       if (name === "Quote") {
         const code = plan(node, "Quote", true, input.comparable,
-          (env) => point(quoteDescriptor(input.evaluate(env), input)), undefined, undefined, undefined, input);
+          (env) => point(quoteDescriptor(input.evaluate(env), input, evaluationScope)), undefined, undefined, undefined, input);
         return { ...code, rank: { minimum: (input.rank?.minimum ?? 0n) + 1n, decoded: input.rank },
           inspectPath: (env, path) => path[0] === decodeStep ? inspectAt(input, env, path.slice(1)) : projectDescriptor(code.evaluate(env), path) };
       }
@@ -1824,7 +1843,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       return { ...plan(node, shape.bound, shape.point, shape.comparable, (env) => {
         const value = actual(node, input.evaluate(env));
         const quote = value instanceof QuotedPoint && quotedDescriptors.get(value);
-        return quote ? quote.descriptor : invalid(node, "Expected a quoted descriptor");
+        return quote ? decodeQuotation(quote, evaluationScope, node) : invalid(node, "Expected a quoted descriptor");
       }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank, inspectPath: (env, path) => inspectAt(input, env, [decodeStep, ...path]) };
     }
     if (name === "Intersect" || name === "Union" || name === "Difference") {
@@ -2214,7 +2233,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           }
           const computed = view === "point" ? inspectAt(body, env, path) : body.evaluate(env);
           const rankFloor = descriptorLevel(computed);
-          const candidate = view === "quote" ? quoteDescriptor(computed, body)
+          const candidate = view === "quote" ? quoteDescriptor(computed, body, scope)
             : view === "point" && computed.kind === "point" ? computed.value : undefined;
           return { kind: "descriptor-facts", rankFloor, candidate, recordFields };
         } catch (error) {
@@ -2260,7 +2279,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         return { kind: "point", value: actual(node, body.evaluate(admitted(args))) };
       }),
       defines: (args) => attempt(() => { body.evaluate(admitted(args)); return { kind: "defined" }; }),
-      quote: (args) => attempt(() => ({ kind: "point", value: quoteDescriptor(body.evaluate(admitted(args)), body) })),
+      quote: (args) => attempt(() => ({ kind: "point", value: quoteDescriptor(body.evaluate(admitted(args)), body, scope) })),
       accepts: (args, value) => attempt(() => {
         if (!result || annotationKind !== "point") return invalid(node, "No point contract was declared");
         if (!sortOf(value)) return stop("evaluation-error", "Expected a point observation", node.span);

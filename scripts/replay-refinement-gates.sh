@@ -34,7 +34,33 @@ termination_checks() {
 annotation_checks() {
   # The dynamic observer predates scoped comparison and must be present at
   # the annotation gate, including for quotations compiled beforehand.
-  git show --format= 8275603 -- packages/language/src/runtime/scalar.ts | git apply
+  local scalar=packages/language/src/runtime/scalar.ts
+  git show --format= 8275603 -- "$scalar" | git apply
+  # Carry the current quotation helpers into the earlier evaluator snapshots,
+  # without bringing forward unrelated grammar, registration, or model APIs.
+  git show "$final:$scalar" | python3 -c '
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+current, staged = sys.stdin.read(), p.read_text()
+begin = current.index("// Structural values carry their own semantics.")
+end = current.index("function frameKey", begin)
+helpers = current[begin:end]
+if "function quoteDescriptor(" in staged:
+    staged, count = re.subn(r"function quoteDescriptor\(.*?\n}\n", lambda _: helpers, staged, count=1, flags=re.S)
+    assert count == 1
+else:
+    staged = staged.replace("function frameKey", helpers + "function frameKey", 1)
+staged = staged.replace("{ descriptor: Descriptor; shape: DescriptorShape }>();", "{ descriptor: Descriptor; shape: DescriptorShape; scopeIdentity?: string }>();")
+staged = staged.replace("  const span = atStart(spec.entry);", "  const span = atStart(spec.entry);\n  const evaluationScope = scope;", 1)
+inline = re.compile(r"        const descriptor = input.evaluate\(env\);\n        const identity = input.comparable .*?\n        return point\(value\);", re.S)
+staged = inline.sub("        return point(quoteDescriptor(input.evaluate(env), input));", staged, count=1)
+staged = staged.replace("quoteDescriptor(input.evaluate(env), input)", "quoteDescriptor(input.evaluate(env), input, evaluationScope)")
+staged = staged.replace("quoteDescriptor(body.evaluate(admitted(args)), body)", "quoteDescriptor(body.evaluate(admitted(args)), body, evaluationScope)")
+assert "return quote ? quote.descriptor" in staged
+staged = staged.replace("return quote ? quote.descriptor", "return quote ? decodeQuotation(quote, evaluationScope, node)")
+p.write_text(staged)
+' "$scalar"
+  copy packages/language/src/core/values.ts
   copy packages/language/src/runtime/verify.ts
   copy packages/language/tests/annotation-contracts.test.ts
 }
@@ -152,6 +178,7 @@ checkpoint 'Task 07: verify immutable model snapshots and explicit resolvers'
 git read-tree --reset -u 9a92e6b
 termination_checks
 annotation_checks
+copy packages/language/tests/point-codec.test.ts
 npm run build:libraries
 node --test packages/language/tests/point-codec.test.ts
 checkpoint 'Task 08: verify canonical point transport and scope identity'

@@ -26,6 +26,9 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
     type Claim(xs:Chain) = Recursive(xs)>0 end type
     type Capture(xs:Chain) = Quote(Restricted(Int,i=>i=Recursive(xs))) end type
     type DecodedClaim(code:U₀,i:Int) = i belongs to El(code) end type
+    type ScopedCount(xs:Chain):point Restricted(Int,i=>i+1 in Members(Int)) = match xs
+        case End then 0 end case case Next(tail) then 1+ScopedCount(tail) end case end match end type
+    type ScopedCapture(xs:Chain) = Quote(Restricted(Int,i=>i=ScopedCount(xs))) end type
   end module`;
   await writeFile(join(projectRoot, specification), source(true));
   const spec = await loadSpecification({ projectRoot, specification });
@@ -63,6 +66,15 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
   assert.equal(tracked.status, "verified");
   assert.deepEqual(tracked.prerequisites, verify("Claim", "truth", [chain]).prerequisites);
   assert.equal(tracked.prerequisites?.length, 1);
+  const captureScope = {carrier:setPoint([1n])}, studyScope = {carrier:setPoint([2n])};
+  const scoped = compileDeclaration(spec, '["M","ScopedCapture"]', undefined, captureScope);
+  assert.equal(scoped.kind,"formed");
+  const code = scoped.point([chain]);
+  assert.equal(code.kind,"point");
+  assert.equal(verify("DecodedClaim","truth",[code.value,1n],captureScope).prerequisites?.length,1);
+  const crossed = verify("DecodedClaim","truth",[code.value,1n],studyScope);
+  assert.equal(crossed.status,"incomplete");
+  assert.match(crossed.diagnostic?.reason ?? "",/captured under a different scope/);
   await writeFile(join(projectRoot, specification), source(false));
   const updated = await loadSpecification({ projectRoot, specification });
   const rejected = verifySelection(updated, {target:"M.DecodedClaim", judgment:"truth", args:[capture(updated), 1n], scope});
