@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, writeFile, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,7 @@ import { assessObligation, buildVerificationPlan, executeVerificationPlan, readV
 import { llmJudge, type JudgeProvider, type JudgeRequest } from "@archeonis/unvibe-verification/judge";
 import { piJudge } from "@archeonis/unvibe-verification/pi-judge";
 
+const sha = (text:string)=>createHash("sha256").update(text).digest("hex");
 const answer = (status:"accepted"|"rejected"="accepted",material="readme.md")=>({status,criteria:[{id:"behavior",verdict:status === "accepted" ? "met" : "unmet",
   reason:"The supplied text addresses the named criterion.",references:[{material,quote:"Reports rejection."}]}]});
 
@@ -22,16 +24,23 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
   for (const materials of [["!notes.md"],[material,"!notes.md"]]) {
     assert.throws(()=>llmJudge({provider:unused,materials}),/Invalid judge material/);
   }
-  const rubric = (requirement:string)=>writeFile(join(root,"qualitative.uv"),`module Docs
+  let expectedRequirement = "Describe rejections.";
+  const rubric = (requirement:string)=>{expectedRequirement=requirement;return writeFile(join(root,"qualitative.uv"),`module Docs
     type Criterion = product id:String,requirement:String end product end type
-    type Rejection:point List(Criterion) = [record id:"behavior",requirement:"${requirement}" end record] end type
-  end module`);
+    type Rejection:point List(Criterion) = [record id:"behavior",requirement:"${requirement}" end record,
+      record id:"wording",requirement:"Identify the rejection wording." end record] end type
+  end module`);};
+  const assessmentAnswer = (status:"accepted"|"rejected"="accepted",materialId=material)=>{
+    const response=answer(status,materialId);
+    response.criteria.push({...response.criteria[0],id:"wording",reason:"The rejection wording is explicit."});
+    return response;
+  };
   await rubric("Describe rejections.");
-  let response:unknown = answer(), calls = 0, version = "1", cap = 4096, transient = false;
+  let response:unknown = assessmentAnswer(), calls = 0, version = "1", cap = 4096, transient = false;
   const provider = ():JudgeProvider=>({identity:{...{id:"fixture",model:"fake",version,canary:"not-evidence"}},async judge(request) {
     calls++;
     assert.deepEqual(request.materials.map(({id})=>id),[material]);
-    assert.equal(request.criteria[0].id,"behavior");
+    assert.deepEqual(request.criteria,[{id:"behavior",requirement:expectedRequirement},{id:"wording",requirement:"Identify the rejection wording."}]);
     if (response instanceof Error) throw response;
     return response;
   }});
@@ -55,23 +64,35 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
   };
   assert.equal((await run()).status,"accepted");
   assert.equal((await run()).result.basis,"qualitative");
-  for (const [value,verdict] of [[answer("rejected"),"refuted"],[{status:"insufficient"},"inconclusive"],
-    [answer("accepted","unselected.md"),"invalid"],[{},"invalid"],[new Error("offline"),"execution-fault"]] as const) {
+  for (const [value,verdict] of [[assessmentAnswer("rejected"),"refuted"],[{status:"insufficient"},"inconclusive"],
+    [assessmentAnswer("accepted","unselected.md"),"invalid"],[{},"invalid"],[new Error("offline"),"execution-fault"]] as const) {
     response = value;
     assert.equal((await run()).result.verdict,verdict);
   }
   for (const field of ["criteria","references"] as const) {
-    const malformed=answer();
+    const malformed=assessmentAnswer();
     const list=field === "criteria" ? malformed.criteria : malformed.criteria[0].references;
     Object.defineProperty(list, Symbol.iterator, {value:function*(){}});
     response=malformed;
     assert.equal((await run()).result.verdict,"invalid");
   }
-  response = answer();
+  response = assessmentAnswer();
   const {obligations:[binding]}=await plan();
   assert.doesNotMatch(JSON.stringify(binding.verifiers[0].verifier),/canary|not-evidence/);
   await executeVerificationPlan({plan});
   const lock=join(root,"unvibe-verification.lock.json"), beforeDrift=await readFile(lock);
+  const [stored]=await readVerificationState(await plan());
+  assert.equal(stored.id,binding.verifiers[0].id);
+  assert.equal(stored.obligationId,binding.id);
+  assert.deepEqual([stored.freshness,stored.result?.verdict,stored.result?.basis],["current","passed","qualitative"]);
+  assert.deepEqual(stored.result?.detail,{
+    ...assessmentAnswer(),provider:{id:"fixture",model:"fake",version:"1"},
+    rubric:sha(JSON.stringify([{id:"behavior",requirement:expectedRequirement},{id:"wording",requirement:"Identify the rejection wording."}])),
+    materials:[{id:material,digest:sha("Reports rejection.")}],
+  });
+  const state=JSON.parse(beforeDrift.toString());
+  assert.deepEqual(Object.keys(state).sort(),["format","records","revision"]);
+  assert.deepEqual(Object.keys(state.records),[stored.id]);
   assert.doesNotMatch(beforeDrift.toString(),/canary|not-evidence/);
   const priorCalls=calls;
   transient=true;
