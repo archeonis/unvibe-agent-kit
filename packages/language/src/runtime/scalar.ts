@@ -1535,25 +1535,33 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         requirePoint(node.left, left, "Set");
         requirePoint(node.right, right, "Set");
         const element = op === "union" ? joinElements(left, right) : left.element;
+        function combine(a: readonly Point[], b: readonly Point[]): readonly Point[] {
+          if (op === "union") return [...a, ...b];
+          const keys = new Set(b.map(pointKey));
+          return a.filter((item) => keys.has(pointKey(item)) === (op === "intersection"));
+        }
         const combined = plan(node, "Set", true, true, (env) => {
           const a = collection(node, left.evaluate(env)).items, b = collection(node, right.evaluate(env)).items;
-          const keys = new Set(b.map(pointKey));
-          return point(collectionPoint(node, "Set", op === "union" ? [...a, ...b] : a.filter((item) => keys.has(pointKey(item)) === (op === "intersection"))));
+          return point(collectionPoint(node, "Set", combine(a, b)));
         }, element);
-        if (op !== "union") return combined;
         return { ...combined, inspectPath: (env, path) => {
           const step = path[0];
           if (typeof step !== "object" || !("members" in step)) return projectDescriptor(combined.evaluate(env), path);
-          const known: Point[] = [];
-          for (const operand of [left, right]) {
+          function lowerBound(operand: Plan, memberPath: InspectionPath): readonly Point[] {
             try {
-              const result = inspectAt(operand, env, path);
-              if (result.kind === "point" && result.value instanceof CollectionPoint && result.value.sort === "Set") {
-                for (const item of result.value.items) known.push(item);
-              }
+              const result = inspectAt(operand, env, memberPath);
+              if (result.kind === "point" && result.value instanceof CollectionPoint && result.value.sort === "Set") return result.value.items;
             } catch (error) { if (error !== notStatic) throw error; }
+            return [];
           }
-          return point(setPoint(known));
+          if (op === "union") return point(setPoint(combine(lowerBound(left, path), lowerBound(right, path))));
+          // Filtering uses complete member identities, never projected coordinates.
+          const wholeMembers = [{members: []}];
+          const a = lowerBound(left, wholeMembers);
+          if (!a.length) return point(setPoint([]));
+          // A lower bound on the right is valid for intersection, not for subtraction.
+          const b = op === "intersection" ? lowerBound(right, wholeMembers) : collection(node, inspectAt(right, env, [])).items;
+          return projectMembers(combine(a, b).map((item) => () => projectDescriptor(point(item), step.members)));
         } };
       }
       case "++":
