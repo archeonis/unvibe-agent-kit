@@ -17,6 +17,8 @@ npm exec -- unvibe obligations review RELATION_ID OBLIGATION_ID BINDING_ID
 
 Use `unvibe parse FILE.uv ...` for syntax only, or `unvibe validate --root DIR --entry FILE.uv` to load and link `.uv` source. Add `--semantics` to check supported formation rules. With `--json`, validation reports its phase and status with source-located diagnostics; formation diagnostics include the selected declaration ID. None of these commands verifies selected truth claims or establishes point-contract validity.
 
+Run `unvibe verify` to discover trusted `*.refinement.ts` and `*.refinement.mts` binding files, execute their checks, and update `unvibe-verification.lock.json`. Use `--list` to inspect current, stale and unrun checks without executing verifiers or writing state. Repeat `--binding FILE` to replace discovery with explicit project-relative binding paths, and repeat `--obligation KEY_OR_ID` to select named obligations; ambiguous keys require the exact ID shown in the listing. Use `--json` for machine-readable results and `--root DIR` to select a project. A run exits nonzero unless every selected obligation is accepted; a valid listing exits zero even with open obligations.
+
 Use `unvibe verify --entry FILE.uv --request request.json` to select one declaration and judgment (`truth`, `inhabitation`, `inclusion-contract`, or `point-contract`). For scoped inclusion and gluing, select the corresponding formed `.uv` truth claim, not a second CLI-specific evaluator. Example request:
 
 ```json

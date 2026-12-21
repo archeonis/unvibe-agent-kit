@@ -6,7 +6,21 @@ export async function verify(args) {
   const { values } = parseArgs({ args, options: {
     root: { type: "string" }, entry: { type: "string" }, request: { type: "string" },
     "module-source": { type: "string", multiple: true },
+    list: { type: "boolean" }, json: { type: "boolean" },
+    binding: { type: "string", multiple: true }, obligation: { type: "string", multiple: true },
   } });
+  if (values.entry === undefined && values.request === undefined) {
+    try {
+      if (values["module-source"]) throw new Error("--module-source requires explicit semantic verification mode");
+      await verifyBindings(values);
+    } catch (error) {
+      if (!values.json) throw error;
+      console.log(JSON.stringify({mode:"bindings",status:"error",reason:error instanceof Error ? error.message : String(error)}));
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (values.list || values.binding || values.obligation) throw new Error("Binding workflow options cannot be combined with --entry or --request");
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
   const request = JSON.parse(await readFile(values.request, "utf8"));
   if (!request || typeof request.target !== "string" || !["truth", "inhabitation", "point-contract", "inclusion-contract"].includes(request.judgment)) {
@@ -37,4 +51,53 @@ export async function verify(args) {
   const result = verifySelection(spec, { target: request.target, judgment: request.judgment, args: request.args?.map((value) => point(value)), scope });
   console.log(JSON.stringify(result));
   if (result.status !== "verified") process.exitCode = 1;
+}
+
+async function verifyBindings(values) {
+  const { assessObligation, buildVerificationPlan, executeVerificationPlan, readVerificationState } = await import("@archeonis/unvibe-verification");
+  const options = {projectRoot:values.root,bindingFiles:values.binding};
+  function select(plan) {
+    if (!values.obligation) return plan.obligations;
+    const selected = new Set();
+    for (const selector of values.obligation) {
+      const matches = plan.obligations.filter(({id}) => id === selector);
+      if (!matches.length) matches.push(...plan.obligations.filter(({key}) => key === selector));
+      if (matches.length !== 1) throw new Error(`${matches.length ? "Ambiguous" : "Unknown"} obligation: ${selector}`);
+      selected.add(matches[0].id);
+    }
+    return plan.obligations.filter(({id})=>selected.has(id));
+  }
+  const initial = await buildVerificationPlan(options);
+  const selection = select(initial);
+  const ids = (obligations) => JSON.stringify(obligations.map(({id,verifiers})=>[id,verifiers.map(({id,required,requireBasis})=>[id,required,requireBasis])]));
+  const selectedIds = ids(selection);
+  let reportPlan = selection, preparedPlan = initial;
+  const rows = values.list ? await readVerificationState(initial) : await executeVerificationPlan({
+    checkIds:selection.flatMap(({verifiers})=>verifiers.map(({id})=>id)),
+    async plan() {
+      const next = preparedPlan ?? await buildVerificationPlan(options);
+      preparedPlan = undefined;
+      const selected = select(next);
+      if (ids(selected) !== selectedIds) throw new Error("Obligation selection changed during verification");
+      reportPlan = selected;
+      return next;
+    },
+  });
+  const byId = new Map(rows.map((row)=>[row.id,row]));
+  const current = new Map(rows.filter(({freshness,result})=>freshness === "current" && result).map(({id,result})=>[id,result]));
+  const obligations = reportPlan.map((obligation)=>{
+    const {id,key,file,kind,claim,subject,verifiers} = obligation;
+    return {id,key,file,kind,claim:{entry:claim.entry,declarationId:claim.declarationId},...(subject ? {subject} : {}),
+      assessment:assessObligation(obligation,current),checks:verifiers.map(({id,key,required,requireBasis})=>({key,required,requireBasis,...byId.get(id)}))};
+  });
+  const status = obligations.length && obligations.every(({assessment})=>assessment === "accepted") ? "accepted" : "unmet";
+  if (values.json) console.log(JSON.stringify({mode:"bindings",status,obligations}));
+  else {
+    if (!obligations.length) console.log("No verification obligations found.");
+    for (const {key,id,kind,assessment,checks} of obligations) {
+      console.log(`${key}: ${assessment} (${kind}) ${id}`);
+      for (const {key,freshness,result} of checks) console.log(`  ${key}: ${freshness}${result ? ` ${result.verdict}/${result.basis}` : ""}`);
+    }
+  }
+  if (!values.list && status !== "accepted") process.exitCode = 1;
 }
