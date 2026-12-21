@@ -7,7 +7,8 @@ import { loadModel, selectDeclaration, type ResolvedModel } from "@archeonis/unv
 import type { RefinementBinding, SubjectReference } from "./binding.ts";
 
 export type PlannedSubject = Readonly<SubjectReference & { files: readonly string[] }>;
-export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; verifier: object }>;
+import { evidenceBases, type EvidenceBasis } from "./verifier-kernel.ts";
+export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; verifier: object }>;
 export type PlannedObligation = Readonly<{
   id: string; file: string; key: string; kind: RefinementBinding["kind"];
   claim: Readonly<{ model: ResolvedModel; entry: string; declarationId: string }>;
@@ -102,10 +103,14 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
       if (requiredKeys.size !== required.length || required.some((name)=>!Object.hasOwn(configured,name))) {
         throw new TypeError(`Invalid required verifier keys for ${key}`);
       }
+      const basis = settings.requireBasis === undefined ? Object.create(null) as Record<string,unknown> : bindingData(settings.requireBasis,"required evidence basis");
+      for (const [name,value] of Object.entries(basis)) {
+        if (!requiredKeys.has(name) || !evidenceBases.includes(value as EvidenceBasis)) throw new TypeError(`Invalid required evidence basis for ${key}:${name}`);
+      }
       const verifiers = keys.map((name): PlannedVerifier=>{
         const verifier = configured[name];
         if (!identifier(name) || !verifier || typeof verifier !== "object") throw new TypeError(`Invalid verifier for ${key}:${name}`);
-        return Object.freeze({id:JSON.stringify([...idParts,name]),key:name,required:requiredKeys.has(name),verifier});
+        return Object.freeze({id:JSON.stringify([...idParts,name]),key:name,required:requiredKeys.has(name),requireBasis:basis[name] as EvidenceBasis | undefined,verifier});
       });
       obligations.push(Object.freeze({id:JSON.stringify(idParts),file,key,kind:binding.kind,
         claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id}),subject,verifiers:Object.freeze(verifiers)}));

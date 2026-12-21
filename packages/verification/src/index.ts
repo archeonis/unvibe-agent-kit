@@ -26,3 +26,5 @@ export * from "./refinement/node-acquisition.ts";
 export * from "./refinement/project.ts";
 export * from "./refinement/binding.ts";
 export * from "./refinement/binding-plan.ts";
+export * from "./refinement/verifier-kernel.ts";
+export * from "./refinement/semantic-verifier.ts";

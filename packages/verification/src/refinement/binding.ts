@@ -5,7 +5,11 @@ export type SubjectReference =
   | Readonly<{ kind: "source"; path: string }>
   | Readonly<{ kind: "executable" | "declaration" | "pinned"; path: string; export: string }>;
 export type VerifierSelection = Readonly<Record<string, object>>;
-export type BindingOptions = Readonly<{ verifiers?: VerifierSelection; require?: readonly string[] }>;
+export type BindingOptions = Readonly<{
+  verifiers?: VerifierSelection;
+  require?: readonly string[];
+  requireBasis?: Readonly<Record<string, import("./verifier-kernel.ts").EvidenceBasis>>;
+}>;
 export type RefinementBinding = Readonly<{
   kind: "implementation" | "specification";
   claim: ClaimReference;
@@ -33,7 +37,9 @@ function binding(kind: RefinementBinding["kind"], claim: ClaimReference, options
   const verifiers = fields.verifiers === undefined ? undefined :
     Object.freeze(bindingData(fields.verifiers,"verifier map")) as VerifierSelection;
   const require = fields.require === undefined ? undefined : requiredVerifierKeys(fields.require);
-  return Object.freeze({kind,claim,subject,options:Object.freeze({verifiers,require})});
+  const requireBasis = fields.requireBasis === undefined ? undefined :
+    Object.freeze(bindingData(fields.requireBasis,"required evidence basis")) as BindingOptions["requireBasis"];
+  return Object.freeze({kind,claim,subject,options:Object.freeze({verifiers,require,requireBasis})});
 }
 export function refinement(claim: ClaimReference, subject: SubjectReference, options: BindingOptions = {}): RefinementBinding {
   return binding("implementation",claim,options,subject);

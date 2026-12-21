@@ -28,7 +28,7 @@ const unexpected = { verify() { throw new Error("must not run while planning"); 
 test("explicit bindings give deterministic obligations and stable IDs without execution hooks", async (t) => {
   const projectRoot = await fixture(t);
   const empty = refinement(model.claim("Check.Inc"),subject);
-  const withVerifiers = refinement(model.claim("Check.Inc"),subject,{verifiers:{z:unexpected,a:unexpected},require:["z"]});
+  const withVerifiers = refinement(model.claim("Check.Inc"),subject,{verifiers:{z:unexpected,a:unexpected},require:["z"],requireBasis:{z:"exhaustive"}});
   const logical = specificationObligation(model.claim("Check.Always"));
   const type = refinement(model.claim("Check.Inc"), source("../subject.ts",{export:"InputAlias",kind:"declaration"}));
   const plan = (bindingFiles: readonly string[], actual = empty) => buildVerificationPlan({projectRoot,bindingFiles,
@@ -41,7 +41,7 @@ test("explicit bindings give deterministic obligations and stable IDs without ex
   assert.deepEqual(first.verifiers,[]);
   const next = (await plan(files,withVerifiers)).obligations.find((x)=>x.key === "run")!;
   assert.equal(first.id,next.id);
-  assert.deepEqual(next.verifiers.map(({key,required})=>[key,required]),[["a",false],["z",true]]);
+  assert.deepEqual(next.verifiers.map(({key,required,requireBasis})=>[key,required,requireBasis]),[["a",false,undefined],["z",true,"exhaustive"]]);
 });
 
 test("invalid bindings do not produce a plan or invoke any verifier", async (t) => {
