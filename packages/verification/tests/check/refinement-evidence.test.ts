@@ -46,6 +46,9 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
   let adapterRevision = "one", verifierRevision = "one", policyRevision = "one", assumptions = ["fixture"], coverageRevision = "one", authorityNote = "finite catalog";
   let revision = "build one", mutateDuringObservation = false, observedBias = 0n;
   let transientCoverage: readonly number[] = [];
+  let scopeMutation: "try" | "throw-on-verify" | undefined;
+  const scopeMutationResults: boolean[] = [];
+  let coverageInvocations = 0;
   const coverageCalls: ("A" | "B")[] = [];
   const create = async (id: string) => {
     const changing = id === "affected";
@@ -59,7 +62,16 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
         if (changing && mutateDuringObservation) writeFileSync(join(root, `${id}.ts`), `${source}\n// mid-run drift`);
         assert.equal(outcome.kind, "returned"); assert.equal(typeof outcome.value, "bigint"); return outcome.value + (changing ? observedBias : 0n);
       } }]}, policies: [{policy, assumptions: changing ? assumptions : ["fixed"], coverage: {
-        id, digest: changing ? coverageRevision : "fixed", analyze: (): CoverageBasis => {
+        id, digest: changing ? coverageRevision : "fixed", analyze: (_refinement, suppliedScope): CoverageBasis => {
+          if (changing && scopeMutation) {
+            if (scopeMutation === "try") {
+              assert.ok(suppliedScope.quoteCatalogs?.[0]);
+              scopeMutationResults.push(Reflect.set(suppliedScope,"carrier",scope.carrier),
+                Reflect.set(suppliedScope.quoteCatalogs,0,{universe:1n,codes:setPoint([])}),
+                Reflect.set(suppliedScope.quoteCatalogs[0],"universe",1n));
+            }
+            else if (++coverageInvocations === 2) Object.assign(suppliedScope,{carrier:scope.carrier});
+          }
           const narrow = changing && transientCoverage.includes(coverageCalls.length);
           if (changing && transientCoverage.length) coverageCalls.push(narrow ? "B" : "A");
           return {inputs:narrow ? required.slice(0,1) : required,outcomes:{kind:"deterministic"},justification:changing ? authorityNote : "fixed"};
@@ -157,6 +169,22 @@ end module ${changing ? sourceChange : ""}`}], resolver });
       driftWhen = "acquisition";
     }
   } finally { transientFile = undefined; }
+  const outsideScope = {...scope,carrier:setPoint([0n]),quoteCatalogs:[{universe:0n,codes:setPoint([])}]};
+  plan = {...ordinaryPlan,scope:outsideScope};
+  const outsider = await create("affected");
+  assert.equal((await outsider.runtime.verify(outsider.refinement,outsider.request)).status,"invalid");
+  try {
+    scopeMutation = "try";
+    const result = await outsider.runtime.verify(outsider.refinement,outsider.request);
+    assert.equal(result.status,"invalid","the coverage callback must not widen the carrier used for authorization");
+    assert.ok("reason" in result && /outside the declared carrier/.test(result.reason));
+    assert.deepEqual(scopeMutationResults,[false,false,false,false,false,false]);
+    assert.deepEqual(outsideScope.carrier.items,[0n]);
+    assert.equal(outsideScope.quoteCatalogs[0].universe,0n);
+    scopeMutation = "throw-on-verify";
+    await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation; lock not updated/);
+    assert.equal(await readFile(lock,"utf8"),before);
+  } finally { scopeMutation = undefined; plan = ordinaryPlan; }
   mutateDuringObservation = true;
   await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation/);
   mutateDuringObservation = false;
