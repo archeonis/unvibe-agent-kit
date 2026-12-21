@@ -84,13 +84,14 @@ test("install the public packages and validate and check canonical entries in a 
     import { compileDeclaration, loadSpecification, unit, variantPoint, validateProject, parseSpecification, parseSpecificationFile, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     test("installed point oracle rejects a captured refuted premise", async () => {
       const specification = "captured.uv";
-      writeFileSync(specification, \`module Captured
+      const source = \`module Captured
         type Chain=recursive X . sum End:Unit, Next:X end sum end type
         type Count(n:Chain):point Restricted(Int,i=>i>0) = match n
           case End then 0 end case case Next(tail) then 1+Count(tail) end case end match end type
         type Capture(n:Chain)=Quote(Restricted(Int,i=>i=Count(n))) end type
         type Identity(q:U₀,i:El(q)):point El(q)=i end type
-      end module\`);
+      end module\`;
+      writeFileSync(specification, source);
       const spec = await loadSpecification({projectRoot:process.cwd(),specification});
       const formed = compileDeclaration(spec, '["Captured","Capture"]');
       assert.equal(formed.kind,"formed");
@@ -98,6 +99,15 @@ test("install the public packages and validate and check canonical entries in a 
       assert.equal(quote.kind,"point");
       const oracle = await createPointOracle({specification,declaration:["Captured","Identity"]});
       assert.throws(() => oracle.judge([quote.value,1n],1n), error => error instanceof OracleError && error.details?.diagnostic.kind === "incomplete");
+      writeFileSync(specification, source.replace("case End then 0", "case End then 1"));
+      const original = compileDeclaration(await loadSpecification({projectRoot:process.cwd(),specification}), '["Captured","Capture"]');
+      assert.equal(original.kind,"formed");
+      const old = original.point([variantPoint("Next",variantPoint("End",unit))]);
+      assert.equal(old.kind,"point");
+      writeFileSync(specification, source.replaceAll("Count(","NewCount("));
+      const revised = await createPointOracle({specification,declaration:["Captured","Identity"]});
+      assert.throws(() => revised.judge([old.value,2n],2n), error => error instanceof OracleError &&
+        error.details?.diagnostic.kind === "incomplete" && /Stale point annotation prerequisite/.test(error.message));
     });
     const specification = "spec/example.uv";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
