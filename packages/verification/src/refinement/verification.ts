@@ -47,6 +47,7 @@ export type VerificationResult =
   | Readonly<{ status: "verified"; strength: "scoped"; evidence: VerificationEvidence; coverage: Coverage }>
   | Readonly<{ status: "refuted"; counterexample?: Point; evidence: VerificationEvidence; coverage: Coverage }>
   | Readonly<{ status: "not-falsified"; evidence: VerificationEvidence; coverage: Coverage }>
+  | Readonly<{ status: "invalid"; code: "input-drift"; reason: string; evidence?: never; coverage?: never }>
   | Readonly<{ status: "invalid" | "incomplete" | "execution-fault"; reason: string; evidence?: VerificationEvidence; coverage?: Coverage }>;
 
 export type VerificationConfiguration = Readonly<{
@@ -56,6 +57,9 @@ export type VerificationConfiguration = Readonly<{
 }>;
 export type VerificationSnapshot = Readonly<{ definition: string; subject: string; reference: string; verifier: string }>;
 export type VerificationRequest = Readonly<{ plan: VerificationPlan; policy: VerificationPolicy; slots?: readonly SlotValue[] }>;
+const sameSnapshot = (a: VerificationSnapshot, b: VerificationSnapshot) =>
+  a.definition === b.definition && a.subject === b.subject && a.reference === b.reference && a.verifier === b.verifier;
+const inputDrift = (): VerificationResult => ({status:"invalid", code:"input-drift", reason:"Tracked refinement inputs changed during evaluation"});
 const digest = (tag: string, value: unknown) => `${tag}:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
 const adapterKey = ({id, digest, target}: AdapterRef) => JSON.stringify([id, digest, target]);
 const policyKey = (policy: VerificationPolicy) => JSON.stringify([policy.digest, policy.verifierId, policy.verifierDigest,
@@ -114,13 +118,19 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
       plan: "inputs" in plan ? { ...plan, inputs: [...plan.inputs], scope: plan.scope && { ...plan.scope,
         quoteCatalogs: plan.scope.quoteCatalogs?.map((catalog) => ({...catalog})) } } as VerificationPlan : {...plan} };
   }
-  async function verify(refinement: Refinement, request: VerificationRequest): Promise<VerificationResult> {
+  /** Optionally require the snapshot under which the caller will record the result. */
+  async function verify(refinement: Refinement, request: VerificationRequest, expectedSnapshot?: VerificationSnapshot): Promise<VerificationResult> {
     try {
+      const expected = expectedSnapshot && {...expectedSnapshot};
       const stable = copyRequest(request);
-      const before = await prepare(refinement, stable);
+      const before = await prepare(refinement, stable).catch((error: unknown) => {
+        if (!expected) throw error;
+      });
+      if (!before || (expected && !sameSnapshot(expected, before.snapshot))) return inputDrift();
       const result = await evaluate(refinement, stable, before.snapshot, before.basis);
-      const after = await prepare(refinement, request);
-      if (JSON.stringify(before.snapshot) !== JSON.stringify(after.snapshot)) return failure("invalid", "Tracked refinement inputs changed during evaluation");
+      // A failure to confirm the basis after evaluation is also unsafe to record.
+      const after = await prepare(refinement, request).catch(() => undefined);
+      if (!after || !sameSnapshot(before.snapshot, after.snapshot)) return inputDrift();
       return result;
     } catch (error) {
       if (error instanceof RefinementError) return failure(error.status, error.message);
