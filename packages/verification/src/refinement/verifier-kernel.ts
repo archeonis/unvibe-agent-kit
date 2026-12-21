@@ -117,6 +117,7 @@ export async function runVerifier(obligation: PlannedObligation, check: PlannedV
   try {
     ({descriptor,verify:invoke} = readVerifier(check.verifier));
   } catch { return failure("invalid","Malformed verifier descriptor"); }
+  if (obligation.subject?.unavailable) return failure("inconclusive","Selected subject is unavailable");
   const target = obligation.kind === "specification" ? "specification" : obligation.subject?.kind;
   const capability = descriptor.capabilities.find((item)=>item.target === target && (!item.claims || item.claims.includes(obligation.claim.declarationId)));
   if (!capability) return failure("inconclusive","Verifier does not support this obligation target");
