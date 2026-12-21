@@ -92,7 +92,7 @@ function projectPoint(value: Point, path: readonly string[]): Point {
 type PointFact = Readonly<{
   candidate?: Point;
   recordFields?: readonly string[];
-  recordLayouts?: readonly (readonly string[])[];
+  recordLayouts?: readonly (readonly string[] | null)[];
   knownMembers?: CollectionPoint<"Set">;
 }>;
 type PointReader = (path: readonly string[], memberPath?: readonly string[]) => PointFact;
@@ -110,11 +110,11 @@ function checkKnownCorrespondence(readWitness: PointReader, readEndpoint: PointR
       if (!path.length) return true;
       continue;
     }
-    const layouts = (fact: PointFact) => fact.candidate instanceof RecordPoint
-      ? [Object.keys(fact.candidate.fields)] : fact.recordLayouts;
+    const layouts = (fact: PointFact) => fact.candidate !== undefined
+      ? [fact.candidate instanceof RecordPoint ? Object.keys(fact.candidate.fields) : null] : fact.recordLayouts;
     const leftLayouts = layouts(witness), rightLayouts = layouts(endpoint);
     if (leftLayouts?.length && rightLayouts?.length) {
-      const identity = (labels: readonly string[]) => JSON.stringify([...labels].sort());
+      const identity = (labels: readonly string[] | null) => labels === null ? "null" : JSON.stringify([...labels].sort());
       const available = new Set(rightLayouts.map(identity));
       if (!leftLayouts.some((labels) => available.has(identity(labels)))) reject("correspondence", reason);
     }
