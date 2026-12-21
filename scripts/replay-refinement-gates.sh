@@ -357,6 +357,8 @@ git read-tree --reset -u 57931e0
 termination_checks
 live_engine
 comparison_checks
+old_package_file src/workflow/obligations.ts
+old_package_file tests/check/refinement-evidence.test.ts
 npm run build:libraries
 node --test packages/check/tests/check/refinement-evidence.test.ts
 node --test --test-name-pattern 'artifact input identity' packages/check/tests/check/refinement-verification.test.ts
