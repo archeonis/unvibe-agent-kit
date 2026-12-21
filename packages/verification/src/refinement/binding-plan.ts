@@ -67,8 +67,19 @@ function subjectResolution() {
 export async function expandSubjectFiles(root:string,path:string) {
   const candidates = globSync(path,{cwd:root,exclude:ignored}).map((file)=>file.split(sep).join("/")).filter((file)=>!isVerificationOutput(file));
   const resolution = subjectResolution();
-  const files = await Promise.all(candidates.map((file)=>resolution.canonical(root,resolve(root,file))));
-  return {file:path,files:Object.freeze([...new Set(files)].sort()),lookups:resolution.lookups()};
+  const selected: string[] = [];
+  let disappeared = false;
+  // Inspect all matches before reporting availability, so a directory or missing
+  // match cannot mask a hard scope error on a different match.
+  for (const candidate of candidates) {
+    try { selected.push(await resolution.canonical(root,resolve(root,candidate))); }
+    catch (error) {
+      if (isUnavailablePath(error)) disappeared = true;
+      else if (!(error instanceof FileUnavailable)) throw error;
+    }
+  }
+  if (disappeared) throw new FileUnavailable(`A source match disappeared: ${path}`);
+  return {file:path,files:Object.freeze([...new Set(selected)].sort()),lookups:resolution.lookups()};
 }
 
 export async function resolveSubjectExport(root:string,path:string,name:string,executable:boolean) {
@@ -121,6 +132,9 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
     const digest = bindingDigest(await readFile(absolute));
     const module = options.loadBindings ? undefined : await importProjectModule(projectRoot,absolute);
     const loaded = options.loadBindings ? await options.loadBindings(absolute,file) : module?.exports.default;
+    if (module && module.inputs.find(([name])=>name === file)?.[1] !== digest) {
+      throw new Error(`Loaded binding bytes differ from plan input: ${file}`);
+    }
     const bindingInputs = module && Object.freeze(module.inputs.filter(([name])=>name !== file));
     // A direct path is also a resolution edge: it may become a symlink later.
     const bindingLookups = Object.freeze([

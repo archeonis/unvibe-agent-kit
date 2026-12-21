@@ -17,15 +17,23 @@ export function expandTrackedPaths(root: string, patterns: readonly string[], al
   const found = new Set<string>();
   for (const pattern of include) {
     if (!magic.test(pattern)) { found.add(pattern); continue; }
-    let matched = false;
+    let matched = false, disappeared = false;
     const matches = globSync(pattern, { cwd: root, exclude: (name) => name === "node_modules" || name === ".git" });
     for (const match of matches) {
       const path = match.split(sep).join("/");
-      if (path !== "proof-obligations.lock" && !omit(path) && statSync(resolve(root, path)).isFile() && !exclude.some((pattern) => matchesGlob(path, pattern))) {
-        found.add(path);
-        matched = true;
+      if (path === "proof-obligations.lock" || omit(path) || exclude.some((pattern) => matchesGlob(path, pattern))) continue;
+      try {
+        if (!statSync(resolve(root,path)).isFile()) continue;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+        disappeared = true;
+        continue;
       }
+      found.add(path);
+      matched = true;
     }
+    if (disappeared && matched) unmatched(pattern);
     if (!matched) {
       if (!allowEmpty) throw new TypeError(`Tracked input pattern matched no files: ${pattern}`);
       unmatched(pattern);
