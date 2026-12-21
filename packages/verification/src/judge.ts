@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { open, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { CollectionPoint, compileDeclaration, RecordPoint } from "@archeonis/unvibe-language";
+import { types } from "node:util";
 import { bindingData } from "./refinement/binding-data.ts";
 import type { Verifier, VerifierResult } from "./refinement/verifier-kernel.ts";
 
@@ -53,17 +54,28 @@ async function material(root:string,path:string,remaining:number): Promise<Judge
   } finally { await file.close(); }
 }
 
+function plainEntries(value:unknown,maximum:number):unknown[] {
+  if (!Array.isArray(value) || types.isProxy(value) || Object.getPrototypeOf(value) !== Array.prototype ||
+      !value.length || value.length > maximum || Reflect.ownKeys(value).length !== value.length+1) {
+    throw new TypeError("Expected a bounded plain judge response array");
+  }
+  return Array.from({length:value.length},(_,index)=>{
+    const slot = Object.getOwnPropertyDescriptor(value,index);
+    if (!slot?.enumerable || !("value" in slot)) throw new TypeError("Expected a judge response data entry");
+    return slot.value;
+  });
+}
+
 function assessment(response:unknown,request:JudgeRequest) {
   const raw = bindingData(response,"judge response");
   if (raw.status === "insufficient") return undefined;
   if (raw.status !== "accepted" && raw.status !== "rejected") throw new TypeError("Unknown judge response");
-  if (!Array.isArray(raw.criteria) || raw.criteria.length !== request.criteria.length) throw new TypeError("Incomplete judge response");
+  const criteria = plainEntries(raw.criteria,request.criteria.length);
   const expected = new Set(request.criteria.map(({id})=>id));
-  const entries = Array.from(raw.criteria,(item:unknown)=>{
+  const entries = criteria.map((item)=>{
     const {id,reason,verdict,references} = bindingData(item,"judge criterion");
-    if (typeof id !== "string" || !expected.delete(id) || !text(reason,4000) || (verdict !== "met" && verdict !== "unmet") ||
-        !Array.isArray(references) || !references.length || references.length > 12) throw new TypeError("Invalid judge criterion");
-    const citations = Array.from(references,(reference:unknown)=>{
+    if (typeof id !== "string" || !expected.delete(id) || !text(reason,4000) || (verdict !== "met" && verdict !== "unmet")) throw new TypeError("Invalid judge criterion");
+    const citations = plainEntries(references,12).map((reference)=>{
       const {material,quote} = bindingData(reference,"judge citation");
       if (typeof material !== "string" || !text(quote,1500) || !request.materials.find((entry)=>entry.id === material)?.text.includes(quote)) {
         throw new TypeError("Judge citation does not refer to supplied material");
@@ -72,6 +84,7 @@ function assessment(response:unknown,request:JudgeRequest) {
     });
     return {id,reason,verdict,references:citations};
   });
+  if (expected.size) throw new TypeError("Incomplete judge response");
   if ((raw.status === "accepted") !== entries.every(({verdict})=>verdict === "met")) throw new TypeError("Judge status contradicts criterion outcomes");
   return {status:raw.status,criteria:entries};
 }
@@ -79,9 +92,10 @@ function assessment(response:unknown,request:JudgeRequest) {
 /** A bounded qualitative assessment of a named .uv rubric, not a logical proof. */
 export function llmJudge({provider,materials,maxBytes=64_000}: Readonly<{provider:JudgeProvider;materials:readonly string[];maxBytes?:number}>): Verifier {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 262_144 || !materials.length || materials.length > 32 || new Set(materials).size !== materials.length ||
-      materials.some((path)=>/[\\:\x00-\x1f*?\[\]{}]/u.test(path) || path.split("/").some((part)=>!part || part === "." || part === ".."))) throw new TypeError("Invalid judge material selection or bounds");
-  const ids = Object.freeze([...materials].sort()), identity = Object.freeze({...provider.identity});
-  for (const field of [identity.id,identity.model,identity.version]) if (!text(field,200)) throw new TypeError("Invalid judge provider identity");
+      materials.some((path)=>/[\\:\x00-\x1f*?\[\]{}()!+@]/u.test(path) || path.split("/").some((part)=>!part || part === "." || part === ".."))) throw new TypeError("Invalid judge material selection or bounds");
+  const {id,model,version} = bindingData(provider.identity,"judge provider identity");
+  if (!text(id,200) || !text(model,200) || !text(version,200)) throw new TypeError("Invalid judge provider identity");
+  const ids = Object.freeze([...materials].sort()), identity = Object.freeze({id,model,version});
   return {
     descriptor:{id:"unvibe-llm-judge",version:"1",inputs:ids,settings:{...identity,maxBytes},capabilities:[
       {target:"specification",bases:["qualitative"]},{target:"source",bases:["qualitative"]}]},
