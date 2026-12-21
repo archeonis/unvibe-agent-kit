@@ -73,6 +73,20 @@ Independent Task 04 review `validate-09e009873b6b9478aa70b08c54b69fb5` confirmed
 
 Independent Task 04 review `validate-74724fe06291ea556604c16b1b2b564a` confirmed the binding, re-export, and support-directory regressions but rejected check isolation when the subject is a directory during plan construction or a support path has a non-directory parent. Both were reproduced on `76a5b52`: an independent result failed to commit after the unselected subject changed, and `ENOTDIR` blocked the whole view. The changed approach in `b375b78` represents unavailable subject selectors in the plan instead of aborting plan construction, guards direct dispatch and state execution, and classifies path availability consistently for subject resolution and per-check state inputs. A subject-directory fixture checks an independent selected result committing despite the mid-run change, a fresh view and filtered rerun with the directory already present, and rejection of the unavailable check. The non-directory-parent fixture checks that only its dependent check becomes stale and the other can run without altering that stale record. Build, all three contract fixtures, `node --test packages/verification/tests/check/{verifier-state,binding-plan,verifier-kernel}.test.ts` (33 passed, no skips), and `git diff --check` passed. This covers filesystem availability of subject/support files; it does not make invalid binding definitions, unresolved claim declarations or out-of-project paths valid. Task 04 awaits its own independent review before any later task.
 
+### Frozen Task 04 baseline — rejected
+
+Independent `unvibe-assessor` review `c2e52bee-ea47-4dcb-957a-899450495fc3` covers candidate `b375b78` and evidence `f7fd1f0`. The reviewer traced the criteria and the 33 supplied targeted test cases, but did not independently execute them. The baseline found the versioned file, verdict-independent view, cooperating writer protection, and absence of a persistent catalog supported; the following is the complete closure list. Race counterexamples were source-inferred at baseline. Later reviews close these IDs only.
+
+| ID | Criterion and closure condition |
+|---|---|
+| T04-01 | Support glob availability: inject `ENOENT`/`ENOTDIR` between listing and stat; only the affected check becomes stale and cannot execute, independent writes preserve its prior record, exclusions precede stat, and hard I/O errors propagate. |
+| T04-02 | Scope validation: a hard scope error from re-resolution rejects reused views and runs before dispatch, or prevents replacing bytes if first detected during final validation. Ordinary availability still permits independent writes. |
+| T04-03 | Export fallback: skip a non-file candidate, use the valid literal fallback, keep the check unavailable without a usable candidate, and never skip a hard scope error. |
+| T04-04 | Direct dispatch evidence: reject a planner-produced unavailable subject with `inconclusive/none` and zero calls; the available control calls the same plugin. |
+| T04-05 | Recursive source selection: select regular descendants without treating directories as inputs; loss of all regular matches does not block an independent check. |
+| T04-06 | Settings identity: distinguish `-0` from `0` in check identity and reject a selected mid-run change without rewriting state, or reject/canonicalize at the boundary consistently. |
+| T04-07 | Observed binding bytes: reject an entry whose loader digest differs from the planner reads even when those two reads agree; stable control commits and existing bytes survive rejection. |
+
 ## Task 05 — Examples and native Node tests (accepted)
 
 Reviewed candidate `a2fb16e`. Separate task self-review; independent interim review is not required for Task 05. `npm run build:libraries` and `UNVIBE_TEST_OXLINT="$PWD/node_modules/.bin/oxlint" node --test packages/verification/tests/check/{binding-plan,verifier-kernel,verifier-state,verifier-examples,property,native-bindings}.test.ts` passed: 28 tests, no failures or skips.
