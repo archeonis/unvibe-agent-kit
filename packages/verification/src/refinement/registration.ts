@@ -149,24 +149,42 @@ function checkKnownCorrespondence(readWitness: PointReader, readEndpoint: PointR
   return false;
 }
 function checkOperationOrientation(read: PointReader): void {
-  function set(value: Point | undefined): CollectionPoint | undefined {
-    if (value === undefined) return undefined;
-    if (!(value instanceof CollectionPoint) || value.sort !== "Set") return reject("correspondence", "Expected a set in the operation witness");
-    return value;
+  const isSet = (value: Point): value is CollectionPoint<"Set"> => value instanceof CollectionPoint && value.sort === "Set";
+  function endpointOptions(fact: PointFact): readonly ReadonlySet<string>[] | undefined {
+    const options = fact.candidate === undefined ? fact.possiblePoints : [fact.candidate];
+    if (fact.candidate !== undefined && !isSet(fact.candidate)) reject("correspondence", "Expected a set in the operation witness");
+    if (!options?.length || !options.every(isSet)) return undefined;
+    return options.map((option) => new Set(option.items.map(pointKey)));
+  }
+  function incompatible(values: readonly Point[], options: readonly ReadonlySet<string>[] | undefined): boolean {
+    if (!options) return false;
+    const keys = values.map(pointKey);
+    return !options.some((allowed) => keys.every((key) => allowed.has(key)));
   }
   for (const [label, left, right, members] of [["H", "abstract", "concrete", "domain"], ["G", "concrete", "abstract", "outcomes"]] as const) {
-    const relation = set(read([label]).candidate);
+    const fact = read([label]);
+    const mismatch = `Operation witness ${label} has points outside its oriented endpoints`;
+    const alternatives = fact.candidate === undefined ? fact.possiblePoints : [fact.candidate];
+    if (alternatives?.length) {
+      if (fact.candidate !== undefined && !isSet(fact.candidate)) reject("correspondence", `Expected a set for ${label}`);
+      const from = endpointOptions(read([left, members])), to = endpointOptions(read([right, members]));
+      // Test each whole relation option. Intersecting its facts with the other
+      // options would lose violations that differ from one branch to another.
+      if (alternatives.every((relation) => {
+        if (!isSet(relation)) return true;
+        const first: Point[] = [], second: Point[] = [];
+        for (const pair of relation.items) {
+          if (!(pair instanceof RecordPoint) || !Object.hasOwn(pair.fields, "first") || !Object.hasOwn(pair.fields, "second")) return true;
+          first.push(pair.fields.first);
+          second.push(pair.fields.second);
+        }
+        return incompatible(first, from) || incompatible(second, to);
+      })) reject("correspondence", mismatch);
+      continue;
+    }
     for (const [field, endpoint] of [["first", left], ["second", right]] as const) {
-      const projected = relation ? relation.items.map((pair) => projectPoint(pair, [field]))
-        : read([label], [field]).knownMembers?.items;
-      if (!projected?.length) continue;
-      // Only a complete endpoint set can witness nonmembership.
-      const allowed = set(read([endpoint, members]).candidate);
-      if (!allowed) continue;
-      const keys = new Set(allowed.items.map(pointKey));
-      if (projected.some((value) => !keys.has(pointKey(value)))) {
-        reject("correspondence", `Operation witness ${label} has points outside its oriented endpoints`);
-      }
+      const projected = read([label], [field]).knownMembers?.items;
+      if (projected?.length && incompatible(projected, endpointOptions(read([endpoint, members])))) reject("correspondence", mismatch);
     }
   }
 }
@@ -397,6 +415,16 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
     if (roles === builtinRoles.get("Operation.Refines")) {
       const read = knownOperand(4, candidates[4]);
       checkOperationOrientation(read);
+      // Where whole witnesses are bounded, keep H/G and endpoint facts
+      // correlated within each option instead of mixing feasible fragments.
+      if (candidates[4] === undefined) {
+        const options = read([]).possiblePoints;
+        if (options?.length && options.every((option) => {
+          try { checkOperationOrientation((path) => ({candidate:projectPoint(option, path)})); }
+          catch (error) { return error instanceof RefinementError && error.status === "invalid" && error.code === "correspondence"; }
+          return false;
+        })) reject("correspondence", "No possible operation witness has valid H/G orientation");
+      }
     }
     const digest = `unvibe-refinement-v1:${hash(JSON.stringify([id, refKey(abstract.descriptor), refKey(concrete.descriptor),
       concrete.kind === "artifact" ? [concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,
