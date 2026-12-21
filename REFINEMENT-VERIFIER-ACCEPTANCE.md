@@ -83,3 +83,14 @@ Candidate `5a54a97`. `npm run build:libraries`, `node scripts/check-verifier-con
 | Tool isolation | The emitted kernel dependency test remains green; Fast-check version is recorded in concrete adapter descriptors. | Kernel module boundary and adapter tool identity. | Installed distribution, CLI or OS-level isolation. |
 
 Independent interim review pending.
+
+## Task 07 — ArchUnitTS adapter support for .uv claims (open)
+
+Candidate `010f430`. Before implementation the fixture failed because the adapter subpath was missing. `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, and `node --test packages/verification/tests/check/{archunit-verifier,verifier-kernel,verifier-state}.test.ts` passed: 15 tests without skips.
+
+| Criterion | Fixture and result | Covers | Does not cover |
+|---|---|---|---|
+| Real ArchUnitTS with rules from .uv | A permitted dependency passes, a forbidden re-export gives the exact graph edge, and changing only the specification permits that same edge. Tool version and file set are reported. | Canonical point claim translated through the adapter to ArchUnitTS 2.5.5 graph inspection; normalized re-exports exist only in the temporary analysis copy. | Arbitrary architecture policies, package/alias resolution, or a claim that the project architecture satisfies a new requirement. |
+| Fail closed for incomplete or unsupported inputs | Missing target from the bound files, unresolved import, dynamic import and unsupported rule all produce `inconclusive`. | Explicit source-set boundary and supported static relative ES import/re-export fragment. | CommonJS loading, dynamic dependency inference, or arbitrary TypeScript project configuration. |
+
+No production architecture requirement or architecture check was added. Independent interim review pending.
