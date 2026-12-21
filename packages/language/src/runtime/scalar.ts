@@ -11,7 +11,10 @@ export type { ScalarPoint } from "../core/values.ts";
 export type ScalarSort = "Int" | "String" | "Bool" | "Null" | "Unit";
 export type PointSort = ScalarSort | "List" | "Set" | "Record" | "Map" | "Sum" | "Quote";
 type Bound = PointSort | "Never" | "Recursive" | "Dynamic";
-type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bound; restriction?: (value: Point) => boolean; identity?: (key: (descriptor: Descriptor) => string) => string; element?: Descriptor; key?: Descriptor; fields?: ReadonlyMap<string, Descriptor>; valueAt?: (key: Point) => Descriptor; unfold?: (value: Point) => boolean; recursive?: { id: symbol; resolve(): Descriptor }; universe?: bigint; parts?: readonly Descriptor[]; combine?: "union" | "difference"; level?: bigint; catalogBase?: Descriptor };
+// Thread coverage through descriptor membership, not through arbitrary point
+// evaluations inside predicates or dependent field expressions.
+type RequireCatalog = (universe: bigint) => void;
+type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bound; restriction?: (value: Point, requireCatalog?: RequireCatalog) => boolean; identity?: (key: (descriptor: Descriptor) => string) => string; element?: Descriptor; key?: Descriptor; fields?: ReadonlyMap<string, Descriptor>; valueAt?: (key: Point) => Descriptor; unfold?: (value: Point, requireCatalog?: RequireCatalog) => boolean; recursive?: { id: symbol; resolve(): Descriptor }; universe?: bigint; parts?: readonly Descriptor[]; combine?: "union" | "difference"; level?: bigint; catalogBase?: Descriptor };
 // Deferred bindings exist only during conditional descriptor inspection.
 // Ordinary evaluation and admission still populate the environment eagerly.
 const decodeStep = Symbol("decode-type-code");
@@ -120,7 +123,7 @@ export type FormedDeclaration = Readonly<{
   defines(args: readonly Point[], coverage?: "scoped"): Judgment<{ kind: "defined" }>;
   quote(args: readonly Point[]): Judgment<{ kind: "point"; value: QuotedPoint }>;
   accepts(args: readonly Point[], value: Point): Judgment<{ kind: "membership"; member: boolean }>;
-  member(args: readonly Point[], value: Point): Judgment<{ kind: "membership"; member: boolean }>;
+  member(args: readonly Point[], value: Point, coverage?: "scoped"): Judgment<{ kind: "membership"; member: boolean }>;
   truth(args: readonly Point[]): Judgment<{ kind: "truth"; value: boolean }>;
   scopedMember(args: readonly Point[], value: Point): Judgment<{ kind: "scoped-membership"; member: boolean; scope: ScopeEvidence }>;
   enumerate(args: readonly Point[]): Judgment<{ kind: "enumeration"; members: CollectionPoint<"Set">; scope: ScopeEvidence }>;
@@ -166,39 +169,42 @@ function allMembers<T>(items: Iterable<T>, check: (item: T) => boolean): boolean
   return result === undefined ? stop("undefined", "Membership is undefined", currentLocation(membershipSpan)) : result;
 }
 const membershipSpan = atStart("<membership>");
-function member(value: Point, descriptor: Descriptor): boolean {
-  return charge(undefined, () => checkMember(value, descriptor));
+function member(value: Point, descriptor: Descriptor, requireCatalog?: RequireCatalog): boolean {
+  return charge(undefined, () => checkMember(value, descriptor, requireCatalog));
 }
-function checkMember(value: Point, descriptor: Descriptor): boolean {
+function checkMember(value: Point, descriptor: Descriptor, requireCatalog?: RequireCatalog): boolean {
   if (typeof value === "bigint") boundedInteger({ span: currentLocation(membershipSpan) }, value);
   if (descriptor.kind === "point") return pointsEqual(value, descriptor.value);
-  if (descriptor.unfold) return descriptor.unfold(value);
+  if (descriptor.unfold) return descriptor.unfold(value, requireCatalog);
   if (descriptor.parts) {
     if (descriptor.combine === "union") {
       let verdict: Truth = false;
-      for (const part of descriptor.parts) verdict = or(verdict, observeTruth(() => member(value, part)));
+      for (const part of descriptor.parts) verdict = or(verdict, observeTruth(() => member(value, part, requireCatalog)));
       return verdict === undefined ? undefinedAt({ span: currentLocation(membershipSpan) }, "Union membership is undefined") : verdict;
     }
     if (descriptor.combine === "difference") {
       const [base, excluded] = descriptor.parts;
-      const verdict = and(observeTruth(() => member(value, base)), not(observeTruth(() => member(value, excluded))));
+      const verdict = and(observeTruth(() => member(value, base, requireCatalog)), not(observeTruth(() => member(value, excluded, requireCatalog))));
       return verdict === undefined ? undefinedAt({ span: currentLocation(membershipSpan) }, "Difference membership is undefined") : verdict;
     }
-    return allMembers(descriptor.parts, (part) => member(value, part));
+    return allMembers(descriptor.parts, (part) => member(value, part, requireCatalog));
   }
-  if (descriptor.universe !== undefined) return value instanceof QuotedPoint && quotedDescriptors.has(value) && value.level <= descriptor.universe;
-  if (sortOf(value) !== descriptor.bound || !(descriptor.restriction?.(value) ?? true)) return false;
-  if (value instanceof CollectionPoint && descriptor.element) return allMembers(value.items, (item) => member(item, descriptor.element!));
+  if (descriptor.universe !== undefined) {
+    requireCatalog?.(descriptor.universe);
+    return value instanceof QuotedPoint && quotedDescriptors.has(value) && value.level <= descriptor.universe;
+  }
+  if (sortOf(value) !== descriptor.bound || !(descriptor.restriction?.(value, requireCatalog) ?? true)) return false;
+  if (value instanceof CollectionPoint && descriptor.element) return allMembers(value.items, (item) => member(item, descriptor.element!, requireCatalog));
   if (value instanceof MapPoint && descriptor.key && (descriptor.element || descriptor.valueAt)) return allMembers(value.entries, ([key, item]) => {
-    if (!member(key, descriptor.key!)) return false;
-    return member(item, descriptor.valueAt ? descriptor.valueAt(key) : descriptor.element!);
+    if (!member(key, descriptor.key!, requireCatalog)) return false;
+    return member(item, descriptor.valueAt ? descriptor.valueAt(key) : descriptor.element!, requireCatalog);
   });
   if (value instanceof VariantPoint && descriptor.fields) {
     const payload = descriptor.fields.get(value.tag);
-    return !!payload && member(value.payload, payload);
+    return !!payload && member(value.payload, payload, requireCatalog);
   }
   if (value instanceof RecordPoint && descriptor.fields) return allMembers(descriptor.fields, ([label, field]) =>
-    Object.hasOwn(value.fields, label) && member(value.fields[label], field));
+    Object.hasOwn(value.fields, label) && member(value.fields[label], field, requireCatalog));
   return true;
 }
 const quotedDescriptors = new WeakMap<QuotedPoint, { descriptor: Descriptor; shape: DescriptorShape; scopeIdentity?: string }>();
@@ -683,7 +689,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     return value;
   }
   function recursiveDomain(node: Located, bound: Bound, id: symbol, resolve: () => Descriptor): Descriptor {
-    return { kind: "domain", bound, recursive: { id, resolve }, unfold: (value) => budget(node, () => member(value, resolve())) };
+    return { kind: "domain", bound, recursive: { id, resolve }, unfold: (value, requireCatalog) => budget(node, () => member(value, resolve(), requireCatalog)) };
   }
   let self: RecursiveFrame | undefined;
   const adjacency = new Map<string, Set<string>>();
@@ -1412,7 +1418,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const sorted = [...fields.keys()].sort();
           return frameKey("dependent-product", sorted.flatMap((label) => [label, independent.has(label) ? key(independent.get(label)!)
             : expressionIdentity(node.fields.find((field) => field.label === label)!.value, env, sorted, key)]));
-        }, restriction: (candidate) => {
+        }, restriction: (candidate, requireCatalog) => {
         if (!(candidate instanceof RecordPoint)) return false;
         const local = new Map(env), observations = new Map<string, Truth>();
         let verdict: Truth = true;
@@ -1421,7 +1427,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const value = candidate.fields[label];
           const result = !Object.hasOwn(candidate.fields, label) ? false
             : [...required].every((dependency) => observations.get(dependency) === true)
-              ? observeTruth(() => member(value, independent.get(label) ?? field.evaluate(local))) : undefined;
+              ? observeTruth(() => member(value, independent.get(label) ?? field.evaluate(local), requireCatalog)) : undefined;
           observations.set(label, result);
           verdict = and(verdict, result);
           if (result === true) local.set(label, point(value));
@@ -1491,8 +1497,10 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         return inspectAt(body, local, path);
       } };
   }
+  let validatedScope: EvaluationScope | undefined;
   function completeScope(node: Located): EvaluationScope {
     if (formingConstant) throw notStatic;
+    if (validatedScope) return validatedScope;
     if (!scope?.carrier) return stop("incomplete", "Complete scoped enumeration requires an explicit finite carrier", node.span);
     if (!(scope.carrier instanceof CollectionPoint) || scope.carrier.sort !== "Set") return invalid(node, "Expected an explicit set carrier");
     if (scope.completeness === "incomplete") return stop("incomplete", "The declared carrier is incomplete", node.span);
@@ -1501,19 +1509,20 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (!(error instanceof TypeError)) throw error;
       return invalid(node, error.message);
     }
-    return scope;
+    return validatedScope = scope;
   }
-  function scopedCarrier(node: Located, ...descriptors: readonly Descriptor[]): EvaluationScope {
-    const selected = completeScope(node);
-    const levels = new Set(selected.quoteCatalogs?.map(({universe}) => universe));
+  function scopedCarrier(node: Located, ...descriptors: readonly Descriptor[]) {
+    const scope = completeScope(node);
+    const levels = new Set(scope.quoteCatalogs?.map(({universe}) => universe));
+    const requireCatalog: RequireCatalog = (level) => {
+      if (!levels.has(level)) stop("incomplete", `Missing quote catalog for universe level ${level}`, node.span);
+    };
     const seen = new Set<Descriptor>(), recursive = new Set<symbol>();
     function check(descriptor: Descriptor): void {
       if (descriptor.kind === "point" || seen.has(descriptor)) return;
       seen.add(descriptor);
       charge(node.span, () => {
-        if (descriptor.universe !== undefined && !levels.has(descriptor.universe)) {
-          stop("incomplete", `Missing quote catalog for universe level ${descriptor.universe}`, node.span);
-        }
+        if (descriptor.universe !== undefined) requireCatalog(descriptor.universe);
         if (descriptor.recursive && !recursive.has(descriptor.recursive.id)) {
           const {id, resolve} = descriptor.recursive;
           recursive.add(id);
@@ -1525,13 +1534,14 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       });
     }
     for (const descriptor of descriptors) check(descriptor);
-    return selected;
+    return { scope, requireCatalog };
   }
   function enumerate(node: Located, descriptor: Descriptor): readonly Point[] {
     const values: Point[] = [];
     let incomplete = false;
-    for (const candidate of scopedCarrier(node, descriptor).carrier.items) {
-      const observation = observeTruth(() => member(candidate, descriptor));
+    const {scope, requireCatalog} = scopedCarrier(node, descriptor);
+    for (const candidate of scope.carrier.items) {
+      const observation = observeTruth(() => member(candidate, descriptor, requireCatalog));
       if (observation === undefined) incomplete = true;
       else if (observation) values.push(candidate);
     }
@@ -2090,7 +2100,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       requireTruth(predicateNode, predicate);
       return compositeRank(plan(node, base.bound, false, base.comparable && predicate.comparable, (env) => {
         const descriptor = base.evaluate(env);
-        return { kind: "domain", bound: base.bound, catalogBase: descriptor, level: descriptorLevel(descriptor), identity: (key) => frameKey("restricted", [key(descriptor), expressionIdentity(predicateNode, env, [variable], key)]), restriction: (value) => member(value, descriptor) && member(unit, predicate.evaluate(new Map([...env, [variable, point(value)]]))) };
+        return { kind: "domain", bound: base.bound, catalogBase: descriptor, level: descriptorLevel(descriptor), identity: (key) => frameKey("restricted", [key(descriptor), expressionIdentity(predicateNode, env, [variable], key)]), restriction: (value, requireCatalog) => member(value, descriptor, requireCatalog) && member(unit, predicate.evaluate(new Map([...env, [variable, point(value)]]))) };
       }, base.element, base.fields, base.key, base.quoted, base.universe, base.ceiling, base.sorts), [base]);
     }
     return invalid(node, `Unknown intrinsic ${name}`);
@@ -2252,10 +2262,11 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (annotationKind === "point") return invalid(node, "Point contract did not produce a canonical point");
       let witness: Point | undefined;
       let incomplete = false;
-      for (const candidate of scopedCarrier(node, computed, expected).carrier.items) {
-        const included = observeTruth(() => member(candidate, computed));
+      const {scope, requireCatalog} = scopedCarrier(node, computed, expected);
+      for (const candidate of scope.carrier.items) {
+        const included = observeTruth(() => member(candidate, computed, requireCatalog));
         if (included === false) continue;
-        const allowed = observeTruth(() => member(candidate, expected));
+        const allowed = observeTruth(() => member(candidate, expected, requireCatalog));
         if (included && allowed === false && witness === undefined) witness = candidate;
         else if (included === undefined || allowed === undefined) incomplete = true;
       }
@@ -2350,16 +2361,18 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         if (!sortOf(value)) return stop("evaluation-error", "Expected a point observation", node.span);
         return { kind: "membership", member: member(value, result.evaluate(admitted(args))) };
       }),
-      member: (args, value) => attempt(() => {
+      member: (args, value, coverage) => attempt(() => {
         if (!sortOf(value)) return stop("evaluation-error", "Expected a point observation", node.span);
-        return { kind: "membership", member: member(value, body.evaluate(admitted(args))) };
+        const descriptor = body.evaluate(admitted(args));
+        const check = coverage === "scoped" ? scopedCarrier(node, descriptor).requireCatalog : undefined;
+        return { kind: "membership", member: member(value, descriptor, check) };
       }),
       scopedMember: (args, value) => attempt(() => {
         if (!sortOf(value)) return stop("evaluation-error", "Expected a point observation", node.span);
         const descriptor = body.evaluate(admitted(args));
-        const selected = scopedCarrier(node, descriptor);
+        const {scope:selected, requireCatalog} = scopedCarrier(node, descriptor);
         const inScope = selected.carrier.items.some((candidate) => pointsEqual(value, candidate));
-        return { kind: "scoped-membership", member: inScope && member(value, descriptor), scope: identifyScope(selected) };
+        return { kind: "scoped-membership", member: inScope && member(value, descriptor, requireCatalog), scope: identifyScope(selected) };
       }),
       enumerate: (args) => attempt(() => {
         const members = enumerate(node, body.evaluate(admitted(args)));

@@ -60,13 +60,24 @@ staged = staged.replace("export function identifyScope(", current[begin:end] + "
 staged = staged.replace("scope.completeness ?? \"complete\"", "scopeCompleteness(scope)", 1)
 staged = staged.replace("try { checkedCatalogs(scope); }", "try { scopeCompleteness(scope); checkedCatalogs(scope); }", 1)
 if "function checkedCatalogs(" in staged:
-    begin = current.index("  function scopedCarrier(")
-    end = current.index("  function iterate(", begin)
-    start = staged.index("  function enumerate(")
-    staged = staged[:start] + current[begin:end] + staged[staged.index("  function iterate(", start):]
-    staged = staged.replace("combine?: \"union\" | \"difference\"; level?: bigint };", "combine?: \"union\" | \"difference\"; level?: bigint; catalogBase?: Descriptor };", 1)
+    regions = [
+        ("type Descriptor =", "type Env =", "// Thread coverage", "// Deferred bindings"),
+        ("function member(value:", "const quotedDescriptors", "function member(value:", "const quotedDescriptors"),
+        ("  function completeScope(", "  function iterate(", "  let validatedScope:", "  function iterate("),
+    ]
+    for begin, end, source_begin, source_end in regions:
+        start = staged.index(begin)
+        source_start = current.index(source_begin)
+        fragment = current[source_start:current.index(source_end, source_start)]
+        staged = staged[:start] + fragment + staged[staged.index(end, start):]
+    staged = staged.replace("unfold: (value) => budget(node, () => member(value, resolve()))", "unfold: (value, requireCatalog) => budget(node, () => member(value, resolve(), requireCatalog))", 1)
+    staged = staged.replace("restriction: (candidate) => {", "restriction: (candidate, requireCatalog) => {", 1)
+    staged = staged.replace("member(value, independent.get(label) ?? field.evaluate(local))", "member(value, independent.get(label) ?? field.evaluate(local), requireCatalog)", 1)
     staged = staged.replace("bound: base.bound, level: descriptorLevel(descriptor), identity:", "bound: base.bound, catalogBase: descriptor, level: descriptorLevel(descriptor), identity:", 1)
-    staged = staged.replace("for (const candidate of completeScope(node).carrier.items)", "for (const candidate of scopedCarrier(node, computed, expected).carrier.items)", 1)
+    staged = staged.replace("restriction: (value) => member(value, descriptor) &&", "restriction: (value, requireCatalog) => member(value, descriptor, requireCatalog) &&", 1)
+    staged = staged.replace("for (const candidate of completeScope(node).carrier.items)", "const {scope, requireCatalog} = scopedCarrier(node, computed, expected);\n      for (const candidate of scope.carrier.items)", 1)
+    for operand in ("computed", "expected"):
+        staged = staged.replace(f"member(candidate, {operand})", f"member(candidate, {operand}, requireCatalog)", 1)
 begin = current.index("// Structural values carry their own semantics.")
 end = current.index("function frameKey", begin)
 helpers = current[begin:end]

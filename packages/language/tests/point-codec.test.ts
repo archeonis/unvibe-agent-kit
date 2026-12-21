@@ -31,7 +31,14 @@ test("scope-identity and portable quote admission are independent of actual memb
   const source = `module M type Exact(n:Int) = n end type type IntCode = Int end type type Low = U₀ end type type Code:point U₀ = Quote(Int) end type type Options = sum Yes:Int end sum end type type Scoped = Quote(Restricted(Int,n=>n in Members(Int))) end type type Decode(code:U₀) = El(code) end type
     type CountCodes(n:Int) = cardinality(Members(U₀)) = n end type
     type CountRestricted(n:Int) = cardinality(Members(Restricted(U₀,c=>Unit))) = n end type
-    type UniverseInclusion:U₀ = U₀ end type end module`;
+    type UniverseInclusion:U₀ = U₀ end type
+    type DepMap=Map(Int,k=>if k=0 then U₀ else U₁) end type
+    type DepRecord=product k:Int,code:if k=0 then U₀ else U₁ end product end type
+    type MapMembers = cardinality(Members(DepMap))=1 end type
+    type RecordMembers = cardinality(Members(DepRecord))=1 end type
+    type MapInclusion:DepMap=DepMap end type
+    type RecordInclusion:DepRecord=DepRecord end type
+    end module`;
   const result = await load(source), changed = await load(source.replace("= n end type", "= n+1 end type"));
   assert.equal(result.status, "loaded"); assert.equal(changed.status, "loaded");
   const ref = (name: string, args: Point[] = []) => resolveModelDescriptor(result.model, { model: result.model.digest, symbol: { module: "M", name }, arguments: args });
@@ -92,4 +99,15 @@ test("scope-identity and portable quote admission are independent of actual memb
     assert.equal(verifySelection(result.model.specification,{target:"M.UniverseInclusion",judgment:"inclusion-contract",scope}).status,status);
   }
   assert.deepEqual(ref("Low").member(quoted.value),{kind:"membership",member:true});
+  for (const [descriptor, member, prefix] of [["DepMap",mapPoint([[0n,quoted.value]]),"Map"],
+    ["DepRecord",recordPoint({k:0n,code:quoted.value}),"Record"]] as const) {
+    const carrier = setPoint([member,quoted.value]);
+    assert.deepEqual(ref(descriptor).member(member),{kind:"membership",member:true});
+    const wrongLevel = {universe:1n,codes:setPoint([quoted.value])};
+    for (const [scope,status] of [[{carrier},"incomplete"], [{carrier,quoteCatalogs:[wrongLevel]},"incomplete"],
+      [{carrier,quoteCatalogs:[lowCatalog]},"verified"]] as const) {
+      assert.equal(verifySelection(result.model.specification,{target:`M.${prefix}Members`,judgment:"truth",scope}).status,status);
+      assert.equal(verifySelection(result.model.specification,{target:`M.${prefix}Inclusion`,judgment:"inclusion-contract",scope}).status,status);
+    }
+  }
 });
