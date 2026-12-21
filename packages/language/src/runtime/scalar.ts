@@ -12,7 +12,12 @@ export type ScalarSort = "Int" | "String" | "Bool" | "Null" | "Unit";
 export type PointSort = ScalarSort | "List" | "Set" | "Record" | "Map" | "Sum" | "Quote";
 type Bound = PointSort | "Never" | "Recursive" | "Dynamic";
 type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bound; restriction?: (value: Point) => boolean; identity?: (key: (descriptor: Descriptor) => string) => string; element?: Descriptor; key?: Descriptor; fields?: ReadonlyMap<string, Descriptor>; valueAt?: (key: Point) => Descriptor; unfold?: (value: Point) => boolean; recursive?: { id: symbol; resolve(): Descriptor }; universe?: bigint; parts?: readonly Descriptor[]; combine?: "union" | "difference"; level?: bigint };
-type Env = ReadonlyMap<string, Descriptor>;
+// Deferred bindings exist only during conditional descriptor inspection.
+// Ordinary evaluation and admission still populate the environment eagerly.
+const decodeStep = Symbol("decode-type-code");
+type InspectionPath = readonly (string | typeof decodeStep)[];
+type InspectedBinding = { inspect(path: InspectionPath): Descriptor };
+type Env = ReadonlyMap<string, Descriptor | InspectedBinding>;
 // These bounds describe an evaluated descriptor, not the members of a domain.
 // Projection facts are recorded only for constructed points and retained at joins.
 type RankEvidence = {
@@ -38,6 +43,7 @@ type Plan = Shape & Provenance & {
   point: boolean;
   comparable: boolean;
   evaluate(env: Env): Descriptor;
+  inspectPath?(env: Env, path: InspectionPath): Descriptor;
 };
 type Formal = { name: string; domain: Plan; node: Located };
 type Family = { formals: Formal[]; body: Plan; result?: Plan; annotationKind?: "point" | "inclusion"; node: Located };
@@ -74,7 +80,7 @@ export type FormedDeclaration = Readonly<{
   descriptorIsPoint: boolean;
   descriptorSorts?: readonly PointSort[];
   parameterSorts(index: number): readonly PointSort[] | undefined;
-  descriptorFacts(args?: readonly Point[], view?: "point" | "quote"):
+  descriptorFacts(args?: readonly Point[], view?: "point" | "quote", path?: readonly string[]):
     Judgment<{ kind: "descriptor-facts"; rankFloor: bigint; candidate?: Point }>;
   admitsKnown(args: readonly (Point | undefined)[], quoteLevelFloors?: ReadonlyMap<number, bigint>): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
@@ -809,7 +815,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const index = bindings.lastIndexOf(node.name);
           if (index >= 0) return `#${bindings.length - 1 - index}`;
           const captured = captures.get(node.name);
-          if (captured) return frameKey("capture", [key(captured)]);
+          if (captured) return frameKey("capture", [key("inspect" in captured ? captured.inspect([]) : captured)]);
           if (node.name === "Unit" || node.name === "Null") return frameKey("capture", [key(point(node.name === "Unit" ? unit : null))]);
           return frameKey("core", [node.name]);
         }
@@ -907,6 +913,25 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   let checkingPartialAdmission = false;
   let formingConstant = false;
   let checkingAnnotation = false;
+  function projectDescriptor(value: Descriptor, path: InspectionPath): Descriptor {
+    for (const label of path) {
+      if (label === decodeStep) {
+        const decoded = value.kind === "point" && value.value instanceof QuotedPoint && quotedDescriptors.get(value.value);
+        if (!decoded) throw notStatic;
+        value = decoded.descriptor;
+      } else {
+        if (value.kind !== "point" || !(value.value instanceof RecordPoint) || !Object.hasOwn(value.value.fields, label)) throw notStatic;
+        value = point(value.value.fields[label]);
+      }
+    }
+    return value;
+  }
+  function inspectAt(value: Plan, env: Env, path: InspectionPath): Descriptor {
+    return charge(undefined, () => value.inspectPath ? value.inspectPath(env, path) : projectDescriptor(value.evaluate(env), path));
+  }
+  function inspectedBinding(value: Plan, env: Env): InspectedBinding {
+    return { inspect: (path) => inspectAt(value, env, path) };
+  }
   function fixedPoint<T>(candidate: Plan, read: (value: Point) => T | undefined): T | undefined {
     const previous = formingConstant;
     formingConstant = true;
@@ -935,13 +960,15 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     return invalid(node, "Expected a statically known string label independent of scope and arguments");
   }
   function slot(node: Located, name: string, bound: Bound, isPoint = true, comparable = true, element?: Shape["element"], fields?: Shape["fields"], key?: Shape, quoted?: DescriptorShape, universe?: bigint, ceiling?: bigint, sorts?: Shape["sorts"]): Plan {
-    return plan(node, bound, isPoint, comparable, (env) => {
+    function lookup(env: Env, path: InspectionPath): Descriptor {
       const value = env.get(name);
-      if (value) return value;
+      if (value) return "inspect" in value ? value.inspect(path) : projectDescriptor(value, path);
       if (formingConstant) throw notStatic;
       if (checkingPartialAdmission) throw missingPartialArgument;
       return invalid(node, `Missing binding ${JSON.stringify(name)}`);
-    }, element, fields, key, quoted, universe, ceiling, sorts);
+    }
+    return { ...plan(node, bound, isPoint, comparable, (env) => lookup(env, []), element, fields, key, quoted, universe, ceiling, sorts),
+      inspectPath: lookup };
   }
   class MissingContext extends Error {
     constructor(readonly node: Located, readonly tag: string) { super(tag); }
@@ -974,7 +1001,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     const body = form(node.body, extend(scope, name, local), expected);
     const initializer = initial ?? unresolved();
     return { ...plan(node, body.bound, body.point, body.comparable, (env) => body.evaluate(new Map([...env, [name, initializer.evaluate(env)]])),
-      body.element, body.fields, body.key, body.quoted, body.universe, body.ceiling, body.sorts), ...provenance(body), staticString: body.staticString, staticPoint: body.staticPoint, rank: body.rank };
+      body.element, body.fields, body.key, body.quoted, body.universe, body.ceiling, body.sorts), ...provenance(body), staticString: body.staticString, staticPoint: body.staticPoint, rank: body.rank,
+      inspectPath: (env, path) => inspectAt(body, new Map([...env, [name, inspectedBinding(initializer, env)]]), path) };
   }
   function siblingBranches(yes: Expression, no: Expression, scope: ReadonlyMap<string, Plan>, expected?: Shape): [Plan, Plan] {
     if (expected) return [form(yes, scope, expected), form(no, scope, expected)];
@@ -1009,7 +1037,8 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
             const value = actual(node.base, base.evaluate(env));
             if (!(value instanceof RecordPoint) || !Object.hasOwn(value.fields, node.label)) return invalid(node, "Expected the projected record field");
             return point(value.fields[node.label]);
-          }, field.element, field.fields, field.key, field.quoted, field.universe, field.ceiling, field.sorts), staticString: field.staticString, rank: base.rank?.fields?.get(node.label) }, base, node.label);
+          }, field.element, field.fields, field.key, field.quoted, field.universe, field.ceiling, field.sorts), staticString: field.staticString, rank: base.rank?.fields?.get(node.label),
+            inspectPath: (env, path) => inspectAt(base, env, [node.label, ...path]) }, base, node.label);
         }
         case "index": {
           const base = form(node.base, scope), index = form(node.index, scope);
@@ -1048,7 +1077,19 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           requireTruth(node.condition, test);
           const shape = alternatives(yes, no);
           return { ...plan(node, shape.bound, yes.point && no.point, yes.comparable && no.comparable,
-            (env) => (member(unit, test.evaluate(env)) ? yes : no).evaluate(env), shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank: commonRank([yes.rank, no.rank]) };
+            (env) => (member(unit, test.evaluate(env)) ? yes : no).evaluate(env), shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts),
+            staticString: shape.staticString, rank: commonRank([yes.rank, no.rank]),
+            inspectPath: (env, path) => {
+              let branch: Plan;
+              try { branch = member(unit, test.evaluate(env)) ? yes : no; }
+              catch (error) {
+                if (error !== notStatic) throw error;
+                const left = inspectAt(yes, env, path), right = inspectAt(no, env, path);
+                if (left.kind === "point" && right.kind === "point" && pointsEqual(left.value, right.value)) return left;
+                throw notStatic;
+              }
+              return inspectAt(branch, env, path);
+            } };
         }
         case "unary": {
           const operand = form(node.operand, scope);
@@ -1067,10 +1108,17 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
             if (node.kind === "record") requirePoint(field.value, value);
             return [field.label, value] as const;
           }));
-          return compositeRank(plan(node, node.kind === "sum" ? "Sum" : "Record", node.kind === "record", [...fields.values()].every((field) => field.comparable), (env) => {
+          const aggregate = compositeRank(plan(node, node.kind === "sum" ? "Sum" : "Record", node.kind === "record", [...fields.values()].every((field) => field.comparable), (env) => {
             if (node.kind === "record") return point(new RecordPoint([...fields].map(([label, field]) => [label, actual(node, field.evaluate(env))])));
             return { kind: "domain", bound: "Sum", fields: new Map([...fields].map(([label, field]) => [label, field.evaluate(env)])) };
           }, undefined, fields, undefined, undefined, undefined, maximumLevel(fields.values())), fields.values(), node.kind === "record" ? {fields: labeledRanks(fields)} : undefined);
+          if (node.kind === "sum") return aggregate;
+          return { ...aggregate, inspectPath: (env, path) => {
+            if (!path.length || path[0] === decodeStep) return projectDescriptor(aggregate.evaluate(env), path);
+            const field = fields.get(path[0]);
+            if (!field) throw notStatic;
+            return inspectAt(field, env, path.slice(1));
+          } };
         }
         case "map": {
           const entries = node.entries.map(({ key, value }) => {
@@ -1541,7 +1589,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       return { ...plan(node, callee.body.bound, callee.body.point, callee.body.comparable, (env) => {
         const values = actuals.map((value) => actual(node, value.evaluate(env)));
         return callee.body.evaluate(admit(callee, values) ?? invalid(node, "Inadmissible family argument"));
-      }, callee.body.element, callee.body.fields, callee.body.key, callee.body.quoted, callee.body.universe, callee.body.ceiling, callee.body.sorts), staticString: callee.body.staticString, staticPoint: callee.body.staticPoint, rank: callee.body.rank };
+      }, callee.body.element, callee.body.fields, callee.body.key, callee.body.quoted, callee.body.universe, callee.body.ceiling, callee.body.sorts), staticString: callee.body.staticString, staticPoint: callee.body.staticPoint, rank: callee.body.rank,
+        inspectPath: recursiveTarget ? undefined : (env, path) => inspectAt(callee.body,
+          new Map(callee.formals.map(({name}, index) => [name, inspectedBinding(actuals[index], env)])), path) };
     }
     if (primitive.has(name)) {
       if (arguments_) return invalid(node, `${name} is not a family`);
@@ -1558,9 +1608,12 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     if (name === "Quote" || name === "El") {
       if (args.length !== 1) return invalid(node, `${name} requires one argument`);
       const input = argument(args[0]);
-      if (name === "Quote") return { ...plan(node, "Quote", true, input.comparable,
-        (env) => point(quoteDescriptor(input.evaluate(env), input)), undefined, undefined, undefined, input),
-        rank: { minimum: (input.rank?.minimum ?? 0n) + 1n, decoded: input.rank } };
+      if (name === "Quote") {
+        const code = plan(node, "Quote", true, input.comparable,
+          (env) => point(quoteDescriptor(input.evaluate(env), input)), undefined, undefined, undefined, input);
+        return { ...code, rank: { minimum: (input.rank?.minimum ?? 0n) + 1n, decoded: input.rank },
+          inspectPath: (env, path) => path[0] === decodeStep ? inspectAt(input, env, path.slice(1)) : projectDescriptor(code.evaluate(env), path) };
+      }
       requirePoint(args[0], input, "Quote");
       const rankLimit = input.universe ?? (input.ceiling !== undefined && input.ceiling > 0n ? input.ceiling - 1n : undefined);
       const shape = input.quoted ?? (rankLimit !== undefined ? { bound: "Dynamic" as const, point: false, comparable: true, ceiling: rankLimit } : undefined);
@@ -1574,7 +1627,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const value = actual(node, input.evaluate(env));
         const quote = value instanceof QuotedPoint && quotedDescriptors.get(value);
         return quote ? quote.descriptor : invalid(node, "Expected a quoted descriptor");
-      }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank };
+      }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank, inspectPath: (env, path) => inspectAt(input, env, [decodeStep, ...path]) };
     }
     if (name === "Intersect" || name === "Union" || name === "Difference") {
       if (!args.length || (name === "Difference" && args.length !== 2)) return invalid(node, `${name} has invalid descriptor arity`);
@@ -1942,7 +1995,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       descriptorIsPoint: body.point,
       descriptorSorts: possibleSorts(body),
       parameterSorts: (index) => formals[index] && possibleSorts(formals[index].domain),
-      descriptorFacts: (args, view) => attempt(() => {
+      descriptorFacts: (args, view, path = []) => attempt(() => {
         // Rank is conditional on the supplied valuation being admitted. Reading
         // these points here neither discharges admission nor accepts a premise.
         // If a computation needs a carrier, retain only the structural floor.
@@ -1954,14 +2007,15 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const previous = formingConstant;
         formingConstant = true;
         try {
-          const computed = body.evaluate(env);
+          const computed = view === "point" ? inspectAt(body, env, path) : body.evaluate(env);
           const rankFloor = descriptorLevel(computed);
           const candidate = view === "quote" ? quoteDescriptor(computed, body)
             : view === "point" && computed.kind === "point" ? computed.value : undefined;
           return { kind: "descriptor-facts", rankFloor, candidate };
         } catch (error) {
           if (error !== notStatic && !(error instanceof SemanticStop && ["undefined", "incomplete", "unsupported", "exhausted"].includes(error.diagnostic.kind))) throw error;
-          return { kind: "descriptor-facts", rankFloor: body.rank?.minimum ?? 0n };
+          const rank = path.reduce<RankEvidence | undefined>((value, label) => value?.fields?.get(label), body.rank);
+          return { kind: "descriptor-facts", rankFloor: rank?.minimum ?? 0n };
         }
         finally { formingConstant = previous; }
       }),

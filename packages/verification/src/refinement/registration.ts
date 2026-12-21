@@ -82,20 +82,26 @@ function isBundledClaim(model: ResolvedModel, name: string, path: string): boole
   }
   return true;
 }
-function checkOperationOrientation(value: Point): void {
-  const field = (value: Point, key: string): Point => value instanceof RecordPoint && Object.hasOwn(value.fields, key)
-    ? value.fields[key] : reject("correspondence", `Missing operation witness field ${key}`);
-  const keys = (value: Point) => {
+function projectPoint(value: Point, path: readonly string[]): Point {
+  for (const label of path) {
+    if (!(value instanceof RecordPoint) || !Object.hasOwn(value.fields, label)) return reject("correspondence", `Missing witness field ${label}`);
+    value = value.fields[label];
+  }
+  return value;
+}
+function checkOperationOrientation(read: (path: readonly string[]) => Point | undefined): void {
+  const keys = (value: Point | undefined) => {
+    if (value === undefined) return undefined;
     if (!(value instanceof CollectionPoint) || value.sort !== "Set") return reject("correspondence", "Expected a set in the operation witness");
     return new Set(value.items.map(pointKey));
   };
-  const abstract = field(value, "abstract"), concrete = field(value, "concrete");
-  for (const [label, left, right, members] of [["H", abstract, concrete, "domain"], ["G", concrete, abstract, "outcomes"]] as const) {
-    const relation = field(value, label);
+  for (const [label, left, right, members] of [["H", "abstract", "concrete", "domain"], ["G", "concrete", "abstract", "outcomes"]] as const) {
+    const relation = read([label]);
+    if (relation === undefined) continue;
     if (!(relation instanceof CollectionPoint) || relation.sort !== "Set") return reject("correspondence", `Expected a set for ${label}`);
-    const from = keys(field(left, members)), to = keys(field(right, members));
+    const from = keys(read([left, members])), to = keys(read([right, members]));
     for (const pair of relation.items) {
-      if (!from.has(pointKey(field(pair, "first"))) || !to.has(pointKey(field(pair, "second")))) {
+      if ((from && !from.has(pointKey(projectPoint(pair, ["first"])))) || (to && !to.has(pointKey(projectPoint(pair, ["second"]))))) {
         reject("correspondence", `Operation witness ${label} has points outside its oriented endpoints`);
       }
     }
@@ -213,6 +219,16 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       const result = descriptor(ref, scope)[kind]();
       return result.kind === "point" ? result.value : rejectJudgment("shape", `Cannot resolve ${kind} claim argument`, result);
     }
+    function knownOperandAt(index: number, candidate: Point | undefined, path: readonly string[]): Point | undefined {
+      if (candidate !== undefined) return projectPoint(candidate, path);
+      if (!path.length) return undefined;
+      const argument = claim.arguments[index];
+      const source = argument.kind === "model-point" ? descriptor(argument.descriptor)
+        : argument.kind === "evidence-point" ? descriptor(slots.get(argument.slot)!.type) : undefined;
+      if (!source?.descriptorIsPoint) return undefined;
+      const facts = source.descriptorFacts("point", path);
+      return facts.kind === "descriptor-facts" ? facts.candidate : undefined;
+    }
     type CorrespondenceCheck = { kind: "preflight"; candidate: Point | undefined }
       | { kind: "instantiate"; supplied: ReadonlyMap<string, SlotValue>; scope?: EvaluationScope; observed?: Point };
     function checkEndpoint(name: "abstract" | "concrete", check: CorrespondenceCheck): boolean {
@@ -222,21 +238,22 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
         return reject("correspondence", `Claim quote is not the registered ${name} endpoint`);
       }
       if (endpoint.kind === "artifact" && arg.kind !== "evidence-point") reject("slot", "Nested artifact endpoint requires a witness assembled from acquired observations");
-      let value = check.kind === "preflight" ? check.candidate : getArgument(role.index, check.supplied, check.scope);
-      if (value === undefined) return false;
-      for (const label of role.path ?? []) {
-        if (!(value instanceof RecordPoint) || !Object.hasOwn(value.fields, label)) return reject("correspondence", `Missing nested ${name} endpoint`);
-        value = value.fields[label];
+      const expectedModel = check.kind === "preflight" && endpoint.kind === "model" ? descriptor(endpoint.descriptor) : undefined;
+      if (expectedModel && role.kind === "point" && !expectedModel.descriptorIsPoint) {
+        reject("shape", `The ${name} endpoint must produce a canonical point`);
       }
+      const path = role.path ?? [];
+      const supplied = check.kind === "instantiate" ? getArgument(role.index, check.supplied, check.scope) : check.candidate;
+      const value = check.kind === "preflight" ? knownOperandAt(role.index, supplied, path)
+        : supplied === undefined ? undefined : projectPoint(supplied, path);
+      if (value === undefined) return false;
       const scope = check.kind === "instantiate" ? check.scope : undefined;
       let expected: Point;
       if (endpoint.kind === "artifact") {
         if (check.kind !== "instantiate" || check.observed === undefined) return false;
         expected = check.observed;
-      } else if (check.kind === "preflight") {
-        const handle = descriptor(endpoint.descriptor);
-        if (role.kind === "point" && !handle.descriptorIsPoint) reject("shape", `The ${name} endpoint must produce a canonical point`);
-        const facts = handle.descriptorFacts(role.kind);
+      } else if (expectedModel) {
+        const facts = expectedModel.descriptorFacts(role.kind);
         // A carrier can decide admission without changing the endpoint value.
         // Conditional facts can rule out equality, never authorize evidence.
         expected = facts.kind === "descriptor-facts" && facts.candidate !== undefined
@@ -255,7 +272,7 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
       const selected = resolveModelDescriptor(model, { model: model.digest, symbol: claim.family, entry: claim.entry, arguments: args as Point[] }, scope);
       const result = selected.admits();
       if (result.kind !== "admission" || !result.admitted) rejectJudgment("shape", "Claim argument admission failed", result);
-      if (roles === builtinRoles.get("Operation.Refines")) checkOperationOrientation(selected.args[4]);
+      if (roles === builtinRoles.get("Operation.Refines")) checkOperationOrientation((path) => projectPoint(selected.args[4], path));
       return selected.args;
     };
     const known = claim.arguments.map((_, index) => {
@@ -309,7 +326,7 @@ export function createRegistration(config: Readonly<{ trustedClaims?: readonly T
     }, deferClaim);
     // H/G direction depends on the known witness and its embedded endpoints,
     // not on the admission of unrelated quote operands.
-    if (roles === builtinRoles.get("Operation.Refines") && candidates[4] !== undefined) checkOperationOrientation(candidates[4]);
+    if (roles === builtinRoles.get("Operation.Refines")) checkOperationOrientation((path) => knownOperandAt(4, candidates[4], path));
     const digest = `unvibe-refinement-v1:${hash(JSON.stringify([id, refKey(abstract.descriptor), refKey(concrete.descriptor),
       concrete.kind === "artifact" ? [concrete.artifact.locator, concrete.artifact.revision, concrete.artifact.contentDigest,
         concrete.adapter.id, concrete.adapter.digest, concrete.adapter.target] : null,
