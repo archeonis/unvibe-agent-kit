@@ -24,3 +24,5 @@ export { RefinementError, type RefinementErrorCode, type ArtifactRef, type Adapt
 export * from "./refinement/verification.ts";
 export * from "./refinement/node-acquisition.ts";
 export * from "./refinement/project.ts";
+export * from "./refinement/binding.ts";
+export * from "./refinement/binding-plan.ts";
