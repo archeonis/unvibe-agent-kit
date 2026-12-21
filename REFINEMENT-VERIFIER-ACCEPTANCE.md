@@ -252,7 +252,7 @@ Independent baseline `11b9e1d1-a9a8-40b9-a86e-23b426bcbdef` rejected `e7cf99d` w
 
 The library build, three static Language cases, the same five-file Node command (37 passed, zero skipped), and `git diff --check` passed. These cases do not establish properties of changes invisible to all snapshots or OS isolation. Independent closure review `23c4195c-3ddc-4207-b660-0c6ac939b8dc` approved `af73181` with record `220b894` and closed T10-01 through T10-05. The reviewer independently inspected the source and assertions but did not rerun the checks.
 
-## Task 11 — Unified CLI (open)
+## Task 11 — Unified CLI (accepted)
 
 Candidate `76824ed`. The CLI uses the common binding planner, state reader and writer, and verdict policy. The explicit `--entry`/`--request` mode retains the canonical Language evaluator and is not mixed with binding filters.
 
@@ -275,4 +275,4 @@ Independent baseline `4edf11d4-1f58-45d3-a235-2a3ef3216cab` rejected `76824ed` w
 | T11-03 | A real separate binding throws from its snapshot. The filtered list and filtered execution omit it before state preparation, do not call it, and affect only selected records. Selecting the fault fails for both modes without rewriting state. The planner still validates discovered bindings before selection. |
 | T11-04 | A subprocess uses `--root` from a separate cwd, two explicit `.ts`/`.mts` files, repeatable keys and canonical IDs. The fixture checks exact inventory, duplicate selection deduplication, record keys and execution markers, and rejects duplicate binding paths, ambiguous keys and unknown selectors without writes. The plan now names `--binding`. |
 
-Library build, CLI suite (7 passed), focused example/generated/state suites (43 passed), three static Language contract cases, and `git diff --check` passed without skips. The fixture uses workspace package URLs; an offline installed-consumer audit remains separate. Independent closure-only decision pending.
+Library build, CLI suite (7 passed), focused example/generated/state suites (43 passed), three static Language contract cases, and `git diff --check` passed without skips. The fixture uses workspace package URLs; an offline installed-consumer audit remains separate. Independent closure review `628365e4-a424-4f90-9d87-fdde56a8dbb8` approved `02ba7cf` with record `c8fce58` and closed T11-01 through T11-04. The reviewer independently inspected the source and assertions but did not rerun the checks.
