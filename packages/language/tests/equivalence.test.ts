@@ -34,7 +34,7 @@ test("scoped-equivalence checks both directions independently of structural equa
 });
 
 test("refinement/scoped-quotation-preserves-prerequisites", async () => {
-  const loaded = await loadModel({roots:[{id:"premises.uv",text:`module M
+  const source = `module M
     type Chain=recursive X . sum End:Unit, Next:X end sum end type
     type Count(base:Int,n:Chain):point Restricted(Int,i=>i>0) = match n
       case End then base end case case Next(tail) then 1+Count(base,tail) end case end match end type
@@ -46,10 +46,15 @@ test("refinement/scoped-quotation-preserves-prerequisites", async () => {
       case End then 0 end case case Next(tail) then 1+ScopedCount(tail) end case end match end type
     type ScopedCapture(n:Chain)=Quote(Restricted(Int,i=>i=ScopedCount(n))) end type
     type ScopedDirect(n:Chain)=Restricted(Int,i=>i=ScopedCount(n)) end type
-  end module`}],resolver:{byPath:async()=>undefined,byModule:async()=>[]}});
+  end module`;
+  const load = (text: string) => loadModel({roots:[{id:"premises.uv",text}],resolver:{byPath:async()=>undefined,byModule:async()=>[]}});
+  const loaded = await load(source);
+  const revised = await load(source.replace("case End then base end case", "case End then 0 end case"));
   assert.equal(loaded.status,"loaded");
+  assert.equal(revised.status,"loaded");
   const {model} = loaded;
-  const operand = (name:string, ...args:Point[]) => ({model,descriptor:{model:model.digest,symbol:{module:"M",name},arguments:args}});
+  const operandFor = (model: typeof loaded.model, name:string, ...args:Point[]) => ({model,descriptor:{model:model.digest,symbol:{module:"M",name},arguments:args}});
+  const operand = (name:string, ...args:Point[]) => operandFor(model,name,...args);
   const argument = variantPoint("Next",variantPoint("End",unit));
   const scope = {carrier:setPoint([1n,2n])};
   for (const base of [0n,1n]) {
@@ -62,6 +67,16 @@ test("refinement/scoped-quotation-preserves-prerequisites", async () => {
       assert.equal(direct.status,base === 0n ? "incomplete" : "verified");
       if (direct.status === "verified") assert.equal(direct.prerequisites.length,1);
       assert.deepEqual(decoded,direct);
+    }
+  }
+  const original = resolveModelDescriptor(model,operand("Capture",1n,argument).descriptor,scope).point();
+  assert.equal(original.kind,"point");
+  const fresh = resolveModelDescriptor(revised.model,operandFor(revised.model,"Capture",1n,argument).descriptor,scope).point();
+  assert.equal(fresh.kind,"point");
+  for (const judgment of ["equivalence","inclusion"] as const) {
+    for (const quote of [fresh.value, original.value]) {
+      const left = operandFor(revised.model,"Decode",quote);
+      assert.equal(compareScopedDescriptors({judgment,left,right:operand("Singleton",2n),scope}).status,"incomplete");
     }
   }
   const captureScope = {carrier:setPoint([1n])}, comparisonScope = {carrier:setPoint([2n])};

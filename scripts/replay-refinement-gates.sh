@@ -51,7 +51,15 @@ if "function quoteDescriptor(" in staged:
 else:
     staged = staged.replace("function frameKey", helpers + "function frameKey", 1)
 staged = staged.replace("{ descriptor: Descriptor; shape: DescriptorShape }>();", "{ descriptor: Descriptor; shape: DescriptorShape; scopeIdentity?: string }>();")
-staged = staged.replace("  const span = atStart(spec.entry);", "  const span = atStart(spec.entry);\n  const evaluationScope = scope;", 1)
+begin = current.index("export type AnnotationPrerequisite")
+end = current.index("export type FormedDeclaration", begin)
+start = staged.index("export type AnnotationPrerequisite")
+staged = staged[:start] + current[begin:end] + staged[staged.index("export type FormedDeclaration", start):]
+staged = staged.replace("  const span = atStart(spec.entry);", "  const span = atStart(spec.entry);\n  const evaluationScope = scope;\n  let premiseRevision: string | undefined;", 1)
+begin = current.index("            const revision = premiseRevision")
+end = current.index("            // Verification validates", begin)
+staged = staged.replace("            // Verification validates", current[begin:end] + "            // Verification validates", 1)
+staged = staged.replace("observer?.({ declarationId: target.id, kind:", "observer?.({ declarationId: target.id, specificationRevision: revision, kind:", 1)
 inline = re.compile(r"        const descriptor = input.evaluate\(env\);\n        const identity = input.comparable .*?\n        return point\(value\);", re.S)
 staged = inline.sub("        return point(quoteDescriptor(input.evaluate(env), input));", staged, count=1)
 staged = staged.replace("quoteDescriptor(input.evaluate(env), input)", "quoteDescriptor(input.evaluate(env), input, evaluationScope)")

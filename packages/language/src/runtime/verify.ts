@@ -5,7 +5,7 @@ import { describeValue, type Point } from "../core/values.ts";
 import type { SemanticDiagnostic } from "../core/diagnostics.ts";
 
 /** Bump when selected-judgment behavior changes, independent of point encoding. */
-export const semanticEvaluatorRevision = "unvibe-evaluator-v11";
+export const semanticEvaluatorRevision = "unvibe-evaluator-v12";
 
 export type VerificationSelection = Readonly<{
   target: DeclarationTarget;
@@ -36,7 +36,7 @@ export function verifySelection(spec: Specification, selection: VerificationSele
       : diagnostic.kind === "incomplete" || diagnostic.kind === "exhausted" || diagnostic.kind === "unsupported" ? "incomplete"
       : diagnostic.kind === "execution-fault" ? "fault" : "invalid" });
   const prerequisites = new Map<string, AnnotationPrerequisite>();
-  return withAnnotationPrerequisites((premise) => { prerequisites.set(JSON.stringify(premise), premise); }, evaluate);
+  return withAnnotationPrerequisites((premise) => { prerequisites.set(JSON.stringify(premise), premise); }, evaluate, spec);
   function evaluate(): VerificationReport {
     const formed = compileDeclaration(spec, target.id, undefined, scope);
     if (formed.kind !== "formed") return failure(formed);
