@@ -40,6 +40,31 @@ test("scoped-equivalence checks both directions independently of structural equa
   assert.equal(compareScopedDescriptors({judgment:"equivalence",left,right,scope:malformed}).status,"invalid");
 });
 
+test("refinement/scoped-universe-requires-catalog", async () => {
+  const loaded = await loadModel({roots:[{id:"catalog.uv",text:`module M
+    type Universe=U₀ end type
+    type Empty=Never end type
+    type IntCode=Quote(Int) end type
+  end module`}],resolver:{byPath:async()=>undefined,byModule:async()=>[]}});
+  assert.equal(loaded.status,"loaded");
+  const {model} = loaded;
+  const operand = (name:string) => ({model,descriptor:{model:model.digest,symbol:{module:"M",name},arguments:[]}});
+  const code = resolveModelDescriptor(model,operand("IntCode").descriptor).point();
+  assert.equal(code.kind,"point");
+  const empty = {carrier:setPoint([])};
+  const explicit = {...empty,quoteCatalogs:[{universe:0n,codes:setPoint([])}]};
+  const populated = {carrier:setPoint([code.value]),quoteCatalogs:[{universe:0n,codes:setPoint([code.value])}]};
+  for (const judgment of ["equivalence","inclusion"] as const) {
+    const compare = (scope: typeof populated) => compareScopedDescriptors({judgment,left:operand("Universe"),right:operand("Empty"),scope});
+    assert.equal(compareScopedDescriptors({judgment,left:operand("Universe"),right:operand("Empty"),scope:empty}).status,"incomplete");
+    assert.equal(compare(explicit).status,"verified");
+    const refuted = compare(populated);
+    assert.equal(refuted.status,"refuted");
+    assert.equal(refuted.witness,code.value);
+    assert.equal(refuted.direction,"left-only");
+  }
+});
+
 test("refinement/scoped-quotation-preserves-prerequisites", async () => {
   const source = `module M
     type Chain=recursive X . sum End:Unit, Next:X end sum end type

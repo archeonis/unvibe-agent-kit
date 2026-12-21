@@ -43,7 +43,7 @@ export type DescriptorHandle = Readonly<{
   descriptorFacts(view?: "point" | "quote", path?: readonly string[], memberPath?: readonly string[]): ReturnType<FormedDeclaration["descriptorFacts"]>;
   admits(): ReturnType<FormedDeclaration["admits"]>;
   point(): ReturnType<FormedDeclaration["point"]>;
-  defines(): ReturnType<FormedDeclaration["defines"]>;
+  defines(coverage?: "scoped"): ReturnType<FormedDeclaration["defines"]>;
   quote(): ReturnType<FormedDeclaration["quote"]>;
   member(point: Point): ReturnType<FormedDeclaration["member"]>;
 }>;
@@ -162,7 +162,7 @@ export function resolveModelDescriptor(model: ResolvedModel, reference: Descript
     descriptorIsPoint: formed.descriptorIsPoint,
     descriptorSorts: formed.descriptorSorts && Object.freeze([...formed.descriptorSorts]),
     descriptorFacts: (view, path, memberPath) => evaluate(() => formed.descriptorFacts(args, view, path, memberPath)),
-    defines: () => evaluate(() => formed.defines(args)),
+    defines: (coverage) => evaluate(() => formed.defines(args, coverage)),
     admits: () => evaluate(() => formed.admits(args)), point: () => {
       const result = evaluate(() => formed.point(args));
       if (!scope && result.kind === "point" && result.value instanceof QuotedPoint && !quoteReferences.has(result.value) && !containsQuote(args, result.value)) {

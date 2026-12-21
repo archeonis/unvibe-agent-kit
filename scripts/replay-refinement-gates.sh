@@ -59,6 +59,14 @@ end = current.index("export function identifyScope(", begin)
 staged = staged.replace("export function identifyScope(", current[begin:end] + "export function identifyScope(", 1)
 staged = staged.replace("scope.completeness ?? \"complete\"", "scopeCompleteness(scope)", 1)
 staged = staged.replace("try { checkedCatalogs(scope); }", "try { scopeCompleteness(scope); checkedCatalogs(scope); }", 1)
+if "function checkedCatalogs(" in staged:
+    begin = current.index("  function scopedCarrier(")
+    end = current.index("  function iterate(", begin)
+    start = staged.index("  function enumerate(")
+    staged = staged[:start] + current[begin:end] + staged[staged.index("  function iterate(", start):]
+    staged = staged.replace("combine?: \"union\" | \"difference\"; level?: bigint };", "combine?: \"union\" | \"difference\"; level?: bigint; catalogBase?: Descriptor };", 1)
+    staged = staged.replace("bound: base.bound, level: descriptorLevel(descriptor), identity:", "bound: base.bound, catalogBase: descriptor, level: descriptorLevel(descriptor), identity:", 1)
+    staged = staged.replace("for (const candidate of completeScope(node).carrier.items)", "for (const candidate of scopedCarrier(node, computed, expected).carrier.items)", 1)
 begin = current.index("// Structural values carry their own semantics.")
 end = current.index("function frameKey", begin)
 helpers = current[begin:end]

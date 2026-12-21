@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
-import { decodePoint, encodePoint, identifyScope, listPoint, loadModel, mapPoint, pointsEqual, recordPoint, resolveModelDescriptor, setPoint, unit, variantPoint, type Point } from "@archeonis/unvibe-language";
+import { decodePoint, encodePoint, identifyScope, listPoint, loadModel, mapPoint, pointsEqual, recordPoint, resolveModelDescriptor, setPoint, unit, variantPoint, verifySelection, type Point } from "@archeonis/unvibe-language";
 
 test("point-roundtrip: exact UTF-16 and canonical unordered structures", () => {
   const text = fc.array(fc.integer({ min: 0, max: 65535 }), { maxLength: 16 }).map((xs) => String.fromCharCode(...xs));
@@ -28,7 +28,10 @@ test("point-invalid: transport rejects malformed tags, lossy integers and duplic
 test("scope-identity and portable quote admission are independent of actual membership", async () => {
   const resolver = { byPath: async () => undefined, byModule: async () => [] };
   const load = (text: string) => loadModel({ roots: [{ id: "main.uv", text }], resolver });
-  const source = `module M type Exact(n:Int) = n end type type IntCode = Int end type type Low = U₀ end type type Code:point U₀ = Quote(Int) end type type Options = sum Yes:Int end sum end type type Scoped = Quote(Restricted(Int,n=>n in Members(Int))) end type type Decode(code:U₀) = El(code) end type end module`;
+  const source = `module M type Exact(n:Int) = n end type type IntCode = Int end type type Low = U₀ end type type Code:point U₀ = Quote(Int) end type type Options = sum Yes:Int end sum end type type Scoped = Quote(Restricted(Int,n=>n in Members(Int))) end type type Decode(code:U₀) = El(code) end type
+    type CountCodes(n:Int) = cardinality(Members(U₀)) = n end type
+    type CountRestricted(n:Int) = cardinality(Members(Restricted(U₀,c=>Unit))) = n end type
+    type UniverseInclusion:U₀ = U₀ end type end module`;
   const result = await load(source), changed = await load(source.replace("= n end type", "= n+1 end type"));
   assert.equal(result.status, "loaded"); assert.equal(changed.status, "loaded");
   const ref = (name: string, args: Point[] = []) => resolveModelDescriptor(result.model, { model: result.model.digest, symbol: { module: "M", name }, arguments: args });
@@ -79,4 +82,14 @@ test("scope-identity and portable quote admission are independent of actual memb
   assert.throws(() => identifyScope({ ...universe, quoteCatalogs: [{...highCatalog, universe: 0n}] }), /outside its universe/);
   assert.throws(() => identifyScope({ ...universe, carrier: setPoint([]), quoteCatalogs: [lowCatalog] }), /outside its universe or the scope carrier/);
   assert.deepEqual(exact.member(7n), {kind: "membership", member: true});
+  const missing = {carrier:setPoint([])};
+  const empty = {...missing,quoteCatalogs:[{universe:0n,codes:setPoint([])}]};
+  const populated = {carrier:setPoint([quoted.value]),quoteCatalogs:[lowCatalog]};
+  for (const [scope, count, status] of [[missing,0n,"incomplete"],[empty,0n,"verified"],[populated,1n,"verified"]] as const) {
+    for (const target of ["M.CountCodes","M.CountRestricted"]) {
+      assert.equal(verifySelection(result.model.specification,{target,judgment:"truth",args:[count],scope}).status,status);
+    }
+    assert.equal(verifySelection(result.model.specification,{target:"M.UniverseInclusion",judgment:"inclusion-contract",scope}).status,status);
+  }
+  assert.deepEqual(ref("Low").member(quoted.value),{kind:"membership",member:true});
 });

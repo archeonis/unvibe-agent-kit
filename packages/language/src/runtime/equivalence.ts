@@ -38,7 +38,7 @@ export function compareScopedDescriptors(request: ScopedComparison): ScopedCompa
         if (admission.kind === "execution-fault") return {status: "execution-fault", reason: admission.reason};
         if (admission.kind === "incomplete" || admission.kind === "unsupported" || admission.kind === "exhausted" || admission.kind === "undefined") return {status: "incomplete", reason: admission.reason};
         if (admission.kind !== "admission" || !admission.admitted) return {status: "invalid", reason: "Inadmissible descriptor comparison arguments"};
-        const formation = observe(model, handle.defines);
+        const formation = observe(model, () => handle.defines("scoped"));
         if (formation.kind !== "defined") return { status: formation.kind === "execution-fault" ? "execution-fault" :
           formation.kind === "invalid-model" || formation.kind === "evaluation-error" ? "invalid" : "incomplete", reason: formation.reason };
       }
