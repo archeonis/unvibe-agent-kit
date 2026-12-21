@@ -152,7 +152,12 @@ async function loadGraph<T extends string | SourceSnapshot>(roots: readonly T[],
     if (existing && typeof source.text !== "string") return path;
     try {
       const text = typeof source.text === "string" ? source.text : await source.text();
-      const sourceDigest = createHash("sha256").update(text, "utf8").digest("hex");
+      const hash = createHash("sha256");
+      // In-memory sources can contain lone UTF-16 surrogates. Preserve them
+      // without changing byte digests for well-formed UTF-8 source text.
+      if (/[\uD800-\uDFFF]/u.test(text)) hash.update(Buffer.from([0xff])).update(text, "utf16le");
+      else hash.update(text, "utf8");
+      const sourceDigest = hash.digest("hex");
       if (("digest" in source && source.digest !== undefined && source.digest !== sourceDigest) || (existing && existing.sourceDigest !== sourceDigest)) {
         throw new SpecificationError(`Conflicting content for source ${JSON.stringify(path)}`, span);
       }

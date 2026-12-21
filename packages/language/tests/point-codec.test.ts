@@ -29,6 +29,7 @@ test("scope-identity and portable quote admission are independent of actual memb
   const resolver = { byPath: async () => undefined, byModule: async () => [] };
   const load = (text: string) => loadModel({ roots: [{ id: "main.uv", text }], resolver });
   const source = `module M type Exact(n:Int) = n end type type IntCode = Int end type type Low = U₀ end type type Code:point U₀ = Quote(Int) end type type Options = sum Yes:Int end sum end type type Scoped = Quote(Restricted(Int,n=>n in Members(Int))) end type type Decode(code:U₀) = El(code) end type
+    type CaptureUnits(s:String)=Quote(Restricted(Int,n=>s in Members(String))) end type
     type CountCodes(n:Int) = cardinality(Members(U₀)) = n end type
     type CountRestricted(n:Int) = cardinality(Members(Restricted(U₀,c=>Unit))) = n end type
     type UniverseInclusion:U₀ = U₀ end type
@@ -53,6 +54,15 @@ test("scope-identity and portable quote admission are independent of actual memb
   const code = ref("Code").point();
   assert.equal(code.kind, "point");
   assert.ok(pointsEqual(decodePoint(encodePoint(code.value), { models: [result.model] }), code.value));
+  const alias = ref("IntCode").quote();
+  assert.equal(alias.kind,"point");
+  assert.ok(pointsEqual(alias.value,code.value));
+  for (const wrap of [(point:Point)=>point, (point:Point)=>recordPoint({code:point})]) {
+    const a=wrap(code.value), b=wrap(alias.value);
+    const wire=encodePoint(setPoint([a,b]));
+    assert.equal(wire,encodePoint(setPoint([b,a])));
+    assert.equal(encodePoint(decodePoint(wire,{models:[result.model]})),wire);
+  }
   const high = ref("Low").quote();
   assert.equal(high.kind, "point");
   assert.throws(() => decodePoint(encodePoint(high.value), { models: [result.model], expected: ref("Low") }), /admission/);
@@ -80,6 +90,20 @@ test("scope-identity and portable quote admission are independent of actual memb
   assert.equal(decode({...scope,carrier:setPoint([2n])}).member(1n).kind,"incomplete");
   assert.equal(decode().member(1n).kind,"incomplete");
   assert.throws(() => encodePoint(scoped), /quote|quotation/i);
+  fc.assert(fc.property(fc.uniqueArray(fc.integer({min:0xd800,max:0xdfff}), {minLength:2,maxLength:2}), ([a,b]) => {
+    const capture = {carrier:setPoint([String.fromCharCode(a)])}, other = {carrier:setPoint([String.fromCharCode(b)])};
+    const quoted = (scope: typeof capture) => resolveModelDescriptor(result.model,
+      {model:result.model.digest,symbol:{module:"M",name:"CaptureUnits"},arguments:[String.fromCharCode(a)]},scope).point();
+    const first = quoted(capture), second = quoted(other);
+    assert.equal(first.kind,"point");
+    assert.equal(second.kind,"point");
+    const member = (code:Point, scope:typeof capture) => resolveModelDescriptor(result.model,
+      {model:result.model.digest,symbol:{module:"M",name:"Decode"},arguments:[code]},scope).member(1n);
+    assert.notEqual(identifyScope(capture).identity,identifyScope(other).identity);
+    assert.deepEqual(member(first.value,capture),{kind:"membership",member:true});
+    assert.deepEqual(member(second.value,other),{kind:"membership",member:false});
+    assert.equal(member(first.value,other).kind,"incomplete");
+  }), {numRuns:16,examples:[[[0xd800,0xd801]]]});
   const universe = { carrier: setPoint([quoted.value, high.value]), provenance: "bounded catalog" };
   const lowCatalog = { universe: 0n, codes: setPoint([quoted.value]) };
   const highCatalog = { universe: 1n, codes: setPoint([high.value]) };

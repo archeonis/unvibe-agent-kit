@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import fc from "fast-check";
 import { compileDeclaration, loadModel, resolveModelDescriptor, setPoint, unit, variantPoint, verifySelection, withAnnotationPrerequisites, type AnnotationPrerequisite } from "@archeonis/unvibe-language";
 
 const main = { id: "main.uv", text: `import Support.*
@@ -153,4 +154,20 @@ test("model admission obligations include prerequisites in dependent domains", a
       assert.deepEqual(premises,[]);
     }
   }
+});
+
+test("model references bind exact source code units", async () => {
+  const load = (codeUnit: number) => loadModel({roots:[{id:"units.uv",text:`module M
+    type Value = "${String.fromCharCode(codeUnit)}" end type
+  end module`}],resolver:{byPath:async()=>undefined,byModule:async()=>[]}});
+  await fc.assert(fc.asyncProperty(fc.uniqueArray(fc.integer({min:0xd800,max:0xdfff}), {minLength:2,maxLength:2}), async ([a,b]) => {
+    const left = await load(a), right = await load(b);
+    assert.equal(left.status,"loaded");
+    assert.equal(right.status,"loaded");
+    assert.notEqual(left.model.digest,right.model.digest);
+    const ref = {model:left.model.digest,symbol:{module:"M",name:"Value"},arguments:[]};
+    assert.deepEqual(resolveModelDescriptor(left.model,ref).point(),{kind:"point",value:String.fromCharCode(a)});
+    assert.deepEqual(resolveModelDescriptor(right.model,{...ref,model:right.model.digest}).point(),{kind:"point",value:String.fromCharCode(b)});
+    assert.throws(()=>resolveModelDescriptor(right.model,ref),/digest/);
+  }), {numRuns:12,examples:[[[0xd800,0xd801]]]});
 });
