@@ -84,7 +84,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
     policies.set(policy.digest, { policy: {...policy, acceptedArtifactAdapters: policy.acceptedArtifactAdapters.map((adapter) => ({...adapter}))},
       assumptions: Object.freeze([...(trusted.assumptions ?? [])]), coverage: trusted.coverage && {...trusted.coverage} });
   }
-  async function prepare(refinement: Refinement, request: VerificationRequest): Promise<{ snapshot: VerificationSnapshot; basis?: CoverageBasis }> {
+  async function prepare(refinement: Refinement, request: VerificationRequest): Promise<{ snapshot: VerificationSnapshot; basis?: CoverageBasis; artifactPinned?: boolean }> {
     if (!registration.owns(refinement)) throw new RefinementError("claim", "Unknown refinement registration");
     const trusted = policies.get(request.policy.digest);
     if (!trusted || policyKey(trusted.policy) !== policyKey(request.policy)) throw new RefinementError("claim", "Policy does not match the trusted registry");
@@ -104,10 +104,10 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
     const artifactState = concrete.kind === "artifact" ? await node?.fingerprint(concrete.artifact) : undefined;
     const planKey = "inputs" in plan ? [plan.kind, plan.inputs.map(concrete.kind === "artifact" ? inputKey : pointKey), plan.timeoutMs, "seed" in plan ? plan.seed : null] :
       plan.kind === "proof" ? [plan.kind, plan.certificate] : [plan.kind, plan.rubric];
-    return { basis, snapshot: Object.freeze({
+    return { basis, artifactPinned: artifactState?.pinned, snapshot: Object.freeze({
       definition: digest("unvibe-claim-v3", [refinement.digest, planKey, (request.slots ?? []).map(({name, origin, value}) => [name, origin, pointKey(value)]).sort()]),
       reference: digest("unvibe-model-refs-v2", [declaration.claim.model, declaration.abstract.descriptor.model, concrete.descriptor.model, languageRevision, semanticEvaluatorRevision]),
-      subject: digest("unvibe-subject-v2", [artifactState, concrete.kind === "artifact" ? concrete.artifact.contentDigest : null]),
+      subject: digest("unvibe-subject-v2", [artifactState?.identity, concrete.kind === "artifact" ? concrete.artifact.contentDigest : null]),
       verifier: digest("unvibe-verifier-v2", [policyKey(trusted.policy), scopeIdentity, trusted.assumptions, trusted.coverage?.id, trusted.coverage?.digest, coverage,
         concrete.kind === "artifact" ? adapterKey(concrete.adapter) : null]),
     }) };
@@ -127,10 +127,11 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
         if (!expected) throw error;
       });
       if (!before || (expected && !sameSnapshot(expected, before.snapshot))) return inputDrift();
+      if (before.artifactPinned === false) return inputDrift("Artifact does not match its pinned build before verification");
       const result = await evaluate(refinement, stable, before.snapshot, before.basis);
       // A failure to confirm the basis after evaluation is also unsafe to record.
       const after = await prepare(refinement, request).catch(() => undefined);
-      if (!after || !sameSnapshot(before.snapshot, after.snapshot)) return inputDrift();
+      if (!after || after.artifactPinned === false || !sameSnapshot(before.snapshot, after.snapshot)) return inputDrift();
       return result;
     } catch (error) {
       if (error instanceof RefinementError) return failure(error.status, error.message);
