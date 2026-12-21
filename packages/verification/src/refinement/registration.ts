@@ -89,7 +89,12 @@ function projectPoint(value: Point, path: readonly string[]): Point {
   }
   return value;
 }
-type PointFact = Readonly<{ candidate?: Point; recordFields?: readonly string[]; knownMembers?: CollectionPoint<"Set"> }>;
+type PointFact = Readonly<{
+  candidate?: Point;
+  recordFields?: readonly string[];
+  recordLayouts?: readonly (readonly string[])[];
+  knownMembers?: CollectionPoint<"Set">;
+}>;
 type PointReader = (path: readonly string[], memberPath?: readonly string[]) => PointFact;
 
 /** Reject a known differing field even when a sibling prevents whole-point comparison. */
@@ -104,6 +109,14 @@ function checkKnownCorrespondence(readWitness: PointReader, readEndpoint: PointR
       if (!pointsEqual(left, right)) reject("correspondence", reason);
       if (!path.length) return true;
       continue;
+    }
+    const layouts = (fact: PointFact) => fact.candidate instanceof RecordPoint
+      ? [Object.keys(fact.candidate.fields)] : fact.recordLayouts;
+    const leftLayouts = layouts(witness), rightLayouts = layouts(endpoint);
+    if (leftLayouts?.length && rightLayouts?.length) {
+      const identity = (labels: readonly string[]) => JSON.stringify([...labels].sort());
+      const available = new Set(rightLayouts.map(identity));
+      if (!leftLayouts.some((labels) => available.has(identity(labels)))) reject("correspondence", reason);
     }
     const fields = (fact: PointFact) => fact.candidate instanceof RecordPoint ? Object.keys(fact.candidate.fields) : fact.recordFields;
     const leftFields = fields(witness), rightFields = fields(endpoint);
