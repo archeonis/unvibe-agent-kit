@@ -39,7 +39,7 @@ export type DescriptorHandle = Readonly<{
   args: readonly Point[];
   descriptorIsPoint: boolean;
   descriptorSorts: FormedDeclaration["descriptorSorts"];
-  /** Inspect conditional facts; memberPath requests guaranteed projected set members, never an exact candidate. */
+  /** Inspect conditional facts. Record layouts bound possible exact field sets; memberPath requests guaranteed set members. */
   descriptorFacts(view?: "point" | "quote", path?: readonly string[], memberPath?: readonly string[]): ReturnType<FormedDeclaration["descriptorFacts"]>;
   admits(): ReturnType<FormedDeclaration["admits"]>;
   point(): ReturnType<FormedDeclaration["point"]>;

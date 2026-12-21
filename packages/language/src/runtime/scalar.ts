@@ -15,8 +15,9 @@ type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bou
 // Deferred bindings exist only during conditional descriptor inspection.
 // Ordinary evaluation and admission still populate the environment eagerly.
 const decodeStep = Symbol("decode-type-code");
+const recordLayoutStep = Symbol("exact-record-layouts");
 type PayloadStep = Readonly<{ tag: string }>;
-type InspectionPath = readonly (string | typeof decodeStep | PayloadStep | { index: Point } | { members: readonly string[] })[];
+type InspectionPath = readonly (string | typeof decodeStep | typeof recordLayoutStep | PayloadStep | { index: Point } | { members: readonly string[] })[];
 // An exclusion is valid only for the specific projection that requested it.
 class OtherVariantTag {
   constructor(readonly step: PayloadStep) {}
@@ -86,7 +87,7 @@ export type FormedDeclaration = Readonly<{
   descriptorSorts?: readonly PointSort[];
   parameterSorts(index: number): readonly PointSort[] | undefined;
   descriptorFacts(args?: readonly Point[], view?: "point" | "quote", path?: readonly string[], memberPath?: readonly string[]):
-    Judgment<{ kind: "descriptor-facts"; rankFloor: bigint; candidate?: Point; recordFields?: readonly string[]; knownMembers?: CollectionPoint<"Set"> }>;
+    Judgment<{ kind: "descriptor-facts"; rankFloor: bigint; candidate?: Point; recordFields?: readonly string[]; recordLayouts?: readonly (readonly string[])[]; knownMembers?: CollectionPoint<"Set"> }>;
   admitsKnown(args: readonly (Point | undefined)[], quoteLevelFloors?: ReadonlyMap<number, bigint>): Judgment<{ kind: "partial-admission"; admitted: boolean; deferred: boolean }>;
   admits(args: readonly Point[]): Judgment<{ kind: "admission"; admitted: boolean }>;
   point(args: readonly Point[]): Judgment<{ kind: "point"; value: Point }>;
@@ -918,12 +919,18 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
   let checkingPartialAdmission = false;
   let formingConstant = false;
   let checkingAnnotation = false;
+  function recordLayout(labels: Iterable<string>): Descriptor {
+    return point(setPoint([listPoint([...labels].sort())]));
+  }
   function projectDescriptor(value: Descriptor, path: InspectionPath): Descriptor {
     for (const label of path) {
       if (label === decodeStep) {
         const decoded = value.kind === "point" && value.value instanceof QuotedPoint && quotedDescriptors.get(value.value);
         if (!decoded) throw notStatic;
         value = decoded.descriptor;
+      } else if (label === recordLayoutStep) {
+        if (value.kind !== "point" || !(value.value instanceof RecordPoint)) throw notStatic;
+        value = recordLayout(Object.keys(value.value.fields));
       } else if (typeof label === "object" && "tag" in label) {
         if (value.kind !== "point" || !(value.value instanceof VariantPoint)) throw notStatic;
         if (value.value.tag !== label.tag) throw new OtherVariantTag(label);
@@ -973,11 +980,14 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         continue;
       }
       if (result.kind !== "point") throw notStatic;
-      if (common && isMemberInspection(path)) {
+      const layoutQuery = path[path.length - 1] === recordLayoutStep;
+      if (common && (layoutQuery || isMemberInspection(path))) {
         const left = common.value, right = result.value;
         if (!(left instanceof CollectionPoint) || left.sort !== "Set" || !(right instanceof CollectionPoint) || right.sort !== "Set") throw notStatic;
-        const keys = new Set(right.items.map(pointKey));
-        common = { kind:"point", value:setPoint(left.items.filter((item) => keys.has(pointKey(item)))) };
+        // Layouts are an upper bound on the alternatives; guaranteed members
+        // are a lower bound. Their branch joins have opposite directions.
+        const keys = layoutQuery ? undefined : new Set(right.items.map(pointKey));
+        common = { kind:"point", value:setPoint(keys ? left.items.filter((item) => keys.has(pointKey(item))) : [...left.items, ...right.items]) };
       } else {
         if (common && !pointsEqual(common.value, result.value)) throw notStatic;
         common = result;
@@ -1173,6 +1183,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           }, undefined, fields, undefined, undefined, undefined, maximumLevel(fields.values())), fields.values(), node.kind === "record" ? {fields: labeledRanks(fields)} : undefined);
           if (node.kind === "sum") return aggregate;
           return { ...aggregate, inspectPath: (env, path) => {
+            if (path[0] === recordLayoutStep) return recordLayout(fields.keys());
             if (typeof path[0] !== "string") return projectDescriptor(aggregate.evaluate(env), path);
             const field = fields.get(path[0]);
             if (!field) throw notStatic;
@@ -2169,7 +2180,25 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         } catch (error) {
           if (error !== notStatic && !(error instanceof SemanticStop && ["undefined", "incomplete", "unsupported", "exhausted"].includes(error.diagnostic.kind))) throw error;
           const rank = path.reduce<RankEvidence | undefined>((value, label) => value?.fields?.get(label), body.rank);
-          return { kind: "descriptor-facts", rankFloor: rank?.minimum ?? 0n, recordFields };
+          let recordLayouts: string[][] | undefined;
+          if (recordFields && !memberPath) {
+            try {
+              const result = inspectAt(body, env, [...path, recordLayoutStep]);
+              if (result.kind === "point" && result.value instanceof CollectionPoint && result.value.sort === "Set") {
+                recordLayouts = [];
+                for (const layout of result.value.items) {
+                  if (!(layout instanceof CollectionPoint) || layout.sort !== "List" || !layout.items.every((label) => typeof label === "string")) {
+                    recordLayouts = undefined;
+                    break;
+                  }
+                  recordLayouts.push([...layout.items]);
+                }
+              }
+            } catch (failure) {
+              if (failure !== notStatic && !(failure instanceof SemanticStop && ["undefined", "incomplete", "unsupported", "exhausted"].includes(failure.diagnostic.kind))) throw failure;
+            }
+          }
+          return { kind: "descriptor-facts", rankFloor: rank?.minimum ?? 0n, recordFields, recordLayouts };
         }
         finally { formingConstant = previous; }
       }),
