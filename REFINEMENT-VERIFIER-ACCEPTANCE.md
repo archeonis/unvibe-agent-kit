@@ -42,7 +42,7 @@ Independent interim review `validate-5e0109f45d8049a137a380c0d8b7f48b` rejected 
 
 The new fixtures check a plugin's `this.descriptor`, reject parent traversal and absolute path syntax without calling the verifier, compare a local quote judgment and its prerequisites to the real evaluator, and demonstrate that a side-effect import is detected even with an empty import specifier list. An integrated fixture carries an explicit named specification binding through plan, dispatch and acceptance. These checks do not prove filesystem containment after symlink resolution, freshness or persistence (Task 04), unrestricted quote serialization, installed distribution boundaries, or concrete adapter correctness. Independent re-review `validate-f32605eb8a95df718f6c5557a3a36011` confirmed the five original fixes but rejected the candidate: class instances were excluded by the plain-data check on the plugin wrapper, and inline type-only specifiers can leave a runtime import after compilation. The class fixture reproduced `invalid` instead of `passed` before correction. Commit `2936ee2` separates method/descriptor lookup on the plugin instance from plain-data validation of the descriptor, preserving the receiver. For the recurring import-boundary issue, the second-finding approach change is to traverse emitted JavaScript instead of trying to infer compiler emission from TypeScript syntax. Synthetic direct and transitive fixtures inject an empty-brace import into the walker and both are rejected; the real emitted graph passes. The build, contract fixtures, and 12 focused tests passed. This checks emitted ESM dependencies up to the canonical Language and Node boundaries, not all package subpaths or installation. Independent re-review `validate-c742f4b705d81d1ef4b34197d06fbefe` accepted both remaining criteria at `a4614cb`, based on inspection of source and emitted modules plus the supplied passing checks. It did not independently rerun the tests or inspect installed dependencies.
 
-## Task 04 — State, fingerprints and drift (open)
+## Task 04 — State, fingerprints and drift (accepted)
 
 Candidate `52296f5`. `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, and `node --test packages/verification/tests/check/{binding-plan,verifier-kernel,verifier-state}.test.ts` passed: 16 focused tests, including four state tests. Before implementation the state fixture failed to import the missing API.
 
@@ -276,3 +276,46 @@ Independent baseline `4edf11d4-1f58-45d3-a235-2a3ef3216cab` rejected `76824ed` w
 | T11-04 | A subprocess uses `--root` from a separate cwd, two explicit `.ts`/`.mts` files, repeatable keys and canonical IDs. The fixture checks exact inventory, duplicate selection deduplication, record keys and execution markers, and rejects duplicate binding paths, ambiguous keys and unknown selectors without writes. The plan now names `--binding`. |
 
 Library build, CLI suite (7 passed), focused example/generated/state suites (43 passed), three static Language contract cases, and `git diff --check` passed without skips. The fixture uses workspace package URLs; an offline installed-consumer audit remains separate. Independent closure review `628365e4-a424-4f90-9d87-fdde56a8dbb8` approved `02ba7cf` with record `c8fce58` and closed T11-01 through T11-04. The reviewer independently inspected the source and assertions but did not rerun the checks.
+
+## Task 12 — Cutover and distribution audit (open)
+
+Candidate `6b3fa7c`. CLI retirement `0293983`, discovery and scaffolding removal `b2ab143`, pinned regression migration `e876f83`, old writer and registry removal `b284ab8`, offline installed workflow `e6686f1`, documentation and distribution-boundary check `f7f46ec`, remaining standalone fixture migration `27c925a`, installed static negative fixtures and public-export assertions `6b3fa7c`. No push or publication.
+
+| Criterion | Executed evidence | Limit |
+|---|---|---|
+| One workflow, no implicit or retired state | The CLI fixture rejects the old routes, checks the help, leaves the legacy lock byte-for-byte unchanged and shows an explicit unbound gate as open despite old approval data. A throwing legacy config is not loaded. The old writer, review commands and public discovery APIs have been removed. | These are local workflow tests, not concurrent filesystem guarantees. |
+| Preserved pinned evidence | Unified state tests cover scope and authority drift, transient source/output disagreement, selected and independent records, and exact receipts. Installed `.mts` binding uses actual compiled sync/async exports and compares native report detail with the installed runtime. | Does not establish OS isolation or correctness of arbitrary coverage premises. |
+| Offline installed consumer | A fresh project installs four local tarballs and cached tool dependencies without network. The package lock has one Language runtime; installed class identity agrees. The consumer runs derived example/property checks and real architecture and lint gates, including a forbidden edge, incomplete graph and exact lint violation. Adapter subpaths resolve; removed exports do not. | Pi is imported but no live assessment is requested. The deterministic installed-SDK transport evidence is in Task 09. |
+| Tool boundaries and cutover inventory | `node scripts/check-verifier-boundary.mjs` checks known tool references and retired emitted files; the workspace kernel suite traverses emitted runtime imports. `npm run pack:check` verifies the 52-file agent package; the offline suite also inspects and installs all four actual tarballs. | The source reference inventory is not a general analyzer for arbitrarily computed module names. |
+
+### Integrated command evidence
+
+| Command | Result |
+|---|---|
+| `npm run generate:unvibe -w @archeonis/unvibe-language` and `npm run check:unvibe-parser -w @archeonis/unvibe-language` | Passed; regeneration did not change tracked parser bytes. |
+| `npm run build` | Passed; native agent output and both libraries built. |
+| `node scripts/audit-semantics.mjs --strict` | 240/240 bundled declarations formed. This is formation, not contract evaluation. |
+| `UNVIBE_TEST_OXLINT="$PWD/node_modules/.bin/oxlint" npm test` | 187 Language, 5 CLI, 136 Verification and 6 scenario tests passed; no failures or skips. The included acceptance inventory passed 34 normative cases, 32 registry boundaries, 5 executable selections and 240 classified declarations among its checks. |
+| `npm run pack:check`; `npm run test:pack` | Both passed; offline installed consumer 1 passed with no skips. |
+| `node scripts/check-verifier-boundary.mjs`; `node scripts/check-verifier-contract.mjs`; `git diff --check` | Passed; three documented static point contracts checked by Language, and clean diff. |
+
+### Gate-to-evidence index
+
+For individual commands, results, limitations and independent decisions see the gate records above. The verification fixture paths are relative to `packages/verification/tests/check/`.
+
+| Gate | Accepted implementation or contract; acceptance record when separate | Runnable evidence |
+|---|---|---|
+| 01 | `b14b140` | `node scripts/check-verifier-contract.mjs` |
+| 02 | `5d1e7e7` | `binding-plan.test.ts` |
+| 03 | `a4614cb` | `verifier-kernel.test.ts`, `binding-plan.test.ts` |
+| 04 | `fe57093`, `b690971` | `verifier-state.test.ts` |
+| 05 | `a2fb16e` | `verifier-examples.test.ts`, `native-bindings.test.ts` |
+| 06 | `5aa77ca`, `f7e1811` | `generated-verifiers.test.ts`, `property.test.ts`, `model-based.test.ts` |
+| 07 | `3d697d2`, `9ff3c32` | `archunit-verifier.test.ts` |
+| 08 | `2754dbc`, `93c01f0` | `derived-oxlint.test.ts` |
+| 09 | `7924164`, `a033420` | `judge-verifier.test.ts` |
+| 10 | `af73181`, `e8dfceb` | `refinement-verification.test.ts`, `refinement-evidence.test.ts`, `node-acquisition.test.ts` |
+| 11 | `02ba7cf`, `0641c71` | `npm test -w @archeonis/unvibe-cli` |
+| 12 | `6b3fa7c`; independent audit pending | Integrated commands above, including the offline installed consumer in `scripts/library-pack.test.mjs` |
+
+The full independent baseline audit is pending. The local checks do not substitute for it.
