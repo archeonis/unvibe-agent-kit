@@ -22,6 +22,17 @@ export const wrong = (n: bigint) => n + 2n;
 export function explode(): never { throw new RangeError("target failure"); }
 export function throwBare(): never { throw Object.create(null); }
 export function reject(code: string): never { throw { code }; }
+export function wrapped(code: string): never {
+  const cause = Object.assign(new Error("inner"), {code});
+  throw new Error("outer", {cause});
+}
+export function wrappedCollection(code: string): never {
+  const error = Object.assign(new Error("inner"), {code});
+  throw {causes: new Map([["inner", [error]]])};
+}
+export function unsupportedField(): never {
+  throw new Error("outer", {cause: Object.assign(new Error("inner"), {value: () => 1n})});
+}
 export function returnFunction() { return () => 1n; }
 export function throwFunction(): never { throw () => 1n; }
 export function timeout() { for (;;) {} }
@@ -33,7 +44,7 @@ export function infrastructure() { process.exit(1); }`;
   const files = {
     source: [{path: "entry.ts", digest: digest(source)}, {path: "dep.ts", digest: digest(dependency)}],
     output: [{path: "entry.mjs", digest: digest(out)}, {path: "dep.mjs", digest: digest(dep)}],
-    targets: Object.fromEntries(["sync", "asynchronous", "wrong", "explode", "throwBare", "reject", "returnFunction", "throwFunction", "timeout", "bad", "infrastructure"].map((target) => [target, "entry.mjs"])),
+    targets: Object.fromEntries(["sync", "asynchronous", "wrong", "explode", "throwBare", "reject", "wrapped", "wrappedCollection", "unsupportedField", "returnFunction", "throwFunction", "timeout", "bad", "infrastructure"].map((target) => [target, "entry.mjs"])),
   };
   const artifact = { locator: "entry.ts", revision: "example", contentDigest: nodeBuildDigest(files) };
   let replaceObserver = false, changeOutcome = false;
@@ -53,10 +64,11 @@ export function infrastructure() { process.exit(1); }`;
       assert.deepEqual(context.artifact, artifact);
       assert.ok(Object.hasOwn(files.targets, context.adapter.target));
       if (result.kind === "target-threw") {
-        if (context.adapter.target === "reject") {
-          const payload = (result.value as {payload?:{code?:unknown}}).payload;
-          assert.equal(typeof payload?.code,"string");
-          return recordPoint({code:payload.code});
+        if (["reject", "wrapped", "wrappedCollection"].includes(context.adapter.target)) {
+          const payload = result.value.payload as {code?: unknown; cause?: {payload: {code: unknown}}; causes?: Map<string, {payload: {code: unknown}}[]>};
+          const code = payload.code ?? payload.cause?.payload.code ?? payload.causes?.get("inner")?.[0]?.payload.code;
+          assert.equal(typeof code,"string");
+          return recordPoint({code});
         }
         const concrete = recordPoint({input, name: result.value.name, message: result.value.message});
         if (changeOutcome) Reflect.set(result,"kind","returned");
@@ -99,7 +111,17 @@ export function infrastructure() { process.exit(1); }`;
     assert.equal(rejected.kind,"target-threw");
     assert.deepEqual(rejected.concrete,recordPoint({code}));
   }
-  for (const [target,kind] of [["returnFunction","returned"],["throwFunction","target-threw"]] as const) {
+  for (const target of ["wrapped", "wrappedCollection"]) {
+    const capture = async (input: string) => (await runtime.acquire({artifact, adapter:{id:adapter.id,digest:adapter.digest,target}, inputs:[input]})).observations[0];
+    const overdrawn = await capture("OVERDRAWN"), unauthorized = await capture("UNAUTHORIZED");
+    assert.equal(overdrawn.kind,"target-threw");
+    assert.equal(unauthorized.kind,"target-threw");
+    assert.deepEqual(overdrawn.concrete,recordPoint({code:"OVERDRAWN"}));
+    assert.deepEqual(unauthorized.concrete,recordPoint({code:"UNAUTHORIZED"}));
+    assert.notEqual(overdrawn.rawDigest,unauthorized.rawDigest);
+    assert.deepEqual(await capture("OVERDRAWN"),overdrawn);
+  }
+  for (const [target,kind] of [["returnFunction","returned"],["throwFunction","target-threw"],["unsupportedField","target-threw"]] as const) {
     const observation = (await run(target)).observations[0];
     assert.equal(observation.kind,"execution-fault");
     assert.equal(observation.targetOutcome,kind);

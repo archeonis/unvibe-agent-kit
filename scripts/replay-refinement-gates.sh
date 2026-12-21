@@ -361,6 +361,7 @@ old_package_file src/workflow/obligations.ts
 old_package_file src/workflow/lock.ts
 old_package_file tests/check/refinement-evidence.test.ts
 npm run build:libraries
+node --test packages/check/tests/check/node-acquisition.test.ts
 node --experimental-test-module-mocks --test packages/check/tests/check/refinement-evidence.test.ts
 node --experimental-test-module-mocks --test --test-name-pattern 'artifact input identity|withdrawal-live' packages/check/tests/check/refinement-verification.test.ts
 node --test --test-name-pattern 'stale recursive premises|preserves supplied incomplete scope' packages/check/tests/check/refinement-registration.test.ts
