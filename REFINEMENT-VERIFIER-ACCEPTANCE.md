@@ -111,7 +111,7 @@ Reviewed candidate `a2fb16e`. Separate task self-review; independent interim rev
 
 The existing property tests exercised the shared host-point codec after extraction, including numbers, collections, records, maps and variants. Task 06 adds the property/model-based verifier adapters; no claim of completion for those adapters follows from these tests.
 
-## Task 06 — Property and model-based adapters (open)
+## Task 06 — Property and model-based adapters (accepted)
 
 Candidate `5a54a97`. `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, and `node --test packages/verification/tests/check/{generated-verifiers,property,model-based,verifier-examples,verifier-kernel}.test.ts` passed: 20 tests without skips.
 
@@ -136,7 +136,7 @@ Independent baseline `5167edf6-452b-4f7d-888a-c798f615985e` rejected `f612658`. 
 | T06-05 | Two same-process checks with an edited local `.cjs` helper and a separate `createRequire` case decline evidence as unsupported rather than reusing a cached implementation. |
 | T06-06 | The public withdrawal fixture records only admitted calls, verifies an empirical pass, checks the exact `(0,0)` counterexample and wrong result, then replays it. Unsupported quoted shape is inconclusive with zero implementation calls; the idle LTS has polls but no commands and is also `inconclusive/none`. |
 
-`npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `node --test packages/verification/tests/check/{generated-verifiers,property,model-based,verifier-examples,verifier-kernel,verifier-state,binding-plan}.test.ts` (65 passed, no skips), and `git diff --check` passed. The withdrawal fixture was also rerun after a test-only newline cleanup. These fixtures cover the declared local ESM fragment and the cited replay boundaries, not arbitrary package loaders, detached work, arbitrary driver fidelity or exhaustive conformance. Independent closure-only decision pending.
+`npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `node --test packages/verification/tests/check/{generated-verifiers,property,model-based,verifier-examples,verifier-kernel,verifier-state,binding-plan}.test.ts` (65 passed, no skips), and `git diff --check` passed. The withdrawal fixture was also rerun after a test-only newline cleanup. These fixtures cover the declared local ESM fragment and the cited replay boundaries, not arbitrary package loaders, detached work, arbitrary driver fidelity or exhaustive conformance. Independent closure review `f32c75d5-7116-488a-bb02-799202b55359` approved `5aa77ca` with evidence `d98c0b8` and closed T06-01 through T06-06. The reviewer inspected the changed files and acceptance record without independently executing the checks.
 
 ## Task 07 — ArchUnitTS adapter support for .uv claims (open)
 
