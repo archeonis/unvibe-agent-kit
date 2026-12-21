@@ -32,16 +32,23 @@ test("withdrawal-live, complete-coverage and provider-unavailable", async (t) =>
   t.after(() => rm(root, {recursive: true, force: true}));
   const ts = `export async function withdraw(balance: bigint, amount: bigint): Promise<bigint> { return balance-amount; }
 export function mixed(balance: bigint, amount: bigint): bigint { if (amount === 2n) process.exit(1); return balance+amount; }
+export function wrong(balance: bigint, amount: bigint): bigint { return balance+amount; }
 export function partitioned(balance: bigint, amount: bigint): bigint { return amount === 3n ? balance+amount : balance-amount; }
 export function throws(): never { throw new RangeError("withdrawal rejected"); }`;
   const js = stripTypeScriptTypes(ts);
   await writeFile(join(root, "withdraw.ts"), ts); await writeFile(join(root, "withdraw.mjs"), js);
   const files = { source: [{path: "withdraw.ts", digest: hash(ts)}], output: [{path: "withdraw.mjs", digest: hash(js)}],
-    targets: {withdraw: "withdraw.mjs", mixed: "withdraw.mjs", partitioned: "withdraw.mjs", throws: "withdraw.mjs"} };
+    targets: {withdraw: "withdraw.mjs", mixed: "withdraw.mjs", wrong: "withdraw.mjs", partitioned: "withdraw.mjs", throws: "withdraw.mjs"} };
   const artifact = { locator: "withdraw.ts", revision: "test", contentDigest: nodeBuildDigest(files) };
+  let replaceObserver = false;
   const adapter: NodeObservationAdapter = {
     id: "withdrawal", digest: "withdrawal-fixture", arguments(input) {
       assert.ok(input instanceof RecordPoint);
+      if (replaceObserver) {
+        const {balance, amount} = input.fields;
+        assert.equal(typeof balance,"bigint"); assert.equal(typeof amount,"bigint");
+        Reflect.set(this,"observe",() => recordPoint({...input.fields,result:balance-amount}));
+      }
       return [input.fields.balance, input.fields.amount];
     },
     observe(input, result) {
@@ -58,7 +65,7 @@ export function throws(): never { throw new RangeError("withdrawal rejected"); }
   const omit = { ...adapter, id: "omit", observe() { throw new Error("encoding failed"); } };
   const adapterRef = (target: string, a = adapter) => ({id: a.id, digest: a.digest, target});
   const policy: VerificationPolicy = {digest: "fixture-policy", verifierId: "fixture", verifierDigest: "evaluator", allowScopedProof: true,
-    acceptedArtifactAdapters: [adapterRef("withdraw"), adapterRef("mixed"), adapterRef("partitioned"), adapterRef("throws"), adapterRef("withdraw", omit), adapterRef("withdraw", operationAdapter)], requiredCoverage: "complete"};
+    acceptedArtifactAdapters: [adapterRef("withdraw"), adapterRef("mixed"), adapterRef("wrong"), adapterRef("partitioned"), adapterRef("throws"), adapterRef("withdraw", omit), adapterRef("withdraw", operationAdapter)], requiredCoverage: "complete"};
   const input = (amount: bigint) => recordPoint({balance: 8n, amount});
   const inputs = [input(1n), input(2n)];
   const scope = { carrier: setPoint(inputs), provenance: "fixture argument domain" };
@@ -111,6 +118,12 @@ end module` }], resolver: {
   assert.deepEqual(wrong.counterexample, recordPoint({...inputs[0].fields, result: 9n}));
   assert.equal(wrong.coverage.missing.length, 1);
   assert.equal(wrong.coverage.attempted.length, 2);
+  const wrongTarget = register("wrong"), completeWrong = {plan:complete(inputs),policy};
+  const baselineWrong = await uv.verify(wrongTarget,completeWrong);
+  assert.equal(baselineWrong.status,"refuted");
+  replaceObserver = true;
+  try { assert.deepEqual(await uv.verify(wrongTarget,completeWrong),baselineWrong); }
+  finally { replaceObserver = false; }
   assert.equal((await uv.verify(mixed, {plan: sample([inputs[1]]), policy})).status, "execution-fault");
   assert.equal((await uv.verify(throws, {plan: sample(inputs), policy})).status, "refuted");
   assert.equal((await uv.verify(absent, {plan: complete(inputs), policy})).status, "execution-fault");

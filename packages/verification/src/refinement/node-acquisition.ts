@@ -126,9 +126,12 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
   }
   const adapters = new Map<string, NodeObservationAdapter>();
   for (const adapter of settings.adapters) {
-    const key = adapterKey(adapter);
-    if (!adapter.id || !adapter.digest || adapters.has(key)) artifactError("Missing or duplicate trusted adapter identity");
-    adapters.set(key, {...adapter});
+    // Both callbacks see the same registered receiver, but neither can replace
+    // the other callback or change the identity bound to its receipts.
+    const pinned = Object.freeze({...adapter});
+    const key = adapterKey(pinned);
+    if (!pinned.id || !pinned.digest || adapters.has(key)) artifactError("Missing or duplicate trusted adapter identity");
+    adapters.set(key, pinned);
   }
   async function fingerprint(artifact: ArtifactRef): Promise<{ identity: string; pinned: boolean }> {
     const build = builds.get(artifact.locator);
@@ -150,7 +153,7 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
       return states.every(([path, observed]) => observed === expected.get(path));
     };
     return {
-      identity: digest(JSON.stringify([artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
+      identity: digest(JSON.stringify(["unvibe-node-acquisition-v2", artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
         build.artifact.contentDigest, process.version, source, output])),
       // Match against the manifest using the very reads that produced identity.
       pinned: artifact.revision === build.artifact.revision && artifact.contentDigest === build.artifact.contentDigest &&

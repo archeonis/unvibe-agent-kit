@@ -32,12 +32,17 @@ export function infrastructure() { process.exit(1); }`;
     targets: Object.fromEntries(["sync", "asynchronous", "wrong", "explode", "timeout", "bad", "infrastructure"].map((target) => [target, "entry.mjs"])),
   };
   const artifact = { locator: "entry.ts", revision: "example", contentDigest: nodeBuildDigest(files) };
+  let replaceObserver = false;
+  const replacementAttempts: boolean[] = [];
   const adapter: NodeObservationAdapter = {
     id: "fixture", digest: "trusted-adapter-fixture", arguments(input, context) {
       assert.deepEqual(context.artifact, artifact);
       assert.equal(context.adapter.id, "fixture");
       assert.ok(Object.isFrozen(context) && Object.isFrozen(context.artifact) && Object.isFrozen(context.adapter));
       assert.deepEqual(Object.keys(context).sort(), ["adapter", "artifact"]);
+      if (replaceObserver && typeof input === "bigint") {
+        replacementAttempts.push(Reflect.set(this,"observe",() => input - 2n));
+      }
       return [input];
     },
     observe(input, result, context) {
@@ -51,6 +56,10 @@ export function infrastructure() { process.exit(1); }`;
   const config = { mode: "trusted-local", builds: [{root, artifact, ...files}], adapters: [adapter] } as const;
   const runtime = createNodeAcquisition(config);
   const run = (target: string, input = 10n, timeoutMs = 1000) => runtime.acquire({ artifact, adapter: { id: adapter.id, digest: adapter.digest, target }, inputs: [input], timeoutMs });
+  const baselineWrong = (await run("wrong")).observations[0];
+  replaceObserver = true;
+  assert.deepEqual((await run("wrong")).observations[0],baselineWrong);
+  assert.deepEqual(replacementAttempts,[false]);
   await fc.assert(fc.asyncProperty(fc.bigInt({min: -99n, max: 99n}), async (input) => {
     for (const target of ["sync", "asynchronous", "wrong"]) {
       const { observations: [observed] } = await run(target, input);
@@ -59,6 +68,7 @@ export function infrastructure() { process.exit(1); }`;
       assert.match(observed.receipt, /^unvibe-node-receipt-v1:[0-9a-f]{64}$/);
     }
   }), {numRuns: 5});
+  replaceObserver = false;
   const first = (await run("sync")).observations[0], second = (await run("sync")).observations[0];
   assert.ok("receipt" in first && "receipt" in second);
   assert.equal(first.receipt, second.receipt);
