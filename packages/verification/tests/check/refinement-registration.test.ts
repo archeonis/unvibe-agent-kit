@@ -31,6 +31,13 @@ module M requires Refinement.* Operation.* end requires
   type CarrierWitness(n:Int) = record abstract:if n in Members(Int) then Left else WrongLeft,concrete:Right,H:M.Record.H,G:M.Record.G end record end type
   type QuotedPartial(n:Int) = El(if n in Members(Int) then Quote(Record) else
     Quote(record abstract:Left,concrete:Right,H:set[],G:M.Record.G end record)) end type
+  type IndexedRecord(n:Int) = [PartialRecord(n)][0] end type
+  type ConcatenatedRecord(n:Int) = ([Record] ++ [PartialRecord(n)])[1] end type
+  type KeyedRecord(n:Int) = let cases=map "fixed"->PartialRecord(n),"other"->Record end map in cases["fixed"] end type
+  type DeepPartial(n:Int) = record
+    abstract:record domain:set[1],outcomes:if n in Members(Int) then M.Left.outcomes else set[] end record,
+    concrete:Right,H:M.Record.H,G:M.Record.G end record end type
+  type PartialWrongEndpoint(n:Int) = record domain:set[9],outcomes:if n in Members(Int) then M.WrongLeft.outcomes else set[] end record end type
   type ReversedPartialH(n:Int) = record abstract:Left,concrete:Right,H:set[record first:3,second:1 end record],
     G:if n in Members(Int) then M.Record.G else set[] end record end type
 end module` };
@@ -133,10 +140,16 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   assert.equal(uv.instantiate(carrierDependent,[],{carrier:setPoint([1n])}).args.length,5);
   const partial = (id: string, witness: string, endpoint: string) => uv.refinement({id,abstract:{kind:"model",descriptor:ref(endpoint)},concrete,
     claim:{...claim,arguments:[...claim.arguments.slice(0,4),{kind:"model-point",descriptor:ref(witness,[1n])}]},evidenceSlots:[]});
-  for (const witness of ["PartialRecord", "PartialCall", "JoinedRecord", "NestedAlias", "QuotedPartial"]) {
+  for (const witness of ["PartialRecord", "PartialCall", "JoinedRecord", "NestedAlias", "QuotedPartial", "IndexedRecord", "ConcatenatedRecord", "KeyedRecord", "DeepPartial"]) {
     assert.throws(() => partial(`wrong-${witness}`,witness,"WrongLeft"), {status:"invalid", code:"correspondence"});
   }
   assert.throws(() => partial("non-point-endpoint","PartialRecord","A"), {status:"invalid", code:"shape"});
+  assert.throws(() => uv.refinement({id:"two-partial-endpoints",abstract:{kind:"model",descriptor:ref("PartialWrongEndpoint",[1n])},concrete,
+    claim:{...claim,arguments:[...claim.arguments.slice(0,4),{kind:"model-point",descriptor:ref("DeepPartial",[1n])}]},evidenceSlots:[]}),
+  {status:"invalid", code:"correspondence"});
+  const deepMatch = partial("deep-match","DeepPartial","Left");
+  assert.ok(deepMatch.obligations.some(({kind,endpoint})=>kind==="endpoint-correspondence" && endpoint==="abstract"));
+  assert.equal(uv.instantiate(deepMatch,[],{carrier:setPoint([1n])}).args.length,5);
   assert.throws(() => partial("reversed-h","ReversedPartialH","Left"), {status:"invalid", code:"correspondence", message:/witness H/});
   const partialMatch = partial("partial-match","PartialRecord","Left");
   assert.ok(partialMatch.obligations.some(({kind})=>kind==="claim-admission"));
