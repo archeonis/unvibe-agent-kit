@@ -70,18 +70,19 @@ export function identifyScope(scope: EvaluationScope): ScopeEvidence {
 }
 export type AnnotationPrerequisite = Readonly<{ declarationId: string; specificationRevision: string; arguments: readonly string[]; kind: "point" }>;
 export type EvaluationOptions = Readonly<{ onAcceptedPrerequisite?: (premise: AnnotationPrerequisite) => void }>;
+function linkedSourceIdentity(file: Specification["files"][number]) {
+  return [file.path, file.sourceDigest ?? file.ast, file.imports.map(({file}) => file)] as const;
+}
 function specificationRevision(spec: Specification): string {
   const files = [...spec.files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-  return `unvibe-prerequisite-spec-v1:${createHash("sha256").update(JSON.stringify(files.map((file) =>
-    [file.path, file.sourceDigest ?? file.sourceText ?? file.ast, file.imports.map(({file}) => file)]))).digest("hex")}`;
+  return `unvibe-prerequisite-spec-v1:${createHash("sha256").update(JSON.stringify(files.map(linkedSourceIdentity))).digest("hex")}`;
 }
 function hasChangedSharedSource(origin: Specification, selected: Specification): boolean {
   const originals = new Map(origin.files.map((file) => [file.path, file]));
   return selected.files.some((file) => {
     const earlier = originals.get(file.path);
-    if (!earlier) return false;
-    if (earlier.sourceDigest !== undefined && file.sourceDigest !== undefined) return earlier.sourceDigest !== file.sourceDigest;
-    return JSON.stringify(earlier.ast) !== JSON.stringify(file.ast);
+    // The same source bytes can link to different code after a resolver change.
+    return earlier !== undefined && JSON.stringify(linkedSourceIdentity(earlier)) !== JSON.stringify(linkedSourceIdentity(file));
   });
 }
 let prerequisiteObserver: EvaluationOptions["onAcceptedPrerequisite"];

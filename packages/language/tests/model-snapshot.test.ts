@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { loadModel, resolveModelDescriptor } from "@archeonis/unvibe-language";
+import { compileDeclaration, loadModel, resolveModelDescriptor, setPoint, unit, variantPoint, verifySelection } from "@archeonis/unvibe-language";
 
 const main = { id: "main.uv", text: `import Support.*
 module Main requires Support.Base end requires
@@ -60,4 +60,41 @@ test("formation-only-load and explicit resolver failures", async () => {
     resolver: { ...unavailable, byPath: async (from, path) => { calls.push(`${from}:${path}`); return support; } } });
   assert.equal(resolved.status, "loaded");
   assert.deepEqual(calls, ["main.uv:./support.uv"]);
+});
+
+test("retargeting a resolved import invalidates captured annotation prerequisites", async () => {
+  const root = {id:"main.uv",text:`import Support.*
+    module M requires Support.Capture end requires
+      type Identity(q:U₀,i:El(q)):point El(q)=i end type
+    end module`};
+  const load = (id: string, name: string, base: number) => loadModel({roots:[root],resolver:{
+    byPath:async()=>undefined,
+    byModule:async(module)=>module === "Support" ? [{id,text:`module Support provides Capture end provides
+      type Chain=recursive X . sum End:Unit, Next:X end sum end type
+      type ${name}(n:Chain):point Restricted(Int,i=>i>0) = match n
+        case End then ${base} end case case Next(tail) then 1+${name}(tail) end case end match end type
+      type Capture(n:Chain)=Quote(Restricted(Int,i=>i=${name}(n))) end type
+    end module`}] : [],
+  }});
+  const original = await load("old/support.uv","Count",1), revised = await load("new/support.uv","NewCount",0);
+  assert.equal(original.status,"loaded");
+  assert.equal(revised.status,"loaded");
+  const scope = {carrier:setPoint([1n,2n])};
+  const chain = variantPoint("Next",variantPoint("End",unit));
+  const quote = (model: typeof original.model) => {
+    const result = resolveModelDescriptor(model,{model:model.digest,symbol:{module:"Support",name:"Capture"},arguments:[chain]},scope).point();
+    assert.equal(result.kind,"point");
+    return result.value;
+  };
+  const old = quote(original.model), fresh = quote(revised.model);
+  const select = (model: typeof original.model, code: typeof old, value: bigint) =>
+    verifySelection(model.specification,{target:"M.Identity",judgment:"point-contract",args:[code,value],scope});
+  assert.equal(select(original.model,old,2n).status,"verified");
+  assert.equal(select(revised.model,fresh,1n).status,"incomplete");
+  const stale = select(revised.model,old,2n);
+  assert.equal(stale.status,"incomplete");
+  assert.match(stale.diagnostic?.reason ?? "",/Stale point annotation prerequisite/);
+  const identity = compileDeclaration(revised.model.specification, '["M","Identity"]', undefined, scope);
+  assert.equal(identity.kind,"formed");
+  assert.equal(identity.verifyAnnotation([old,2n]).kind,"incomplete");
 });
