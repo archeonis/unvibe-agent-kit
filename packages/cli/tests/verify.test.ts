@@ -64,7 +64,7 @@ const exec=(name)=>source('../src/ledger.ts',{kind:'executable',export:name});
 const driver=(factory)=>({reset:()=>factory(),execute:(real,{input})=>({output:real(input)})});
 const marker = async()=> (await import('node:fs/promises')).appendFile('judge.calls','x');
 export default {
-  inc:refinement(claim('Inc'),exec('inc'),{verifiers:{examples:examples([[2n]]),property:properties({runs:3,seed:10,inputs:['src/domain/value.ts']})}}),
+  inc:refinement(claim('Inc'),exec('inc'),{verifiers:{examples:examples([[2n]],{inputs:['src/domain/value.ts']}),property:properties({runs:3,seed:10,inputs:['src/domain/value.ts']})}}),
   model:refinement(claim('Protocol'),exec('make'),{verifiers:{model:modelBased(driver,{runs:3,seed:10,maxSteps:3,inputs:['src/domain/value.ts']})}}),
   architecture:refinement(claim('Architecture'),source('../src/**/*.ts'),{verifiers:{graph:archunit()}}),
   lint:refinement(claim('Lint'),source('../src/ledger.ts'),{verifiers:{lint:oxlint({executable:${JSON.stringify(oxlint)}})}}),
@@ -128,4 +128,75 @@ export default {empty:specificationObligation(declare()), invalid:bind(()=>({ver
     const result=json(1,"--obligation",key!).obligations[0];
     assert.equal(result.assessment,"open"); assert.equal(result.checks[0]?.result.verdict,verdict);
   }
+});
+
+test("T11-01–04: example dependencies, JSON logs and independent selection",async(t)=>{
+  const root=await mkdtemp(join(tmpdir(),"uv-cli-selection-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const cwd=join(root,"outside-project"), project=join(root,"project");
+  await mkdir(cwd); await mkdir(project); await mkdir(join(project,"refinements"));
+  const put=(name:string,text:string)=>writeFile(join(project,name),text);
+  await put("main.uv",`module Demo type Inc(n:Int):point Int = n+1 end type end module`);
+  await put("helper.ts","export const amount=1n;");
+  await put("entry.ts",`import {amount} from './helper.ts'; export function inc(n:bigint){console.log('example executed');return n+amount;}`);
+  const imports=`import {refinement,source,specification,specificationObligation,semanticVerifier} from ${api()};
+    const claim=specification('../main.uv').claim('Demo.Inc');`;
+  const first="refinements/first.refinement.ts", second="refinements/second.refinement.mts", fault="refinements/fault.refinement.ts";
+  await put(first,`${imports} import {examples} from ${api('/examples')}; console.log('binding loaded');
+    const example=refinement(claim,source('../entry.ts',{kind:'executable',export:'inc'}),{verifiers:{run:examples([[2n]],{inputs:['helper.ts']})}});
+    export default {duplicate:example,example};`);
+  await put(second,`${imports} const base=semanticVerifier({judgment:'point-contract',args:[2n]});
+    const logical=specificationObligation(claim,{verifiers:{run:{...base,verify(request){console.log('logical executed');return base.verify(request);}}}});
+    export default {duplicate:logical,logical};`);
+  await put(fault,`${imports} export default {fault:specificationObligation(claim,{verifiers:{run:{
+    descriptor:{id:'fixture',version:'1',inputs:[],capabilities:[{target:'specification',bases:['selected-specification']}]},
+    snapshotInputs(){console.log('fault snapshot');throw Error('optional report unavailable');},
+    verify(){console.log('fault verifier');throw Error('unexpected dispatch');}}}})};`);
+  const lock=join(project,"unvibe-verification.lock.json");
+  const bindings=["--binding",first,"--binding",second];
+  function invoke(code:number,...args:string[]) {
+    const {status,stdout,stderr,error}=spawnSync(process.execPath,[cli,"verify","--root",project,"--json",...args],{cwd,encoding:"utf8",timeout:15000});
+    assert.ifError(error); assert.equal(status,code,stdout+stderr);
+    return {report:JSON.parse(stdout),stderr};
+  }
+  const inventory=invoke(0,...bindings,"--list");
+  assert.deepEqual(inventory.report.obligations.map((o)=>o.key),["duplicate","example","duplicate","logical"]);
+  assert.match(inventory.stderr,/binding loaded/); assert.doesNotMatch(inventory.stderr,/executed/);
+  const selected=["--obligation","example","--obligation","logical","--obligation","example"];
+  const filtered=invoke(0,"--list",...selected);
+  assert.deepEqual(filtered.report.obligations.map((o)=>o.key),["example","logical"]);
+  assert.doesNotMatch(filtered.stderr,/fault snapshot|fault verifier|executed/);
+  await assert.rejects(stat(lock),{code:"ENOENT"});
+  const executed=invoke(0,...bindings,...selected);
+  assert.equal(executed.report.status,"accepted");
+  assert.equal(executed.stderr.match(/example executed/g)?.length,1);
+  assert.equal(executed.stderr.match(/logical executed/g)?.length,1);
+  const independent=invoke(0,...selected);
+  assert.equal(independent.report.status,"accepted");
+  assert.doesNotMatch(independent.stderr,/fault snapshot|fault verifier/);
+  const saved=await readFile(lock);
+  const ids=executed.report.obligations.flatMap((o)=>o.checks.map((c)=>c.id)).sort();
+  assert.deepEqual(Object.keys(JSON.parse(saved.toString()).records).sort(),ids);
+  for(const args of [["--binding",first,"--binding",`./${first}`],[...bindings,"--obligation","duplicate"],
+    [...bindings,"--obligation","missing"],["--obligation","fault"],["--list","--obligation","fault"]]) {
+    const error=invoke(1,...args);
+    assert.equal(error.report.status,"error");
+    assert.doesNotMatch(error.stderr,/fault verifier|example executed|logical executed/);
+    await assert.deepEqual(await readFile(lock),saved);
+  }
+  await put("helper.ts","export const amount=2n;");
+  const stale=invoke(0,"--list","--obligation","example").report.obligations[0];
+  assert.equal(stale.assessment,"open"); assert.equal(stale.checks[0].freshness,"stale");
+  assert.deepEqual(await readFile(lock),saved);
+  const failed=invoke(1,"--obligation","example");
+  const result=failed.report.obligations[0].checks[0].result;
+  assert.match(failed.stderr,/example executed/);
+  assert.deepEqual([result.verdict,result.basis],["refuted","empirical"]);
+  const point=(n:string)=>JSON.stringify(["unvibe-point-v1",["int",n]]);
+  assert.deepEqual([result.detail.expected,result.detail.actual],[point("3"),point("4")]);
+  assert.deepEqual(JSON.parse(await readFile(lock,"utf8")).records[stale.checks[0].id].result,result);
+  const exact=inventory.report.obligations.find((o)=>o.file === second && o.key === "duplicate").id;
+  const disambiguated=invoke(0,...bindings,"--obligation",exact);
+  assert.deepEqual(disambiguated.report.obligations.map((o)=>o.id),[exact]);
+  assert.doesNotMatch(disambiguated.stderr,/example executed/);
 });

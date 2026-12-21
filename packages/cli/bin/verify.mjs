@@ -10,14 +10,17 @@ export async function verify(args) {
     binding: { type: "string", multiple: true }, obligation: { type: "string", multiple: true },
   } });
   if (values.entry === undefined && values.request === undefined) {
+    const write = process.stdout.write;
+    const output = (report) => write.call(process.stdout,JSON.stringify(report)+"\n");
+    if (values.json) process.stdout.write = process.stderr.write.bind(process.stderr);
     try {
       if (values["module-source"]) throw new Error("--module-source requires explicit semantic verification mode");
-      await verifyBindings(values);
+      await verifyBindings(values,output);
     } catch (error) {
       if (!values.json) throw error;
-      console.log(JSON.stringify({mode:"bindings",status:"error",reason:error instanceof Error ? error.message : String(error)}));
+      output({mode:"bindings",status:"error",reason:error instanceof Error ? error.message : String(error)});
       process.exitCode = 1;
-    }
+    } finally { if (values.json) process.stdout.write = write; }
     return;
   }
   if (values.list || values.binding || values.obligation) throw new Error("Binding workflow options cannot be combined with --entry or --request");
@@ -53,7 +56,7 @@ export async function verify(args) {
   if (result.status !== "verified") process.exitCode = 1;
 }
 
-async function verifyBindings(values) {
+async function verifyBindings(values,output) {
   const { assessObligation, buildVerificationPlan, executeVerificationPlan, readVerificationState } = await import("@archeonis/unvibe-verification");
   const options = {projectRoot:values.root,bindingFiles:values.binding};
   function select(plan) {
@@ -72,7 +75,7 @@ async function verifyBindings(values) {
   const ids = (obligations) => JSON.stringify(obligations.map(({id,verifiers})=>[id,verifiers.map(({id,required,requireBasis})=>[id,required,requireBasis])]));
   const selectedIds = ids(selection);
   let reportPlan = selection, preparedPlan = initial;
-  const rows = values.list ? await readVerificationState(initial) : await executeVerificationPlan({
+  const rows = values.list ? await readVerificationState({...initial,obligations:selection}) : await executeVerificationPlan({
     checkIds:selection.flatMap(({verifiers})=>verifiers.map(({id})=>id)),
     async plan() {
       const next = preparedPlan ?? await buildVerificationPlan(options);
@@ -80,7 +83,7 @@ async function verifyBindings(values) {
       const selected = select(next);
       if (ids(selected) !== selectedIds) throw new Error("Obligation selection changed during verification");
       reportPlan = selected;
-      return next;
+      return {...next,obligations:selected};
     },
   });
   const byId = new Map(rows.map((row)=>[row.id,row]));
@@ -91,7 +94,7 @@ async function verifyBindings(values) {
       assessment:assessObligation(obligation,current),checks:verifiers.map(({id,key,required,requireBasis})=>({key,required,requireBasis,...byId.get(id)}))};
   });
   const status = obligations.length && obligations.every(({assessment})=>assessment === "accepted") ? "accepted" : "unmet";
-  if (values.json) console.log(JSON.stringify({mode:"bindings",status,obligations}));
+  if (values.json) output({mode:"bindings",status,obligations});
   else {
     if (!obligations.length) console.log("No verification obligations found.");
     for (const {key,id,kind,assessment,checks} of obligations) {
