@@ -2,14 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
-import type { PlannedObligation, PlannedVerifier, VerificationPlanInventory } from "./binding-plan.ts";
+import { expandSubjectFiles, resolveSubjectExport, type PlannedObligation, type PlannedVerifier, type VerificationPlanInventory } from "./binding-plan.ts";
+import { isVerificationOutput as output, verificationStateFile, verificationWriteMutex as mutexName, verificationTempPrefix as tempPrefix } from "./verification-output.ts";
 import { describeVerifier, identifyVerifier, evidenceBases, runVerifier, snapshotEvidenceData, type VerifierResult } from "./verifier-kernel.ts";
 
-export const verificationStateFile = "unvibe-verification.lock.json";
-const mutexName = `.${verificationStateFile}.write`;
+export { verificationStateFile } from "./verification-output.ts";
 const format = "unvibe-verification-v1";
-const tempPrefix = ".unvibe-verification-tmp-";
-const output = (path:string) => [verificationStateFile,mutexName,"proof-obligations.lock"].includes(path.split("/")[0]) || path.startsWith(tempPrefix);
 const fingerprint = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 const digestPattern = /^[0-9a-f]{64}$/u;
@@ -98,14 +96,20 @@ async function prepare(plan:VerificationPlanInventory): Promise<Prepared[]> {
     const inputs = expandTrackedPaths(root,descriptor.inputs,true,output,(pattern)=>unmatched.push(pattern));
     const files = await Promise.all([...new Set([...(obligation.subject?.files ?? []),...(obligation.bindingInputs ?? []).map(([path])=>path),...inputs])].sort().map(file));
     const sources = await Promise.all(obligation.claim.model.sources.map(async ({id,text})=>({actual:await file(id),expected:fingerprint(text)})));
+    const lookups = await Promise.all((obligation.claim.lookups ?? []).map(async ([requested,expected])=>({actual:await file(requested),expected})));
+    const subject = obligation.subject;
+    const currentSubject = !subject ? undefined : await (subject.kind === "source"
+      ? expandSubjectFiles(root,subject.path).then((files)=>({file:subject.path,files}))
+      : resolveSubjectExport(root,subject.requested ?? subject.path,subject.export,subject.kind !== "declaration")).catch(()=>undefined);
     const binding = await file(obligation.file);
     const ready = !!binding[2] && (!obligation.bindingDigest || binding[2] === obligation.bindingDigest) &&
+      currentSubject?.file === subject?.path && JSON.stringify(currentSubject?.files) === JSON.stringify(subject?.files) && lookups.every(({actual,expected})=>actual[1] === expected) &&
       sources.every(({actual,expected})=>actual[2] === expected) && !unmatched.length && files.every(([, ,digest])=>digest !== null) &&
       (obligation.bindingInputs ?? []).every(([path,digest])=>files.some(([name,,actual])=>name === path && actual === digest));
     const identity = identifyVerifier(check.verifier);
     return {obligation,check,ready,descriptor:identity,fingerprint:fingerprint(JSON.stringify([format,check.id,obligation.kind,
       obligation.claim.model.digest,obligation.claim.entry,obligation.claim.declarationId,obligation.subject ?? null,
-      check.required,check.requireBasis ?? null,identity,files,sources.map(({actual})=>actual),unmatched]))};
+      check.required,check.requireBasis ?? null,identity,binding,files,sources.map(({actual})=>actual),lookups.map(({actual})=>actual),currentSubject ?? null,unmatched]))};
   })));
 }
 function view(prepared:readonly Prepared[], records:ReadonlyMap<string,StateRecord>): VerificationCheckState[] {

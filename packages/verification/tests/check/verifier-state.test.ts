@@ -135,21 +135,22 @@ test("deleting support input stales only its check and overlapping globs ignore 
   await assert.rejects(executeVerificationPlan({plan,checkIds:[initial[0].id]}),/unavailable/);
 });
 
-test("binding imports refresh and an adjacent verifier stays current after a settings-only edit",async(t)=>{
+test("binding imports refresh and shared executable edits invalidate their old evidence",async(t)=>{
   const f = await fixture(t);
   const api = import.meta.resolve("@archeonis/unvibe-verification");
   const path = "refinements/a.refinement.ts";
   const binding = (setting:number)=>`import {refinement,specification,source} from ${JSON.stringify(api)};
     import { verify } from "../helper.mts";
     const a = {descriptor:{id:"fixture-a",version:"1",capabilities:[{target:"executable",bases:["empirical"]}],inputs:["helper.mts"],settings:${setting}},verify};
-    const b = {descriptor:{id:"fixture-b",version:"1",capabilities:[{target:"executable",bases:["empirical"]}],inputs:[]},verify(){return {verdict:"passed",basis:"empirical"};}};
+    const b = {descriptor:{id:"fixture-b",version:"1",capabilities:[{target:"executable",bases:["empirical"]}],inputs:[]},result(){return {verdict:"passed",basis:"empirical"};},verify(){return this.result();}};
     export default {combined:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts",{kind:"executable",export:"run"}),{verifiers:{a,b}})};`;
   const helper = (verdict:string)=>f.put("helper.mts",`export function verify(){ return {verdict:${JSON.stringify(verdict)},basis:"empirical"}; }`);
   await helper("passed"); await f.put(path,binding(1));
   const plan = ()=>buildVerificationPlan({projectRoot:f.root,bindingFiles:[path]});
   await executeVerificationPlan({plan});
-  await f.put(path,binding(2));
-  assert.deepEqual((await readVerificationState(await plan())).map(({freshness})=>freshness),["stale","current"]);
+  await f.put(path,binding(1).replace('result(){return {verdict:"passed"','result(){return {verdict:"refuted"'));
+  assert.deepEqual((await readVerificationState(await plan())).map(({freshness})=>freshness),["stale","stale"]);
+  assert.equal((await executeVerificationPlan({plan}))[1].result?.verdict,"refuted");
   await helper("refuted");
   const [a] = await executeVerificationPlan({plan});
   assert.equal(a.result?.verdict,"refuted");
@@ -157,6 +158,30 @@ test("binding imports refresh and an adjacent verifier stays current after a set
   const [stale] = await readVerificationState(await plan());
   assert.equal(stale.freshness,"stale");
   assert.equal(stale.result?.verdict,"refuted");
+});
+
+test("retargeted specification import and newly matched subject prevent writes from a reused plan",async(t)=>{
+  const f = await fixture(t);
+  await f.put("new-domain.uv","module Domain type Value = String end type end module");
+  const alias = join(f.root,"alias.uv");
+  await symlink("a-domain.uv",alias);
+  await f.put("a.uv",`import "./alias.uv"\nmodule Demo type Claim:point Int = 1 end type end module`);
+  const build = () => buildVerificationPlan({projectRoot:f.root,bindingFiles:["refinements/a.refinement.ts"],loadBindings:async()=>({
+    a:refinement(specification("../a.uv").claim("Demo.Claim"),source("../*.json"),{verifiers:{run:{descriptor:{id:"fixture",version:"1",inputs:[],capabilities:[{target:"source",bases:["static"]}]},
+      async verify(){await effect();return {verdict:"passed",basis:"static"};}}}}),
+  })});
+  let effect:()=>Promise<unknown> = async()=>{};
+  await executeVerificationPlan({plan:build});
+  const saved = await readFile(f.path,"utf8"), reused = await build();
+  assert.equal((await readVerificationState(reused))[0].freshness,"current","own state is excluded from a broad subject glob");
+  effect = async()=>{await rm(alias);await symlink("new-domain.uv",alias);};
+  await assert.rejects(executeVerificationPlan({plan:async()=>reused}),/changed during verification/);
+  assert.equal(await readFile(f.path,"utf8"),saved);
+  assert.equal((await readVerificationState(reused))[0].freshness,"stale");
+  await rm(alias); await symlink("a-domain.uv",alias);
+  effect = ()=>f.put("new.json","{}");
+  await assert.rejects(executeVerificationPlan({plan:async()=>reused}),/changed during verification/);
+  assert.equal(await readFile(f.path,"utf8"),saved);
 });
 
 test("tracked input symlink outside the project is rejected before verifier execution",async(t)=>{

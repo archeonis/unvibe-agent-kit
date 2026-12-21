@@ -28,6 +28,8 @@ export type LoadOptions = Readonly<{
   alternate?: { replaces: string; file: string };
   /** Trace attempted inputs, including the remaining imports of a readable file after one import fails. */
   onFile?: (path: string) => void | Promise<void>;
+  /** Observe the canonical identity selected for each filesystem lookup. */
+  onResolvedFile?: (requested: string, canonical: string) => void | Promise<void>;
 }>;
 
 type LoadFailure = { error: unknown };
@@ -39,7 +41,7 @@ function preferSyntaxFailure(first: LoadFailure | undefined, error: unknown): Lo
 }
 
 /** Load canonical source and resolve its declarations and module contracts. */
-export async function loadSpecification({ projectRoot, specification, moduleSources, alternate, onFile }: LoadOptions): Promise<Specification> {
+export async function loadSpecification({ projectRoot, specification, moduleSources, alternate, onFile, onResolvedFile }: LoadOptions): Promise<Specification> {
   const roots = typeof specification === "string" ? [specification] : specification;
   const entrySpan = atStart(roots[0] ?? ".");
   if (!roots.length) throw new SpecificationError("Expected at least one specification entry", entrySpan);
@@ -79,6 +81,7 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
     await onFile?.(requestedPath);
     const { absolute, path } = await canonical(requested, span);
     if (path !== requestedPath) await onFile?.(path);
+    await onResolvedFile?.(requestedPath,path);
     return { id: path, async text() {
       try { return await readFile(replacement?.replaces === path ? replacement.file : absolute, "utf8"); }
       catch (error) { throw new SpecificationError(`Cannot read specification ${JSON.stringify(path)}`, span, { cause: error }); }
