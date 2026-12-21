@@ -38,15 +38,16 @@ function validRecord(raw:unknown): raw is StateRecord {
 }
 async function readState(root:string): Promise<{text:string|undefined; records:Map<string,StateRecord>}> {
   const path = resolve(root,verificationStateFile);
-  let text:string;
+  let bytes:Buffer;
   try {
     if (!(await lstat(path)).isFile()) throw new TypeError("Verification state must be a regular file");
-    text = await readFile(path,"utf8");
+    bytes = await readFile(path);
   } catch(error) {
     if (missing(error)) return {text:undefined,records:new Map()};
     throw error;
   }
   try {
+    const text = new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes);
     const data:unknown = JSON.parse(text);
     if (!plain(data) || Object.keys(data).length !== 3 || data.format !== format ||
       typeof data.revision !== "string" || !/^[0-9a-f-]{36}$/u.test(data.revision) || !plain(data.records)) throw new TypeError();
