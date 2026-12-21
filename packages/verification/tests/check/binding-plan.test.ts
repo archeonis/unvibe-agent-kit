@@ -64,13 +64,14 @@ test("export resolution distinguishes erased namespaces, destructured exports an
     export const { increment } = { increment: (n: bigint) => n + 1n };
     export type { Input as InputAlias } from "./types.js";
     export { run } from "./implementation.mjs";`);
-  await writeFile(join(projectRoot,"implementation.mts"),"export function run(n: bigint) { return n; }");
+  await writeFile(join(projectRoot,"implementation.mts"),`import { run } from "./leaf.mjs"; export { run };`);
+  await writeFile(join(projectRoot,"leaf.mts"),"export function run(n: bigint) { return n; }");
   const plan = (name:string,kind:"executable"|"declaration") => buildVerificationPlan({projectRoot,bindingFiles:[files[0]],
     loadBindings:async()=>({run:refinement(model.claim("Check.Inc"),source("../subject.ts",{kind,export:name}))})});
   await assert.rejects(plan("Types","executable"),/Types/);
   assert.equal((await plan("increment","executable")).obligations.length,1);
   assert.deepEqual((await plan("InputAlias","declaration")).obligations[0].subject?.files,["subject.ts","types.ts"]);
-  assert.deepEqual((await plan("run","executable")).obligations[0].subject?.files,["implementation.mts","subject.ts"]);
+  assert.deepEqual((await plan("run","executable")).obligations[0].subject?.files,["implementation.mts","leaf.mts","subject.ts"]);
 });
 
 test("planner rejects accessors and sparse required keys instead of evaluating or weakening them", async (t) => {
