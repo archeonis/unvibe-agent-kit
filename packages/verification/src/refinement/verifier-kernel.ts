@@ -45,7 +45,7 @@ function entries(value:unknown): unknown[] {
   });
 }
 
-function snapshotData(root:unknown): EvidenceValue {
+export function snapshotEvidenceData(root:unknown): EvidenceValue {
   let visited = 0;
   function copy(value:unknown,depth:number): EvidenceValue {
     if (++visited > 100_000 || depth > 64) throw new TypeError("Evidence data exceeds limits");
@@ -82,6 +82,12 @@ export function describeVerifier(plugin: object): VerifierDescriptor {
   return readVerifier(plugin).descriptor;
 }
 
+/** Identify the declared adapter and the code of its selected method. Captures belong in settings or tracked inputs. */
+export function identifyVerifier(plugin: object): string {
+  const {descriptor,verify} = readVerifier(plugin);
+  return JSON.stringify([descriptor,Function.prototype.toString.call(verify)]);
+}
+
 function normalizeDescriptor(raw: unknown): VerifierDescriptor {
   const {id,version,capabilities,inputs,settings} = bindingData(raw,"verifier descriptor");
   if (!label(id) || !label(version)) throw new TypeError("Expected stable verifier identity and version");
@@ -102,7 +108,7 @@ function normalizeDescriptor(raw: unknown): VerifierDescriptor {
   const files = requiredVerifierKeys(inputs);
   if (!advertised.length || files.some((path)=>!trackedPath(path)) || new Set(files).size !== files.length) throw new TypeError("Invalid verifier descriptor");
   return Object.freeze({id,version,capabilities:Object.freeze(advertised.sort((a,b)=>a.target < b.target ? -1 : 1)),inputs:Object.freeze([...files].sort()),
-    ...(settings === undefined ? {} : {settings:snapshotData(settings)})});
+    ...(settings === undefined ? {} : {settings:snapshotEvidenceData(settings)})});
 }
 
 export async function runVerifier(obligation: PlannedObligation, check: PlannedVerifier,
@@ -125,7 +131,7 @@ export async function runVerifier(obligation: PlannedObligation, check: PlannedV
         (basis !== "none" && !capability.bases.includes(basis as EvidenceBasis)) ||
         ((verdict === "passed" || verdict === "refuted") && basis === "none")) throw new TypeError("Invalid evidence");
     return Object.freeze({verdict:verdict as VerifierResult["verdict"],basis:basis as VerifierResult["basis"],
-      ...(reason === undefined ? {} : {reason}),...(detail === undefined ? {} : {detail:snapshotData(detail)})});
+      ...(reason === undefined ? {} : {reason}),...(detail === undefined ? {} : {detail:snapshotEvidenceData(detail)})});
   } catch { return failure("invalid","Verifier result does not match the advertised evidence contract"); }
 }
 

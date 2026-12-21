@@ -3,12 +3,13 @@ import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, rmdir, stat, wri
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import type { PlannedObligation, PlannedVerifier, VerificationPlanInventory } from "./binding-plan.ts";
-import { describeVerifier, evidenceBases, runVerifier, type VerifierResult } from "./verifier-kernel.ts";
+import { describeVerifier, identifyVerifier, evidenceBases, runVerifier, snapshotEvidenceData, type VerifierResult } from "./verifier-kernel.ts";
 
 export const verificationStateFile = "unvibe-verification.lock.json";
 const mutexName = `.${verificationStateFile}.write`;
 const format = "unvibe-verification-v1";
 const tempPrefix = ".unvibe-verification-tmp-";
+const output = (path:string) => [verificationStateFile,mutexName,"proof-obligations.lock"].includes(path.split("/")[0]) || path.startsWith(tempPrefix);
 const fingerprint = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 const digestPattern = /^[0-9a-f]{64}$/u;
@@ -21,7 +22,7 @@ export type VerificationCheckState = Readonly<{
   id:string; obligationId:string; freshness:"not-run"|"current"|"stale";
   result?:VerifierResult;
 }>;
-type Prepared = Readonly<{obligation:PlannedObligation; check:PlannedVerifier; fingerprint:string; descriptor:string}>;
+type Prepared = Readonly<{obligation:PlannedObligation; check:PlannedVerifier; fingerprint:string; descriptor:string; ready:boolean}>;
 
 function checkId(id:string): boolean {
   try {
@@ -32,6 +33,7 @@ function checkId(id:string): boolean {
 function validRecord(raw:unknown): raw is StateRecord {
   if (!plain(raw) || Object.keys(raw).length !== 2 || typeof raw.fingerprint !== "string" || !digestPattern.test(raw.fingerprint) || !plain(raw.result)) return false;
   const {verdict,basis,reason} = raw.result;
+  if (Object.hasOwn(raw.result,"detail")) snapshotEvidenceData(raw.result.detail);
   return Object.keys(raw.result).every((key)=>["verdict","basis","reason","detail"].includes(key)) &&
     typeof verdict === "string" && verdicts.has(verdict) && typeof basis === "string" && bases.has(basis) &&
     (basis !== "none" || (verdict !== "passed" && verdict !== "refuted")) && (reason === undefined || typeof reason === "string");
@@ -61,12 +63,12 @@ async function readState(root:string): Promise<{text:string|undefined; records:M
 
 async function prepare(plan:VerificationPlanInventory): Promise<Prepared[]> {
   const root = plan.projectRoot;
-  const cache = new Map<string,Promise<readonly [string,string,string]>>();
+  const cache = new Map<string,Promise<readonly [string,string|null,string|null]>>();
   function within(absolute:string) {
     const name = relative(root,absolute);
     if (!name || name === ".." || name.startsWith(`..${sep}`) || isAbsolute(name)) throw new TypeError(`Tracked input escapes project: ${absolute}`);
     const path = name.split(sep).join("/");
-    if ([verificationStateFile,mutexName,"proof-obligations.lock"].includes(path.split("/")[0]) || path.startsWith(tempPrefix)) {
+    if (output(path)) {
       throw new TypeError(`Cannot track verification output: ${path}`);
     }
     return path;
@@ -76,10 +78,15 @@ async function prepare(plan:VerificationPlanInventory): Promise<Prepared[]> {
     if (!pending) {
       pending = (async()=>{
         const absolute = resolve(root,path);
-        const name = within(absolute), canonical = await realpath(absolute);
-        const destination = within(canonical);
-        if (!(await stat(canonical)).isFile()) throw new TypeError(`Tracked input is not a regular file: ${path}`);
-        return [name,destination,fingerprint(await readFile(canonical))] as const;
+        const name = within(absolute);
+        try {
+          const canonical = await realpath(absolute), destination = within(canonical);
+          if (!(await stat(canonical)).isFile()) throw new TypeError(`Tracked input is not a regular file: ${path}`);
+          return [name,destination,fingerprint(await readFile(canonical))] as const;
+        } catch (error) {
+          if (!missing(error)) throw error;
+          return [name,null,null] as const;
+        }
       })();
       cache.set(path,pending);
     }
@@ -87,20 +94,24 @@ async function prepare(plan:VerificationPlanInventory): Promise<Prepared[]> {
   }
   return Promise.all(plan.obligations.flatMap((obligation)=>obligation.verifiers.map(async (check)=>{
     const descriptor = describeVerifier(check.verifier);
-    const inputs = expandTrackedPaths(root,descriptor.inputs,descriptor.inputs.length === 0);
-    const files = await Promise.all([...new Set([obligation.file,...(obligation.subject?.files ?? []),...inputs])].sort().map(file));
-    if (obligation.bindingDigest && (await file(obligation.file))[2] !== obligation.bindingDigest) {
-      throw new Error("Binding changed during plan preparation");
-    }
-    return {obligation,check,descriptor:JSON.stringify(descriptor),fingerprint:fingerprint(JSON.stringify([format,check.id,obligation.kind,
+    const unmatched:string[] = [];
+    const inputs = expandTrackedPaths(root,descriptor.inputs,true,output,(pattern)=>unmatched.push(pattern));
+    const files = await Promise.all([...new Set([...(obligation.subject?.files ?? []),...(obligation.bindingInputs ?? []).map(([path])=>path),...inputs])].sort().map(file));
+    const sources = await Promise.all(obligation.claim.model.sources.map(async ({id,text})=>({actual:await file(id),expected:fingerprint(text)})));
+    const binding = await file(obligation.file);
+    const ready = !!binding[2] && (!obligation.bindingDigest || binding[2] === obligation.bindingDigest) &&
+      sources.every(({actual,expected})=>actual[2] === expected) && !unmatched.length && files.every(([, ,digest])=>digest !== null) &&
+      (obligation.bindingInputs ?? []).every(([path,digest])=>files.some(([name,,actual])=>name === path && actual === digest));
+    const identity = identifyVerifier(check.verifier);
+    return {obligation,check,ready,descriptor:identity,fingerprint:fingerprint(JSON.stringify([format,check.id,obligation.kind,
       obligation.claim.model.digest,obligation.claim.entry,obligation.claim.declarationId,obligation.subject ?? null,
-      check.required,check.requireBasis ?? null,descriptor,files]))};
+      check.required,check.requireBasis ?? null,identity,files,sources.map(({actual})=>actual),unmatched]))};
   })));
 }
 function view(prepared:readonly Prepared[], records:ReadonlyMap<string,StateRecord>): VerificationCheckState[] {
-  return prepared.map(({check,obligation,fingerprint})=>{
+  return prepared.map(({check,obligation,fingerprint,ready})=>{
     const record = records.get(check.id);
-    return {id:check.id,obligationId:obligation.id,freshness:!record ? "not-run" : record.fingerprint === fingerprint ? "current" : "stale",
+    return {id:check.id,obligationId:obligation.id,freshness:!record ? "not-run" : ready && record.fingerprint === fingerprint ? "current" : "stale",
       ...(record ? {result:record.result} : {})};
   });
 }
@@ -122,14 +133,15 @@ export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
   const selected = prepared.filter(({check})=>!requested || requested.has(check.id));
   if (requested && selected.length !== requested.size) throw new TypeError("Unknown verification check selection");
   if (!selected.length) return view(prepared,before.records);
+  if (selected.some(({ready})=>!ready)) throw new Error("Selected verification inputs are unavailable or no longer match their plan");
   for (const {obligation,check,fingerprint,descriptor} of selected) {
     const assertDescriptor = () => {
       let observed: string | undefined;
-      try { observed = JSON.stringify(describeVerifier(check.verifier)); } catch { /* No valid descriptor remains. */ }
+      try { observed = identifyVerifier(check.verifier); } catch { /* No valid descriptor remains. */ }
       if (observed !== descriptor) throw new Error("Tracked inputs changed during verification; state not updated");
     };
     assertDescriptor();
-    const result = await runVerifier(obligation,check);
+    const result = await runVerifier(obligation,check,{projectRoot:root});
     assertDescriptor();
     before.records.set(check.id,{fingerprint,result});
   }
@@ -147,8 +159,11 @@ export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
     const records = Object.fromEntries([...before.records].sort(([a],[b])=>a < b ? -1 : a > b ? 1 : 0));
     await writeFile(pending,JSON.stringify({format,revision:randomUUID(),records},null,2)+"\n",{flag:"wx"});
     const current = await build().then((next)=>next.projectRoot === root ? prepare(next) : undefined).catch(()=>undefined);
-    const byId = new Map(current?.map(({check,fingerprint})=>[check.id,fingerprint]));
-    if (!current || selected.some(({check,fingerprint})=>byId.get(check.id) !== fingerprint)) {
+    const byId = new Map(current?.map((row)=>[row.check.id,row]));
+    if (!current || selected.some(({check,fingerprint,obligation})=>{
+      const row = byId.get(check.id);
+      return !row?.ready || row.fingerprint !== fingerprint || row.obligation.bindingDigest !== obligation.bindingDigest;
+    })) {
       throw new Error("Tracked inputs changed during verification; state not updated");
     }
     await rename(pending,resolve(root,verificationStateFile));

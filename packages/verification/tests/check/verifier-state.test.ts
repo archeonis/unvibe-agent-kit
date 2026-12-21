@@ -24,7 +24,8 @@ async function fixture(t: TestContext) {
       if(key === "a") await effect();
       return {verdict:"passed",basis:"empirical"};
     }});
-  const plan = () => buildVerificationPlan({projectRoot:root,loadBindings:async (_,file)=>{
+  const plan = (onLoad?: (file:string)=>Promise<void>) => buildVerificationPlan({projectRoot:root,loadBindings:async (_,file)=>{
+    await onLoad?.(file);
     const key = file.includes("/a.") ? "a" : "b";
     if(key === "b" && removed) return {};
     return {[key]:refinement(specification(`../${key}.uv`).claim("Demo.Claim"),source(`../${key}.ts`,{kind:"executable",export:"run"}),{verifiers:{run:plugin(key)}})};
@@ -43,7 +44,7 @@ test("state tracks last verdict and independently invalidates spec, subject, bin
   await f.run();
   for(const drift of [()=>f.put("a-domain.uv","module Domain type Value = String end type end module"),
     ()=>f.put("a.ts","export const run = () => 2n;"),()=>f.put("a.json","[]"),
-    ()=>f.put("refinements/a.refinement.ts","export default {}; // changed"),f.version,f.setting]) {
+    f.version,f.setting]) {
     assert.deepEqual(await statuses(),[["current","passed"],["current","passed"]]);
     await drift();
     assert.deepEqual(await statuses(),[["stale","passed"],["current","passed"]]);
@@ -73,7 +74,8 @@ test("drift, corrupt state and overlapping writers leave existing bytes intact",
   release();
   await assert.rejects(pending,/changed during verification|conflict/i);
   assert.equal(await readFile(f.path,"utf8"),committed);
-  for (const text of ["{",JSON.stringify({format:"old",records:{}})]) {
+  const malformedDetail = committed.replace('"verdict": "passed"','"detail": 1e400, "verdict": "passed"');
+  for (const text of ["{",JSON.stringify({format:"old",records:{}}),malformedDetail]) {
     await writeFile(f.path,text);
     await assert.rejects(f.run(),/state/i);
     assert.equal(await readFile(f.path,"utf8"),text);
@@ -90,6 +92,71 @@ test("default binding discovery does not reuse an old export after editing its f
   assert.deepEqual((await buildVerificationPlan({projectRoot:f.root})).obligations.map(({key})=>key),["original"]);
   await f.put(path,binding("updated"));
   assert.deepEqual((await buildVerificationPlan({projectRoot:f.root})).obligations.map(({key})=>key),["updated"]);
+});
+
+test("a reused plan cannot hide a changed linked source",async(t)=>{
+  const f = await fixture(t);
+  await f.run();
+  const before = await readFile(f.path,"utf8"), plan = await f.plan(), [a] = await f.view();
+  f.effect(()=>f.put("a-domain.uv","module Domain type Value = String end type end module"));
+  await assert.rejects(executeVerificationPlan({plan:async()=>plan,checkIds:[a.id]}),/changed during verification/i);
+  assert.equal(await readFile(f.path,"utf8"),before);
+  assert.equal((await readVerificationState(plan))[0].freshness,"stale");
+});
+
+test("a source changed after it was loaded in the final plan still prevents a state write",async(t)=>{
+  const f = await fixture(t);
+  await f.run();
+  const before = await readFile(f.path,"utf8"), [a] = await f.view();
+  let builds = 0;
+  const plan = () => ++builds === 1 ? f.plan() : f.plan(async (file)=>{
+    if (file === "refinements/b.refinement.ts") await f.put("a-domain.uv","module Domain type Value = String end type end module");
+  });
+  await assert.rejects(executeVerificationPlan({plan,checkIds:[a.id]}),/changed during verification/i);
+  assert.equal(await readFile(f.path,"utf8"),before);
+});
+
+test("deleting support input stales only its check and overlapping globs ignore generated state",async(t)=>{
+  const f = await fixture(t);
+  const plan = async()=>{
+    const original = await f.plan();
+    const [a,b] = original.obligations;
+    const [check] = a.verifiers;
+    const verifier = check.verifier as Verifier;
+    return {...original,obligations:[{...a,verifiers:[{...check,verifier:{...verifier,
+      descriptor:{...verifier.descriptor,inputs:["*.json","a*.json"]}}}]},b]};
+  };
+  await executeVerificationPlan({plan});
+  const initial = await readVerificationState(await plan());
+  assert.deepEqual(initial.map(({freshness})=>freshness),["current","current"]);
+  await rm(join(f.root,"a.json"));
+  assert.deepEqual((await readVerificationState(await plan())).map(({freshness})=>freshness),["stale","current"]);
+  await executeVerificationPlan({plan,checkIds:[initial[1].id]});
+  await assert.rejects(executeVerificationPlan({plan,checkIds:[initial[0].id]}),/unavailable/);
+});
+
+test("binding imports refresh and an adjacent verifier stays current after a settings-only edit",async(t)=>{
+  const f = await fixture(t);
+  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  const path = "refinements/a.refinement.ts";
+  const binding = (setting:number)=>`import {refinement,specification,source} from ${JSON.stringify(api)};
+    import { verify } from "../helper.mts";
+    const a = {descriptor:{id:"fixture-a",version:"1",capabilities:[{target:"executable",bases:["empirical"]}],inputs:["helper.mts"],settings:${setting}},verify};
+    const b = {descriptor:{id:"fixture-b",version:"1",capabilities:[{target:"executable",bases:["empirical"]}],inputs:[]},verify(){return {verdict:"passed",basis:"empirical"};}};
+    export default {combined:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts",{kind:"executable",export:"run"}),{verifiers:{a,b}})};`;
+  const helper = (verdict:string)=>f.put("helper.mts",`export function verify(){ return {verdict:${JSON.stringify(verdict)},basis:"empirical"}; }`);
+  await helper("passed"); await f.put(path,binding(1));
+  const plan = ()=>buildVerificationPlan({projectRoot:f.root,bindingFiles:[path]});
+  await executeVerificationPlan({plan});
+  await f.put(path,binding(2));
+  assert.deepEqual((await readVerificationState(await plan())).map(({freshness})=>freshness),["stale","current"]);
+  await helper("refuted");
+  const [a] = await executeVerificationPlan({plan});
+  assert.equal(a.result?.verdict,"refuted");
+  await helper("passed");
+  const [stale] = await readVerificationState(await plan());
+  assert.equal(stale.freshness,"stale");
+  assert.equal(stale.result?.verdict,"refuted");
 });
 
 test("tracked input symlink outside the project is rejected before verifier execution",async(t)=>{
