@@ -8,7 +8,7 @@ export type ProjectModuleInput = readonly [path: string,digest: string];
 const generationKey = "unvibe-module-generation";
 
 /** Refresh the project-local graph, without reloading installed package instances. */
-export async function importProjectModule(root:string, absolute:string) {
+export async function withProjectModule<T>(root:string, absolute:string, use:(exports:Record<string,unknown>)=>T|Promise<T>) {
   const generation = randomUUID();
   const seen = new Map<string,string>();
   const entry = pathToFileURL(absolute);
@@ -43,8 +43,14 @@ export async function importProjectModule(root:string, absolute:string) {
   });
   try {
     const exports = await import(entry.href) as Record<string,unknown>;
+    const value = await use(exports);
     const inputs:readonly ProjectModuleInput[] = Object.freeze([...seen].sort(([a],[b])=>a < b ? -1 : a > b ? 1 : 0)
       .map(([path,digest])=>Object.freeze([path,digest] as const)));
-    return {exports,inputs};
+    return {value,inputs};
   } finally { hook.deregister(); }
+}
+
+export async function importProjectModule(root:string,absolute:string) {
+  const {value:exports,inputs} = await withProjectModule(root,absolute,(exports)=>exports);
+  return {exports,inputs};
 }

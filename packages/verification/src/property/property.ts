@@ -60,7 +60,7 @@ function arbitrary(parameter: PointShape, bounds: { min: bigint; max: bigint }):
 class PointViolation extends Error {}
 
 export class PropertyCounterexample extends assert.AssertionError {
-  constructor(message:string, readonly args:readonly Point[], readonly seed:number, readonly path:string) { super({message}); }
+  constructor(message:string, readonly args:readonly Point[], readonly seed:number, readonly path:string, readonly shrinks:number) { super({message}); }
 }
 
 /** Test an implementation against the independent point oracle, sampling only admitted argument tuples. */
@@ -111,7 +111,7 @@ export async function runPointProperties(oracle:PointOracle, options:Omit<Proper
     const call = `${oracle.name}(${counterexample.map((value, index) => `${oracle.parameters[index].name} = ${describeValue(value)}`).join(", ")})`;
     if (result.counterexamplePath === null) throw new OracleError(`No replay path for ${oracle.name}`);
     throw new PropertyCounterexample(`${call} does not conform: ${result.errorInstance instanceof Error ? result.errorInstance.message : String(result.errorInstance)} (seed ${seed})`,
-      counterexample,result.seed,result.counterexamplePath);
+      counterexample,result.seed,result.counterexamplePath,result.numShrinks);
   }
   if (unavailable) throw unavailable;
 }

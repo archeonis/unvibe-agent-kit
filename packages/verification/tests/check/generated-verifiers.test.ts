@@ -17,6 +17,8 @@ async function fixture(t:TestContext) {
   await writeFile(join(root,"impl.mts"),`export const good = (n:bigint)=>n+1n;
     export const wrong = (n:bigint)=>n+2n;
     export const mixed = (n:bigint)=>n === 0n ? new Date(0) : n+2n;
+    export const partial = (n:bigint)=>n === 0n ? new Date(0) : n+1n;
+    export const partialWallet = () => (n:bigint) => n === 0n ? undefined : n;
     export const mixedWallet = () => (n:bigint) => n === 0n ? undefined : n+1n;
     export function wallet() { let total=0n; return (amount:bigint)=>total+=amount; }
     export function brokenWallet() { let total=0n; return (amount:bigint)=>total+=total===0n ? amount : amount+1n; }`);
@@ -43,7 +45,7 @@ async function fixture(t:TestContext) {
     })});
     return runVerifier(binding,binding.verifiers[0],{projectRoot:root});
   };
-  return {run,edit: (text:string)=>writeFile(join(root,"impl.mts"),text)};
+  return {run,edit: (text:string)=>writeFile(join(root,"impl.mts"),text), helper:(text:string)=>writeFile(join(root,"helper.mts"),text)};
 }
 
 test("property verifier reports a replayable shrunk generated counterexample",async(t)=>{
@@ -52,7 +54,8 @@ test("property verifier reports a replayable shrunk generated counterexample",as
   assert.equal(passed.verdict,"passed"); assert.equal(passed.basis,"empirical");
   const first = await run("Inc","wrong",properties(options));
   assert.equal(first.verdict,"refuted");
-  const detail = first.detail as {seed:number;path:string;args:string[]};
+  const detail = first.detail as {seed:number;path:string;args:string[];shrinks:number};
+  assert.ok(detail.shrinks > 0);
   assert.ok(detail.args.length && detail.path);
   const replay = await run("Inc","wrong",properties({...options,seed:detail.seed,path:detail.path}));
   assert.equal(replay.verdict,"refuted");
@@ -78,7 +81,8 @@ test("model verifier drives a real multi-step implementation and replays with a 
   assert.equal(good.verdict,"passed"); assert.equal(good.basis,"empirical"); assert.equal(multiStep,true);
   const first = await run("Wallet","brokenWallet",modelBased(driver(),options));
   assert.equal(first.verdict,"refuted");
-  const detail = first.detail as {seed:number;path:string;trace:string[]};
+  const detail = first.detail as {seed:number;path:string;trace:string[];shrinks:number};
+  assert.ok(detail.shrinks > 0);
   assert.equal(detail.trace.length,2);
   const before = resets;
   const replay = await run("Wallet","brokenWallet",modelBased(driver(),{...options,seed:detail.seed,path:detail.path}));
@@ -108,6 +112,18 @@ test("unavailable candidates do not replace replayable property or model violati
   const rerun = await run("Choice","mixedWallet",modelBased(driver,{runs:12,seed:trace.seed,path:trace.path,maxSteps:4}));
   assert.equal(rerun.verdict,"refuted");
   assert.deepEqual((rerun.detail as typeof trace).trace,trace.trace);
+  assert.equal((await run("Inc","partial",properties(options))).verdict,"inconclusive");
+  assert.equal((await run("Choice","partialWallet",modelBased(driver,{runs:12,seed:42,maxSteps:4}))).verdict,"inconclusive");
+});
+
+test("deferred imports in real calls use the selected execution generation",async(t)=>{
+  const {run,edit,helper} = await fixture(t);
+  await edit(`export const good = async (n:bigint) => (await import("./helper.mts")).step(n);`);
+  await helper(`export const step = (n:bigint)=>n+1n;`);
+  const testFactory = properties({runs:1,seed:42});
+  assert.equal((await run("Inc","good",testFactory)).verdict,"passed");
+  await helper(`export const step = (n:bigint)=>n+2n;`);
+  assert.equal((await run("Inc","good",testFactory)).verdict,"refuted");
 });
 
 test("ambient generation settings do not inject cases and edited exports are reloaded",async(t)=>{
