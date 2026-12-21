@@ -15,7 +15,8 @@ type Descriptor = { kind: "point"; value: Point } | { kind: "domain"; bound: Bou
 // Deferred bindings exist only during conditional descriptor inspection.
 // Ordinary evaluation and admission still populate the environment eagerly.
 const decodeStep = Symbol("decode-type-code");
-type InspectionPath = readonly (string | typeof decodeStep | { index: Point })[];
+const payloadStep = Symbol("variant-payload");
+type InspectionPath = readonly (string | typeof decodeStep | typeof payloadStep | { index: Point })[];
 type InspectedBinding = { inspect(path: InspectionPath): Descriptor };
 type Env = ReadonlyMap<string, Descriptor | InspectedBinding>;
 // These bounds describe an evaluated descriptor, not the members of a domain.
@@ -919,6 +920,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const decoded = value.kind === "point" && value.value instanceof QuotedPoint && quotedDescriptors.get(value.value);
         if (!decoded) throw notStatic;
         value = decoded.descriptor;
+      } else if (label === payloadStep) {
+        if (value.kind !== "point" || !(value.value instanceof VariantPoint)) throw notStatic;
+        value = point(value.value.payload);
       } else if (typeof label === "object") {
         if (value.kind !== "point") throw notStatic;
         const {index} = label;
@@ -1272,6 +1276,14 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       } };
     }, undefined, fields), fields.values());
   }
+  function variantPlan(node: Located, tag: string, payload: Plan, checkLabel?: (env: Env) => void): Plan {
+    const variant = compositeRank(plan(node, "Sum", true, true, (env) => {
+      checkLabel?.(env);
+      return point(new VariantPoint(tag, actual(node, payload.evaluate(env))));
+    }, undefined, new Map([[tag, payload]])), [payload], {cases: new Map([[tag, payload.rank]])});
+    return { ...variant, inspectPath: (env, path) => path[0] === payloadStep
+      ? inspectAt(payload, env, path.slice(1)) : projectDescriptor(variant.evaluate(env), path) };
+  }
   function match(node: Extract<Expression, { kind: "match" }>, scope: ReadonlyMap<string, Plan>, expected?: Shape): Plan {
     const subject = form(node.subject, scope);
     requirePoint(node.subject, subject, "Sum");
@@ -1303,12 +1315,13 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         try { value = actual(node.subject, inspectAt(subject, env, [])); }
         catch (error) {
           if (error !== notStatic) throw error;
-          // If the subject is unknown, only keep a point shared by all
-          // reachable arms without assuming any particular payload.
+          // If the subject is unknown, only keep results shared by all
+          // reachable arms. A payload projection may still be invariant even
+          // when another part of the payload needs a carrier.
           let common: Extract<Descriptor, {kind: "point"}> | undefined;
           for (const {body, payload} of reachable) {
             const local = new Map(env);
-            if (payload) local.delete(payload.name);
+            if (payload) local.set(payload.name, { inspect: (path) => inspectAt(subject, env, [payloadStep, ...path]) });
             const result = inspectAt(body, local, path);
             if (result.kind !== "point" || (common && !pointsEqual(common.value, result.value))) throw notStatic;
             common = result;
@@ -1537,8 +1550,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         const payload = form(arguments_[0], scope, shape);
         requirePoint(arguments_[0], payload);
         if (shape.bound !== "Recursive" && !allowsSort(shape, payload)) return invalid(arguments_[0], "Unexpected sum payload shape");
-        return compositeRank(plan(node, "Sum", true, true, (env) => point(new VariantPoint(name, actual(node, payload.evaluate(env)))),
-          undefined, new Map([[name, payload]])), [payload], {cases: new Map([[name, payload.rank]])});
+        return variantPlan(node, name, payload);
       }
       if (constructorCandidates.has(referenceKey(head))) {
         if (!expected && collectingContext) throw new MissingContext(head, name);
@@ -1802,10 +1814,9 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       const payload = argument(args[construct ? 1 : 0], construct ? expected?.fields?.get(tag) : undefined);
       if (construct) {
         requirePoint(args[1], payload);
-        return compositeRank(plan(node, "Sum", true, true, (env) => {
-          if (actual(labelNode, label.evaluate(env)) !== tag) return invalid(labelNode, "Value did not match its formed label");
-          return point(new VariantPoint(tag, actual(node, payload.evaluate(env))));
-        }, undefined, new Map([[tag, payload]])), [payload], {cases: new Map([[tag, payload.rank]])});
+        return variantPlan(node, tag, payload, (env) => {
+          if (actual(labelNode, label.evaluate(env)) !== tag) invalid(labelNode, "Value did not match its formed label");
+        });
       }
       requirePoint(args[0], payload, "Sum");
       if (!payload.fields?.has(tag)) return invalid(labelNode, `Unknown variant tag ${JSON.stringify(tag)}`);

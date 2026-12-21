@@ -40,6 +40,16 @@ module M requires Refinement.* Operation.* end requires
   type JoinedMatch(n:Int) = match (if n in Members(Int) then Variant("L",0) else Variant("R",1))
     case L(x) then PartialRecord(n) end case
     case R(x) then record abstract:Left,concrete:Right,H:set[],G:M.Record.G end record end case end match end type
+  type PartialPayload(n:Int) =
+    match Variant("Box",record endpoint:Left,other:if n in Members(Int) then 0 else 1 end record)
+      case Box(x) then record abstract:x.endpoint,concrete:Right,H:M.Record.H,G:M.Record.G end record end case end match end type
+  type JoinedPayload(n:Int) =
+    let t=if n in Members(Int) then Variant("Box",record endpoint:Left,other:0 end record)
+      else Variant("Box",record endpoint:Left,other:1 end record) in
+    match t case Box(x) then record abstract:x.endpoint,concrete:Right,H:M.Record.H,G:M.Record.G end record end case end match end type
+  type ChangingPayload(n:Int) =
+    match Variant("Box",record endpoint:if n in Members(Int) then Left else WrongLeft,other:0 end record)
+      case Box(x) then record abstract:x.endpoint,concrete:Right,H:M.Record.H,G:M.Record.G end record end case end match end type
   type IndexedRecord(n:Int) = [PartialRecord(n)][0] end type
   type ConcatenatedRecord(n:Int) = ([Record] ++ [PartialRecord(n)])[1] end type
   type KeyedRecord(n:Int) = let cases=map "fixed"->PartialRecord(n),"other"->Record end map in cases["fixed"] end type
@@ -149,7 +159,7 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   assert.equal(uv.instantiate(carrierDependent,[],{carrier:setPoint([1n])}).args.length,5);
   const partial = (id: string, witness: string, endpoint: string) => uv.refinement({id,abstract:{kind:"model",descriptor:ref(endpoint)},concrete,
     claim:{...claim,arguments:[...claim.arguments.slice(0,4),{kind:"model-point",descriptor:ref(witness,[1n])}]},evidenceSlots:[]});
-  for (const witness of ["PartialRecord", "PartialCall", "JoinedRecord", "NestedAlias", "QuotedPartial", "ConstantMatch", "MatchedRecord", "JoinedMatch", "IndexedRecord", "ConcatenatedRecord", "KeyedRecord", "DeepPartial"]) {
+  for (const witness of ["PartialRecord", "PartialCall", "JoinedRecord", "NestedAlias", "QuotedPartial", "ConstantMatch", "MatchedRecord", "JoinedMatch", "PartialPayload", "JoinedPayload", "IndexedRecord", "ConcatenatedRecord", "KeyedRecord", "DeepPartial"]) {
     assert.throws(() => partial(`wrong-${witness}`,witness,"WrongLeft"), {status:"invalid", code:"correspondence"});
   }
   assert.throws(() => partial("non-point-endpoint","PartialRecord","A"), {status:"invalid", code:"shape"});
@@ -163,10 +173,14 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   const partialMatch = partial("partial-match","MatchedRecord","Left");
   assert.ok(partialMatch.obligations.some(({kind})=>kind==="claim-admission"));
   assert.equal(uv.instantiate(partialMatch,[],{carrier:setPoint([1n])}).args.length,5);
-  const carrierWitness = partial("carrier-witness","CarrierWitness","Left");
-  assert.ok(carrierWitness.obligations.some(({kind,endpoint})=>kind==="endpoint-correspondence" && endpoint==="abstract"));
-  assert.equal(uv.instantiate(carrierWitness,[],{carrier:setPoint([1n])}).args.length,5);
-  assert.throws(() => uv.instantiate(carrierWitness,[],{carrier:setPoint([2n])}), {status:"invalid", code:"correspondence"});
+  const matchingPayload = partial("matching-payload", "PartialPayload", "Left");
+  for (const value of [1n, 2n]) assert.equal(uv.instantiate(matchingPayload, [], {carrier:setPoint([value])}).args.length, 5);
+  for (const witness of ["CarrierWitness", "ChangingPayload"]) {
+    const carrierWitness = partial(`carrier-${witness}`,witness,"Left");
+    assert.ok(carrierWitness.obligations.some(({kind,endpoint})=>kind==="endpoint-correspondence" && endpoint==="abstract"));
+    assert.equal(uv.instantiate(carrierWitness,[],{carrier:setPoint([1n])}).args.length,5);
+    assert.throws(() => uv.instantiate(carrierWitness,[],{carrier:setPoint([2n])}), {status:"invalid", code:"correspondence"});
+  }
   const withSlot = (type: string) => uv.refinement({ id: "deferred", abstract: {kind: "model", descriptor: ref("WrongLeft")}, concrete,
     claim: { ...claim, arguments: [...claim.arguments.slice(0, 4), {kind: "evidence-point", slot: "w"}] },
     evidenceSlots: [{name: "w", origin: "witness", type: ref(type)}] });
