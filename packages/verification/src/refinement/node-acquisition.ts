@@ -130,9 +130,9 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
     if (!adapter.id || !adapter.digest || adapters.has(key)) artifactError("Missing or duplicate trusted adapter identity");
     adapters.set(key, {...adapter});
   }
-  async function fingerprint(artifact: ArtifactRef): Promise<string> {
+  async function fingerprint(artifact: ArtifactRef): Promise<{ identity: string; pinned: boolean }> {
     const build = builds.get(artifact.locator);
-    if (!build) return digest(JSON.stringify([artifact.locator, "unregistered"]));
+    if (!build) return {identity:digest(JSON.stringify([artifact.locator, "unregistered"])),pinned:false};
     const root = await realpath(build.root).catch(() => undefined);
     async function fileState(file: BuildFile): Promise<readonly [string, string]> {
       if (!root) return [file.path, "root-unavailable"];
@@ -143,8 +143,19 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
         return [file.path, digest(await readFile(path))];
       } catch { return [file.path, "unavailable"]; }
     }
-    return digest(JSON.stringify([artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
-      build.artifact.contentDigest, process.version, await Promise.all(sorted(build.source).map(fileState)), await Promise.all(sorted(build.output).map(fileState))]));
+    const source = await Promise.all(sorted(build.source).map(fileState));
+    const output = await Promise.all(sorted(build.output).map(fileState));
+    const matches = (states: readonly (readonly [string,string])[], files: readonly BuildFile[]) => {
+      const expected = new Map(files.map(({path,digest}) => [path,digest]));
+      return states.every(([path, observed]) => observed === expected.get(path));
+    };
+    return {
+      identity: digest(JSON.stringify([artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
+        build.artifact.contentDigest, process.version, source, output])),
+      // Match against the manifest using the very reads that produced identity.
+      pinned: artifact.revision === build.artifact.revision && artifact.contentDigest === build.artifact.contentDigest &&
+        matches(source, build.source) && matches(output, build.output),
+    };
   }
   return Object.freeze({ fingerprint, async acquire(request: AcquisitionRequest): Promise<AcquisitionResult> {
     const artifact = Object.freeze({ ...request.artifact }), adapter = Object.freeze({ ...request.adapter }), inputs = [...request.inputs];

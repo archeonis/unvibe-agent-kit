@@ -19,12 +19,13 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
   t.after(() => rm(root, {recursive: true, force: true}));
   const fs = await import("node:fs/promises");
   let transientFile: "affected.ts" | "affected.mjs" | undefined;
+  let driftWhen: "acquisition" | "fingerprint" = "acquisition";
   const pinnedReads: ("pinned" | "changed")[] = [];
   t.mock.module("node:fs/promises", {exports:{...fs,async readFile(path: Parameters<typeof fs.readFile>[0], ...options: unknown[]) {
     if (transientFile && path === join(root,transientFile)) {
-      // Initial inventory and verification fingerprints see the pinned file;
-      // only the acquisition read sees different bytes.
-      const changed = pinnedReads.length === 2;
+      // Inject either side of the fingerprint/acquisition disagreement.
+      const acquisition = pinnedReads.length === 2;
+      const changed = driftWhen === "acquisition" ? acquisition : !acquisition;
       pinnedReads.push(changed ? "changed" : "pinned");
       if (changed) return Buffer.from("// transient pinned file drift");
     }
@@ -148,6 +149,12 @@ end module ${changing ? sourceChange : ""}`}], resolver });
       await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation; lock not updated/,file);
       assert.deepEqual(pinnedReads,["pinned","pinned","changed","pinned"]);
       assert.equal(await readFile(lock,"utf8"),before);
+      driftWhen = "fingerprint";
+      pinnedReads.length = 0;
+      await assert.rejects(() => workflow.evaluate(), /Tracked inputs changed during evaluation; lock not updated/,file);
+      assert.deepEqual(pinnedReads,["changed","changed"],"verification must stop before acquisition");
+      assert.equal(await readFile(lock,"utf8"),before);
+      driftWhen = "acquisition";
     }
   } finally { transientFile = undefined; }
   mutateDuringObservation = true;
