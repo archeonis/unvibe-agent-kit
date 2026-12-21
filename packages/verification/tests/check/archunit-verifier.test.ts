@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
-import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification } from "@archeonis/unvibe-verification";
+import { globSync } from "node:fs";
+import { createRequire } from "node:module";
+import { test, type TestContext } from "node:test";
+import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification, type Verifier } from "@archeonis/unvibe-verification";
 import { archunit } from "@archeonis/unvibe-verification/archunit";
 
-test("ArchUnitTS checks only the derived specification rule and requires complete source coverage",async(t)=>{
+async function fixture(t:TestContext) {
   const root = await mkdtemp(join(tmpdir(),"uv-archunit-"));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const put = async(file:string,text:string)=>writeFile(join(root,file),text);
@@ -19,13 +21,19 @@ test("ArchUnitTS checks only the derived specification rule and requires complet
     type Layers:point Rule = record kind:"${kind}",from:"src/ledger/**",forbidden:"${forbidden}" end record end type
   end module`);
   const ledger = (path:string)=>put("src/ledger/post.ts",`export { value } from "${path}";`);
-  const makePlan = (pattern:string) => () => buildVerificationPlan({projectRoot:root,loadBindings:async()=>({
-    layers:refinement(specification("../main.uv").claim("Fixture.Layers"),source(pattern),{verifiers:{architecture:archunit()}}),
+  const makePlan = (pattern:string, adapter:()=>Verifier = archunit, independent?:Verifier) => () => buildVerificationPlan({projectRoot:root,loadBindings:async()=>({
+    layers:refinement(specification("../main.uv").claim("Fixture.Layers"),source(pattern),{verifiers:{architecture:adapter()}}),
+    ...(independent ? {other:refinement(specification("../main.uv").claim("Fixture.Layers"),source("../src/domain/amount.ts"),{verifiers:{other:independent}})} : {}),
   })});
   const run = async(pattern="../src/**/*.ts")=>{
     const {obligations:[binding]} = await makePlan(pattern)();
     return runVerifier(binding,binding.verifiers[0],{projectRoot:root});
   };
+  return {root,put,rule,ledger,makePlan,run};
+}
+
+test("ArchUnitTS checks only the derived specification rule and requires complete source coverage",async(t)=>{
+  const {root,put,rule,ledger,makePlan,run} = await fixture(t);
   await rule("src/http/**");
   await put("src/ledger/post.ts",`import {value} from "../domain/amount.js"; export const posted = value;`);
   const allowed = await run();
@@ -76,4 +84,95 @@ test("ArchUnitTS checks only the derived specification rule and requires complet
   await symlink("post.ts",join(root,"src/ledger/self.ts"));
   await ledger("./self.js");
   assert.equal((await run()).verdict,"inconclusive");
+});
+
+const independent = (effect:()=>Promise<void> = async()=>{}):Verifier=>({
+  descriptor:{id:"independent",version:"1",capabilities:[{target:"source",bases:["static"]}],inputs:[]},
+  async verify(){await effect();return {verdict:"passed",basis:"static"};},
+});
+
+test("T07-01: an alias creating a preferred target invalidates persisted resolution evidence",async(t)=>{
+  const {root,put,rule,ledger,makePlan} = await fixture(t);
+  for (const dir of ["lib","defs"]) await mkdir(join(root,dir));
+  await put("lib/index.js","export const value = 2;");
+  await put("lib/package.json",JSON.stringify({types:"./types/index.d.ts"}));
+  await put("defs/index.d.ts","export declare const value: number;");
+  await ledger("../../lib");
+  await rule("defs/**");
+  const pattern = "../{src/ledger/*.ts,lib/index.js}";
+  const alias = join(root,"lib/types");
+  let drift=false;
+  const plan=makePlan(pattern,()=>{
+    const adapter=archunit();
+    return {...adapter,async verify(request){
+      const result=await adapter.verify(request);
+      if(drift) {assert.equal(result.verdict,"passed");await symlink("../defs",alias);}
+      return result;
+    }};
+  });
+  const matches = ()=>globSync("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}",{cwd:root}).filter((file)=>file!=="unvibe-verification.lock.json").sort();
+  const selected = async()=> (await plan()).obligations[0].subject?.files;
+  const before = {matches:matches(),files:await selected()};
+  const [a] = await executeVerificationPlan({plan});
+  assert.equal(a.result?.verdict,"passed");
+  await symlink("../defs",alias);
+  assert.deepEqual({matches:matches(),files:await selected()},before);
+  assert.equal((await readVerificationState(await plan()))[0].freshness,"stale");
+  assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"inconclusive");
+  await rm(alias);
+  await executeVerificationPlan({plan});
+  const lock=join(root,"unvibe-verification.lock.json"), saved=await readFile(lock);
+  drift=true;
+  await assert.rejects(executeVerificationPlan({plan,checkIds:[a.id]}),/changed during verification/);
+  assert.deepEqual(await readFile(lock),saved);
+});
+
+test("T07-02: unrelated links do not participate in architecture resolution",async(t)=>{
+  const {root,put,rule,ledger,makePlan,run} = await fixture(t);
+  const outside=await mkdtemp(join(tmpdir(),"uv-archunit-outside-"));
+  t.after(()=>rm(outside,{recursive:true,force:true}));
+  await writeFile(join(outside,"notes.ts"),"export const value=1;");
+  await mkdir(join(root,"scratch"));
+  await ledger("../domain/amount.js"); await rule("src/http/**");
+  const plan=makePlan("../src/**/*.ts",archunit,independent());
+  const [a,b]=await executeVerificationPlan({plan});
+  assert.equal(a.result?.verdict,"passed");
+  await symlink(join(outside,"notes.ts"),join(root,"scratch/notes.ts"));
+  assert.deepEqual(await readVerificationState(await plan()),[a,b]);
+  assert.deepEqual(await executeVerificationPlan({plan,checkIds:[b.id]}),[a,b]);
+  await assert.rejects(makePlan("../{src/**/*.ts,scratch/*.ts}")(),/escapes project/);
+  await ledger("../../scratch/notes.js");
+  assert.equal((await run()).verdict,"inconclusive");
+});
+
+test("T07-03/04: ordinary file names and historical tool identities survive the graph and state round trip",async(t)=>{
+  const {put,rule,run,makePlan} = await fixture(t);
+  const file="src/ledger/node_modules-notes.ts", target="src/http/client.ts";
+  const pattern="../src/{ledger/node_modules-notes,http/client}.ts";
+  await put(file,"export const value=1;"); await rule("src/http/**");
+  const plan=makePlan(pattern);
+  assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"passed");
+  const [{result}]=await readVerificationState(await plan());
+  const require=createRequire(import.meta.url), fromArchUnit=createRequire(require.resolve("archunit/package.json"));
+  const version=require("archunit/package.json").version, compilerVersion=fromArchUnit("typescript").version;
+  assert.deepEqual(result?.detail,{files:[target,file],adapter:{id:archunit().descriptor.id,version:archunit().descriptor.version},toolVersion:version,compilerVersion,violations:[]});
+  assert.equal((await readVerificationState(await makePlan(pattern,()=>{
+    const adapter=archunit();return {...adapter,descriptor:{...adapter.descriptor,version:"future"}};
+  })()))[0].freshness,"stale");
+  await put(file,"import '../http/client.js';");
+  const blocked=await run(pattern);
+  assert.equal(blocked.verdict,"refuted");
+  assert.deepEqual((blocked.detail as {violations:unknown}).violations,[[file,target]]);
+});
+
+test("T07-05: an empty export-from still requires and checks its dependency",async(t)=>{
+  const {put,rule,run}=await fixture(t);
+  await put("src/ledger/post.ts",`export {} from '../http/client.js';`);
+  await rule("src/http/**");
+  const blocked=await run();
+  assert.equal(blocked.verdict,"refuted");
+  assert.deepEqual((blocked.detail as {violations:unknown}).violations,[["src/ledger/post.ts","src/http/client.ts"]]);
+  assert.equal((await run("../src/ledger/*.ts")).verdict,"inconclusive");
+  await rule("src/domain/**");
+  assert.equal((await run()).verdict,"passed");
 });

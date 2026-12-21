@@ -41,6 +41,8 @@ Dependency rule: inspect direct, statically resolvable local imports/re-exports 
 
 Generated property and model checks use the selected executable's explicit ESM graph. Declare project-local runtime helpers outside the selected subject and discovered binding edges in verifier `inputs`, using their requested paths (or matching patterns), including lazy driver imports. Undeclared project-local dependencies, substituted export paths, URL-observing `import.meta` in executed subject modules, and local CommonJS loading through ESM or `createRequire` are outside the generated execution fragment and do not supply empirical evidence. Explicit application query strings are retained for supported modules; the generation marker itself is not a user-facing configuration option. A point counterexample is reported as replayable only after observing the same violation on the same input from a fresh module generation. These checks assume trusted project code and are not an execution sandbox.
 
+An adapter may provide a read-only `snapshotInputs` observation when file globs cannot represent the verifier's relevant inputs. The state compares that observation before execution and again before committing, without running the verifier to list state. The ArchUnitTS adapter uses this hook to re-resolve the selected relative static imports and re-exports, including a change from a usable target to an unresolved or unselected target. It does not recursively track unrelated project sources. It stages the selected graph under neutral file names and maps graph evidence back to project paths; accepted static evidence records both adapter and tool identities.
+
 ## Fixture inventory
 
 | Verifier | Positive | Negative / nonpassing |

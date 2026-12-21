@@ -23,6 +23,8 @@ export type VerifierDescriptor = Readonly<{
 export type VerifierRequest = Readonly<Omit<PlannedObligation,"verifiers"> & { verifierId: string; projectRoot: string }>;
 export interface Verifier {
   readonly descriptor: VerifierDescriptor;
+  /** Observe tool-specific resolution inputs without executing the check. */
+  snapshotInputs?(request: VerifierRequest): EvidenceValue | Promise<EvidenceValue>;
   verify(request: VerifierRequest): VerifierResult | Promise<VerifierResult>;
 }
 
@@ -57,25 +59,27 @@ export function snapshotEvidenceData(root:unknown): EvidenceValue {
   return copy(root,0);
 }
 
-function verifierMember(plugin: object, key: "descriptor" | "verify"): unknown {
+function verifierMember(plugin: object, key: "descriptor" | "verify" | "snapshotInputs", optional = false): unknown {
   let owner: object | null = plugin;
   for (let depth = 0; owner && owner !== Object.prototype && depth < 64; depth++) {
     if (typeof owner !== "object" || types.isProxy(owner)) break;
     const member = Object.getOwnPropertyDescriptor(owner,key);
     if (member) {
       if ("value" in member) return member.value;
-      break;
+      throw new TypeError(`Expected verifier ${key} data property`);
     }
     owner = Object.getPrototypeOf(owner);
   }
-  throw new TypeError(`Expected verifier ${key} data property`);
+  if (!optional) throw new TypeError(`Expected verifier ${key} data property`);
 }
 
 function readVerifier(plugin: object) {
   const verify = verifierMember(plugin,"verify");
   if (typeof verify !== "function") throw new TypeError("Expected verifier verify method");
   const descriptor = normalizeDescriptor(verifierMember(plugin,"descriptor"));
-  return {verify:verify as Verifier["verify"],descriptor};
+  const snapshot = verifierMember(plugin,"snapshotInputs",true);
+  if (snapshot !== undefined && typeof snapshot !== "function") throw new TypeError("Expected verifier snapshotInputs method");
+  return {verify:verify as Verifier["verify"],descriptor,snapshot:snapshot as Verifier["snapshotInputs"]};
 }
 
 export function describeVerifier(plugin: object): VerifierDescriptor {
@@ -84,12 +88,12 @@ export function describeVerifier(plugin: object): VerifierDescriptor {
 
 /** Identify the declared adapter and the code of its selected method. Captures belong in settings or tracked inputs. */
 export function identifyVerifier(plugin: object): string {
-  const {descriptor,verify} = readVerifier(plugin);
+  const {descriptor,verify,snapshot} = readVerifier(plugin);
   // JSON encodes -0 and 0 alike, but a verifier can distinguish them. Keep
   // the traversal positions outside the descriptor to avoid marker collisions.
   const negativeZeros: number[] = [];
   let position = 0;
-  const data = JSON.stringify([descriptor,Function.prototype.toString.call(verify)],(_key,value:unknown)=>{
+  const data = JSON.stringify([descriptor,Function.prototype.toString.call(verify),...(snapshot ? [Function.prototype.toString.call(snapshot)] : [])],(_key,value:unknown)=>{
     if (Object.is(value,-0)) negativeZeros.push(position);
     position++;
     return value;
@@ -120,6 +124,15 @@ function normalizeDescriptor(raw: unknown): VerifierDescriptor {
     ...(settings === undefined ? {} : {settings:snapshotEvidenceData(settings)})});
 }
 
+function verifierRequest({id,file,key,kind,claim,subject}:PlannedObligation, check:PlannedVerifier, projectRoot:string): VerifierRequest {
+  return Object.freeze({id,file,key,kind,claim,subject,verifierId:check.id,projectRoot});
+}
+
+export async function snapshotVerifierInputs(obligation:PlannedObligation, check:PlannedVerifier, projectRoot:string): Promise<EvidenceValue> {
+  const {snapshot} = readVerifier(check.verifier);
+  return snapshot ? snapshotEvidenceData(await Reflect.apply(snapshot,check.verifier,[verifierRequest(obligation,check,projectRoot)])) : null;
+}
+
 export async function runVerifier(obligation: PlannedObligation, check: PlannedVerifier,
     {projectRoot = process.cwd()}: Readonly<{projectRoot?: string}> = {}): Promise<VerifierResult> {
   let descriptor: VerifierDescriptor, invoke: Verifier["verify"];
@@ -130,8 +143,7 @@ export async function runVerifier(obligation: PlannedObligation, check: PlannedV
   const target = obligation.kind === "specification" ? "specification" : obligation.subject?.kind;
   const capability = descriptor.capabilities.find((item)=>item.target === target && (!item.claims || item.claims.includes(obligation.claim.declarationId)));
   if (!capability) return failure("inconclusive","Verifier does not support this obligation target");
-  const {id,file,key,kind,claim,subject} = obligation;
-  const request = Object.freeze({id,file,key,kind,claim,subject,verifierId:check.id,projectRoot});
+  const request = verifierRequest(obligation,check,projectRoot);
   let response: unknown;
   try { response = await Reflect.apply(invoke,check.verifier,[request]); }
   catch { return failure("execution-fault","Verifier execution failed"); }
