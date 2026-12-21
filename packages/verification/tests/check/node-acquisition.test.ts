@@ -6,10 +6,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 import fc from "fast-check";
 import { stripTypeScriptTypes } from "node:module";
+import { serialize } from "node:v8";
 import { createNodeAcquisition, nodeBuildDigest, type NodeObservationAdapter } from "@archeonis/unvibe-verification";
 import { recordPoint, unit } from "@archeonis/unvibe-language";
 
-const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+const digest = (text: string | Buffer) => createHash("sha256").update(text).digest("hex");
 const transpile = (text: string) => stripTypeScriptTypes(text);
 
 test("node-acquisition, pinned-build-drift and acquisition-failures", async (t) => {
@@ -99,8 +100,16 @@ export function infrastructure() { process.exit(1); }`;
     for (const target of ["sync", "asynchronous", "wrong"]) {
       const { observations: [observed] } = await run(target, input);
       assert.equal(observed.kind, "returned");
-      assert.equal(observed.concrete, target === "wrong" ? input + 2n : input - 2n);
-      assert.match(observed.receipt, /^unvibe-node-receipt-v1:[0-9a-f]{64}$/);
+      const expected = target === "wrong" ? input + 2n : input - 2n;
+      assert.equal(observed.concrete, expected);
+      // Independent scalar oracle: use the expected result and the wire
+      // schemas, never the acquired bytes, encoder, or receipt validator.
+      const wire = (n: bigint) => JSON.stringify(["unvibe-point-v1", ["int", n.toString()]]);
+      const rawDigest = digest(serialize(["returned", {payload:expected,errors:[],nullRecords:[]}]));
+      const fields = ["entry.ts", "example", artifact.contentDigest, "fixture", "trusted-adapter-fixture",
+        target, process.version, 0, wire(input), "returned", rawDigest, wire(expected)];
+      assert.equal(observed.rawDigest, rawDigest);
+      assert.equal(observed.receipt, `unvibe-node-receipt-v1:${digest(JSON.stringify(fields))}`);
     }
   }), {numRuns: 5});
   replaceObserver = false;

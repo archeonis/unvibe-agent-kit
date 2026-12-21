@@ -758,14 +758,16 @@ test("static tags flow through exact string computations and admitted fields", a
     type NotStatic(s:String,n:Int) = TagIs(Build(n),s) end type`;
   const prepare = await compile(t, source, setPoint([]));
   const otherCarrier = await compile(t, source, setPoint([1n]));
-  for (const name of ["ScopeDependent", "FromClosed"]) assert.equal(otherCarrier(name).kind, prepare(name).kind);
+  for (const compileInCarrier of [prepare, otherCarrier]) {
+    assert.equal(compileInCarrier("FromClosed").kind, "formed");
+    for (const name of ["Dependent", "NotStatic", "ScopeDependent"]) {
+      assert.equal(compileInCarrier(name).kind, "invalid-model", name);
+    }
+  }
   const build = prepare("Build"), inspect = prepare("Test"), match = prepare("FromMatch"), quantified = prepare("FromSet");
   assert.equal(build.kind, "formed"); assert.equal(inspect.kind, "formed");
-  assert.equal(prepare("NotStatic").kind, "invalid-model");
   const closed = prepare("FromClosed");
   assert.equal(match.kind, "formed"); assert.equal(quantified.kind, "formed"); assert.equal(closed.kind, "formed");
-  assert.equal(prepare("Dependent").kind, "invalid-model");
-  assert.equal(prepare("ScopeDependent").kind, "invalid-model");
   fc.assert(fc.property(fc.bigInt({ min: -99n, max: 99n }), fc.constantFrom("Left", "Right"), (n, tag) => {
     assert.deepEqual(match.truth([variantPoint(tag, "I"), n]), { kind: "truth", value: true });
     assert.deepEqual(quantified.truth([n]), { kind: "truth", value: true });

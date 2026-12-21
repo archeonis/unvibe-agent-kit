@@ -232,6 +232,16 @@ checkpoint 'Task 04: accept candidate bundle with exact deltas and executable be
 git read-tree --reset -u 07cd3c3
 bundle_checks
 annotation_checks
+# Carry only the carrier-independence assertions, not later semantic fixtures.
+semantics=packages/language/tests/semantics.test.ts
+git show "$final:$semantics" | python3 -c '
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+current, staged = sys.stdin.read(), p.read_text()
+begin = "  const otherCarrier = await compile(t, source, setPoint([1n]));"
+end = "  fc.assert(fc.property(fc.bigInt({ min: -99n, max: 99n }), fc.constantFrom(\"Left\", \"Right\"),"
+p.write_text(staged[:staged.index(begin)] + current[current.index(begin):current.index(end)] + staged[staged.index(end):])
+' "$semantics"
 npm run build:libraries
 node --test --test-name-pattern 'contextual|rank-boundaries|static tags' packages/language/tests/semantics.test.ts
 checkpoint 'Task 05: check contextual formation and rank constraints'
