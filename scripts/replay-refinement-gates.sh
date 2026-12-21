@@ -358,6 +358,7 @@ termination_checks
 live_engine
 comparison_checks
 old_package_file src/workflow/obligations.ts
+old_package_file src/workflow/lock.ts
 old_package_file tests/check/refinement-evidence.test.ts
 npm run build:libraries
 node --experimental-test-module-mocks --test packages/check/tests/check/refinement-evidence.test.ts

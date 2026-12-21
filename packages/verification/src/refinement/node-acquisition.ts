@@ -53,10 +53,15 @@ export function validateAcquisitionResult(request: AcquisitionRequest, received:
   for (const [index, o] of received.observations.entries()) {
     const input = encodePoint(o.input);
     if (input !== encodePoint(request.inputs[index])) artifactError("Observation input differs from its acquisition request");
-    if (o.kind !== "returned" && o.kind !== "target-threw") {
+    if ("reason" in o) {
       if (o.kind !== "incomplete" && o.kind !== "execution-fault") artifactError("Unknown acquisition outcome");
+      if ((o.rawDigest !== undefined || o.targetOutcome !== undefined) && (o.kind !== "execution-fault" ||
+          !/^[0-9a-f]{64}$/.test(o.rawDigest ?? "") || (o.targetOutcome !== "returned" && o.targetOutcome !== "target-threw"))) {
+        artifactError("Invalid raw outcome metadata for failed observation");
+      }
       continue;
     }
+    if (o.kind !== "returned" && o.kind !== "target-threw") artifactError("Unknown acquisition outcome");
     if (!o.receipt) artifactError("Missing required observation receipt");
     if (!/^[0-9a-f]{64}$/.test(o.rawDigest) || o.receipt !== receiptFor(request, index, input, o.kind, o.rawDigest, encodePoint(o.concrete))) {
       artifactError("Observation receipt does not match the pinned attempt");
@@ -153,7 +158,7 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
       return states.every(([path, observed]) => observed === expected.get(path));
     };
     return {
-      identity: digest(JSON.stringify(["unvibe-node-acquisition-v2", artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
+      identity: digest(JSON.stringify(["unvibe-node-acquisition-v3", artifact.locator, artifact.revision, artifact.contentDigest, build.artifact.revision,
         build.artifact.contentDigest, process.version, source, output])),
       // Match against the manifest using the very reads that produced identity.
       pinned: artifact.revision === build.artifact.revision && artifact.contentDigest === build.artifact.contentDigest &&
@@ -192,15 +197,19 @@ export function createNodeAcquisition(settings: Readonly<{ mode: "trusted-local"
             observations.push({ input, kind: raw.kind === "incomplete" ? "incomplete" : "execution-fault", reason: raw.reason });
             continue;
           }
+          const targetOutcome = raw.kind;
           const rawDigest = digest(serialize(raw));
-          let concrete: Point;
-          try { concrete = observer.observe(input, raw, context); }
-          catch {
-            observations.push({ input, kind: "execution-fault", reason: `Adapter could not represent ${raw.kind}`, rawDigest, targetOutcome: raw.kind });
-            continue;
+          // An adapter maps the observed payload; it cannot reclassify the
+          // worker's returned/threw distinction or the digest of that outcome.
+          if (raw.kind === "target-threw") Object.freeze(raw.value);
+          Object.freeze(raw);
+          try {
+            const concrete = observer.observe(input, raw, context);
+            const receipt = receiptFor(context, index, bytes, targetOutcome, rawDigest, encodePoint(concrete));
+            observations.push({ input, concrete, kind: targetOutcome, receipt, rawDigest });
+          } catch {
+            observations.push({ input, kind: "execution-fault", reason: `Adapter could not represent ${targetOutcome}`, rawDigest, targetOutcome });
           }
-          const receipt = receiptFor(context, index, bytes, raw.kind, rawDigest, encodePoint(concrete));
-          observations.push({ input, concrete, kind: raw.kind, receipt, rawDigest });
         } catch (error) {
           if (error instanceof RefinementError) throw error;
           observations.push({ input, kind: "execution-fault", reason: "Node observation harness or adapter failed" });

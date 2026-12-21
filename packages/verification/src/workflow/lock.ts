@@ -8,7 +8,7 @@ export type Inputs = Record<typeof fields[number], string>;
 export type RefinementRecord = Readonly<{
   status: "verified" | "refuted" | "not-falsified" | "invalid" | "incomplete" | "execution-fault";
   digest?: string; strength?: "scoped"; reference?: string; policy?: string; completeness?: string; reason?: string; assumptions?: readonly string[]; dependencies?: readonly string[];
-  observations?: readonly Readonly<{ kind: string; input: string; concrete?: string; receipt?: string; rawDigest?: string }>[];
+  observations?: readonly Readonly<{ kind: string; input: string; concrete?: string; receipt?: string; rawDigest?: string; targetOutcome?: "returned" | "target-threw" }>[];
 }>;
 export type RecordEntry = { review?: Inputs; reviewedEvidence?: string; evaluation?: { inputs: Inputs; outcome: ObligationOutcome; artifact?: RefinementRecord } };
 export const outcomes = new Set<ObligationOutcome>(["passed", "violation", "inconclusive", "not-run"]);
