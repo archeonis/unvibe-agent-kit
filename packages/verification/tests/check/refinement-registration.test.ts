@@ -80,6 +80,16 @@ module M requires Refinement.* Operation.* end requires
     else record domain:set[8],outcomes:set[record first:8,second:2 end record] end record end type
   type DisjointNestedDomain(n:Int) = record domain:set[if n in Members(Int) then 9 else 8],outcomes:set[] end record end type
   type SharedDomainEndpoint(n:Int) = if n in Members(Int) then Left else WrongLeft end type
+  type DisjointUnionDomain(n:Int) = record
+    domain:set[9] union (if n in Members(Int) then set[] else set[8]),outcomes:if n in Members(Int) then M.Left.outcomes else set[] end record end type
+  type DisjointArithmeticDomain(n:Int) = record
+    domain:set[7+(if n in Members(Int) then 1 else 2)],outcomes:if n in Members(Int) then M.Left.outcomes else set[] end record end type
+  type DisjointFilteredDomain(n:Int) = record
+    domain:((set[9] union (if n in Members(Int) then set[] else set[8])) intersection set[8,9]) difference set[8],outcomes:set[] end record end type
+  type PossibleUnionDomain(n:Int) = record
+    domain:set[1] union (if n in Members(Int) then set[] else set[8]),outcomes:if n in Members(Int) then M.Left.outcomes else set[] end record end type
+  type PossibleArithmeticDomain(n:Int) = record
+    domain:set[2-(if n in Members(Int) then 1 else 0)],outcomes:if n in Members(Int) then M.Left.outcomes else set[] end record end type
   type ExtraFieldWitness(n:Int) = record abstract:ExtraFieldEndpoint(n),concrete:Right,H:M.Record.H,G:M.Record.G end record end type
   type HiddenReversedH(n:Int) = record abstract:Left,concrete:Right,
     H:set[record first:3,second:1 end record,if n in Members(Int) then record first:1,second:3 end record else record first:1,second:1 end record],
@@ -226,10 +236,11 @@ test("claim-correspondence: nested operation witnesses must use the registered e
     claim:{...claim,arguments:[...claim.arguments.slice(0,4),{kind:"model-point",descriptor:ref(witness,[1n])}]},evidenceSlots:[]});
   for (const [witness, endpoint] of [["DeepPartial", "ExtraFieldEndpoint"], ["DeepPartial", "DisjointFieldsEndpoint"], ["ExtraFieldWitness", "PartialLeft"],
     ["DeepPartial", "DisjointMixedEndpoint"], ["DeepPartial", "ScalarEndpoint"], ["DeepPartial", "DisjointDomainEndpoint"],
-    ["DeepPartial", "DisjointNestedDomain"]]) {
+    ["DeepPartial", "DisjointNestedDomain"], ["DeepPartial", "DisjointUnionDomain"], ["DeepPartial", "DisjointArithmeticDomain"],
+    ["DeepPartial", "DisjointFilteredDomain"]]) {
     assert.throws(() => partialEndpoints(`layout-${endpoint}`, witness, endpoint), {status:"invalid", code:"correspondence"});
   }
-  for (const endpoint of ["SometimesExtraEndpoint", "PossibleMixedEndpoint", "SharedDomainEndpoint"]) {
+  for (const endpoint of ["SometimesExtraEndpoint", "PossibleMixedEndpoint", "SharedDomainEndpoint", "PossibleUnionDomain", "PossibleArithmeticDomain"]) {
     const overlappingFields = partialEndpoints(`overlapping-${endpoint}`, "DeepPartial", endpoint);
     assert.ok(overlappingFields.obligations.some(({kind,endpoint}) => kind === "endpoint-correspondence" && endpoint === "abstract"));
     assert.equal(uv.instantiate(overlappingFields,[],{carrier:setPoint([1n])}).args.length,5);

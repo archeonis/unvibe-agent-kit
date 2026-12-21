@@ -1019,6 +1019,12 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     }
     return point(setPoint(rows.map(construct)));
   }
+  function computedPoint(node: Located, bound: Bound, operands: readonly Plan[], compute: (inputs: Descriptor[]) => Point, element?: Shape): Plan {
+    const result = plan(node, bound, true, true, (env) => point(compute(operands.map((operand) => operand.evaluate(env)))), element);
+    return { ...result, inspectPath: (env, path) => path[0] === pointAlternativesStep
+      ? composePointAlternatives(operands, env, (values) => compute(values.map(point)))
+      : projectDescriptor(result.evaluate(env), path) };
+  }
   function inspectAt(value: Plan, env: Env, path: InspectionPath): Descriptor {
     return charge(undefined, () => {
       if (path.length === 1 && path[0] === recordLayoutStep && value.point && possibleSorts(value)?.every((sort) => sort !== "Record")) {
@@ -1559,10 +1565,12 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       case "+": case "-": case "*": case "<": case "<=": case ">": case ">=": {
         requirePoint(node.left, left, "Int");
         requirePoint(node.right, right, "Int");
-        const arithmetic = op === "+" || op === "-" || op === "*";
-        return plan(node, arithmetic ? "Int" : "Unit", arithmetic, true, (env) => {
+        if (op === "+" || op === "-" || op === "*") return computedPoint(node, "Int", [left, right], ([l, r]) => {
+          const a = integer(node, l), b = integer(node, r);
+          return boundedInteger(node, op === "+" ? a + b : op === "-" ? a - b : a * b);
+        });
+        return plan(node, "Unit", false, true, (env) => {
           const a = integer(node, left.evaluate(env)), b = integer(node, right.evaluate(env));
-          if (arithmetic) return point(boundedInteger(node, op === "+" ? a + b : op === "-" ? a - b : a * b));
           return truth(op === "<" ? a < b : op === "<=" ? a <= b : op === ">" ? a > b : a >= b);
         });
       }
@@ -1585,13 +1593,11 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
           const keys = new Set(b.map(pointKey));
           return a.filter((item) => keys.has(pointKey(item)) === (op === "intersection"));
         }
-        const combined = plan(node, "Set", true, true, (env) => {
-          const a = collection(node, left.evaluate(env)).items, b = collection(node, right.evaluate(env)).items;
-          return point(collectionPoint(node, "Set", combine(a, b)));
-        }, element);
+        const combined = computedPoint(node, "Set", [left, right], ([a, b]) =>
+          collectionPoint(node, "Set", combine(collection(node, a).items, collection(node, b).items)), element);
         return { ...combined, inspectPath: (env, path) => {
           const step = path[0];
-          if (typeof step !== "object" || !("members" in step)) return projectDescriptor(combined.evaluate(env), path);
+          if (typeof step !== "object" || !("members" in step)) return inspectAt(combined, env, path);
           function lowerBound(operand: Plan, memberPath: InspectionPath): readonly Point[] {
             try {
               const result = inspectAt(operand, env, memberPath);
