@@ -163,7 +163,7 @@ Independent baseline `a6347a3b-803d-4d1a-858a-1379b4f42df4` rejected `f7e1811`. 
 
 `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `node --test packages/verification/tests/check/{archunit-verifier,verifier-kernel,verifier-state,binding-plan}.test.ts` (44 passed, no skips), and `git diff --check` passed. This covers the supported relative static import/re-export fragment and persistent resolver drift, not arbitrary package aliases, other TypeScript configurations, unobserved transient changes, or an audit of production architecture. Independent closure review `e8502f26-e56c-4b00-b50a-961f11ff7f3a` approved `3d697d2` with evidence `271c432` and closed T07-01 through T07-05. The reviewer inspected the source, emitted adapter and fixture assertions without independently running the checks.
 
-## Task 08 — Derived lint adapter (open)
+## Task 08 — Derived lint adapter (accepted)
 
 Candidate `7bdf722`. The derived fixture first failed because the public adapter export was missing. The adapter reuses the supported Oxlint runner behind `Verifier`, translates the selected canonical static claim, stages only selected source bytes and a private config, and verifies effective rules/options, selected paths, reported counts, diagnostics and exit status. No kernel changes or project lint policy were added.
 
@@ -182,7 +182,7 @@ Candidate `7bdf722`. The derived fixture first failed because the public adapter
 | T08-03 | A subprocess sets `TMPDIR` inside the project and uses real Oxlint. Repository ignore changes targeting staging and an invalid lint config leave the exact refutation and freshness unchanged. Derived config inspection, file listing and execution all disable ignores; an instrumented partial listing of two selected files is inconclusive. |
 | T08-04 | POSIX execute-bit loss with identical path and bytes stales the stored pass and makes a fresh attempt inconclusive. Comparing launcher call logs shows that state reads do not invoke it. |
 
-`npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `UNVIBE_TEST_OXLINT="$PWD/node_modules/.bin/oxlint" node --test packages/verification/tests/check/{derived-oxlint,native-bindings,archunit-verifier,verifier-kernel,verifier-state}.test.ts` (46 passed, no skips), and `git diff --check` passed. This covers the trusted selected Oxlint launcher, supported lint forms and reported failures; it does not inspect launcher dependencies or prove general Oxlint correctness. Independent closure-only decision pending.
+`npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `UNVIBE_TEST_OXLINT="$PWD/node_modules/.bin/oxlint" node --test packages/verification/tests/check/{derived-oxlint,native-bindings,archunit-verifier,verifier-kernel,verifier-state}.test.ts` (46 passed, no skips), and `git diff --check` passed. This covers the trusted selected Oxlint launcher, supported lint forms and reported failures; it does not inspect launcher dependencies or prove general Oxlint correctness. Independent closure review `0f7932f3-4bcf-412f-bce0-a8750bc35d35` approved `2754dbc` with evidence `a742e01` and closed T08-01 through T08-04. The reviewer inspected source, emitted code and assertions without independently executing the checks.
 
 ## Task 09 — Qualitative verification and Pi JudgeProvider (open)
 
