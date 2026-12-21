@@ -54,3 +54,14 @@ Candidate `52296f5`. `npm run build:libraries`, `node scripts/check-verifier-con
 | Binding re-import | A real default-discovered binding edited within the same process exposes its new key on the next plan. | Cache identity of the selected binding module's own bytes. | Reloading a binding module's imported helpers in a long-lived process; callers should use a fresh process for changed executable dependencies. |
 
 Independent interim review pending.
+
+## Task 05 — Examples and native Node tests (accepted)
+
+Reviewed candidate `a2fb16e`. Separate task self-review; independent interim review is not required for Task 05. `npm run build:libraries` and `UNVIBE_TEST_OXLINT="$PWD/node_modules/.bin/oxlint" node --test packages/verification/tests/check/{binding-plan,verifier-kernel,verifier-state,verifier-examples,property,native-bindings}.test.ts` passed: 28 tests, no failures or skips.
+
+| Criterion | Fixture and result | Covers | Does not cover |
+|---|---|---|---|
+| Run actual sync/async exports using expected points from `.uv` | The example fixture resolves and calls both exports; independently expects 5 from `(8,3)`, and checks the exact encoded counterexample 11 for the wrong export. Editing only the selected declaration reverses which exports pass. Empty or inadmissible cases are inconclusive. | End-to-end binding plan → kernel → selected point oracle → real export; no handwritten expected values in adapter settings. | Exhaustiveness, pinned acquisition, untrusted execution or CLI/state integration. The fixture explicitly supplies the project root to kernel dispatch. |
+| Explicit Node test selection and provenance | A real subprocess executes the named Node test. Passing and assertion-violating cases yield `passed` and `refuted`; absent, skipped, duplicate and harness/error cases are nonpassing. Results are marked `hand-authored`, not specification-derived. | Existing Node event-selection engine behind the neutral verifier contract without JSDoc. | Correctness of handwritten assertions, generic test framework support or exhaustive evidence. |
+
+The existing property tests exercised the shared host-point codec after extraction, including numbers, collections, records, maps and variants. Task 06 adds the property/model-based verifier adapters; no claim of completion for those adapters follows from these tests.
