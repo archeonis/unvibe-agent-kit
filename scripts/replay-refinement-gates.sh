@@ -359,6 +359,7 @@ live_engine
 comparison_checks
 npm run build:libraries
 node --test packages/check/tests/check/refinement-evidence.test.ts
+node --test --test-name-pattern 'artifact input identity' packages/check/tests/check/refinement-verification.test.ts
 node --test --test-name-pattern 'stale recursive premises|preserves supplied incomplete scope' packages/check/tests/check/refinement-registration.test.ts
 checkpoint 'Task 13: evaluate and review artifact evidence after trusted verification passes'
 
