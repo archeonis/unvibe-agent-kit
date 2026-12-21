@@ -167,7 +167,8 @@ test("T09-08: persisted oversized material is not read and does not block a sibl
     const [failed]=await executeVerificationPlan({plan,checkIds:[a.id]});
     assert.deepEqual([failed.result?.verdict,failed.result?.basis],["inconclusive","none"]);
     const [same,passed]=await executeVerificationPlan({plan,checkIds:[b.id]});
-    assert.deepEqual(same,failed);
+    assert.deepEqual(same,{...failed,freshness:"stale"});
+    assert.deepEqual((await readVerificationState(await plan()))[0],failed);
     assert.equal(passed.result?.verdict,"passed");
     assert.ok(opens>0); assert.equal(reads,0); assert.equal(calls,0);
   } finally { openMock.mock.restore();readFileMock.mock.restore();syncBuiltinESMExports(); }

@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { parseStrictJson } from "../core/strict-json.ts";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import { expandSubjectFiles, resolveSubjectExport, type PlannedObligation, type PlannedVerifier, type VerificationPlanInventory } from "./binding-plan.ts";
 import { isVerificationOutput as output, verificationStateFile, verificationWriteMutex as mutexName, verificationTempPrefix as tempPrefix } from "./verification-output.ts";
-import { describeVerifier, identifyVerifier, evidenceBases, runVerifier, snapshotEvidenceData, snapshotVerifierInputs, type EvidenceValue, type VerifierResult } from "./verifier-kernel.ts";
+import { describeVerifier, hasVerifierSnapshot, identifyVerifier, evidenceBases, runVerifier, snapshotEvidenceData, snapshotVerifierInputs, type EvidenceValue, type VerifierResult } from "./verifier-kernel.ts";
 
 export { verificationStateFile } from "./verification-output.ts";
 const format = "unvibe-verification-v1";
@@ -50,7 +51,7 @@ async function readState(root:string): Promise<{text:string|undefined; records:M
   }
   try {
     const text = new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes);
-    const data:unknown = JSON.parse(text);
+    const data = parseStrictJson(text);
     if (!plain(data) || Object.keys(data).length !== 3 || data.format !== format ||
       typeof data.revision !== "string" || !/^[0-9a-f-]{36}$/u.test(data.revision) || !plain(data.records)) throw new TypeError();
     const records = new Map<string,StateRecord>();
@@ -62,7 +63,7 @@ async function readState(root:string): Promise<{text:string|undefined; records:M
   } catch (error) { throw new TypeError("Invalid or unsupported verification state",{cause:error}); }
 }
 
-async function prepare(plan:VerificationPlanInventory): Promise<Prepared[]> {
+async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<string>): Promise<Prepared[]> {
   const root = plan.projectRoot;
   const cache = new Map<string,Promise<readonly [string,string|null,string|null]>>();
   function within(absolute:string) {
@@ -108,7 +109,8 @@ async function prepare(plan:VerificationPlanInventory): Promise<Prepared[]> {
         throw error;
       });
     const binding = await file(obligation.file);
-    const ready = !subject?.unavailable && !!binding[2] && (!obligation.bindingDigest || binding[2] === obligation.bindingDigest) &&
+    const omittedSnapshot = selected !== undefined && !selected.has(check.id) && hasVerifierSnapshot(obligation,check);
+    const ready = !omittedSnapshot && !subject?.unavailable && !!binding[2] && (!obligation.bindingDigest || binding[2] === obligation.bindingDigest) &&
       currentSubject?.file === subject?.path && JSON.stringify(currentSubject?.files) === JSON.stringify(subject?.files) && (!subject?.lookups || JSON.stringify(currentSubject?.lookups) === JSON.stringify(subject.lookups)) &&
       lookups.every(({actual,expected})=>actual[1] === expected && actual[2] !== null) &&
       sources.every(({actual,expected})=>actual[2] === expected) && !unmatched.length && files.every(([, ,digest])=>digest !== null) &&
@@ -140,8 +142,8 @@ export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
 }>): Promise<readonly VerificationCheckState[]> {
   const plan = await build(), root = plan.projectRoot;
   const before = await readState(root);
-  const prepared = await prepare(plan);
   const requested = checkIds === undefined ? undefined : new Set(checkIds);
+  const prepared = await prepare(plan,requested);
   const selected = prepared.filter(({check})=>!requested || requested.has(check.id));
   if (requested && selected.length !== requested.size) throw new TypeError("Unknown verification check selection");
   if (!selected.length) return view(prepared,before.records);
@@ -177,7 +179,7 @@ export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
     const pending = resolve(temp,"state.json");
     const records = Object.fromEntries([...before.records].sort(([a],[b])=>a < b ? -1 : a > b ? 1 : 0));
     await writeFile(pending,JSON.stringify({format,revision:randomUUID(),records},null,2)+"\n",{flag:"wx"});
-    const current = await build().then((next)=>next.projectRoot === root ? prepare(next) : undefined).catch(()=>undefined);
+    const current = await build().then((next)=>next.projectRoot === root ? prepare(next,requested) : undefined).catch(()=>undefined);
     const byId = new Map(current?.map((row)=>[row.check.id,row]));
     if (!current || selected.some(({check,fingerprint,obligation})=>{
       const row = byId.get(check.id);

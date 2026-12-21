@@ -181,7 +181,7 @@ end module`;
     assert.equal(result.status,"verified");
     assert.deepEqual(result.evidence.dependencies,baseline.evidence.dependencies);
     assert.equal(result.coverage.completenessEvidence,baseline.coverage.completenessEvidence);
-    assert.deepEqual(await execute(),initial);
+    assert.deepEqual(await execute(),[initial[0],{...initial[1],freshness:"stale"}]);
   } finally { mutateCoverageIdentity = false; }
   mutateDuringObservation = true;
   const beforeDrift=await readFile(unifiedLock);
@@ -197,7 +197,8 @@ end module`;
   plan = {kind:"sample",inputs:required,scope};
   const [empirical,independent]=await execute();
   assert.equal(empirical.result?.verdict,"inconclusive"); assert.equal(empirical.result?.basis,"empirical");
-  assert.deepEqual(independent,initial[1]);
+  assert.deepEqual(independent,{...initial[1],freshness:"stale"});
+  assert.deepEqual((await readVerificationState(await unified()))[1],initial[1]);
   const recordUnrepresentable=async(value:bigint)=>{
     unrepresentableRaw=value;
     const [affected]=await execute();

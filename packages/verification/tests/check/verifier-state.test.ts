@@ -483,6 +483,53 @@ test("T04-07: planner rejects binding bytes observed only by the actual module l
   assert.deepEqual(await readFile(f.path),saved);
 });
 
+test("FA-02: unsupported and unselected snapshot hooks are never invoked",async(t)=>{
+  const f=await fixture(t);
+  const [a,b]=await executeVerificationPlan({plan:()=>f.plan()});
+  let calls=0;
+  const plan=async(unsupported:boolean)=>{
+    const plan=await f.plan(), [first,second]=plan.obligations;
+    const [check]=first.verifiers;
+    const plugin=check.verifier as Verifier;
+    const verifier:Verifier={...plugin,descriptor:unsupported ? {...plugin.descriptor,capabilities:[{target:"source",bases:["static"]}]} : plugin.descriptor,
+      snapshotInputs(){calls++;throw Error("Snapshot unavailable");}, verify(){calls++;throw Error("Unexpected invocation");}};
+    return {...plan,obligations:[{...first,verifiers:[{...check,verifier}]},second]};
+  };
+  assert.deepEqual((await executeVerificationPlan({plan:()=>plan(true),checkIds:[a.id]}))[0].result,{verdict:"inconclusive",basis:"none",reason:"Verifier does not support this obligation target"});
+  const records=async()=>JSON.parse(await readFile(f.path,"utf8")).records;
+  const saved=(await records())[a.id];
+  const rows=await executeVerificationPlan({plan:()=>plan(false),checkIds:[b.id]});
+  assert.deepEqual(rows[1],b);
+  assert.deepEqual((await records())[a.id],saved);
+  assert.equal(calls,0);
+  const bytes=await readFile(f.path);
+  await assert.rejects(executeVerificationPlan({plan:()=>plan(false),checkIds:[a.id]}),/Snapshot unavailable/);
+  assert.equal(calls,1);
+  assert.deepEqual(await readFile(f.path),bytes);
+});
+
+test("FA-04: ambiguous current-format state never dispatches or replaces bytes",async(t)=>{
+  const f=await fixture(t);
+  const [a]=await executeVerificationPlan({plan:()=>f.plan()});
+  const stored=JSON.parse(await readFile(f.path,"utf8"));
+  const id=JSON.stringify(a.id), pass=JSON.stringify(stored.records[a.id]);
+  const fail=pass.replace('"verdict":"passed"','"verdict":"refuted"');
+  assert.notEqual(pass,fail);
+  let calls=0; f.effect(()=>{calls++;});
+  for(const records of [
+    `${id}:${pass},${id}:${fail}`,`${id}:${fail},${id}:${pass}`,
+    `${id}:${pass.replace('"verdict":"passed"','"verdict":"refuted","verdict":"passed"')}`,
+    `${id}:${pass.replace('"verdict":"passed"','"verdict":"passed","verdict":"refuted"')}`,
+  ]) {
+    const bytes=Buffer.from(`{"format":${JSON.stringify(stored.format)},"revision":${JSON.stringify(stored.revision)},"records":{${records}}}`);
+    await writeFile(f.path,bytes);
+    await assert.rejects(async()=>readVerificationState(await f.plan()),/Invalid or unsupported/);
+    await assert.rejects(executeVerificationPlan({plan:()=>f.plan()}),/Invalid or unsupported/);
+    assert.deepEqual(await readFile(f.path),bytes);
+  }
+  assert.equal(calls,0);
+});
+
 test("corrupt UTF-8 in otherwise valid state is rejected without replacing its bytes",async(t)=>{
   const f = await fixture(t);
   await f.run();

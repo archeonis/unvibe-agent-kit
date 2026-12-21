@@ -126,14 +126,25 @@ function normalizeDescriptor(raw: unknown): VerifierDescriptor {
     ...(settings === undefined ? {} : {settings:snapshotEvidenceData(settings)})});
 }
 
-function verifierRequest({id,file,key,kind,claim,subject}:PlannedObligation, check:PlannedVerifier, projectRoot:string,
+function verifierRequest({id,file,key,kind,claim,subject,bindingLookups}:PlannedObligation, check:PlannedVerifier, projectRoot:string,
     confirmInputs?:VerifierRequest["confirmInputs"]): VerifierRequest {
-  return Object.freeze({id,file,key,kind,claim,subject,verifierId:check.id,projectRoot,...(confirmInputs ? {confirmInputs} : {})});
+  return Object.freeze({id,file,key,kind,claim,subject,bindingLookups,verifierId:check.id,projectRoot,...(confirmInputs ? {confirmInputs} : {})});
+}
+
+function capabilityFor(obligation:PlannedObligation, descriptor:VerifierDescriptor) {
+  if (obligation.subject?.unavailable) return undefined;
+  const target = obligation.kind === "specification" ? "specification" : obligation.subject?.kind;
+  return descriptor.capabilities.find((item)=>item.target === target && (!item.claims || item.claims.includes(obligation.claim.declarationId)));
+}
+
+export function hasVerifierSnapshot(obligation:PlannedObligation,check:PlannedVerifier):boolean {
+  const {snapshot,descriptor}=readVerifier(check.verifier);
+  return !!snapshot && !!capabilityFor(obligation,descriptor);
 }
 
 export async function snapshotVerifierInputs(obligation:PlannedObligation, check:PlannedVerifier, projectRoot:string): Promise<EvidenceValue> {
-  const {snapshot} = readVerifier(check.verifier);
-  return snapshot ? snapshotEvidenceData(await Reflect.apply(snapshot,check.verifier,[verifierRequest(obligation,check,projectRoot)])) : null;
+  const {snapshot,descriptor} = readVerifier(check.verifier);
+  return snapshot && capabilityFor(obligation,descriptor) ? snapshotEvidenceData(await Reflect.apply(snapshot,check.verifier,[verifierRequest(obligation,check,projectRoot)])) : null;
 }
 
 export async function runVerifier(obligation: PlannedObligation, check: PlannedVerifier,
@@ -143,8 +154,7 @@ export async function runVerifier(obligation: PlannedObligation, check: PlannedV
     ({descriptor,verify:invoke} = readVerifier(check.verifier));
   } catch { return failure("invalid","Malformed verifier descriptor"); }
   if (obligation.subject?.unavailable) return failure("inconclusive","Selected subject is unavailable");
-  const target = obligation.kind === "specification" ? "specification" : obligation.subject?.kind;
-  const capability = descriptor.capabilities.find((item)=>item.target === target && (!item.claims || item.claims.includes(obligation.claim.declarationId)));
+  const capability = capabilityFor(obligation,descriptor);
   if (!capability) return failure("inconclusive","Verifier does not support this obligation target");
   const request = verifierRequest(obligation,check,projectRoot,confirmInputs);
   let response: unknown;

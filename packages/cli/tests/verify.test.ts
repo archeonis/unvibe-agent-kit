@@ -174,8 +174,9 @@ test("T11-01–04: example dependencies, JSON logs and independent selection",as
   const imports=`import {refinement,source,specification,specificationObligation,semanticVerifier} from ${api()};
     const claim=specification('../main.uv').claim('Demo.Inc');`;
   const first="refinements/first.refinement.ts", second="refinements/second.refinement.mts", fault="refinements/fault.refinement.ts";
-  await put(first,`${imports} import {examples} from ${api('/examples')}; console.log('binding loaded');
-    const example=refinement(claim,source('../entry.ts',{kind:'executable',export:'inc'}),{verifiers:{run:examples([[2n]],{inputs:['helper.ts']})}});
+  await put(first,`${imports} import {examples} from ${api('/examples')}; import {amount} from '../helper.ts'; console.log('binding loaded');
+    if (typeof amount !== 'bigint') throw Error('Invalid example fixture');
+    const example=refinement(claim,source('../entry.ts',{kind:'executable',export:'inc'}),{verifiers:{run:examples([[2n]])}});
     export default {duplicate:example,example};`);
   await put(second,`${imports} const base=semanticVerifier({judgment:'point-contract',args:[2n]});
     const logical=specificationObligation(claim,{verifiers:{run:{...base,verify(request){console.log('logical executed');return base.verify(request);}}}});
