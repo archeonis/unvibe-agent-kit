@@ -32,6 +32,17 @@ termination_checks() {
   copy packages/language/tests/size-change.test.ts
   local model=packages/language/src/runtime/model.ts
   if [[ -f "$model" ]]; then
+    local loader=packages/language/src/frontend/load.ts
+    git show "$final:$loader" | python3 -c '
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+current, staged = sys.stdin.read(), p.read_text()
+begin = current.index("      const hash = createHash(")
+end = current.index("      if ((\"digest\" in source", begin)
+old = "      const sourceDigest = createHash(\"sha256\").update(text, \"utf8\").digest(\"hex\");\n"
+assert staged.count(old) == 1
+p.write_text(staged.replace(old, current[begin:end]))
+' "$loader"
     # Keep the stage's host API; carry only obligation dependency analysis.
     git show "$final:$model" | python3 -c '
 import pathlib, sys
@@ -58,6 +69,9 @@ begin = current.index("function scopeCompleteness(")
 end = current.index("export function identifyScope(", begin)
 staged = staged.replace("export function identifyScope(", current[begin:end] + "export function identifyScope(", 1)
 staged = staged.replace("scope.completeness ?? \"complete\"", "scopeCompleteness(scope)", 1)
+staged, count = re.subn(r"  const identity = createHash\([^\n]*\]\)\)\.digest", lambda match: match[0].replace("])).digest", "]), \"utf16le\").digest"), staged, count=1)
+assert count == 1
+staged = re.sub(r"unvibe-scope-v[12]", "unvibe-scope-v3", staged)
 staged = staged.replace("try { checkedCatalogs(scope); }", "try { scopeCompleteness(scope); checkedCatalogs(scope); }", 1)
 if "function checkedCatalogs(" in staged:
     regions = [
@@ -141,6 +155,8 @@ old_package_file() {
 registration_engine() {
   for file in runtime/scalar.ts runtime/model.ts runtime/verify.ts index.ts; do copy "packages/language/src/$file"; done
   copy packages/language/tests/annotation-contracts.test.ts
+  copy packages/language/src/core/values.ts
+  copy packages/language/src/runtime/point-codec.ts
   old_package_file src/specification/point-oracle.ts
   old_package_file tests/check/point-oracle.test.ts
   if [[ ! -f packages/language/src/runtime/equivalence.ts ]]; then
@@ -239,6 +255,7 @@ git read-tree --reset -u 9a92e6b
 termination_checks
 annotation_checks
 copy packages/language/tests/point-codec.test.ts
+copy packages/language/src/runtime/point-codec.ts
 npm run build:libraries
 node --test packages/language/tests/point-codec.test.ts
 checkpoint 'Task 08: verify canonical point transport and scope identity'

@@ -47,7 +47,7 @@ export function declarationId(segments: Declaration["segments"]): string {
 
 export type LoadedDocument = Omit<Document, "imports"> & Readonly<{
   imports: readonly (Import & { file: string })[];
-  /** SHA-256 of the UTF-8 source text used for this parse, including alternate content. */
+  /** SHA-256 of source bytes: UTF-8, or FF-prefixed UTF-16LE for text containing lone surrogates. */
   sourceDigest?: string;
   sourceText?: string;
 }>;

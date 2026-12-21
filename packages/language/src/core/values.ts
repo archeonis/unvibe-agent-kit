@@ -10,6 +10,13 @@ export const semanticIdentityVersion = "unvibe-structural-v5";
 
 export type ScalarPoint = bigint | string | boolean | null | UnitValue;
 
+// Structural equality ignores portable reference provenance. Keep tied input
+// representations for transport without exposing them as additional members.
+const tiedSetMembers = new WeakMap<CollectionPoint, ReadonlyMap<Point, readonly Point[]>>();
+export function setMemberRepresentations(set: CollectionPoint, member: Point): readonly Point[] {
+  return tiedSetMembers.get(set)?.get(member) ?? [member];
+}
+
 export class CollectionPoint<K extends "List" | "Set" = "List" | "Set"> {
   readonly items: readonly Point[];
 
@@ -21,7 +28,21 @@ export class CollectionPoint<K extends "List" | "Set" = "List" | "Set"> {
       if (values.length >= 100_000) throw new RangeError("Collection point size budget exhausted");
       values.push(item);
     }
-    this.items = Object.freeze(sort === "Set" ? [...new Map(values.map((value) => [pointKey(value), value])).values()].sort(comparePoints) : values);
+    if (sort === "Set") {
+      const unique = new Map<string, Point>();
+      const ties = new Map<string, Set<Point>>();
+      for (const value of values) {
+        const key = pointKey(value), previous = unique.get(key);
+        if (previous !== undefined && previous !== value && typeof value === "object" && value !== null) {
+          const group = ties.get(key) ?? new Set([previous]);
+          group.add(value);
+          ties.set(key, group);
+        }
+        unique.set(key, value);
+      }
+      if (ties.size) tiedSetMembers.set(this, new Map([...ties].map(([key, group]) => [unique.get(key)!, [...group]])));
+      this.items = Object.freeze([...unique.values()].sort(comparePoints));
+    } else this.items = Object.freeze(values);
     Object.freeze(this);
   }
 }

@@ -75,8 +75,8 @@ export function identifyScope(scope: EvaluationScope): ScopeEvidence {
   const provenance = scope.provenance ?? "caller-supplied carrier";
   if (typeof provenance !== "string" || !provenance.trim()) throw new TypeError("Expected nonempty scope provenance");
   const catalogs = checkedCatalogs(scope).map(({ universe, codes }) => frameKey("catalog", [universe.toString(), pointKey(codes)]));
-  const identity = createHash("sha256").update(frameKey("unvibe-scope-v2", [semanticIdentityVersion, provenance, completeness, pointKey(scope.carrier), ...catalogs])).digest("hex");
-  return { identity: `unvibe-scope-v2:${identity}`, provenance, candidates: scope.carrier.items.length };
+  const identity = createHash("sha256").update(frameKey("unvibe-scope-v3", [semanticIdentityVersion, provenance, completeness, pointKey(scope.carrier), ...catalogs]), "utf16le").digest("hex");
+  return { identity: `unvibe-scope-v3:${identity}`, provenance, candidates: scope.carrier.items.length };
 }
 export type AnnotationPrerequisite = Readonly<{ declarationId: string; specificationRevision: string; arguments: readonly string[]; kind: "point" }>;
 export type EvaluationOptions = Readonly<{ onAcceptedPrerequisite?: (premise: AnnotationPrerequisite) => void }>;
