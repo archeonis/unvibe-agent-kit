@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { auditVerifierDistribution } from "./check-verifier-boundary.mjs";
+import { consumerTools, consumerWorkspaces } from "./pack-consumer-inputs.mjs";
 
 test("install the public packages and validate and check canonical entries in a clean consumer", (t) => {
   const scratch = mkdtempSync(join(tmpdir(), "unvibe-pack-check-"));
@@ -15,7 +16,7 @@ test("install the public packages and validate and check canonical entries in a 
   const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd });
   mkdirSync(packs);
   npm(new URL("..", import.meta.url), "pack", "--offline", "--ignore-scripts", "--pack-destination", packs,
-    "-w", "@archeonis/unvibe-language", "-w", "@archeonis/unvibe-verification", "-w", "@archeonis/unvibe-agents", "-w", "@archeonis/unvibe-cli");
+    ...consumerWorkspaces);
 
   const archives = readdirSync(packs);
   assert.equal(archives.length, 4);
@@ -24,7 +25,7 @@ test("install the public packages and validate and check canonical entries in a 
   const parser = process.env.PACK_CHECK_ANTLR_TARBALL;
   const localParser = parser ? [resolve(process.env.INIT_CWD ?? process.cwd(), parser), "--cache", join(scratch, "empty-cache")] : [];
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
-    ...archives.map((name) => join(packs, name)), "oxlint@1.98.0", "fast-check@4.11.0", ...localParser);
+    ...archives.map((name) => join(packs, name)), ...consumerTools, ...localParser);
   const lock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
   for (const name of ["@archeonis/unvibe-verification", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli"]) {
     const installed = lock.packages[`node_modules/${name}`];
