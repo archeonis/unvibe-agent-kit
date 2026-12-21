@@ -1286,14 +1286,39 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     const bodies = [...branches.values()].map(({ body }) => body);
     const shape = bodies.reduce<Shape>(alternatives, { bound: "Never" });
     const cases = subject.rank?.cases;
-    const reachable = cases ? [...branches].filter(([tag]) => cases.has(tag)).map(([, {body}]) => body) : bodies;
-    return { ...plan(node, shape.bound, bodies.every((body) => body.point), bodies.every((body) => body.comparable), (env) => {
-      const value = actual(node.subject, subject.evaluate(env));
+    const reachable = cases ? [...branches].filter(([tag]) => cases.has(tag)).map(([, branch]) => branch) : [...branches.values()];
+    function select(value: Point, env: Env) {
       if (!(value instanceof VariantPoint)) return invalid(node.subject, "Expected a variant point");
       const branch = branches.get(value.tag);
       if (!branch) return undefinedAt(node, "No matching variant case");
-      return branch.body.evaluate(branch.payload ? new Map([...env, [branch.payload.name, point(value.payload)]]) : env);
-    }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts), staticString: shape.staticString, rank: commonRank(reachable.map(({rank}) => rank)) };
+      return { body: branch.body, local: branch.payload ? new Map([...env, [branch.payload.name, point(value.payload)]]) : env };
+    }
+    return { ...plan(node, shape.bound, bodies.every((body) => body.point), bodies.every((body) => body.comparable), (env) => {
+      const {body, local} = select(actual(node.subject, subject.evaluate(env)), env);
+      return body.evaluate(local);
+    }, shape.element, shape.fields, shape.key, shape.quoted, shape.universe, shape.ceiling, shape.sorts),
+      staticString: shape.staticString, rank: commonRank(reachable.map(({body}) => body.rank)),
+      inspectPath: (env, path) => {
+        let value: Point;
+        try { value = actual(node.subject, inspectAt(subject, env, [])); }
+        catch (error) {
+          if (error !== notStatic) throw error;
+          // If the subject is unknown, only keep a point shared by all
+          // reachable arms without assuming any particular payload.
+          let common: Extract<Descriptor, {kind: "point"}> | undefined;
+          for (const {body, payload} of reachable) {
+            const local = new Map(env);
+            if (payload) local.delete(payload.name);
+            const result = inspectAt(body, local, path);
+            if (result.kind !== "point" || (common && !pointsEqual(common.value, result.value))) throw notStatic;
+            common = result;
+          }
+          if (!common) throw notStatic;
+          return common;
+        }
+        const {body, local} = select(value, env);
+        return inspectAt(body, local, path);
+      } };
   }
   function completeScope(node: Located): EvaluationScope {
     if (formingConstant) throw notStatic;

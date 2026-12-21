@@ -28,9 +28,18 @@ module M requires Refinement.* Operation.* end requires
   type PartialCall(n:Int) = WithG(if n in Members(Int) then M.Record.H else set[]) end type
   type JoinedRecord(n:Int) = if n in Members(Int) then Record else record abstract:Left,concrete:Right,H:set[],G:M.Record.G end record end type
   type NestedAlias(n:Int) = let outer=record inner:PartialRecord(n) end record in outer.inner end type
-  type CarrierWitness(n:Int) = record abstract:if n in Members(Int) then Left else WrongLeft,concrete:Right,H:M.Record.H,G:M.Record.G end record end type
+  type CarrierWitness(n:Int) = match (if n in Members(Int) then Variant("L",0) else Variant("R",1))
+    case L(x) then Record end case
+    case R(x) then record abstract:WrongLeft,concrete:Right,H:M.Record.H,G:M.Record.G end record end case end match end type
   type QuotedPartial(n:Int) = El(if n in Members(Int) then Quote(Record) else
     Quote(record abstract:Left,concrete:Right,H:set[],G:M.Record.G end record)) end type
+  type ConstantMatch(n:Int) = match Variant("Box",0)
+    case Box(x) then PartialRecord(n) end case end match end type
+  type MatchedRecord(n:Int) = match Variant("Box",n)
+    case Box(x) then PartialRecord(x) end case end match end type
+  type JoinedMatch(n:Int) = match (if n in Members(Int) then Variant("L",0) else Variant("R",1))
+    case L(x) then PartialRecord(n) end case
+    case R(x) then record abstract:Left,concrete:Right,H:set[],G:M.Record.G end record end case end match end type
   type IndexedRecord(n:Int) = [PartialRecord(n)][0] end type
   type ConcatenatedRecord(n:Int) = ([Record] ++ [PartialRecord(n)])[1] end type
   type KeyedRecord(n:Int) = let cases=map "fixed"->PartialRecord(n),"other"->Record end map in cases["fixed"] end type
@@ -140,7 +149,7 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   assert.equal(uv.instantiate(carrierDependent,[],{carrier:setPoint([1n])}).args.length,5);
   const partial = (id: string, witness: string, endpoint: string) => uv.refinement({id,abstract:{kind:"model",descriptor:ref(endpoint)},concrete,
     claim:{...claim,arguments:[...claim.arguments.slice(0,4),{kind:"model-point",descriptor:ref(witness,[1n])}]},evidenceSlots:[]});
-  for (const witness of ["PartialRecord", "PartialCall", "JoinedRecord", "NestedAlias", "QuotedPartial", "IndexedRecord", "ConcatenatedRecord", "KeyedRecord", "DeepPartial"]) {
+  for (const witness of ["PartialRecord", "PartialCall", "JoinedRecord", "NestedAlias", "QuotedPartial", "ConstantMatch", "MatchedRecord", "JoinedMatch", "IndexedRecord", "ConcatenatedRecord", "KeyedRecord", "DeepPartial"]) {
     assert.throws(() => partial(`wrong-${witness}`,witness,"WrongLeft"), {status:"invalid", code:"correspondence"});
   }
   assert.throws(() => partial("non-point-endpoint","PartialRecord","A"), {status:"invalid", code:"shape"});
@@ -151,7 +160,7 @@ test("claim-correspondence: nested operation witnesses must use the registered e
   assert.ok(deepMatch.obligations.some(({kind,endpoint})=>kind==="endpoint-correspondence" && endpoint==="abstract"));
   assert.equal(uv.instantiate(deepMatch,[],{carrier:setPoint([1n])}).args.length,5);
   assert.throws(() => partial("reversed-h","ReversedPartialH","Left"), {status:"invalid", code:"correspondence", message:/witness H/});
-  const partialMatch = partial("partial-match","PartialRecord","Left");
+  const partialMatch = partial("partial-match","MatchedRecord","Left");
   assert.ok(partialMatch.obligations.some(({kind})=>kind==="claim-admission"));
   assert.equal(uv.instantiate(partialMatch,[],{carrier:setPoint([1n])}).args.length,5);
   const carrierWitness = partial("carrier-witness","CarrierWitness","Left");
