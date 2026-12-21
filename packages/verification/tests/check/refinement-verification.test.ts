@@ -34,13 +34,16 @@ test("withdrawal-live, complete-coverage and provider-unavailable", async (t) =>
 export function mixed(balance: bigint, amount: bigint): bigint { if (amount === 2n) process.exit(1); return balance+amount; }
 export function wrong(balance: bigint, amount: bigint): bigint { return balance+amount; }
 export function partitioned(balance: bigint, amount: bigint): bigint { return amount === 3n ? balance+amount : balance-amount; }
-export function throws(_balance: bigint, _amount: bigint, message: string): never { throw new RangeError(message); }`;
+export function throws(_balance: bigint, _amount: bigint, message: string): never { throw new RangeError(message); }
+export function throwsValue(_balance: bigint, _amount: bigint, value: unknown): never { throw value; }
+export function mixedKind(balance: bigint, amount: bigint, shouldThrow: boolean) { if (shouldThrow) throw 1; return balance-amount; }`;
   const js = stripTypeScriptTypes(ts);
   await writeFile(join(root, "withdraw.ts"), ts); await writeFile(join(root, "withdraw.mjs"), js);
   const files = { source: [{path: "withdraw.ts", digest: hash(ts)}], output: [{path: "withdraw.mjs", digest: hash(js)}],
-    targets: {withdraw: "withdraw.mjs", mixed: "withdraw.mjs", wrong: "withdraw.mjs", partitioned: "withdraw.mjs", throws: "withdraw.mjs"} };
+    targets: {withdraw: "withdraw.mjs", mixed: "withdraw.mjs", wrong: "withdraw.mjs", partitioned: "withdraw.mjs", throws: "withdraw.mjs", throwsValue: "withdraw.mjs", mixedKind: "withdraw.mjs"} };
   const artifact = { locator: "withdraw.ts", revision: "test", contentDigest: nodeBuildDigest(files) };
-  let replaceObserver = false, changeOutcome = false, exceptionMessage = "withdrawal rejected";
+  let replaceObserver = false, changeOutcome = false;
+  let exceptionMessage: string | number = "withdrawal rejected";
   const adapter: NodeObservationAdapter = {
     id: "withdrawal", digest: "withdrawal-fixture", arguments(input) {
       assert.ok(input instanceof RecordPoint);
@@ -69,9 +72,20 @@ export function throws(_balance: bigint, _amount: bigint, message: string): neve
     return recordPoint({ first: input, second: result.value });
   } };
   const omit = { ...adapter, id: "omit", observe() { throw new Error("encoding failed"); } };
+  let throwNext = true;
+  const collapse: NodeObservationAdapter = {...adapter,id:"collapse",arguments(input) {
+    assert.ok(input instanceof RecordPoint);
+    throwNext = !throwNext;
+    return [input.fields.balance,input.fields.amount,throwNext];
+  },observe(input) {
+    assert.ok(input instanceof RecordPoint);
+    const {balance,amount} = input.fields;
+    assert.equal(typeof balance,"bigint"); assert.equal(typeof amount,"bigint");
+    return recordPoint({...input.fields,result:balance-amount});
+  }};
   const adapterRef = (target: string, a = adapter) => ({id: a.id, digest: a.digest, target});
   const policy: VerificationPolicy = {digest: "fixture-policy", verifierId: "fixture", verifierDigest: "evaluator", allowScopedProof: true,
-    acceptedArtifactAdapters: [adapterRef("withdraw"), adapterRef("mixed"), adapterRef("wrong"), adapterRef("partitioned"), adapterRef("throws"), adapterRef("withdraw", omit), adapterRef("throws", omit), adapterRef("withdraw", operationAdapter)], requiredCoverage: "complete"};
+    acceptedArtifactAdapters: [adapterRef("withdraw"), adapterRef("mixed"), adapterRef("wrong"), adapterRef("partitioned"), adapterRef("throws"), adapterRef("withdraw", omit), adapterRef("throws", omit), adapterRef("throwsValue"), adapterRef("mixedKind",collapse), adapterRef("withdraw", operationAdapter)], requiredCoverage: "complete"};
   const input = (amount: bigint) => recordPoint({balance: 8n, amount});
   const inputs = [input(1n), input(2n)];
   const scope = { carrier: setPoint(inputs), provenance: "fixture argument domain" };
@@ -84,7 +98,7 @@ export function throws(_balance: bigint, _amount: bigint, message: string): neve
       {input: inputs[1], outcomes: [recordPoint({...inputs[1].fields, result: 6n})]},
     ]}, justification: "Second outcome must be observed" })};
   const none = { ...policy, digest: "no-authority" }, nondeterministic = {...policy, digest: "enumerated"};
-  const uv = createUnvibe({node: {mode: "trusted-local", builds: [{root, artifact, ...files}], adapters: [adapter, omit, operationAdapter]},
+  const uv = createUnvibe({node: {mode: "trusted-local", builds: [{root, artifact, ...files}], adapters: [adapter, omit, operationAdapter, collapse]},
     policies: [{policy, coverage: completeness}, {policy: none}, {policy: nondeterministic, coverage: missingOutcome}] });
   const model = await uv.load({ roots: [{ id: "main.uv", text: `import "./refinement.uv" import "./operation.uv"
 module M requires Refinement.* Operation.* end requires
@@ -150,6 +164,22 @@ end module` }], resolver: {
   }
   assert.notEqual(firstFault.evidence.observations[0].rawDigest,secondFault.evidence.observations[0].rawDigest);
   assert.notEqual(firstFault.evidence.digest,secondFault.evidence.digest);
+  const primitive = register("throwsValue");
+  exceptionMessage = 1;
+  const numberThrown = await uv.verify(primitive,thrownRequest);
+  exceptionMessage = "1";
+  const stringThrown = await uv.verify(primitive,thrownRequest);
+  assert.equal(numberThrown.status,"refuted");
+  assert.equal(stringThrown.status,"refuted");
+  assert.deepEqual(numberThrown.evidence.inputs,stringThrown.evidence.inputs);
+  assert.deepEqual(numberThrown.counterexample,stringThrown.counterexample);
+  assert.notEqual(numberThrown.evidence.observations[0].rawDigest,stringThrown.evidence.observations[0].rawDigest);
+  assert.notEqual(numberThrown.evidence.digest,stringThrown.evidence.digest);
+  const mixedKind = register("mixedKind",collapse), repeated = [inputs[0],inputs[0],inputs[1]];
+  const mixedSample = await uv.verify(mixedKind,{plan:sample(repeated),policy});
+  assert.equal(mixedSample.status,"not-falsified");
+  assert.deepEqual(mixedSample.evidence.observations.slice(0,2).map(({kind}) => kind),["returned","target-threw"]);
+  assert.equal((await uv.verify(mixedKind,{plan:complete(repeated),policy})).status,"invalid");
   assert.equal((await uv.verify(absent, {plan: complete(inputs), policy})).status, "execution-fault");
   const verified = await uv.verify(good, {plan: complete(inputs), policy});
   assert.equal(verified.status, "verified");
