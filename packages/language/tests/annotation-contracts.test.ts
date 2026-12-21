@@ -12,6 +12,8 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
   const specification = "main.uv";
   const source = (valid: boolean) => `module M
     type Copy:Int = Int end type
+    type ScopedTruth = 1 in Members(Int) end type
+    type ActualTruth = 1 belongs to Int end type
     type NotPoint:point Int = Int end type
     type Outside(n:Int):Int = if n=0 then "wrong" else n end type
     type Empty:Int = Never end type
@@ -45,6 +47,18 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
   assert.equal(verify("Copy", "point-contract").status, "invalid");
   assert.equal(verify("Outside", "inclusion-contract", [0n], scope).observation, '"wrong"');
   assert.equal(verify("Outside", "inclusion-contract", [0n], scope).status, "refuted");
+  const partialScope = {...scope,completeness:"incomplete" as const};
+  const outside = compileDeclaration(spec, '["M","Outside"]', undefined, partialScope);
+  assert.equal(outside.kind,"formed");
+  assert.deepEqual(outside.verifyAnnotation([0n]), {kind:"contract",satisfied:false,observation:"wrong",witness:"wrong"});
+  const actual = verify("Outside", "inclusion-contract", [0n], partialScope);
+  assert.equal(actual.status,"refuted");
+  assert.equal(actual.observation,'"wrong"');
+  assert.equal(actual.scope,undefined);
+  assert.equal(verify("Outside", "inclusion-contract", [1n], partialScope).status,"verified");
+  assert.equal(verify("Copy", "inclusion-contract", [], partialScope).status,"incomplete");
+  assert.equal(verify("ScopedTruth", "truth", [], partialScope).status,"incomplete");
+  assert.equal(verify("ActualTruth", "truth", [], partialScope).status,"verified");
   assert.equal(verify("Empty", "inclusion-contract", [], scope).status, "verified");
   assert.equal(verify("Empty", "inhabitation", [], scope).status, "refuted");
   assert.equal(verify("Unknown", "inclusion-contract", [], scope).status, "incomplete");

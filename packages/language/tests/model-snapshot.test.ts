@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { compileDeclaration, loadModel, resolveModelDescriptor, setPoint, unit, variantPoint, verifySelection } from "@archeonis/unvibe-language";
+import { compileDeclaration, loadModel, resolveModelDescriptor, setPoint, unit, variantPoint, verifySelection, withAnnotationPrerequisites, type AnnotationPrerequisite } from "@archeonis/unvibe-language";
 
 const main = { id: "main.uv", text: `import Support.*
 module Main requires Support.Base end requires
@@ -120,4 +120,37 @@ test("model point obligations include prerequisites behind unannotated wrappers"
   const selected = verifySelection(loaded.model.specification,{target:"M.Root",judgment:"point-contract",args:[variantPoint("Next",variantPoint("End",unit))]});
   assert.equal(selected.status,"verified");
   assert.deepEqual(selected.prerequisites?.map(({declarationId})=>declarationId),[count.declarationId]);
+});
+
+test("model admission obligations include prerequisites in dependent domains", async () => {
+  for (const base of [1,0]) {
+    const loaded = await loadModel({roots:[{id:"admissions.uv",text:`module M
+      type Chain=recursive X . sum End:Unit, Next:X end sum end type
+      type Count(n:Chain):point Restricted(Int,i=>i>0)=match n case End then ${base} end case
+        case Next(tail) then 1+Count(tail) end case end match end type
+      type Domain(n:Chain)=Restricted(Int,i=>i=Count(n)) end type
+      type Unrelated:point Int=0 end type
+      type Root(n:Chain,i:Domain(n)):point Int=i+Unrelated end type
+    end module`}],resolver:{byPath:async()=>undefined,byModule:async()=>[]}});
+    assert.equal(loaded.status,"loaded");
+    const rootId = '["M","Root"]', countId = '["M","Count"]';
+    const admissions = loaded.obligations.filter(({declarationId,kind})=>declarationId===rootId && kind==="admission");
+    const count = loaded.obligations.find(({declarationId,kind})=>declarationId===countId && kind==="point");
+    assert.ok(count);
+    assert.equal(admissions.length,2);
+    assert.deepEqual(admissions[0].dependencies,[]);
+    assert.deepEqual(admissions[1].dependencies,[admissions[0].id,count.id]);
+    const chain = variantPoint("Next",variantPoint("End",unit));
+    const {model} = loaded;
+    const handle = resolveModelDescriptor(model,{model:model.digest,symbol:{module:"M",name:"Root"},arguments:[chain,BigInt(base+1)]});
+    const premises: AnnotationPrerequisite[] = [];
+    const result = withAnnotationPrerequisites((premise)=>premises.push(premise),handle.admits,model.specification);
+    if (base) {
+      assert.deepEqual(result,{kind:"admission",admitted:true});
+      assert.deepEqual(premises.map(({declarationId})=>declarationId),[countId]);
+    } else {
+      assert.equal(result.kind,"incomplete");
+      assert.deepEqual(premises,[]);
+    }
+  }
 });

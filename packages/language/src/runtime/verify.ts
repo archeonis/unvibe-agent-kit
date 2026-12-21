@@ -5,7 +5,7 @@ import { describeValue, type Point } from "../core/values.ts";
 import type { SemanticDiagnostic } from "../core/diagnostics.ts";
 
 /** Bump when selected-judgment behavior changes, independent of point encoding. */
-export const semanticEvaluatorRevision = "unvibe-evaluator-v18";
+export const semanticEvaluatorRevision = "unvibe-evaluator-v19";
 
 export type VerificationSelection = Readonly<{
   target: DeclarationTarget;
@@ -46,9 +46,15 @@ export function verifySelection(spec: Specification, selection: VerificationSele
       const result = formed.inhabits(args);
       return result.kind === "inhabitation" ? report(result.inhabited, result.scope) : failure(result);
     }
-    if (scope?.completeness === "incomplete") return failure({ kind: "incomplete", reason: "The declared carrier is incomplete", span: target.syntax.span });
+    // Only the operations that enumerate a carrier require completeness.
+    // An actual judgment can still resolve, but incomplete scope is not evidence.
     let evidence: ScopeEvidence | undefined;
-    try { if (scope) evidence = identifyScope(scope); }
+    try {
+      if (scope) {
+        const supplied = identifyScope(scope);
+        if (scope.completeness !== "incomplete") evidence = supplied;
+      }
+    }
     catch { return failure({ kind: "evaluation-error", reason: "Cannot identify the selected scope", span: target.syntax.span }); }
     if (judgment === "truth") {
       const result = formed.truth(args);
