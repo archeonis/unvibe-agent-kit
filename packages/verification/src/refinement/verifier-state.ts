@@ -4,7 +4,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import { expandSubjectFiles, resolveSubjectExport, type PlannedObligation, type PlannedVerifier, type VerificationPlanInventory } from "./binding-plan.ts";
 import { isVerificationOutput as output, verificationStateFile, verificationWriteMutex as mutexName, verificationTempPrefix as tempPrefix } from "./verification-output.ts";
-import { describeVerifier, identifyVerifier, evidenceBases, runVerifier, snapshotEvidenceData, snapshotVerifierInputs, type VerifierResult } from "./verifier-kernel.ts";
+import { describeVerifier, identifyVerifier, evidenceBases, runVerifier, snapshotEvidenceData, snapshotVerifierInputs, type EvidenceValue, type VerifierResult } from "./verifier-kernel.ts";
 
 export { verificationStateFile } from "./verification-output.ts";
 const format = "unvibe-verification-v1";
@@ -22,7 +22,7 @@ export type VerificationCheckState = Readonly<{
   id:string; obligationId:string; freshness:"not-run"|"current"|"stale";
   result?:VerifierResult;
 }>;
-type Prepared = Readonly<{obligation:PlannedObligation; check:PlannedVerifier; fingerprint:string; descriptor:string; ready:boolean}>;
+type Prepared = Readonly<{obligation:PlannedObligation; check:PlannedVerifier; fingerprint:string; descriptor:string; ready:boolean; observations:EvidenceValue}>;
 
 function checkId(id:string): boolean {
   try {
@@ -115,7 +115,7 @@ async function prepare(plan:VerificationPlanInventory): Promise<Prepared[]> {
       (obligation.bindingInputs ?? []).every(([path,digest])=>files.some(([name,,actual])=>name === path && actual === digest));
     const identity = identifyVerifier(check.verifier);
     const observations = ready ? await snapshotVerifierInputs(obligation,check,root) : null;
-    return {obligation,check,ready,descriptor:identity,fingerprint:fingerprint(JSON.stringify([format,check.id,obligation.kind,
+    return {obligation,check,ready,observations,descriptor:identity,fingerprint:fingerprint(JSON.stringify([format,check.id,obligation.kind,
       obligation.claim.model.digest,obligation.claim.entry,obligation.claim.declarationId,obligation.subject ?? null,
       check.required,check.requireBasis ?? null,identity,binding,files,sources.map(({actual})=>actual),lookups.map(({actual})=>actual),currentSubject ?? null,unmatched,...(observations === null ? [] : [observations])]))};
   })));
@@ -146,14 +146,21 @@ export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
   if (requested && selected.length !== requested.size) throw new TypeError("Unknown verification check selection");
   if (!selected.length) return view(prepared,before.records);
   if (selected.some(({ready})=>!ready)) throw new Error("Selected verification inputs are unavailable or no longer match their plan");
-  for (const {obligation,check,fingerprint,descriptor} of selected) {
+  for (const {obligation,check,fingerprint,descriptor,observations} of selected) {
     const assertDescriptor = () => {
       let observed: string | undefined;
       try { observed = identifyVerifier(check.verifier); } catch { /* No valid descriptor remains. */ }
       if (observed !== descriptor) throw new Error("Tracked inputs changed during verification; state not updated");
     };
     assertDescriptor();
-    const result = await runVerifier(obligation,check,{projectRoot:root});
+    let mismatched = false;
+    const result = await runVerifier(obligation,check,{projectRoot:root,confirmInputs(observed) {
+      if (JSON.stringify(snapshotEvidenceData(observed)) !== JSON.stringify(observations)) {
+        mismatched = true;
+        throw new Error("Consumed inputs did not match prepared verification inputs");
+      }
+    }});
+    if (mismatched) throw new Error("Tracked inputs changed during verification; state not updated");
     assertDescriptor();
     before.records.set(check.id,{fingerprint,result});
   }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm, stat, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -27,7 +27,7 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
     type Rejection:point List(Criterion) = [record id:"behavior",requirement:"${requirement}" end record] end type
   end module`);
   await rubric("Describe rejections.");
-  let response:unknown = answer(), calls = 0, version = "1", cap = 4096;
+  let response:unknown = answer(), calls = 0, version = "1", cap = 4096, transient = false;
   const provider = ():JudgeProvider=>({identity:{...{id:"fixture",model:"fake",version,canary:"not-evidence"}},async judge(request) {
     calls++;
     assert.deepEqual(request.materials.map(({id})=>id),[material]);
@@ -35,8 +35,17 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
     if (response instanceof Error) throw response;
     return response;
   }});
+  const verifier = ()=>{
+    const judge=llmJudge({provider:provider(),materials:[material],maxBytes:cap});
+    return {...judge,async verify(request: Parameters<typeof judge.verify>[0]) {
+      if (!transient) return judge.verify(request);
+      await writeFile(join(root,material),"Transient material.");
+      try { return await judge.verify(request); }
+      finally { await writeFile(join(root,material),"Reports rejection."); }
+    }};
+  };
   const plan = () => buildVerificationPlan({projectRoot:root,loadBindings:async()=>({assessment:specificationObligation(
-    specification("../qualitative.uv").claim("Docs.Rejection"),{verifiers:{judge:llmJudge({provider:provider(),materials:[material],maxBytes:cap})}}),
+    specification("../qualitative.uv").claim("Docs.Rejection"),{verifiers:{judge:verifier()}}),
   })});
   const run = async()=>{
     const {obligations:[binding]} = await plan();
@@ -62,7 +71,14 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
   const {obligations:[binding]}=await plan();
   assert.doesNotMatch(JSON.stringify(binding.verifiers[0].verifier),/canary|not-evidence/);
   await executeVerificationPlan({plan});
-  assert.doesNotMatch(await (await import("node:fs/promises")).readFile(join(root,"unvibe-verification.lock.json"),"utf8"),/canary|not-evidence/);
+  const lock=join(root,"unvibe-verification.lock.json"), beforeDrift=await readFile(lock);
+  assert.doesNotMatch(beforeDrift.toString(),/canary|not-evidence/);
+  const priorCalls=calls;
+  transient=true;
+  await assert.rejects(executeVerificationPlan({plan}),/changed during verification/);
+  transient=false;
+  assert.deepEqual(await readFile(lock),beforeDrift);
+  assert.equal(calls,priorCalls);
   for (const change of [()=>writeFile(join(root,material),"Reports rejection. Edited."),()=>rubric("Describe rejection handling."),()=>{version="2"}]) {
     await change();
     assert.equal((await readVerificationState(await plan()))[0].freshness,"stale");
@@ -71,6 +87,10 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
   let before = calls;
   cap = 2;
   assert.equal((await run()).result.verdict,"inconclusive"); assert.equal(calls,before);
+  const oversized=await readVerificationState(await plan());
+  assert.equal(oversized[0].freshness,"stale");
+  assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"inconclusive");
+  assert.equal(calls,before);
   cap = 4096;
   const outside = await mkdtemp(join(tmpdir(),"uv-judge-outside-"));
   t.after(()=>rm(outside,{recursive:true,force:true}));
