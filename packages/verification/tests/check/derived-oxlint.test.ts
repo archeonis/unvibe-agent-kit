@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
-import { realpath, mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { chmod, realpath, mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification } from "@archeonis/unvibe-verification";
 import { oxlint } from "@archeonis/unvibe-verification/oxlint";
 
 const executable = process.env.UNVIBE_TEST_OXLINT ?? fileURLToPath(new URL("../../../../node_modules/.bin/oxlint", import.meta.url));
 
-test("derived Oxlint uses only the bound source and the selected canonical claim",async(t)=>{
+async function fixture(t:TestContext) {
   const root = await mkdtemp(join(tmpdir(),"uv-derived-lint-"));
   t.after(()=>rm(root,{recursive:true,force:true}));
   await mkdir(join(root,"refinements"));
@@ -27,6 +28,12 @@ test("derived Oxlint uses only the bound source and the selected canonical claim
     const {obligations:[binding]} = await plan(bin,pattern)();
     return runVerifier(binding,binding.verifiers[0],{projectRoot:root});
   };
+  return {root,put,claim,plan,run};
+}
+
+test("derived Oxlint uses only the bound source and the selected canonical claim",async(t)=>{
+  const {root,put,claim,plan,run}=await fixture(t);
+  const sourceFile="subject.ts";
   await claim("debugger");
   await put(sourceFile,"export const value = 1;");
   assert.equal((await run()).verdict,"passed");
@@ -71,4 +78,87 @@ const r=require('node:child_process').spawnSync(${JSON.stringify(real)},a,{stdio
     assert.equal(result.verdict,"inconclusive",mode);
     assert.equal(result.basis,"none",mode);
   }
+});
+
+test("T08-01: named static import literals match exactly",async(t)=>{
+  const {root,put,claim,run}=await fixture(t);
+  await mkdir(join(root,"nested"));
+  const path="nested/main.ts", pattern=`../${path}`;
+  await put(path,`import { value } from "./http.ts"; export {value};`);
+  await claim("import","./http.ts");
+  const result=await run(executable,pattern);
+  assert.equal(result.verdict,"refuted");
+  assert.deepEqual((result.detail as {diagnostics:{file:string;rule:string}[]}).diagnostics.map(({file,rule})=>[file,rule]),[[path,"no-restricted-imports"]]);
+  await claim("import","./http.ts ");
+  assert.equal((await run(executable,pattern)).verdict,"passed");
+  await put(path,`import { value } from "./http.ts "; export {value};`);
+  assert.equal((await run(executable,pattern)).verdict,"refuted");
+  await claim("import","./http.ts");
+  for (const body of [`import value = require("./http.ts"); export {value};`, `void import("./http.ts");`, `export {value} from "./http.ts";`]) {
+    await put(path,body);
+    const unsupported=await run(executable,pattern);
+    assert.deepEqual([unsupported.verdict,unsupported.basis],["inconclusive","none"]);
+  }
+});
+
+async function launcher(root:string, body:string) {
+  const path=join(root,"instrumented.cjs"), real=await realpath(executable);
+  await writeFile(path,`#!/usr/bin/env node
+const a=process.argv.slice(2);
+${body}
+const r=require('node:child_process').spawnSync(${JSON.stringify(real)},a,{stdio:'inherit'}); process.exit(r.status ?? 2);
+`,{mode:0o700});
+  return path;
+}
+
+test("T08-02: duplicate diagnostic members fail closed in either order",async(t)=>{
+  const {root,put,claim,run}=await fixture(t);
+  await claim("debugger"); await put("subject.ts","export {};");
+  const diagnostic=JSON.stringify([{code:"eslint(no-debugger)",severity:"error",filename:"subject.ts",message:"Unexpected debugger"}]);
+  for(const [a,b] of [[diagnostic,"[]"],["[]",diagnostic]]) {
+    const output=`{"number_of_files":1,"number_of_rules":1,"diagnostics":${a},"diagnostics":${b}}`;
+    const bin=await launcher(root,`if(a.includes('--format')) {console.log(${JSON.stringify(output)});process.exit(0);}`);
+    const result=await run(bin);
+    assert.deepEqual([result.verdict,result.basis],["inconclusive","none"]);
+  }
+});
+
+test("T08-03: project-local temporary directory does not inherit repository ignores",async(t)=>{
+  const {root,put,claim,run}=await fixture(t);
+  await claim("debugger"); await put("subject.ts","debugger;"); await put("second.ts","export {};");
+  await mkdir(join(root,"tmp")); await mkdir(join(root,".git"));
+  const api=import.meta.resolve("@archeonis/unvibe-verification"), lint=import.meta.resolve("@archeonis/unvibe-verification/oxlint");
+  const script=`import assert from 'node:assert/strict'; import {writeFile} from 'node:fs/promises';
+    import {buildVerificationPlan,executeVerificationPlan,readVerificationState,refinement,source,specification} from ${JSON.stringify(api)};
+    import {oxlint} from ${JSON.stringify(lint)};
+    const root=process.cwd();
+    const plan=()=>buildVerificationPlan({projectRoot:root,loadBindings:async()=>({lint:refinement(specification('../main.uv').claim('Lint.Rule'),source('../{subject,second}.ts'),{verifiers:{lint:oxlint({executable:${JSON.stringify(executable)}})}})})});
+    const [before]=await executeVerificationPlan({plan});
+    assert.equal(before.result.verdict,'refuted'); assert.equal(before.result.basis,'static');
+    assert.deepEqual(before.result.detail.diagnostics.map(({file,rule})=>[file,rule]),[['subject.ts','no-debugger']]);
+    await writeFile('.gitignore','tmp/'); await writeFile('.eslintignore','subject.ts'); await writeFile('.oxlintrc.json','{broken');
+    assert.deepEqual(await readVerificationState(await plan()),[before]);
+    assert.deepEqual(await executeVerificationPlan({plan}),[before]);`;
+  execFileSync(process.execPath,["--input-type=module","-e",script],{cwd:root,env:{...process.env,TMPDIR:join(root,"tmp")},timeout:10000});
+  const bin=await launcher(root,"if(a.includes('--debug=files')) { console.log('subject.ts');process.exit(0); }");
+  const result=await run(bin,"../{subject,second}.ts");
+  assert.deepEqual([result.verdict,result.basis],["inconclusive","none"]);
+});
+
+test("T08-04: losing execute permission makes evidence stale without launching Oxlint",{skip:process.platform === "win32"},async(t)=>{
+  const {root,put,claim,plan,run}=await fixture(t);
+  await claim("debugger"); await put("subject.ts","export {};");
+  const log=join(root,"calls.txt");
+  const bin=await launcher(root,`require('node:fs').appendFileSync(${JSON.stringify(log)},'x');`);
+  const build=plan(bin);
+  const [before]=await executeVerificationPlan({plan:build});
+  assert.equal(before.result?.verdict,"passed");
+  const calls=await readFile(log,"utf8"), bytes=await readFile(bin), path=await realpath(bin);
+  assert.deepEqual(await readVerificationState(await build()),[before]);
+  await chmod(bin,0o600);
+  assert.deepEqual(await readVerificationState(await build()),[{...before,freshness:"stale"}]);
+  assert.deepEqual(await readFile(bin),bytes); assert.equal(await realpath(bin),path);
+  assert.equal(await readFile(log,"utf8"),calls);
+  const result=await run(bin);
+  assert.deepEqual([result.verdict,result.basis],["inconclusive","none"]);
 });
