@@ -1,8 +1,7 @@
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { describeValue, encodePoint, type Point } from "@archeonis/unvibe-language";
 import { bindNodeTest, type NodeTestBindingOptions } from "./bindings/node/node-test-binding.ts";
 import { decode, encode } from "./bindings/host-points.ts";
+import { selectedExecutable, type Executable } from "./bindings/selected-executable.ts";
 import { pointOracleFromSpecification, type PointOracle } from "./specification/point-oracle.ts";
 import type { Verifier, VerifierResult } from "./refinement/verifier-kernel.ts";
 
@@ -12,12 +11,13 @@ export function examples(cases: readonly (readonly Point[])[], { numbers = false
   const settings = Object.freeze({cases:Object.freeze(inputs.map((tuple)=>Object.freeze(tuple.map((point)=>encodePoint(point))))),numbers});
   return {
     descriptor:{id:"unvibe-examples",version:`1:${process.version}`,capabilities:[{target:"executable",bases:["empirical"]}],inputs:[],settings},
-    async verify({claim,subject,projectRoot}): Promise<VerifierResult> {
+    async verify(request): Promise<VerifierResult> {
+      const {claim,subject} = request;
       if (subject?.kind !== "executable") return {verdict:"inconclusive",basis:"none",reason:"Requires an executable export"};
       let oracle:PointOracle;
       try { oracle = pointOracleFromSpecification(claim.model.specification,{entry:claim.entry,declaration:JSON.parse(claim.declarationId) as string[]}); }
       catch { return {verdict:"inconclusive",basis:"none",reason:"No executable point oracle for this claim"}; }
-      let implementation: ((...args:unknown[])=>unknown) | undefined, admitted = 0;
+      let implementation: Executable | undefined, admitted = 0;
       let skipped = 0;
       for (const args of inputs) {
         let expected:Point, host:unknown[];
@@ -27,10 +27,8 @@ export function examples(cases: readonly (readonly Point[])[], { numbers = false
           host = args.map((point)=>encode(point,numbers));
         } catch { return {verdict:"inconclusive",basis:"none",reason:"Example admission or expected point unavailable"}; }
         if (!implementation) {
-          const module = await import(pathToFileURL(resolve(projectRoot,subject.path)).href);
-          const selected:unknown = module[subject.export];
-          if (typeof selected !== "function") return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
-          implementation = selected as (...args:unknown[])=>unknown;
+          implementation = await selectedExecutable(request);
+          if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
         }
         let raw:unknown;
         try { raw = await Reflect.apply(implementation,undefined,host); }

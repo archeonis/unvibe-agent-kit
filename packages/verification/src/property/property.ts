@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
 import { MapPoint, RecordPoint, VariantPoint, describeValue, pointsEqual, listPoint, setPoint, unit, type Point, type PointShape, type ScalarSort, type ScalarPoint } from "@archeonis/unvibe-language";
-import { createPointOracle, OracleError, type OracleOptions } from "../specification/point-oracle.ts";
+import { createPointOracle, OracleError, type OracleOptions, type PointOracle } from "../specification/point-oracle.ts";
 
 import { encode, decode } from "../bindings/host-points.ts";
 
@@ -12,6 +12,7 @@ export type PropertyTestOptions = OracleOptions & Readonly<{
   output?: (observed: unknown) => Point;
   runs?: number;
   seed?: number;
+  path?: string;
   bounds?: Readonly<{ min: bigint; max: bigint }>;
   samples?: number;
 }>;
@@ -55,8 +56,16 @@ function arbitrary(parameter: PointShape, bounds: { min: bigint; max: bigint }):
   const elements = arbitrary(element, bounds);
   return (sort === "Set" ? fc.uniqueArray(elements, { maxLength: 8, comparator: pointsEqual }) : fc.array(elements, { maxLength: 8 })).map<Point>((items) => construct(items));
 }
+export class PropertyCounterexample extends assert.AssertionError {
+  constructor(message:string, readonly args:readonly Point[], readonly seed:number, readonly path:string) { super({message}); }
+}
+
 /** Test an implementation against the independent point oracle, sampling only admitted argument tuples. */
 export async function propertyTest(options: PropertyTestOptions): Promise<void> {
+  return runPointProperties(await createPointOracle(options),options);
+}
+
+export async function runPointProperties(oracle:PointOracle, options:Omit<PropertyTestOptions,keyof OracleOptions>): Promise<void> {
   const { runs = 200, samples = 20_000, bounds = { min: -1000n, max: 1000n }, numbers = false } = options;
   const configuredSeed = Number(process.env.UNVIBE_PROPERTY_SEED);
   const seed = options.seed ?? (Number.isSafeInteger(configuredSeed) ? configuredSeed : 0x756e7669);
@@ -64,7 +73,6 @@ export async function propertyTest(options: PropertyTestOptions): Promise<void> 
     throw new TypeError("Invalid property test runs, samples, or bounds");
   }
   if (numbers && (options.input || options.output)) throw new TypeError("Use either numbers or custom input and output mappings");
-  const oracle = await createPointOracle(options);
   const parameters = oracle.parameters.map((parameter) => arbitrary(parameter, bounds));
   const tuples = parameters.length ? fc.tuple(...parameters) : fc.constant([] as Point[]);
   const mapping = <T>(work: () => T): T => {
@@ -81,12 +89,14 @@ export async function propertyTest(options: PropertyTestOptions): Promise<void> 
     const observed = mapping(() => options.output ? options.output(raw) : decode(raw, numbers));
     const verdict = oracle.judge(args, observed);
     if (!verdict.ok) assert.fail(verdict.reason);
-  }), { seed, numRuns: runs, maxSkipsPerRun: Math.ceil(samples / runs) });
+  }), { seed, numRuns: runs, maxSkipsPerRun: Math.ceil(samples / runs), ...(options.path === undefined ? {} : {path:options.path}) });
   if (result.failed || result.interrupted || result.numRuns < runs) {
     if (result.errorInstance instanceof OracleError) throw result.errorInstance;
     const counterexample = result.counterexample?.[0];
     if (!counterexample) throw new OracleError(`Only ${result.numRuns} of ${runs} admitted cases ran for ${oracle.name} (seed ${seed})`);
     const call = `${oracle.name}(${counterexample.map((value, index) => `${oracle.parameters[index].name} = ${describeValue(value)}`).join(", ")})`;
-    assert.fail(`${call} does not conform: ${result.errorInstance instanceof Error ? result.errorInstance.message : String(result.errorInstance)} (seed ${seed})`);
+    if (result.counterexamplePath === null) throw new OracleError(`No replay path for ${oracle.name}`);
+    throw new PropertyCounterexample(`${call} does not conform: ${result.errorInstance instanceof Error ? result.errorInstance.message : String(result.errorInstance)} (seed ${seed})`,
+      counterexample,result.seed,result.counterexamplePath);
   }
 }

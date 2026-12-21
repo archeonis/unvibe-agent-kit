@@ -1,7 +1,10 @@
 import { AssertionError } from "node:assert";
 import fc from "fast-check";
-import { CollectionPoint, RecordPoint, VariantPoint, describeValue, isPoint, pointsEqual, unit, type Point } from "@archeonis/unvibe-language";
-import { createPointOracle, OracleError, type OracleOptions } from "./specification/point-oracle.ts";
+import { encodePoint, CollectionPoint, RecordPoint, VariantPoint, describeValue, isPoint, pointsEqual, unit, type Point } from "@archeonis/unvibe-language";
+import { createPointOracle, pointOracleFromSpecification, OracleError, type OracleOptions, type PointOracle } from "./specification/point-oracle.ts";
+
+import { selectedExecutable, type Executable } from "./bindings/selected-executable.ts";
+import type { Verifier, VerifierResult } from "./refinement/verifier-kernel.ts";
 
 export type ModelCommand = Readonly<{ label: Point; input: Point }>;
 export type ModelObservation = Readonly<{ output: Point; state?: Point }>;
@@ -118,13 +121,20 @@ class TraceViolation extends Error {
   constructor(readonly trace: readonly string[]) { super("No model path matches the observation"); }
 }
 
+class ModelCounterexample extends AssertionError {
+  constructor(message:string, readonly trace:readonly string[], readonly seed:number, readonly path:string) { super({message}); }
+}
+
 /** Sample controllable traces from a finite projected Behavior.ValidLTS point. */
 export async function modelBasedTest<T>(options: ModelTestOptions<T>): Promise<void> {
+  return runModelTraces(await createPointOracle(options),options);
+}
+
+async function runModelTraces<T>(oracle:PointOracle, options:Omit<ModelTestOptions<T>,keyof OracleOptions>): Promise<void> {
   const { adapter, runs = 100, maxSteps = 30, maxEvents = 100, seed = 0x756e7669, path } = options;
   if (!Number.isSafeInteger(runs) || runs < 1 || runs > 10000 || !Number.isSafeInteger(maxSteps) || maxSteps < 1 || maxSteps > 1000 || !Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > 10_000 || !Number.isSafeInteger(seed)) {
     throw new TypeError("Invalid model test runs, seed or step budget");
   }
-  const oracle = await createPointOracle(options);
   const model = graph(oracle.expected(options.args ?? []));
   if (!adapter.poll && ![...model.initial].some((state) => model.outgoing[state].some(({ input }) => input))) throw new OracleError("No controllable command is reachable from the initial states");
   const digits = fc.array(fc.nat(), { minLength: 1, maxLength: maxSteps, size: "max" });
@@ -173,8 +183,39 @@ export async function modelBasedTest<T>(options: ModelTestOptions<T>): Promise<v
   if (result.failed) {
     const error = result.errorInstance;
     if (!(error instanceof TraceViolation)) throw new OracleError("Model execution or observation unavailable", { cause: error });
-    throw new AssertionError({ message: `${error.message} (seed=${result.seed}, path=${result.counterexamplePath})\n${error.trace.join("\n")}` });
+    if (result.counterexamplePath === null) throw new OracleError("No replay path for model counterexample");
+    throw new ModelCounterexample(`${error.message} (seed=${result.seed}, path=${result.counterexamplePath})\n${error.trace.join("\n")}`,
+      error.trace,result.seed,result.counterexamplePath);
   }
+  if (result.interrupted || result.numRuns < runs) throw new OracleError("Model execution did not finish the required runs");
+}
+
+export type ModelVerifierOptions = Pick<ModelTestOptions<unknown>,"args"|"runs"|"maxSteps"|"maxEvents"|"seed"|"path"> &
+  Readonly<{inputs?:readonly string[]}>;
+
+/** Drive the selected executable with a project-supplied driver and a .uv model. */
+export function modelBased<T>(driver:(implementation:Executable)=>ModelTestOptions<T>["adapter"],
+    {args=[],runs=100,maxSteps=30,maxEvents=100,seed=0x756e7669,path,inputs=[]}:ModelVerifierOptions = {}):Verifier {
+  const points = Object.freeze([...args]);
+  return {
+    descriptor:{id:"unvibe-model-based",version:`1:${fc.__version}:${process.version}`,inputs:[...inputs],capabilities:[{target:"executable",bases:["empirical"]}],
+      settings:{args:points.map((point)=>encodePoint(point)),runs,maxSteps,maxEvents,seed,path:path ?? null}},
+    async verify(request):Promise<VerifierResult> {
+      const {claim} = request;
+      try {
+        const oracle = pointOracleFromSpecification(claim.model.specification,{entry:claim.entry,declaration:JSON.parse(claim.declarationId) as string[]});
+        const implementation = await selectedExecutable(request);
+        if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
+        await runModelTraces(oracle,{args:points,runs,maxSteps,maxEvents,seed,path,adapter:driver(implementation)});
+        return {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",runs,seed,path:path ?? null}};
+      } catch(error) {
+        if (error instanceof ModelCounterexample) return {verdict:"refuted",basis:"empirical",reason:error.message,
+          detail:{provenance:"specification-derived",trace:error.trace,seed:error.seed,path:error.path}};
+        if (error instanceof OracleError) return {verdict:"inconclusive",basis:"none",reason:error.message};
+        throw error;
+      }
+    },
+  };
 }
 
 export type BoundedProgressReport = Readonly<{
