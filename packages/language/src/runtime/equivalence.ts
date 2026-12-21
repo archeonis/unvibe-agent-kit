@@ -52,7 +52,9 @@ export function compareScopedDescriptors(request: ScopedComparison): ScopedCompa
           if (value.kind === "invalid-model" || value.kind === "evaluation-error") return {status: "invalid", reason: value.reason};
         }
         if (a.kind !== "membership" || b.kind !== "membership") {
-          if (request.judgment !== "inclusion" || b.kind !== "membership" || !b.member) undecided = true;
+          // A known right-hand member does not discharge an unresolved
+          // left-hand membership judgment or its recursive prerequisites.
+          undecided = true;
         } else if (a.member !== b.member && (a.member || request.judgment === "equivalence")) {
           return { status: "refuted", scope: evidence, witness, direction: a.member ? "left-only" : "right-only", prerequisites: [...prerequisites.values()] };
         }

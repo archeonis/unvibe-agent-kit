@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
-import { compareScopedDescriptors, loadModel, pointKey, resolveModelDescriptor, setPoint, unit, variantPoint, type Point } from "@archeonis/unvibe-language";
+import { compareScopedDescriptors, loadModel, pointKey, resolveModelDescriptor, setPoint, unit, variantPoint, verifySelection, type Point } from "@archeonis/unvibe-language";
 
 test("scoped-equivalence checks both directions independently of structural equality", async () => {
   const loaded = await loadModel({ roots: [{ id: "model.uv", text: `module M
@@ -45,7 +45,9 @@ test("refinement/scoped-quotation-preserves-prerequisites", async () => {
     type Chain=recursive X . sum End:Unit, Next:X end sum end type
     type Count(base:Int,n:Chain):point Restricted(Int,i=>i>0) = match n
       case End then base end case case Next(tail) then 1+Count(base,tail) end case end match end type
-    type Direct(base:Int,n:Chain)=Restricted(Int,i=>i=Count(base,n)) end type
+    type Direct(base:Int,n:Chain): Int=Restricted(Int,i=>i=Count(base,n)) end type
+    type AllInts=Int end type
+    type Mixed(base:Int,n:Chain)=Restricted(Int,i=>if i=1 then i=Count(base,n) else Unit) end type
     type Capture(base:Int,n:Chain)=Quote(Direct(base,n)) end type
     type Decode(code:U₀)=El(code) end type
     type Singleton(value:Int)=value end type
@@ -64,7 +66,13 @@ test("refinement/scoped-quotation-preserves-prerequisites", async () => {
   const operand = (name:string, ...args:Point[]) => operandFor(model,name,...args);
   const argument = variantPoint("Next",variantPoint("End",unit));
   const scope = {carrier:setPoint([1n,2n])};
+  const singletonScope = {carrier:setPoint([1n])};
   for (const base of [0n,1n]) {
+    const selected = verifySelection(model.specification,{target:"M.Direct",judgment:"inclusion-contract",args:[base,argument],scope:singletonScope});
+    const inclusion = compareScopedDescriptors({judgment:"inclusion",left:operand("Direct",base,argument),right:operand("AllInts"),scope:singletonScope});
+    assert.equal(selected.status,base === 0n ? "incomplete" : "verified");
+    assert.equal(inclusion.status,selected.status);
+    if (inclusion.status === "verified") assert.deepEqual(inclusion.prerequisites,selected.prerequisites);
     const capture = resolveModelDescriptor(model,operand("Capture",base,argument).descriptor).point();
     assert.equal(capture.kind,"point");
     for (const judgment of ["equivalence","inclusion"] as const) {
@@ -76,6 +84,9 @@ test("refinement/scoped-quotation-preserves-prerequisites", async () => {
       assert.deepEqual(decoded,direct);
     }
   }
+  const refuted = compareScopedDescriptors({judgment:"inclusion",left:operand("Mixed",0n,argument),right:operand("Singleton",1n),scope});
+  assert.equal(refuted.status,"refuted");
+  assert.equal(refuted.witness,2n);
   const original = resolveModelDescriptor(model,operand("Capture",1n,argument).descriptor,scope).point();
   assert.equal(original.kind,"point");
   const fresh = resolveModelDescriptor(revised.model,operandFor(revised.model,"Capture",1n,argument).descriptor,scope).point();
