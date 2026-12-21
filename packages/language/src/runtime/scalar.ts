@@ -931,13 +931,20 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       }
     });
   }
-  function attempt<T>(work: () => T, verifyPremises = false): Judgment<T> {
+  function attempt<T>(work: () => T, phase: "evaluation" | "contract" | "formation" = "evaluation"): Judgment<T> {
     const location = declarations.get(declarationId)?.span ?? span;
     return withBudget(location, () => {
       try {
         const evaluate = () => budget({ span: location }, work);
+        if (phase === "formation") {
+          // Static shape computations do not prove contracts. The resulting
+          // plans evaluate labels again under the selected judgment.
+          const previous = prerequisiteObserver;
+          prerequisiteObserver = undefined;
+          try { return evaluate(); } finally { prerequisiteObserver = previous; }
+        }
         const observer = prerequisiteObserver ?? options?.onAcceptedPrerequisite;
-        return observer || verifyPremises ? withAnnotationPrerequisites(observer ?? (() => {}), evaluate, spec) : evaluate();
+        return observer || phase === "contract" ? withAnnotationPrerequisites(observer ?? (() => {}), evaluate, spec) : evaluate();
       } catch (error) {
         if (error instanceof SemanticStop) return error.diagnostic;
         return { kind: "execution-fault", reason: "Unexpected failure while evaluating the judgment or reading a host value", span: location };
@@ -2230,7 +2237,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       truthDomain: body.bound === "Unit" || body.bound === "Never",
       parameters: formals.map(({ name, domain }) => ({ name, ...publicShape(domain) })),
       ...(result && annotationKind ? { annotationKind, ...(annotationKind === "point" ? { resultSort: result.bound } : {}) } : {}),
-      verifyAnnotation: (args) => attempt(() => observeAnnotation(args), true),
+      verifyAnnotation: (args) => attempt(() => observeAnnotation(args), "contract"),
       descriptorIsPoint: body.point,
       descriptorSorts: possibleSorts(body),
       parameterSorts: (index) => formals[index] && possibleSorts(formals[index].domain),
@@ -2332,5 +2339,5 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
         return { kind: "truth", value: member(unit, body.evaluate(admitted(args))) };
       }),
     } satisfies FormedDeclaration;
-  });
+  }, "formation");
 }

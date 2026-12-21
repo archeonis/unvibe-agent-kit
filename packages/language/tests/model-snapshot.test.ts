@@ -102,3 +102,22 @@ test("retargeting a resolved import invalidates captured annotation prerequisite
     assert.equal(identity.verifyAnnotation([old,2n]).kind,"incomplete");
   }
 });
+
+test("model point obligations include prerequisites behind unannotated wrappers", async () => {
+  const loaded = await loadModel({roots:[{id:"obligations.uv",text:`module M
+    type Chain=recursive X . sum End:Unit, Next:X end sum end type
+    type Count(n:Chain):point Int=match n case End then 0 end case
+      case Next(tail) then 1+Count(tail) end case end match end type
+    type Wrapper(n:Chain)=Count(n) end type
+    type Root(n:Chain):point Int=Wrapper(n) end type
+    type Unrelated:point Int=0 end type
+  end module`}],resolver:{byPath:async()=>undefined,byModule:async()=>[]}});
+  assert.equal(loaded.status,"loaded");
+  const root = loaded.obligations.find(({declarationId,kind})=>declarationId==='["M","Root"]' && kind==="point");
+  const count = loaded.obligations.find(({declarationId,kind})=>declarationId==='["M","Count"]' && kind==="point");
+  assert.ok(root && count);
+  assert.deepEqual(root.dependencies,[JSON.stringify([root.declarationId,"admission",0]),count.id]);
+  const selected = verifySelection(loaded.model.specification,{target:"M.Root",judgment:"point-contract",args:[variantPoint("Next",variantPoint("End",unit))]});
+  assert.equal(selected.status,"verified");
+  assert.deepEqual(selected.prerequisites?.map(({declarationId})=>declarationId),[count.declarationId]);
+});
