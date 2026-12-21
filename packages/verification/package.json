@@ -15,7 +15,7 @@
   },
   "files": ["dist/", "examples/", "tests/examples.test.ts", "tests/challenge.test.ts"],
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
-  "dependencies": { "@archeonis/unvibe-language": "0.5.0" },
+  "dependencies": { "@archeonis/unvibe-language": "0.5.0", "oxc-parser": "0.127.0" },
   "peerDependencies": { "fast-check": ">=4.0.0" },
   "peerDependenciesMeta": { "fast-check": { "optional": true } },
   "devDependencies": { "@types/node": "26.6.12", "fast-check": "4.11.0", "typescript": "7.0.2" },
