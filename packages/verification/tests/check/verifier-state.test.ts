@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { registerHooks, syncBuiltinESMExports } from "node:module";
 import { mkdtemp, mkdir, writeFile, readFile, rm, symlink } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { buildVerificationPlan, refinement, source, specification, readVerificationState, executeVerificationPlan, type Verifier } from "@archeonis/unvibe-verification";
+import { buildVerificationPlan, refinement, source, specification, readVerificationState, executeVerificationPlan, runVerifier, type Verifier } from "@archeonis/unvibe-verification";
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(),"uv-state-"));
@@ -324,6 +326,161 @@ test("a non-directory component of a support path only stales its own check",asy
   assert.deepEqual(old,{...a,freshness:"stale"});
   assert.deepEqual(independent,b);
   assert.deepEqual(await executeVerificationPlan({plan,checkIds:[b.id]}),[old,b]);
+});
+
+test("T04-01: glob stat availability and exclusions are check-local",async(t)=>{
+  const f = await fixture(t);
+  await mkdir(join(f.root,"support"));
+  await f.put("support/a.json","{}");
+  await f.put("support/ignore.json","{}");
+  const plan = async()=>{
+    const inventory = await f.plan(), [a,b] = inventory.obligations;
+    const [check] = a.verifiers;
+    const verifier = check.verifier as Verifier;
+    return {...inventory,obligations:[{...a,verifiers:[{...check,verifier:{...verifier,
+      descriptor:{...verifier.descriptor,inputs:["support/*.json","!support/ignore.json"]}}}]},b]};
+  };
+  const [a,b] = await executeVerificationPlan({plan});
+  let calls = 0, code: string | undefined;
+  f.effect(()=>{calls++;});
+  const stat = fs.statSync;
+  const patch = t.mock.method(fs,"statSync",(path:fs.PathLike,...args:unknown[])=>{
+    if (path === join(f.root,"support/ignore.json")) throw Object.assign(new Error("Excluded match was statted"),{code:"ENOENT"});
+    if (path === join(f.root,"support/a.json") && code) throw Object.assign(new Error(code),{code});
+    return Reflect.apply(stat,fs,[path,...args]);
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(await readVerificationState(await plan()),[a,b]);
+    for (code of ["ENOENT","ENOTDIR"]) {
+      const stale = {...a,freshness:"stale"};
+      assert.deepEqual(await readVerificationState(await plan()),[stale,b]);
+      assert.deepEqual(await executeVerificationPlan({plan,checkIds:[b.id]}),[stale,b]);
+      await assert.rejects(executeVerificationPlan({plan,checkIds:[a.id]}),/unavailable/);
+    }
+    assert.equal(calls,0);
+    code = "EIO";
+    await assert.rejects(async()=>readVerificationState(await plan()),{code:"EIO"});
+  } finally { patch.mock.restore();syncBuiltinESMExports(); }
+});
+
+test("T04-02: reused resolution retains hard scope errors before dispatch and at commit",async(t)=>{
+  const f = await fixture(t);
+  await f.put("b.ts",`export { run } from './leaf.js';`);
+  await f.put("leaf.js",`export const run = () => 1;`);
+  const outside = await mkdtemp(join(tmpdir(),"uv-scope-"));
+  t.after(()=>rm(outside,{recursive:true,force:true}));
+  const target = join(outside,"leaf.ts"), preferred = join(f.root,"leaf.ts");
+  await writeFile(target,`export const run = () => 2;`);
+  const inventory = await f.plan(), reused = async()=>inventory;
+  const [a] = await executeVerificationPlan({plan:reused});
+  const saved = await readFile(f.path);
+  let calls = 0;
+  f.effect(()=>{calls++;});
+  await symlink(target,preferred);
+  await assert.rejects(readVerificationState(inventory),/escapes project/);
+  await assert.rejects(executeVerificationPlan({plan:reused,checkIds:[a.id]}),/escapes project/);
+  assert.equal(calls,0);
+  await rm(preferred);
+  f.effect(async()=>{calls++;await symlink(target,preferred);});
+  await assert.rejects(executeVerificationPlan({plan:reused,checkIds:[a.id]}),/changed during verification|escapes project/);
+  assert.equal(calls,1);
+  assert.deepEqual(await readFile(f.path),saved);
+});
+
+test("T04-03/04: export fallback skips directories and unavailable dispatch never calls the verifier",async(t)=>{
+  const f = await fixture(t);
+  await f.put("a.ts",`export { run } from './leaf.js';`);
+  await f.put("leaf.js",`export const run = () => 1;`);
+  await mkdir(join(f.root,"leaf.ts"));
+  let calls = 0;
+  f.effect(()=>{calls++;});
+  const plan = ()=>f.plan();
+  let [a] = (await plan()).obligations;
+  assert.deepEqual(a.subject?.files,["a.ts","leaf.js"]);
+  const originalCheck = a.verifiers[0];
+  assert.equal((await executeVerificationPlan({plan,checkIds:[originalCheck.id]}))[0].freshness,"current");
+  await rm(join(f.root,"leaf.js"));
+  [a] = (await plan()).obligations;
+  assert.equal(a.subject?.unavailable,true);
+  assert.deepEqual(await runVerifier(a,originalCheck,{projectRoot:f.root}),{
+    verdict:"inconclusive",basis:"none",reason:"Selected subject is unavailable",
+  });
+  assert.equal(calls,1);
+  await f.put("leaf.js",`export const run = () => 1;`);
+  [a] = (await plan()).obligations;
+  assert.equal((await runVerifier(a,originalCheck,{projectRoot:f.root})).verdict,"passed");
+  assert.equal(calls,2);
+});
+
+test("T04-05: recursive subject glob selects regular descendants, not directories",async(t)=>{
+  const f = await fixture(t);
+  await mkdir(join(f.root,"src/nested"),{recursive:true});
+  await f.put("src/nested/file.ts","export const value = 1;");
+  const plan = ()=>buildVerificationPlan({projectRoot:f.root,loadBindings:async(_,file)=>{
+    if (file.includes("/b.")) return {b:refinement(specification("../b.uv").claim("Demo.Claim"),source("../b.ts"))};
+    const check = (target:"source"):Verifier=>({descriptor:{id:"fixture",version:"1",inputs:[],capabilities:[{target,bases:["static"]}]},
+      verify(){return {verdict:"passed",basis:"static"};}});
+    return {a:refinement(specification("../a.uv").claim("Demo.Claim"),source("../src/**/*"),{verifiers:{run:check("source")}}),
+      control:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts"),{verifiers:{run:check("source")}})};
+  }});
+  assert.deepEqual((await plan()).obligations[0].subject?.files,["src/nested/file.ts"]);
+  const [a,b] = await executeVerificationPlan({plan});
+  assert.equal(a.freshness,"current");
+  await rm(join(f.root,"src/nested/file.ts"));
+  assert.deepEqual(await executeVerificationPlan({plan,checkIds:[b.id]}),[{...a,freshness:"stale"},b]);
+});
+
+test("T04-06: signed zero distinguishes settings and invalidates a selected run",async(t)=>{
+  const f = await fixture(t);
+  let value = -0, changeDuring = false;
+  const check = (settings:number):Verifier=>({descriptor:{id:"fixture",version:"1",settings,inputs:[],
+    capabilities:[{target:"executable",bases:["empirical"]}]},verify(){
+      const verdict = Object.is(settings,-0) ? "passed" : "refuted";
+      if (changeDuring) value = 0;
+      return {verdict,basis:"empirical"};
+    }});
+  const plan = ()=>buildVerificationPlan({projectRoot:f.root,bindingFiles:["refinements/a.refinement.ts"],loadBindings:async()=>({
+    a:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts",{kind:"executable",export:"run"}),{
+      verifiers:{one:check(value),two:check(1)},
+    }),
+  })});
+  const [a,b] = await executeVerificationPlan({plan});
+  const saved = await readFile(f.path);
+  value = 0;
+  assert.deepEqual(await readVerificationState(await plan()),[{...a,freshness:"stale"},b]);
+  value = -0; changeDuring = true;
+  await assert.rejects(executeVerificationPlan({plan,checkIds:[a.id]}),/changed during verification/);
+  assert.deepEqual(await readFile(f.path),saved);
+});
+
+test("T04-07: planner rejects binding bytes observed only by the actual module loader",async(t)=>{
+  const f = await fixture(t);
+  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  const file = "refinements/a.refinement.ts", absolute = join(f.root,file);
+  const body = `import {refinement,specification,source} from ${JSON.stringify(api)};
+    export default {a:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts",{kind:"executable",export:"run"}),{
+      verifiers:{x:{descriptor:{id:"x",version:"1",inputs:[],capabilities:[{target:"executable",bases:["empirical"]}]},verify(){return {verdict,basis:"empirical"};}}}})};`;
+  const stable = `const verdict = 'passed';\n${body}`;
+  const alternate = `import {writeFileSync} from 'node:fs';
+    const verdict = 'refuted'; writeFileSync(${JSON.stringify(absolute)},${JSON.stringify(stable)});\n${body}`;
+  await f.put(file,stable);
+  const plan = ()=>buildVerificationPlan({projectRoot:f.root,bindingFiles:[file]});
+  assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"passed");
+  const saved = await readFile(f.path);
+  let changed = false;
+  const hook = registerHooks({resolve(specifier,context,next){
+    if (!changed && specifier.startsWith(pathToFileURL(absolute).href+"?")) {
+      fs.writeFileSync(absolute,alternate);
+      changed = true;
+    }
+    return next(specifier,context);
+  }});
+  try { await assert.rejects(executeVerificationPlan({plan}),/Loaded binding bytes differ/); }
+  finally { hook.deregister(); }
+  assert.equal(changed,true);
+  assert.equal(await readFile(absolute,"utf8"),stable);
+  assert.deepEqual(await readFile(f.path),saved);
 });
 
 test("corrupt UTF-8 in otherwise valid state is rejected without replacing its bytes",async(t)=>{

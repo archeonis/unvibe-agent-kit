@@ -43,7 +43,7 @@ export async function resolveExport(root: string, entry: string, name: string, e
     const alternatives = (sourceExtensions.get(extension) ?? []).map((suffix)=>absolute.slice(0,-extension.length)+suffix);
     for (const candidate of [...alternatives,absolute]) {
       try { return await canonical(root,candidate); }
-      catch (error) { if (!isUnavailablePath(error)) throw error; }
+      catch (error) { if (!(error instanceof FileUnavailable) && !isUnavailablePath(error)) throw error; }
     }
     throw new FileUnavailable(`Unresolved local export source ${path} in ${file}`);
   }

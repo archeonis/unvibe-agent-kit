@@ -85,7 +85,16 @@ export function describeVerifier(plugin: object): VerifierDescriptor {
 /** Identify the declared adapter and the code of its selected method. Captures belong in settings or tracked inputs. */
 export function identifyVerifier(plugin: object): string {
   const {descriptor,verify} = readVerifier(plugin);
-  return JSON.stringify([descriptor,Function.prototype.toString.call(verify)]);
+  // JSON encodes -0 and 0 alike, but a verifier can distinguish them. Keep
+  // the traversal positions outside the descriptor to avoid marker collisions.
+  const negativeZeros: number[] = [];
+  let position = 0;
+  const data = JSON.stringify([descriptor,Function.prototype.toString.call(verify)],(_key,value:unknown)=>{
+    if (Object.is(value,-0)) negativeZeros.push(position);
+    position++;
+    return value;
+  });
+  return JSON.stringify([data,negativeZeros]);
 }
 
 function normalizeDescriptor(raw: unknown): VerifierDescriptor {

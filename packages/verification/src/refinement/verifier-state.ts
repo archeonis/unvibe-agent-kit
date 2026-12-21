@@ -9,7 +9,7 @@ import { describeVerifier, identifyVerifier, evidenceBases, runVerifier, snapsho
 export { verificationStateFile } from "./verification-output.ts";
 const format = "unvibe-verification-v1";
 const fingerprint = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
-import { isUnavailablePath } from "./file-availability.ts";
+import { FileUnavailable, isUnavailablePath } from "./file-availability.ts";
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 const digestPattern = /^[0-9a-f]{64}$/u;
@@ -103,7 +103,10 @@ async function prepare(plan:VerificationPlanInventory): Promise<Prepared[]> {
     const subject = obligation.subject;
     const currentSubject = !subject ? undefined : await (subject.kind === "source"
       ? expandSubjectFiles(root,subject.path)
-      : resolveSubjectExport(root,subject.requested ?? subject.path,subject.export,subject.kind !== "declaration")).catch(()=>undefined);
+      : resolveSubjectExport(root,subject.requested ?? subject.path,subject.export,subject.kind !== "declaration")).catch((error:unknown)=>{
+        if (error instanceof FileUnavailable || isUnavailablePath(error)) return undefined;
+        throw error;
+      });
     const binding = await file(obligation.file);
     const ready = !subject?.unavailable && !!binding[2] && (!obligation.bindingDigest || binding[2] === obligation.bindingDigest) &&
       currentSubject?.file === subject?.path && JSON.stringify(currentSubject?.files) === JSON.stringify(subject?.files) && (!subject?.lookups || JSON.stringify(currentSubject?.lookups) === JSON.stringify(subject.lookups)) &&
