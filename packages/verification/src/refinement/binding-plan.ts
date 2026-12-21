@@ -10,7 +10,7 @@ import type { RefinementBinding, SubjectReference } from "./binding.ts";
 
 import { FileUnavailable, isUnavailablePath } from "./file-availability.ts";
 
-export type PlannedSubject = Readonly<SubjectReference & { unavailable?:true; files: readonly string[]; lookups?: readonly ProjectModuleLookup[]; requested?:string }>;
+export type PlannedSubject = Readonly<SubjectReference & { unavailable?:true; substitutedExport?:true; files: readonly string[]; lookups?: readonly ProjectModuleLookup[]; requested?:string }>;
 import { evidenceBases, type EvidenceBasis } from "./verifier-kernel.ts";
 export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; verifier: object }>;
 export type PlannedObligation = Readonly<{
@@ -86,8 +86,9 @@ export async function resolveSubjectExport(root:string,path:string,name:string,e
   const resolution = subjectResolution();
   const file = await resolution.canonical(root,resolve(root,path));
   const {resolveExport} = await import("./subject-syntax.ts");
-  const files = await resolveExport(root,file,name,executable,resolution.canonical);
-  return {file,files,lookups:resolution.lookups()};
+  let substitutedExport: true | undefined;
+  const files = await resolveExport(root,file,name,executable,resolution.canonical,()=>{substitutedExport=true;});
+  return {file,files,lookups:resolution.lookups(),substitutedExport};
 }
 
 async function resolveSubject(root: string, base: string, raw: unknown): Promise<PlannedSubject> {
@@ -106,8 +107,8 @@ async function resolveSubject(root: string, base: string, raw: unknown): Promise
     throw new TypeError("Invalid binding export selector");
   }
   try {
-    const {file,files,lookups} = await resolveSubjectExport(root,path,value.export,value.kind !== "declaration");
-    return Object.freeze({kind:value.kind,path:file,requested:path,export:value.export,files,lookups});
+    const {file,files,lookups,substitutedExport} = await resolveSubjectExport(root,path,value.export,value.kind !== "declaration");
+    return Object.freeze({kind:value.kind,path:file,requested:path,export:value.export,files,lookups,...(substitutedExport ? {substitutedExport} : {})});
   } catch (error) {
     if (!(error instanceof FileUnavailable) && !isUnavailablePath(error)) throw error;
     return Object.freeze({kind:value.kind,path,requested:path,export:value.export,files:Object.freeze([]),unavailable:true});

@@ -100,7 +100,7 @@ export async function runPointProperties(oracle:PointOracle, options:Omit<Proper
       // An unavailable case is not a counterexample and must not replace one during shrinking.
       fc.pre(false);
     }
-  }), { seed, numRuns: runs, maxSkipsPerRun: Math.ceil(samples / runs), ...(options.path === undefined ? {} : {path:options.path}) });
+  }), { seed, numRuns: runs, maxSkipsPerRun: Math.ceil(samples / runs), ...(options.path === undefined ? {} : {path:options.path,endOnFailure:true}) });
   if (result.failed || result.interrupted || result.numRuns < runs) {
     if (!(result.errorInstance instanceof PointViolation)) {
       if (result.errorInstance) throw result.errorInstance;

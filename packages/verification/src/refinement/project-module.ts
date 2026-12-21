@@ -17,7 +17,10 @@ function explicitFileUrl(specifier:string,parent:URL):URL|undefined {
 }
 
 /** Refresh the project-local graph, without reloading installed package instances. */
-export async function withProjectModule<T>(root:string, absolute:string, use:(exports:Record<string,unknown>)=>T|Promise<T>) {
+export async function withProjectModule<T>(root:string, absolute:string, use:(exports:Record<string,unknown>)=>T|Promise<T>, policy?:{
+  resolve(requested:string,canonical:string):void;
+  load(path:string,source:string,format:string|null|undefined):void;
+}) {
   const suppliedRoot = resolve(root);
   root = realpathSync(suppliedRoot);
   const generation = randomUUID();
@@ -35,6 +38,10 @@ export async function withProjectModule<T>(root:string, absolute:string, use:(ex
     const path = realpathSync(fileURLToPath(url)), name = local(path);
     return name ? {path,name} : undefined;
   }
+  let rejected: unknown;
+  function enforce(work:()=>void) {
+    try { work(); } catch (error) { rejected ??= error; throw error; }
+  }
   const hook = registerHooks({
     resolve(specifier,context,next) {
       if (activeGeneration.getStore() !== generation || !context.parentURL) return next(specifier,context);
@@ -44,6 +51,7 @@ export async function withProjectModule<T>(root:string, absolute:string, use:(ex
       const requestedPath = requested && fileURLToPath(requested);
       const name = requestedPath && (local(requestedPath) ?? local(requestedPath,suppliedRoot));
       if (!requested || !name) {
+        if (policy && (specifier === "node:module" || specifier === "module")) enforce(()=>policy.resolve(specifier,specifier));
         const resolved = next(specifier,context);
         const url = new URL(resolved.url);
         if (url.searchParams.get(generationKey) !== generation && tracked(url)) {
@@ -52,6 +60,7 @@ export async function withProjectModule<T>(root:string, absolute:string, use:(ex
         return resolved;
       }
       // Resolve the filesystem edge before Node can reuse a cached symlink target.
+      if (policy) enforce(()=>policy.resolve(name,tracked(requested)?.name ?? ""));
       const file = tracked(requested);
       if (!file) throw new Error(`Local project module resolves outside project: ${name}`);
       if (lookups.has(name) && lookups.get(name) !== file.name) throw new Error(`Module lookup changed: ${name}`);
@@ -69,6 +78,7 @@ export async function withProjectModule<T>(root:string, absolute:string, use:(ex
       if (!file) return next(url,context);
       const hash = () => createHash("sha256").update(readFileSync(file.path)).digest("hex");
       const before = hash(), result = next(url,context);
+      if (policy) enforce(()=>policy.load(file.name,readFileSync(file.path,"utf8"),result.format));
       if (hash() !== before || (seen.has(file.name) && seen.get(file.name) !== before)) throw new Error(`Module changed during loading: ${file.name}`);
       seen.set(file.name,before);
       return result;
@@ -81,7 +91,10 @@ export async function withProjectModule<T>(root:string, absolute:string, use:(ex
     const resolutions:readonly ProjectModuleLookup[] = Object.freeze([...lookups].sort(([a],[b])=>a < b ? -1 : a > b ? 1 : 0)
       .map((lookup)=>Object.freeze(lookup)));
     return {value,inputs,lookups:resolutions};
-  } finally { hook.deregister(); }
+  } finally {
+    hook.deregister();
+    if (rejected) throw rejected;
+  }
 }
 
 export async function importProjectModule(root:string,absolute:string) {

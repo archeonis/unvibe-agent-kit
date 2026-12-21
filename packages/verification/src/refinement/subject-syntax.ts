@@ -36,13 +36,17 @@ const sourceExtensions = new Map<string,readonly string[]>([
 
 /** Resolve explicit exports in project files without evaluating subject modules. */
 export async function resolveExport(root: string, entry: string, name: string, executable: boolean,
-    canonical: (root:string,absolute:string)=>Promise<string>): Promise<readonly string[]> {
+    canonical: (root:string,absolute:string)=>Promise<string>, onSubstitution?:()=>void): Promise<readonly string[]> {
   const active = new Set<string>();
   async function resolveModule(file: string, path: string): Promise<string> {
     const absolute = resolve(root,dirname(file),path), extension = extname(absolute);
     const alternatives = (sourceExtensions.get(extension) ?? []).map((suffix)=>absolute.slice(0,-extension.length)+suffix);
     for (const candidate of [...alternatives,absolute]) {
-      try { return await canonical(root,candidate); }
+      try {
+        const selected = await canonical(root,candidate);
+        if (candidate !== absolute) onSubstitution?.();
+        return selected;
+      }
       catch (error) { if (!(error instanceof FileUnavailable) && !isUnavailablePath(error)) throw error; }
     }
     throw new FileUnavailable(`Unresolved local export source ${path} in ${file}`);
