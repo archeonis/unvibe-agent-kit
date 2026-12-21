@@ -20,7 +20,7 @@ export type VerifierDescriptor = Readonly<{
   inputs: readonly string[];
   settings?: EvidenceValue;
 }>;
-export type VerifierRequest = Readonly<Omit<PlannedObligation,"verifiers"> & { verifierId: string }>;
+export type VerifierRequest = Readonly<Omit<PlannedObligation,"verifiers"> & { verifierId: string; projectRoot: string }>;
 export interface Verifier {
   readonly descriptor: VerifierDescriptor;
   verify(request: VerifierRequest): VerifierResult | Promise<VerifierResult>;
@@ -105,7 +105,8 @@ function normalizeDescriptor(raw: unknown): VerifierDescriptor {
     ...(settings === undefined ? {} : {settings:snapshotData(settings)})});
 }
 
-export async function runVerifier(obligation: PlannedObligation, check: PlannedVerifier): Promise<VerifierResult> {
+export async function runVerifier(obligation: PlannedObligation, check: PlannedVerifier,
+    {projectRoot = process.cwd()}: Readonly<{projectRoot?: string}> = {}): Promise<VerifierResult> {
   let descriptor: VerifierDescriptor, invoke: Verifier["verify"];
   try {
     ({descriptor,verify:invoke} = readVerifier(check.verifier));
@@ -114,7 +115,7 @@ export async function runVerifier(obligation: PlannedObligation, check: PlannedV
   const capability = descriptor.capabilities.find((item)=>item.target === target && (!item.claims || item.claims.includes(obligation.claim.declarationId)));
   if (!capability) return failure("inconclusive","Verifier does not support this obligation target");
   const {id,file,key,kind,claim,subject} = obligation;
-  const request = Object.freeze({id,file,key,kind,claim,subject,verifierId:check.id});
+  const request = Object.freeze({id,file,key,kind,claim,subject,verifierId:check.id,projectRoot});
   let response: unknown;
   try { response = await Reflect.apply(invoke,check.verifier,[request]); }
   catch { return failure("execution-fault","Verifier execution failed"); }

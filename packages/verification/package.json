@@ -11,6 +11,7 @@
     "./oxlint": { "types": "./dist/oxlint.d.ts", "import": "./dist/oxlint.js" },
     "./model": { "types": "./dist/model.d.ts", "import": "./dist/model.js" },
     "./property": { "types": "./dist/property.d.ts", "import": "./dist/property.js" },
+    "./examples": { "types": "./dist/examples.d.ts", "import": "./dist/examples.js" },
     "./Unvibe.g4": "./dist/Unvibe.g4"
   },
   "files": ["dist/", "examples/", "tests/examples.test.ts", "tests/challenge.test.ts"],
