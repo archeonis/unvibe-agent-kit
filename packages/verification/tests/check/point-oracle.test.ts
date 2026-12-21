@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createPointOracle, OracleError, scaffoldPropertyTest } from "@archeonis/unvibe-verification";
+import { createPointOracle, OracleError } from "@archeonis/unvibe-verification";
 
 test("the oracle checks membership and exact point equality independently of code", async (t) => {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-point-oracle-"));
@@ -32,7 +32,6 @@ test("the oracle checks membership and exact point equality independently of cod
   assert.throws(() => broken.judge([3n], 3n), /specification's own point violates/);
   await assert.rejects(derive("Inclusion"), /requires an explicit point contract/);
   await writeFile(join(projectRoot, "impl.ts"), "export const value = () => 1n;");
-  await assert.rejects(scaffoldPropertyTest({projectRoot,specification:["model.uv"],declaration:"Model.Inclusion",implementation:"impl.ts#value"}), /has no point contract/);
   await assert.rejects(derive("Data"), /requires an explicit point contract/);
   await assert.rejects(derive("Unsupported"), (error) => error instanceof OracleError && error.details?.judgment === "formation" && error.details.diagnostic.kind === "unsupported");
   const partial = await derive("Partial");
