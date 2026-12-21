@@ -53,7 +53,13 @@ Candidate `52296f5`. `npm run build:libraries`, `node scripts/check-verifier-con
 | Read-only view and fail-closed parsing | Reading an unrun plan creates no file. Invalid JSON and an old schema are rejected byte-for-byte; an out-of-project symlink is rejected before the verifier executes. | Common corrupt/legacy state and canonical path checks for tracked inputs. | Hostile filesystem/process isolation; binding modules and verifiers are trusted. |
 | Binding re-import | A real default-discovered binding edited within the same process exposes its new key on the next plan. | Cache identity of the selected binding module's own bytes. | Reloading a binding module's imported helpers in a long-lived process; callers should use a fresh process for changed executable dependencies. |
 
-Independent interim review pending.
+Independent interim review `validate-8ecae88f6f0515bb09bcbc86692658c7` rejected this candidate. Commit `825588a` addresses the counterexamples, verified with `npm run build:libraries` and `node --test packages/verification/tests/check/{binding-plan,verifier-kernel,verifier-state,verifier-examples,generated-verifiers}.test.ts` (24 passed). New coverage:
+
+- A cached binding helper previously could execute its old function under new file bytes. Default discovery now reloads the project-local module graph and records the actual loaded local inputs. A real helper edit changes a freshly recorded verdict; an adjacent verifier remains current when only the other verifier's declared settings change. Shared imported helpers are treated as shared inputs, not assumed independent.
+- Both a reused plan and a late mutation while the final plan loads another binding now fail because the workflow rechecks linked source bytes separately from the reported model digest. Existing state bytes remain unchanged. This does not claim detection of transient changes that no read or verifier can observe.
+- Existing state with `detail: 1e400` now fails validation without rewriting. A disappeared support match stales its own check without blocking an independent filtered run; overlapping globs are allowed and generated output is excluded. A recorded refutation survives a transition to stale.
+
+The earlier module-cache limitation is superseded for the default loader's observed project-local graph. An injected host loader is responsible for fresh executable values it supplies, and runtime-only helper dependencies must be declared. This does not audit installed third-party libraries, guarantee crash recovery, or substitute for each adapter's immutable acquisition checks. Independent re-review pending.
 
 ## Task 05 — Examples and native Node tests (accepted)
 
