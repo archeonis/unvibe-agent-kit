@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { serialize } from "node:v8";
 import { writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { AcquisitionResult, CoverageAuthority, NodeObservationAdapter, VerificationPolicy } from "@archeonis/unvibe-verification";
-import { encodePoint, RecordPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
+import { encodePoint, identifyScope, RecordPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -16,9 +16,15 @@ test("withdrawal-live, complete-coverage and provider-unavailable", async (t) =>
   const moduleUrl = new URL("../../dist/refinement/node-acquisition.js", import.meta.url);
   const actual = await import(moduleUrl.href) as typeof import("../../src/refinement/node-acquisition.ts");
   let calls = 0, dropReceipt = false, restoreAfterFingerprint: (()=>void) | undefined;
+  let shiftBuildRoot: (()=>Promise<()=>Promise<void>>) | undefined, matchCalls=0, mismatchSeen=false;
   t.mock.module(moduleUrl, { exports: { ...actual, createNodeAcquisition(settings: Parameters<typeof actual.createNodeAcquisition>[0]) {
     const source = actual.createNodeAcquisition(settings);
-    return { ...source, async fingerprint(artifact:Parameters<typeof source.fingerprint>[0]) {
+    return { ...source, async matchesSource(...args:Parameters<typeof source.matchesSource>) {
+      if (!shiftBuildRoot || ++matchCalls !== 2) return source.matchesSource(...args);
+      const restore=await shiftBuildRoot();
+      try { const match=await source.matchesSource(...args); mismatchSeen=!match; return match; }
+      finally { await restore(); }
+    }, async fingerprint(artifact:Parameters<typeof source.fingerprint>[0]) {
       const result=await source.fingerprint(artifact);
       if (!result.pinned) { restoreAfterFingerprint?.(); restoreAfterFingerprint=undefined; }
       return result;
@@ -34,7 +40,7 @@ test("withdrawal-live, complete-coverage and provider-unavailable", async (t) =>
     } };
   } } });
   const { createUnvibe, nodeBuildDigest, pinnedArtifact, buildVerificationPlan, executeVerificationPlan, readVerificationState,
-    refinement: bindRefinement, source, specification } = await import("@archeonis/unvibe-verification");
+    refinement: bindRefinement, runVerifier, source, specification } = await import("@archeonis/unvibe-verification");
   const root = await mkdtemp(join(tmpdir(), "unvibe-withdrawal-"));
   t.after(() => rm(root, {recursive: true, force: true}));
   const ts = `export async function withdraw(balance: bigint, amount: bigint): Promise<bigint> { return balance-amount; }
@@ -101,7 +107,9 @@ export function mixedKind(balance: bigint, amount: bigint, shouldThrow: boolean)
   const input = (amount: bigint) => recordPoint({balance: 8n, amount});
   const inputs = [input(1n), input(2n)];
   const scope = { carrier: setPoint(inputs), provenance: "fixture argument domain" };
+  let authorityFailureLimit=0, authorityCalls=0;
   const completeness: CoverageAuthority = {id: "finite-fixture", digest: "independent-domain-and-determinism", analyze() {
+    if (authorityFailureLimit && ++authorityCalls <= authorityFailureLimit) throw new Error("Unavailable coverage provider");
     return { inputs, outcomes: {kind: "deterministic"}, justification: "Independent fixture domain {1,2}; withdrawal is deterministic on this domain" };
   }};
   const returned = (concrete: RecordPoint) => ({kind:"returned",concrete} as const);
@@ -121,9 +129,13 @@ export function mixedKind(balance: bigint, amount: bigint, shouldThrow: boolean)
     }}),
   });
   const enumerated = modes.map((digest)=>({...policy,digest}));
-  const uv = createUnvibe({node: {mode: "trusted-local", builds: [{root, artifact, ...files}], adapters: [adapter, omit, operationAdapter, collapse]},
+  const buildRoot=join(root,"trusted-build"), otherRoot=join(root,"other");
+  await mkdir(otherRoot);
+  await symlink(root,buildRoot);
+  const runtimeFor=(manifest=files,artifactRef=artifact)=>createUnvibe({node: {mode: "trusted-local", builds: [{root:buildRoot, artifact:artifactRef, ...manifest}], adapters: [adapter, omit, operationAdapter, collapse]},
     policies: [{policy, coverage: completeness}, {policy: none}, {policy: nondeterministic, coverage: missingOutcome},
       ...enumerated.map((policy)=>({policy,coverage:enumeration(policy.digest)}))] });
+  const uv=runtimeFor();
   const modelText = `import "./refinement.uv" import "./operation.uv"
 module M requires Refinement.* Operation.* end requires
   type Step = product balance:Int,amount:Int,result:balance-amount end product end type
@@ -148,8 +160,8 @@ end module`;
   const model = await uv.load({projectRoot:root,specification:"main.uv"});
   assert.equal(model.status, "loaded");
   const ref = (name: string) => ({ model: model.model.digest, symbol: {module: "M", name}, arguments: [] });
-  const register = (target: string, a = adapter) => uv.refinement({ id: `${target}:${a.id}`, abstract: {kind: "model", descriptor: ref("Step")},
-    concrete: {kind: "artifact", descriptor: ref("Observation"), artifact, adapter: adapterRef(target, a)},
+  const register = (target: string, a = adapter, runtime=uv, artifactRef=artifact) => runtime.refinement({ id: `${target}:${a.id}`, abstract: {kind: "model", descriptor: ref("Step")},
+    concrete: {kind: "artifact", descriptor: ref("Observation"), artifact:artifactRef, adapter: adapterRef(target, a)},
     claim: {model: model.model.digest, family: {module: "Refinement", name: "ActualIncluded"}, arguments: [
       {kind: "quote", endpoint: "abstract"}, {kind: "quote", endpoint: "concrete"}, {kind: "evidence-point", slot: "observations"},
     ]}, evidenceSlots: [{name: "observations", origin: "observation", type: ref("Observations")}] });
@@ -159,10 +171,10 @@ end module`;
   const complete = (inputs: readonly RecordPoint[]) => ({kind: "complete-finite", inputs, scope} as const);
   const wrongTarget=register("wrong"), partitioned=register("partitioned");
   const unified = (registration:typeof good, plan:ReturnType<typeof sample>|ReturnType<typeof complete>,
-      selectedPolicy=policy, target=registration.declaration.concrete.kind === "artifact" ? registration.declaration.concrete.adapter.target : "withdraw") =>
+      selectedPolicy=policy, target=registration.declaration.concrete.kind === "artifact" ? registration.declaration.concrete.adapter.target : "withdraw",runtime=uv) =>
     ()=>buildVerificationPlan({projectRoot:root,loadBindings:async()=>({pinned:bindRefinement(
       specification("../main.uv").claim("Refinement.ActualIncluded"),source("../withdraw.ts",{kind:"pinned",export:target}),
-      {verifiers:{run:pinnedArtifact({runtime:uv,registration,request:{plan,policy:selectedPolicy}})}},
+      {verifiers:{run:pinnedArtifact({runtime,registration,request:{plan,policy:selectedPolicy}})}},
     )})});
   for (const [registration,plan,selectedPolicy,verdict,basis,status] of [
     [good,sample(inputs),policy,"inconclusive","empirical","not-falsified"],
@@ -180,23 +192,51 @@ end module`;
     assert.equal(calls,before,"listing does not acquire an artifact");
     const [row]=await executeVerificationPlan({plan:build});
     assert.deepEqual([row.freshness,row.result?.verdict,row.result?.basis],["current",verdict,basis]);
-    const detail=row.result?.detail as {status:string;evidence?:{receipts:string[];observations:{input:string;concrete:string}[]}};
+    assert.equal(calls-before, status === "invalid" ? 0 : 1);
+    const [persisted]=await readVerificationState(await build());
+    assert.deepEqual(persisted,row);
+    const detail=persisted.result?.detail as {status:string;strength?:string;counterexample?:string;
+      coverage?:{basis:string;missing:string[];completenessEvidence?:string};evidence?:{scopeIdentity?:string;inputs:unknown;dependencies:string[];receipts:string[];
+        observations:{input:string;concrete?:string;kind:string;rawDigest?:string;receipt?:string}[]}};
     assert.equal(detail.status,status);
+    if (status === "refuted") assert.equal(detail.counterexample,encodePoint(recordPoint({...inputs[0].fields,result:9n})));
+    if (status === "incomplete") {
+      const missingInput=selectedPolicy === policy;
+      assert.equal(persisted.result?.reason,missingInput ? "Required inputs were not observed" : "Required outcomes were not observed");
+      assert.deepEqual(detail.coverage?.missing,[encodePoint(inputs[missingInput ? 1 : 0])]);
+    }
+    if (status === "execution-fault") {
+      assert.deepEqual(detail.evidence?.receipts,[]);
+      assert.deepEqual(detail.evidence?.observations.map(({kind,receipt})=>[kind,receipt]),[["execution-fault",undefined]]);
+    }
     if (status === "verified") {
       const expected=await uv.verify(registration,{plan,policy:selectedPolicy});
+      assert.equal(expected.status,"verified");
+      assert.equal(detail.strength,"scoped");
+      assert.deepEqual(detail.evidence?.inputs,await uv.snapshot(registration,{plan,policy:selectedPolicy}));
+      assert.equal(detail.evidence?.scopeIdentity,identifyScope(scope).identity);
+      assert.equal(detail.coverage?.basis,"exhaustive-input-and-outcome");
+      const coverage=`unvibe-coverage-v2:${hash(JSON.stringify([completeness.id,completeness.digest,
+        "Independent fixture domain {1,2}; withdrawal is deterministic on this domain",inputs.map(encodePoint).sort(),"deterministic"]))}`;
+      assert.equal(detail.coverage?.completenessEvidence,coverage);
+      assert.ok(detail.evidence?.dependencies.includes(completeness.digest));
+      assert.ok(detail.evidence?.dependencies.includes(coverage));
       assert.deepEqual(detail.evidence?.receipts,expected.evidence?.receipts);
       assert.equal(detail.evidence?.receipts.length,2);
       assert.deepEqual(detail.evidence?.observations.map(({input})=>input),inputs.map(encodePoint));
       const target=registration.declaration.concrete;
       assert.equal(target.kind,"artifact");
       const wire=(fields:readonly (readonly [string,bigint])[])=>JSON.stringify(["unvibe-point-v1",["record",fields.map(([name,value])=>[name,["int",String(value)]])]]);
-      assert.deepEqual(detail.evidence?.receipts,[1n,2n].map((amount,index)=>{
+      const exact=[1n,2n].map((amount,index)=>{
         const result=8n-amount, input=wire([["amount",amount],["balance",8n]]);
         const rawDigest=createHash("sha256").update(serialize(["returned",{payload:result,errors:[],nullRecords:[]}])).digest("hex");
         const concrete=wire([["amount",amount],["balance",8n],["result",result]]);
-        return `unvibe-node-receipt-v1:${hash(JSON.stringify([artifact.locator,artifact.revision,artifact.contentDigest,adapter.id,
+        const receipt=`unvibe-node-receipt-v1:${hash(JSON.stringify([artifact.locator,artifact.revision,artifact.contentDigest,adapter.id,
           adapter.digest,target.adapter.target,process.version,index,input,"returned",rawDigest,concrete]))}`;
-      }));
+        return {input,concrete,kind:"returned",rawDigest,receipt};
+      });
+      assert.deepEqual(detail.evidence?.observations,exact);
+      assert.deepEqual(detail.evidence?.receipts,exact.map(({receipt})=>receipt));
     }
   }
   const beforeMismatch=calls;
@@ -214,6 +254,54 @@ end module`;
   await assert.rejects(executeVerificationPlan({plan:pinned}),/changed during verification/);
   assert.equal(await readFile(join(root,"withdraw.mjs"),"utf8"),js);
   assert.deepEqual(await readFile(lock),before);
+  const priorAcquisitions=calls;
+  shiftBuildRoot=async()=>{
+    await rm(buildRoot); await symlink(otherRoot,buildRoot);
+    return async()=>{await rm(buildRoot); await symlink(root,buildRoot);};
+  };
+  try { await assert.rejects(executeVerificationPlan({plan:pinned}),/changed during verification/); }
+  finally { shiftBuildRoot=undefined; }
+  assert.equal(mismatchSeen,true);
+  assert.equal(calls,priorAcquisitions);
+  assert.deepEqual(await readFile(lock),before);
+
+  authorityFailureLimit=2;
+  try { await assert.rejects(executeVerificationPlan({plan:unified(good,complete([]))}),/changed during verification/); }
+  finally { authorityFailureLimit=0; }
+  assert.equal(authorityCalls,2,"no unbound verification retry");
+  authorityFailureLimit=Infinity;
+  try {
+    const {obligations:[binding]}=await pinned();
+    const result=await runVerifier(binding,binding.verifiers[0],{projectRoot:root});
+    assert.deepEqual([result.verdict,result.basis],["execution-fault","none"]);
+    await assert.rejects(executeVerificationPlan({plan:pinned}),/changed during verification/);
+  } finally { authorityFailureLimit=0; }
+  assert.equal(calls,priorAcquisitions);
+  assert.deepEqual(await readFile(lock),before);
+
+  const barrel=`export {withdraw} from "./leaf.js";`;
+  const leaf=`export async function withdraw(balance:bigint,amount:bigint){return balance-amount;}`;
+  await writeFile(join(root,"withdraw.ts"),barrel);
+  await writeFile(join(root,"leaf.ts"),leaf);
+  try {
+    for (const includeLeaf of [false,true]) {
+      const manifest={...files,source:[{path:"withdraw.ts",digest:hash(barrel)},...(includeLeaf ? [{path:"leaf.ts",digest:hash(leaf)}] : [])]};
+      const identity={...artifact,contentDigest:nodeBuildDigest(manifest)};
+      const runtime=runtimeFor(manifest,identity);
+      assert.equal((await runtime.load({projectRoot:root,specification:"main.uv"})).status,"loaded");
+      const plan=unified(register("withdraw",adapter,runtime,identity),complete(inputs),policy,"withdraw",runtime);
+      const expectedCalls=calls+(includeLeaf ? 1 : 0);
+      assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,includeLeaf ? "passed" : "invalid");
+      assert.equal(calls,expectedCalls);
+      if (includeLeaf) {
+        const goodBytes=await readFile(lock);
+        await writeFile(join(root,"leaf.ts"),leaf+"\n// changed");
+        await assert.rejects(executeVerificationPlan({plan}),/changed during verification/);
+        assert.equal(calls,expectedCalls);
+        assert.deepEqual(await readFile(lock),goodBytes);
+      }
+    }
+  } finally { await writeFile(join(root,"withdraw.ts"),ts); }
   const empirical = await uv.verify(good, {plan: sample(inputs), policy});
   assert.equal(empirical.status, "not-falsified");
   assert.equal(empirical.evidence.receipts.length, 2);

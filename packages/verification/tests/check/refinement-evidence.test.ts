@@ -20,18 +20,19 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
   const fs = await import("node:fs/promises");
   let transientFile: "affected.ts" | "affected.mjs" | undefined;
   let driftWhen: "acquisition" | "fingerprint" = "acquisition";
+  let unifiedChangedReads:readonly number[]|undefined;
   const pinnedReads: ("pinned" | "changed")[] = [];
   t.mock.module("node:fs/promises", {exports:{...fs,async readFile(path: Parameters<typeof fs.readFile>[0], ...options: unknown[]) {
-    if (transientFile && path === join(root,transientFile)) {
+    if (transientFile && path === join(root,transientFile) && (!unifiedChangedReads || /node-acquisition\.js/u.test(new Error().stack ?? ""))) {
       // Inject either side of the fingerprint/acquisition disagreement.
       const acquisition = pinnedReads.length === 2;
-      const changed = driftWhen === "acquisition" ? acquisition : !acquisition;
+      const changed = unifiedChangedReads ? unifiedChangedReads.includes(pinnedReads.length) : driftWhen === "acquisition" ? acquisition : !acquisition;
       pinnedReads.push(changed ? "changed" : "pinned");
       if (changed) return Buffer.from("// transient pinned file drift");
     }
     return Reflect.apply(fs.readFile,fs,[path,...options]);
   }}});
-  const {createObligationWorkflow,createUnvibe,formatObligationStatus,nodeBuildDigest} = await import("@archeonis/unvibe-verification");
+  const {createObligationWorkflow,createUnvibe,formatObligationStatus,nodeBuildDigest,pinnedArtifact,buildVerificationPlan,executeVerificationPlan,refinement:bindRefinement,source:selectSource,specification} = await import("@archeonis/unvibe-verification");
   const scope = { carrier: setPoint([1n, 2n]), provenance: "scope one" };
   const required = [1n, 2n] as const;
   const ordinaryPlan = {kind: "complete-finite", inputs: required, scope} as const;
@@ -52,7 +53,12 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
   const scopeMutationResults: boolean[] = [];
   let coverageInvocations = 0;
   const coverageCalls: ("A" | "B")[] = [];
-  const create = async (id: string) => {
+  const modelText=`import "./refinement.uv"
+module Fixture requires Refinement.* end requires
+  type Abstract = Int end type type Alternative = Int end type type Concrete = Int end type type Observations = Set(Int) end type
+end module`;
+  let unifiedObservations=0;
+  const create = async (id: string, disk=false) => {
     const changing = id === "affected";
     let authorityReceiver: object | undefined;
     const inventory = {source: [{path:`${id}.ts`,digest:hash(source)}], output: [{path:`${id}.mjs`,digest:hash(js)}], targets: {invoke:`${id}.mjs`}};
@@ -61,7 +67,7 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
     const policy: VerificationPolicy = {digest: changing ? policyRevision : "fixed", verifierId: "fixture", verifierDigest: changing ? verifierRevision : "fixed",
       acceptedArtifactAdapters: [adapter], requiredCoverage: "complete", allowScopedProof: true};
     const runtime = createUnvibe({node: {mode: "trusted-local", builds: [{root, artifact, ...inventory}], adapters: [{ ...adapter,
-      arguments: (input) => [changing ? unrepresentableRaw ?? input : input], observe(_input, outcome) {
+      arguments: (input) => { if (disk) unifiedObservations++; return [changing ? unrepresentableRaw ?? input : input]; }, observe(_input, outcome) {
         if (changing && unrepresentableRaw !== undefined) throw new TypeError("Fixture declines the raw result");
         if (changing && mutateCoverageIdentity && authorityReceiver) {
           Reflect.set(authorityReceiver,"id","unfingerprinted-authority");
@@ -90,10 +96,8 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
           return {inputs:narrow ? required.slice(0,1) : required,outcomes:{kind:"deterministic"},justification:changing ? authorityNote : "fixed"};
         },
       }}]});
-    const loaded = await runtime.load({ roots: [{ id: "model.uv", text: `import "./refinement.uv"
-module Fixture requires Refinement.* end requires
-  type Abstract = Int end type type Alternative = Int end type type Concrete = Int end type type Observations = Set(Int) end type
-end module ${changing ? sourceChange : ""}`}], resolver });
+    const loaded = await runtime.load(disk ? {projectRoot:root,specification:"model.uv"} :
+      { roots: [{ id: "model.uv", text: `${modelText} ${changing ? sourceChange : ""}`}], resolver });
     assert.equal(loaded.status, "loaded");
     const ref = (name: string) => ({model: loaded.model.digest, symbol: {module:"Fixture",name}, arguments:[]});
     const refinement = runtime.refinement({id, abstract:{kind:"model",descriptor:ref(changing ? endpoint : "Abstract")}, concrete:{kind:"artifact",descriptor:ref("Concrete"),artifact,adapter},
@@ -182,6 +186,37 @@ end module ${changing ? sourceChange : ""}`}], resolver });
       driftWhen = "acquisition";
     }
   } finally { transientFile = undefined; }
+  await fs.mkdir(join(root,"refinements"));
+  await writeFile(join(root,"refinements/main.refinement.ts"),"export default {};");
+  await writeFile(join(root,"model.uv"),modelText);
+  for(const name of ["refinement.uv","collection.uv","relation.uv"]) {
+    await writeFile(join(root,name),await readFile(new URL(import.meta.resolve(`@archeonis/unvibe-language/stdlib/${name}`))));
+  }
+  const unified=()=>buildVerificationPlan({projectRoot:root,loadBindings:async()=>{
+    const {runtime,refinement,request}=await create("affected",true);
+    return {pinned:bindRefinement(specification("../model.uv").claim("Refinement.ActualIncluded"),selectSource("../affected.ts",{kind:"pinned",export:"invoke"}),
+      {verifiers:{run:pinnedArtifact({runtime,registration:refinement,request})}})};
+  }});
+  assert.equal((await executeVerificationPlan({plan:unified}))[0].result?.verdict,"passed");
+  const unifiedLock=join(root,"unvibe-verification.lock.json"), unifiedBefore=await readFile(unifiedLock);
+  try {
+    for (const index of [1,2,3,4]) {
+      transientCoverage=[index]; coverageCalls.length=0; unifiedObservations=0;
+      await assert.rejects(executeVerificationPlan({plan:unified}),/changed during verification/);
+      assert.equal(coverageCalls[index],"B");
+      assert.equal(unifiedObservations,index < 3 ? 0 : 2);
+      assert.deepEqual(await readFile(unifiedLock),unifiedBefore);
+    }
+  } finally { transientCoverage=[]; }
+  try {
+    for (const file of ["affected.ts","affected.mjs"] as const) for (const acquisition of [false,true]) {
+      transientFile=file; unifiedChangedReads=acquisition ? [3] : [0]; pinnedReads.length=0; unifiedObservations=0;
+      await assert.rejects(executeVerificationPlan({plan:unified}),/changed during verification/);
+      assert.equal(pinnedReads[acquisition ? 3 : 0],"changed");
+      assert.equal(unifiedObservations,0);
+      assert.deepEqual(await readFile(unifiedLock),unifiedBefore);
+    }
+  } finally { transientFile=undefined; unifiedChangedReads=undefined; }
   const outsideScope = {...scope,carrier:setPoint([0n]),quoteCatalogs:[{universe:0n,codes:setPoint([])}]};
   plan = {...ordinaryPlan,scope:outsideScope};
   const outsider = await create("affected");

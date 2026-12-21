@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { encodePoint, selectDeclaration } from "@archeonis/unvibe-language";
-import type { Refinement } from "./registration.ts";
+import { RefinementError, type Refinement } from "./registration.ts";
 import type { RefinementRuntime, VerificationRequest, VerificationResult, VerificationSnapshot } from "./verification.ts";
 import type { EvidenceValue, Verifier, VerifierRequest } from "./verifier-kernel.ts";
 
@@ -28,22 +28,34 @@ export function pinnedArtifact({runtime,registration,request,inputs=[]}:Readonly
     try {
       const selected=selectDeclaration(bound.model.specification,[claim.family.module,claim.family.name],claim.entry);
       return selected.entry === bound.entry && selected.target.id === bound.declarationId &&
-        await runtime.matchesPinnedSource(registration,subject.export,resolve(projectRoot,subject.path));
+        await runtime.matchesPinnedSource(registration,subject.export,resolve(projectRoot,subject.path),subject.files.map((file)=>resolve(projectRoot,file)));
     } catch { return false; }
   }
-  const observation = (snapshot:VerificationSnapshot|undefined):EvidenceValue => snapshot ? {snapshot} : {snapshot:null};
+  type Preparation = {snapshot:VerificationSnapshot} | {status:"invalid"|"incomplete"|"execution-fault";reason:string};
+  async function prepare(binding:VerifierRequest):Promise<Preparation> {
+    if (!await matches(binding)) return {status:"invalid",reason:"Pinned registration does not match the selected claim and source export"};
+    try { return {snapshot:await runtime.snapshot(registration,request)}; }
+    catch (error) {
+      if (error instanceof RefinementError) return {status:error.status,reason:error.message};
+      return {status:"execution-fault",reason:"Could not snapshot pinned verification inputs"};
+    }
+  }
   return {
-    descriptor:{id:"unvibe-pinned-artifact",version:`1:${process.version}`,inputs:Object.freeze([...inputs]),
+    descriptor:{id:"unvibe-pinned-artifact",version:`2:${process.version}`,inputs:Object.freeze([...inputs]),
       settings:{registration:registration.digest},capabilities:[{target:"pinned",bases:["empirical","exhaustive"]}]},
-    async snapshotInputs(binding) {
-      return observation(await matches(binding) ? await runtime.snapshot(registration,request).catch(()=>undefined) : undefined);
-    },
+    snapshotInputs: prepare,
     async verify(binding) {
-      if (!await matches(binding)) return {verdict:"invalid",basis:"none",reason:"Pinned registration does not match the selected claim and source export"};
-      const snapshot=await runtime.snapshot(registration,request).catch(()=>undefined);
-      binding.confirmInputs?.(observation(snapshot));
-      const result=await runtime.verify(registration,request,snapshot);
-      if (("code" in result && result.code === "input-drift") || (!snapshot && result.evidence)) {
+      const prepared=await prepare(binding);
+      binding.confirmInputs?.(prepared);
+      if (!("snapshot" in prepared)) {
+        // A provider fault prevents corroborating the snapshot. Do not retry
+        // without one, or replace existing state with unbound evidence.
+        if (prepared.status === "execution-fault") binding.confirmInputs?.({snapshotUnavailable:true});
+        return {verdict:prepared.status === "incomplete" ? "inconclusive" : prepared.status,
+          basis:"none",reason:prepared.reason,detail:{status:prepared.status}};
+      }
+      const result=await runtime.verify(registration,request,prepared.snapshot);
+      if ("code" in result && result.code === "input-drift") {
         binding.confirmInputs?.({inputDrift:true});
         return {verdict:"invalid",basis:"none",reason:"Pinned inputs could not be corroborated",detail:details(result)};
       }
