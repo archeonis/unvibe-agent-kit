@@ -57,10 +57,33 @@ function snapshotData(root:unknown): EvidenceValue {
   return copy(root,0);
 }
 
+function verifierMember(plugin: object, key: "descriptor" | "verify"): unknown {
+  let owner: object | null = plugin;
+  for (let depth = 0; owner && owner !== Object.prototype && depth < 64; depth++) {
+    if (typeof owner !== "object" || types.isProxy(owner)) break;
+    const member = Object.getOwnPropertyDescriptor(owner,key);
+    if (member) {
+      if ("value" in member) return member.value;
+      break;
+    }
+    owner = Object.getPrototypeOf(owner);
+  }
+  throw new TypeError(`Expected verifier ${key} data property`);
+}
+
+function readVerifier(plugin: object) {
+  const verify = verifierMember(plugin,"verify");
+  if (typeof verify !== "function") throw new TypeError("Expected verifier verify method");
+  const descriptor = normalizeDescriptor(verifierMember(plugin,"descriptor"));
+  return {verify:verify as Verifier["verify"],descriptor};
+}
+
 export function describeVerifier(plugin: object): VerifierDescriptor {
-  const verifier = bindingData(plugin,"verifier");
-  if (typeof verifier.verify !== "function") throw new TypeError("Expected verifier verify method");
-  const {id,version,capabilities,inputs,settings} = bindingData(verifier.descriptor,"verifier descriptor");
+  return readVerifier(plugin).descriptor;
+}
+
+function normalizeDescriptor(raw: unknown): VerifierDescriptor {
+  const {id,version,capabilities,inputs,settings} = bindingData(raw,"verifier descriptor");
   if (!label(id) || !label(version)) throw new TypeError("Expected stable verifier identity and version");
   const seen = new Set<string>();
   const advertised = entries(capabilities).map((raw)=>{
@@ -85,8 +108,7 @@ export function describeVerifier(plugin: object): VerifierDescriptor {
 export async function runVerifier(obligation: PlannedObligation, check: PlannedVerifier): Promise<VerifierResult> {
   let descriptor: VerifierDescriptor, invoke: Verifier["verify"];
   try {
-    descriptor = describeVerifier(check.verifier);
-    invoke = bindingData(check.verifier,"verifier").verify as Verifier["verify"];
+    ({descriptor,verify:invoke} = readVerifier(check.verifier));
   } catch { return failure("invalid","Malformed verifier descriptor"); }
   const target = obligation.kind === "specification" ? "specification" : obligation.subject?.kind;
   const capability = descriptor.capabilities.find((item)=>item.target === target && (!item.claims || item.claims.includes(obligation.claim.declarationId)));
