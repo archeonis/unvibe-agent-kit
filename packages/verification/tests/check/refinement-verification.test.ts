@@ -75,8 +75,8 @@ export function mixedKind(balance: bigint, amount: bigint, shouldThrow: boolean)
   let throwNext = true;
   const collapse: NodeObservationAdapter = {...adapter,id:"collapse",arguments(input) {
     assert.ok(input instanceof RecordPoint);
-    throwNext = !throwNext;
-    return [input.fields.balance,input.fields.amount,throwNext];
+    const shouldThrow = input.fields.amount === 1n && (throwNext = !throwNext);
+    return [input.fields.balance,input.fields.amount,shouldThrow];
   },observe(input) {
     assert.ok(input instanceof RecordPoint);
     const {balance,amount} = input.fields;
@@ -92,14 +92,26 @@ export function mixedKind(balance: bigint, amount: bigint, shouldThrow: boolean)
   const completeness: CoverageAuthority = {id: "finite-fixture", digest: "independent-domain-and-determinism", analyze() {
     return { inputs, outcomes: {kind: "deterministic"}, justification: "Independent fixture domain {1,2}; withdrawal is deterministic on this domain" };
   }};
+  const returned = (concrete: RecordPoint) => ({kind:"returned",concrete} as const);
+  const expectedReturns = [recordPoint({...inputs[0].fields,result:7n}),recordPoint({...inputs[1].fields,result:6n})];
   const missingOutcome: CoverageAuthority = { ...completeness, digest: "independent-nondeterministic", analyze: () => ({ inputs,
     outcomes: { kind: "enumerated", entries: [
-      {input: inputs[0], outcomes: [recordPoint({...inputs[0].fields, result: 7n}), recordPoint({...inputs[0].fields, result: 9n})]},
-      {input: inputs[1], outcomes: [recordPoint({...inputs[1].fields, result: 6n})]},
+      {input: inputs[0], outcomes: [returned(expectedReturns[0]), returned(recordPoint({...inputs[0].fields, result: 9n}))]},
+      {input: inputs[1], outcomes: [returned(expectedReturns[1])]},
     ]}, justification: "Second outcome must be observed" })};
   const none = { ...policy, digest: "no-authority" }, nondeterministic = {...policy, digest: "enumerated"};
+  const modes = ["untagged","returns-only","return-and-throw"] as const;
+  const enumeration = (mode: typeof modes[number]): CoverageAuthority => ({
+    id:mode,digest:"independent-outcome-inventory",analyze:()=>({inputs,justification:"Known worker classifications and adapted points",outcomes:{
+      kind:"enumerated",entries:inputs.map((input,index)=>({input,outcomes:mode === "untagged" ? [expectedReturns[index]] as never : [
+        returned(expectedReturns[index]), ...(mode === "return-and-throw" && index === 0 ? [{kind:"target-threw" as const,concrete:expectedReturns[index]}] : []),
+      ]})),
+    }}),
+  });
+  const enumerated = modes.map((digest)=>({...policy,digest}));
   const uv = createUnvibe({node: {mode: "trusted-local", builds: [{root, artifact, ...files}], adapters: [adapter, omit, operationAdapter, collapse]},
-    policies: [{policy, coverage: completeness}, {policy: none}, {policy: nondeterministic, coverage: missingOutcome}] });
+    policies: [{policy, coverage: completeness}, {policy: none}, {policy: nondeterministic, coverage: missingOutcome},
+      ...enumerated.map((policy)=>({policy,coverage:enumeration(policy.digest)}))] });
   const model = await uv.load({ roots: [{ id: "main.uv", text: `import "./refinement.uv" import "./operation.uv"
 module M requires Refinement.* Operation.* end requires
   type Step = product balance:Int,amount:Int,result:balance-amount end product end type
@@ -180,6 +192,20 @@ end module` }], resolver: {
   assert.equal(mixedSample.status,"not-falsified");
   assert.deepEqual(mixedSample.evidence.observations.slice(0,2).map(({kind}) => kind),["returned","target-threw"]);
   assert.equal((await uv.verify(mixedKind,{plan:complete(repeated),policy})).status,"invalid");
+  const enumResult = async (index: number, inputs: readonly RecordPoint[]) => {
+    throwNext = true;
+    return uv.verify(mixedKind,{plan:complete(inputs),policy:enumerated[index]});
+  };
+  const untagged = await enumResult(0,repeated);
+  assert.equal(untagged.status,"invalid");
+  assert.match(untagged.reason,/outcome kind/);
+  const unexpectedThrow = await enumResult(1,repeated);
+  assert.equal(unexpectedThrow.status,"invalid");
+  assert.match(unexpectedThrow.reason,/independent inventory/);
+  assert.equal((await enumResult(2,inputs)).status,"incomplete");
+  const covered = await enumResult(2,repeated);
+  assert.equal(covered.status,"verified");
+  assert.equal(covered.coverage.basis,"exhaustive-input-and-outcome");
   assert.equal((await uv.verify(absent, {plan: complete(inputs), policy})).status, "execution-fault");
   const verified = await uv.verify(good, {plan: complete(inputs), policy});
   assert.equal(verified.status, "verified");

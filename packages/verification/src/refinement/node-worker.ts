@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { registerHooks, isBuiltin } from "node:module";
-import { serialize } from "node:v8";
+import { deserialize, serialize } from "node:v8";
 import { parentPort, workerData } from "node:worker_threads";
 
 const data = workerData as { entry: string; allowed: string[]; target: string; args: unknown[] };
@@ -22,24 +22,33 @@ try {
     catch (error) { raw = { kind: "target-threw", value: error }; }
     let rawDigest: string | undefined;
     try {
-      let value = raw.value;
-      let identity: unknown = ["raw", value];
+      let identity: readonly ["raw" | "error", unknown] = ["raw", raw.value];
+      let thrownMessage: string | undefined;
       if (raw.kind === "target-threw") {
-        if (value instanceof Error) {
-          const detail = {name:value.name,message:value.message};
-          // Stack text contains the temporary build path. Preserve the stable
-          // exception contents and independently encode custom error data.
-          const properties = Object.getOwnPropertyNames(value).filter((key) => key !== "stack" && key !== "name" && key !== "message").sort()
-            .map((key) => [key, Object.getOwnPropertyDescriptor(value,key)?.value]);
-          identity = ["error", detail, properties];
-          value = detail;
+        if (raw.value instanceof Error) {
+          const error = raw.value;
+          // Stack text contains the temporary build path; retain the stable
+          // Error fields and its own data properties (including cause/code).
+          const properties = Object.getOwnPropertyNames(error).filter((key) => key !== "stack" && key !== "name" && key !== "message").sort()
+            .map((key) => {
+              const property = Object.getOwnPropertyDescriptor(error,key)!;
+              if (!("value" in property)) throw new TypeError("Cannot transport accessor in thrown Error");
+              return [key,property.value] as const;
+            });
+          const {name,message} = error;
+          if (typeof name !== "string" || typeof message !== "string") throw new TypeError("Invalid thrown Error fields");
+          identity = ["error", {name,message,payload:Object.fromEntries(properties)}];
         } else {
-          const message = value !== null && (typeof value === "object" || typeof value === "function")
+          const value = raw.value;
+          thrownMessage = value !== null && (typeof value === "object" || typeof value === "function")
             ? `Non-Error ${typeof value} thrown` : String(value);
-          value = {name:"ThrownValue",message};
         }
       }
-      rawDigest = createHash("sha256").update(serialize([raw.kind, identity])).digest("hex");
+      // Adapt the captured data, not a second read of the target object.
+      const bytes = serialize([raw.kind, identity]);
+      rawDigest = createHash("sha256").update(bytes).digest("hex");
+      const [, [,payload]] = deserialize(bytes) as [string, [string, unknown]];
+      const value = thrownMessage === undefined ? payload : {name:"ThrownValue",message:thrownMessage,payload};
       port.postMessage({kind:raw.kind,value,rawDigest});
     } catch {
       port.postMessage({kind:"execution-fault",reason:"Raw target outcome could not be transported",targetOutcome:raw.kind,rawDigest});

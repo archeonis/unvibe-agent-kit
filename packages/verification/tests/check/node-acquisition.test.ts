@@ -21,6 +21,7 @@ export const asynchronous = async (n: bigint) => sub(n, 2n);
 export const wrong = (n: bigint) => n + 2n;
 export function explode(): never { throw new RangeError("target failure"); }
 export function throwBare(): never { throw Object.create(null); }
+export function reject(code: string): never { throw { code }; }
 export function returnFunction() { return () => 1n; }
 export function throwFunction(): never { throw () => 1n; }
 export function timeout() { for (;;) {} }
@@ -32,7 +33,7 @@ export function infrastructure() { process.exit(1); }`;
   const files = {
     source: [{path: "entry.ts", digest: digest(source)}, {path: "dep.ts", digest: digest(dependency)}],
     output: [{path: "entry.mjs", digest: digest(out)}, {path: "dep.mjs", digest: digest(dep)}],
-    targets: Object.fromEntries(["sync", "asynchronous", "wrong", "explode", "throwBare", "returnFunction", "throwFunction", "timeout", "bad", "infrastructure"].map((target) => [target, "entry.mjs"])),
+    targets: Object.fromEntries(["sync", "asynchronous", "wrong", "explode", "throwBare", "reject", "returnFunction", "throwFunction", "timeout", "bad", "infrastructure"].map((target) => [target, "entry.mjs"])),
   };
   const artifact = { locator: "entry.ts", revision: "example", contentDigest: nodeBuildDigest(files) };
   let replaceObserver = false, changeOutcome = false;
@@ -52,6 +53,11 @@ export function infrastructure() { process.exit(1); }`;
       assert.deepEqual(context.artifact, artifact);
       assert.ok(Object.hasOwn(files.targets, context.adapter.target));
       if (result.kind === "target-threw") {
+        if (context.adapter.target === "reject") {
+          const payload = (result.value as {payload?:{code?:unknown}}).payload;
+          assert.equal(typeof payload?.code,"string");
+          return recordPoint({code:payload.code});
+        }
         const concrete = recordPoint({input, name: result.value.name, message: result.value.message});
         if (changeOutcome) Reflect.set(result,"kind","returned");
         return concrete;
@@ -88,6 +94,11 @@ export function infrastructure() { process.exit(1); }`;
   const bare = (await run("throwBare")).observations[0];
   assert.equal(bare.kind,"target-threw");
   assert.match(bare.rawDigest,/^[0-9a-f]{64}$/);
+  for (const code of ["OVERDRAWN","UNAUTHORIZED"]) {
+    const {observations:[rejected]} = await runtime.acquire({artifact,adapter:{id:adapter.id,digest:adapter.digest,target:"reject"},inputs:[code]});
+    assert.equal(rejected.kind,"target-threw");
+    assert.deepEqual(rejected.concrete,recordPoint({code}));
+  }
   for (const [target,kind] of [["returnFunction","returned"],["throwFunction","target-threw"]] as const) {
     const observation = (await run(target)).observations[0];
     assert.equal(observation.kind,"execution-fault");
