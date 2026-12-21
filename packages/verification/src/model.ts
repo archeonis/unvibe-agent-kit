@@ -1,5 +1,5 @@
 import { AssertionError } from "node:assert";
-import fc from "fast-check";
+import { fastCheck as fc } from "./bindings/fast-check-runtime.ts";
 import { encodePoint, CollectionPoint, RecordPoint, VariantPoint, describeValue, isPoint, pointsEqual, unit, type Point } from "@archeonis/unvibe-language";
 import { createPointOracle, pointOracleFromSpecification, OracleError, type OracleOptions, type PointOracle } from "./specification/point-oracle.ts";
 
@@ -138,7 +138,7 @@ async function runModelTraces<T>(oracle:PointOracle, options:Omit<ModelTestOptio
   const model = graph(oracle.expected(options.args ?? []));
   if (!adapter.poll && ![...model.initial].some((state) => model.outgoing[state].some(({ input }) => input))) throw new OracleError("No controllable command is reachable from the initial states");
   const digits = fc.array(fc.nat(), { minLength: 1, maxLength: maxSteps, size: "max" });
-  const result = await fc.check(fc.asyncProperty(digits, async (choices) => {
+  async function runTrace(choices:number[]) {
     const trace: string[] = [];
     let possible = model.initial;
     const real = await adapter.reset();
@@ -165,6 +165,7 @@ async function runModelTraces<T>(oracle:PointOracle, options:Omit<ModelTestOptio
         observe(optionsAt(false), event, event, true);
       }
     }
+    let violation: TraceViolation | undefined;
     try {
       if (adapter.poll) await drain();
       for (const choice of choices) {
@@ -178,7 +179,22 @@ async function runModelTraces<T>(oracle:PointOracle, options:Omit<ModelTestOptio
         if (adapter.poll) await drain();
       }
       if (!trace.length) throw new OracleError("No command or unsolicited observation was exercised");
-    } finally { await adapter.dispose?.(real); }
+    } catch (error) {
+      if (error instanceof TraceViolation) violation = error;
+      throw error;
+    } finally {
+      try { await adapter.dispose?.(real); }
+      catch (error) { throw violation ?? error; }
+    }
+  }
+  let unavailable: OracleError | undefined;
+  const result = await fc.check(fc.asyncProperty(digits, async (choices) => {
+    try { await runTrace(choices); }
+    catch (error) {
+      if (error instanceof TraceViolation) throw error;
+      unavailable ??= new OracleError("Model execution or observation unavailable", {cause:error});
+      fc.pre(false);
+    }
   }), { numRuns: runs, seed, ...(path !== undefined ? { path } : {}) });
   if (result.failed) {
     const error = result.errorInstance;
@@ -187,6 +203,7 @@ async function runModelTraces<T>(oracle:PointOracle, options:Omit<ModelTestOptio
     throw new ModelCounterexample(`${error.message} (seed=${result.seed}, path=${result.counterexamplePath})\n${error.trace.join("\n")}`,
       error.trace,result.seed,result.counterexamplePath);
   }
+  if (unavailable) throw unavailable;
   if (result.interrupted || result.numRuns < runs) throw new OracleError("Model execution did not finish the required runs");
 }
 
