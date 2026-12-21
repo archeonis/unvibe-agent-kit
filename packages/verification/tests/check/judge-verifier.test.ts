@@ -26,6 +26,8 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
     assert.throws(()=>llmJudge({provider:unused,materials}),/Invalid judge material/);
   }
   let expectedRequirement = "Describe rejections.";
+  const received:JudgeRequest["criteria"][]=[];
+  const expectedCriteria=()=>[{id:"behavior",requirement:expectedRequirement},{id:"wording",requirement:"Identify the rejection wording."}];
   const rubric = (requirement:string)=>{expectedRequirement=requirement;return writeFile(join(root,"qualitative.uv"),`module Docs
     type Criterion = product id:String,requirement:String end product end type
     type Rejection:point List(Criterion) = [record id:"behavior",requirement:"${requirement}" end record,
@@ -41,7 +43,7 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
   const provider = ():JudgeProvider=>({identity:{...{id:"fixture",model:"fake",version,canary:"not-evidence"}},async judge(request) {
     calls++;
     assert.deepEqual(request.materials.map(({id})=>id),[material]);
-    assert.deepEqual(request.criteria,[{id:"behavior",requirement:expectedRequirement},{id:"wording",requirement:"Identify the rejection wording."}]);
+    received.push(request.criteria);
     if (response instanceof Error) throw response;
     return response;
   }});
@@ -104,7 +106,13 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
   for (const change of [()=>writeFile(join(root,material),"Reports rejection. Edited."),()=>rubric("Describe rejection handling."),()=>{version="2"}]) {
     await change();
     assert.equal((await readVerificationState(await plan()))[0].freshness,"stale");
+    const count=received.length;
     await executeVerificationPlan({plan});
+    assert.deepEqual(received.slice(count),[expectedCriteria()]);
+    const [reopened]=await readVerificationState(await plan());
+    assert.deepEqual([reopened.id,reopened.freshness,reopened.result?.verdict,reopened.result?.basis],
+      [stored.id,"current","passed","qualitative"]);
+    assert.equal((reopened.result?.detail as {rubric:string}).rubric,sha(JSON.stringify(expectedCriteria())));
   }
   let before = calls;
   cap = 2;
@@ -166,7 +174,7 @@ test("T09-08: persisted oversized material is not read and does not block a sibl
 });
 
 test("Pi judge opens bounded, fresh, tool-free sessions only after authorization",async()=>{
-  const endpoint="https://fixture.invalid/", model = {provider:"fixture",id:"model",api:"fixture",baseUrl:endpoint,input:["text"],contextWindow:32000,maxTokens:4000};
+  const endpoint="https://fixture.invalid/", model = {provider:"openai",id:"model",api:"openai-responses",baseUrl:endpoint,input:["text"],contextWindow:32000,maxTokens:4000};
   const request:JudgeRequest = {claim:"Claim",criteria:[{id:"behavior",requirement:"Check it"}],
     materials:[{id:"readme.md",digest:sha("Reports rejection."),text:"Reports rejection."}]};
   const runtime={getPhysicalModel:()=>model,async prepareRequest(model:unknown,options:unknown){
@@ -245,7 +253,14 @@ test("T09-01/02/07: the installed Pi session gates the effective offline transpo
   const model=runtime.getPhysicalModel("openai","gpt-4o")!;
   assert.ok(model);
   const endpoint=model.baseUrl;
-  let override:string|undefined, stopReason="stop", readMode=false, readTurn=0;
+  let override:string|undefined, stopReason="stop", readMode=false, readTurn=0, realTransport=false;
+  const requests:{url:string;redirect:RequestRedirect|undefined}[]=[];
+  t.mock.method(globalThis,"fetch",async(input:RequestInfo|URL,init?:RequestInit)=>{
+    const url=input instanceof Request ? input.url : String(input);
+    requests.push({url,redirect:init?.redirect});
+    // Stop at the actual HTTP boundary; never use the network.
+    return new Response("Offline fixture",{status:400});
+  });
   const longText="BOUND MATERIAL "+"a".repeat(33000);
   const sends:string[]=[];
   const seam=runtime as unknown as {prepareRequest(...args:unknown[]):Promise<{provider:object;model:{baseUrl:string};options:object}>};
@@ -254,6 +269,7 @@ test("T09-01/02/07: the installed Pi session gates the effective offline transpo
   t.mock.method(runtime,"getAuth",async()=>({auth:{headers:{"X-Fixture":"offline"},...(override ? {baseUrl:override} : {})}}));
   t.mock.method(seam,"prepareRequest",async(...args:unknown[])=>{
     const request=await prepare(...args);
+    if (realTransport) return {...request,options:{...request.options,apiKey:"offline-test-placeholder"}};
     return {...request,provider:{streamSimple(effective:typeof model,context:{messages:{role:string;content:unknown;toolsAdded?:{name:string}[]}[]}){
       sends.push(effective.baseUrl);
       const stream=createAssistantMessageEventStream();
@@ -330,5 +346,12 @@ test("T09-01/02/07: the installed Pi session gates the effective offline transpo
   assert.throws(()=>piJudge({model:{...selected,id:"fixture-route"},runtime,revision:"offline",authorize:()=>true}),/catalog/);
   assert.equal(routed,0);
   assert.equal(readTurn,2);
+  realTransport=true;
+  assert.deepEqual(await judge.judge(request),{status:"insufficient"});
+  assert.deepEqual(requests,[{url:new URL(endpoint.replace(/\/$/u,"")+"/responses").href,redirect:"error"}]);
+  const azure={...model,provider:"azure",api:"azure-openai-responses"};
+  assert.throws(()=>piJudge({model:{...selected,provider:azure.provider},runtime:{getPhysicalModel:()=>azure,
+    prepareRequest:()=>assert.fail("unsupported transport was prepared")},revision:"offline",authorize:()=>true}),/Unsupported Pi judge transport/);
+  assert.equal(requests.length,1);
   assert.throws(()=>piJudge({model:selected,runtime:{getPhysicalModel:()=>model},revision:"offline",authorize:()=>true}),/configuration/);
 });

@@ -75,6 +75,13 @@ export function piJudge({model,runtime,revision,authorize,timeoutMs=30_000,sdk=l
     return model;
   }
   matches(initial);
+  // Only the pinned OpenAI Responses transport has a verified request hook.
+  // Other transports may choose a new destination after Pi prepares the model.
+  if (destination.provider !== "openai" || api !== "openai-responses") {
+    throw new TypeError("Unsupported Pi judge transport: the final destination cannot be bound");
+  }
+  const approvedRequest = new URL(destination.endpoint);
+  approvedRequest.pathname = approvedRequest.pathname.replace(/\/$/u, "") + "/responses";
   return Object.freeze({identity,async judge(request:JudgeRequest) {
     const captured = Object.freeze({...request,criteria:Object.freeze(request.criteria.map(({id,requirement})=>Object.freeze({id,requirement}))),
       materials:Object.freeze(request.materials.map(({id,digest,text})=>Object.freeze({id,digest,text})))});
@@ -144,8 +151,14 @@ export function piJudge({model,runtime,revision,authorize,timeoutMs=30_000,sdk=l
           const prepared=await prepare.call(runtime,matches(model),{...options,signal:cancellation});
           cancellation.throwIfAborted();
           matches(prepared.model,true);
+          const guardedFetch: typeof fetch = async (input,init) => {
+            cancellation.throwIfAborted();
+            const url = new URL(input instanceof Request ? input.url : input);
+            if (url.href !== approvedRequest.href) throw new Error("Pi judge HTTP request does not match approved destination");
+            return fetch(input,{...init,redirect:"error",signal:AbortSignal.any([cancellation,...(init?.signal ? [init.signal] : [])])});
+          };
           sends++;
-          return prepared.provider.streamSimple(prepared.model,context,{...prepared.options,signal:cancellation});
+          return prepared.provider.streamSimple(prepared.model,context,{...prepared.options,signal:cancellation,fetch:guardedFetch});
         };
         await session.prompt(prompt);
         signal.throwIfAborted();
