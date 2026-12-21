@@ -214,8 +214,9 @@ export type ModelVerifierOptions = Pick<ModelTestOptions<unknown>,"args"|"runs"|
 export function modelBased<T>(driver:(implementation:Executable)=>ModelTestOptions<T>["adapter"],
     {args=[],runs=100,maxSteps=30,maxEvents=100,seed=0x756e7669,path,inputs=[]}:ModelVerifierOptions = {}):Verifier {
   const points = Object.freeze([...args]);
+  const tracked = Object.freeze([...inputs]);
   return {
-    descriptor:{id:"unvibe-model-based",version:`1:${fc.__version}:${process.version}`,inputs:[...inputs],capabilities:[{target:"executable",bases:["empirical"]}],
+    descriptor:{id:"unvibe-model-based",version:`2:${fc.__version}:${process.version}`,inputs:tracked,capabilities:[{target:"executable",bases:["empirical"]}],
       settings:{args:points.map((point)=>encodePoint(point)),runs,maxSteps,maxEvents,seed,path:path ?? null}},
     async verify(request):Promise<VerifierResult> {
       const {claim} = request;
@@ -225,7 +226,7 @@ export function modelBased<T>(driver:(implementation:Executable)=>ModelTestOptio
           if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
           await runModelTraces(oracle,{args:points,runs,maxSteps,maxEvents,seed,path,adapter:driver(implementation)});
           return {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",runs,seed,path:path ?? null}};
-        });
+        },tracked);
       } catch(error) {
         if (error instanceof ModelCounterexample) return {verdict:"refuted",basis:"empirical",reason:error.message,
           detail:{provenance:"specification-derived",trace:error.trace,seed:error.seed,path:error.path,shrinks:error.shrinks}};
