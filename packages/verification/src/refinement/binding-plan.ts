@@ -82,17 +82,20 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
     if (!bindingName.test(path)) throw new TypeError(`Invalid binding module name: ${path}`);
     const file = await canonicalFile(projectRoot,resolve(projectRoot,path));
     if (!bindingName.test(file)) throw new TypeError(`Invalid canonical binding module name: ${file}`);
-    return file;
+    return {requested:relative(projectRoot,resolve(projectRoot,path)).split(sep).join("/"),file};
   }));
-  if (new Set(files).size !== files.length) throw new TypeError("Duplicate binding module");
+  if (new Set(files.map(({file})=>file)).size !== files.length) throw new TypeError("Duplicate binding module");
   const models = new Map<string,{model:ResolvedModel;lookups:readonly (readonly [string,string])[]}>();
   const obligations: PlannedObligation[] = [];
-  for (const file of files.sort()) {
+  for (const {file,requested} of files.sort((a,b)=>a.file < b.file ? -1 : a.file > b.file ? 1 : 0)) {
     const absolute = resolve(projectRoot,file), base = dirname(absolute);
     const digest = bindingDigest(await readFile(absolute));
     const module = options.loadBindings ? undefined : await importProjectModule(projectRoot,absolute);
     const loaded = options.loadBindings ? await options.loadBindings(absolute,file) : module?.exports.default;
     const bindingInputs = module && Object.freeze(module.inputs.filter(([name])=>name !== file));
+    const bindingLookups = requested === file ? module?.lookups : Object.freeze([
+      Object.freeze([requested,file] as const),...(module?.lookups ?? []),
+    ]);
     if (bindingDigest(await readFile(absolute)) !== digest) throw new Error(`Binding changed during plan construction: ${file}`);
     const bindings = bindingData(loaded,`binding module ${file}`);
     for (const key of Object.keys(bindings).sort()) {
@@ -136,7 +139,7 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
         if (!identifier(name) || !verifier || typeof verifier !== "object") throw new TypeError(`Invalid verifier for ${key}:${name}`);
         return Object.freeze({id:JSON.stringify([...idParts,name]),key:name,required:requiredKeys.has(name),requireBasis:basis[name] as EvidenceBasis | undefined,verifier});
       });
-      obligations.push(Object.freeze({id:JSON.stringify(idParts),file,bindingDigest:digest,bindingInputs,bindingLookups:module?.lookups,key,kind:binding.kind,
+      obligations.push(Object.freeze({id:JSON.stringify(idParts),file,bindingDigest:digest,bindingInputs,bindingLookups,key,kind:binding.kind,
         claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id,lookups:path === entry ? lookups : Object.freeze([...lookups,Object.freeze([path,entry] as const)])}),subject,verifiers:Object.freeze(verifiers)}));
     }
   }

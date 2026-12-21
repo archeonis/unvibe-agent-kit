@@ -211,6 +211,42 @@ for (const form of ["relative", "file URL", "absolute path"] as const) test(`ret
   assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"refuted");
 });
 
+test("retargeting a binding entry invalidates a reused plan before state replacement",async(t)=>{
+  const f = await fixture(t);
+  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  for (const [file,verdict] of [["a","passed"],["b","refuted"]]) {
+    await f.put(`refinements/${file}.refinement.ts`,`import {refinement,specification,source} from ${JSON.stringify(api)};
+      export default {a:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts",{kind:"executable",export:"run"}),{
+        verifiers:{x:{descriptor:{id:"x",version:"1",capabilities:[{target:"executable",bases:["empirical"]}],inputs:[]},verify(){return {verdict:${JSON.stringify(verdict)},basis:"empirical"};}}}})};`);
+  }
+  const requested = "refinements/link.refinement.ts", alias = join(f.root,requested);
+  await symlink("a.refinement.ts",alias);
+  const build = ()=>buildVerificationPlan({projectRoot:f.root,bindingFiles:[requested]});
+  const inventory = await build(), reused = async()=>inventory;
+  assert.equal((await executeVerificationPlan({plan:reused}))[0].result?.verdict,"passed");
+  const saved = await readFile(f.path);
+  let calls = 0;
+  await assert.rejects(executeVerificationPlan({plan:async()=>{
+    if (++calls === 2) { await rm(alias); await symlink("b.refinement.ts",alias); }
+    return inventory;
+  }}),/changed during verification/);
+  assert.deepEqual(await readFile(f.path),saved);
+  assert.equal((await readVerificationState(inventory))[0].freshness,"stale");
+  assert.equal((await executeVerificationPlan({plan:build}))[0].result?.verdict,"refuted");
+});
+
+test("corrupt UTF-8 in otherwise valid state is rejected without replacing its bytes",async(t)=>{
+  const f = await fixture(t);
+  await f.run();
+  const state = await readFile(f.path,"utf8");
+  const [before,after] = state.replace('"verdict": "passed"','"reason": "BAD_BYTE", "verdict": "passed"').split("BAD_BYTE");
+  const bytes = Buffer.concat([Buffer.from(before),Buffer.from([0xff]),Buffer.from(after)]);
+  await writeFile(f.path,bytes);
+  await assert.rejects(f.view(),/corrupt|invalid/i);
+  await assert.rejects(f.run(),/corrupt|invalid/i);
+  assert.deepEqual(await readFile(f.path),bytes);
+});
+
 test("a local package-import alias cannot silently produce untracked binding evidence",async(t)=>{
   const f = await fixture(t);
   await f.put("package.json",JSON.stringify({type:"module",imports:{"#helper":"./helper.mts"}}));
