@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
-import { compareScopedDescriptors, loadModel, pointKey, resolveModelDescriptor, setPoint, unit, variantPoint, verifySelection, type Point } from "@archeonis/unvibe-language";
+import { compareScopedDescriptors, loadModel, pointKey, resolveModelDescriptor, setPoint, unit, variantPoint, verifySelection, mapPoint, recordPoint, type Point } from "@archeonis/unvibe-language";
 
 test("scoped-equivalence checks both directions independently of structural equality", async () => {
   const loaded = await loadModel({ roots: [{ id: "model.uv", text: `module M
@@ -45,6 +45,8 @@ test("refinement/scoped-universe-requires-catalog", async () => {
     type Universe=U₀ end type
     type Empty=Never end type
     type IntCode=Quote(Int) end type
+    type DepMap=Map(Int,k=>if k=0 then U₀ else U₁) end type
+    type DepRecord=product k:Int,code:if k=0 then U₀ else U₁ end product end type
   end module`}],resolver:{byPath:async()=>undefined,byModule:async()=>[]}});
   assert.equal(loaded.status,"loaded");
   const {model} = loaded;
@@ -62,6 +64,12 @@ test("refinement/scoped-universe-requires-catalog", async () => {
     assert.equal(refuted.status,"refuted");
     assert.equal(refuted.witness,code.value);
     assert.equal(refuted.direction,"left-only");
+    for (const [name,value] of [["DepMap",mapPoint([[0n,code.value]])],["DepRecord",recordPoint({k:0n,code:code.value})]] as const) {
+      const left = operand(name), carrier = setPoint([code.value,value]);
+      assert.deepEqual(resolveModelDescriptor(model,left.descriptor).member(value),{kind:"membership",member:true});
+      assert.equal(compareScopedDescriptors({judgment,left,right:left,scope:{carrier}}).status,"incomplete");
+      assert.equal(compareScopedDescriptors({judgment,left,right:left,scope:{carrier,quoteCatalogs:populated.quoteCatalogs}}).status,"verified");
+    }
   }
 });
 

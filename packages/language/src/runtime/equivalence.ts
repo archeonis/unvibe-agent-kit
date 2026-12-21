@@ -44,9 +44,9 @@ export function compareScopedDescriptors(request: ScopedComparison): ScopedCompa
       }
       let undecided = false;
       for (const witness of scope.carrier.items) {
-        const a = observe(request.left.model, () => left.member(witness));
+        const a = observe(request.left.model, () => left.member(witness, "scoped"));
         if (request.judgment === "inclusion" && a.kind === "membership" && !a.member) continue;
-        const b = observe(request.right.model, () => right.member(witness));
+        const b = observe(request.right.model, () => right.member(witness, "scoped"));
         for (const value of [a, b]) {
           if (value.kind === "execution-fault") return {status: "execution-fault", reason: value.reason};
           if (value.kind === "invalid-model" || value.kind === "evaluation-error") return {status: "invalid", reason: value.reason};

@@ -45,7 +45,7 @@ export type DescriptorHandle = Readonly<{
   point(): ReturnType<FormedDeclaration["point"]>;
   defines(coverage?: "scoped"): ReturnType<FormedDeclaration["defines"]>;
   quote(): ReturnType<FormedDeclaration["quote"]>;
-  member(point: Point): ReturnType<FormedDeclaration["member"]>;
+  member(point: Point, coverage?: "scoped"): ReturnType<FormedDeclaration["member"]>;
 }>;
 
 type PortableQuote = Readonly<DescriptorRef & { via: "quote" | "point" }>;
@@ -174,5 +174,5 @@ export function resolveModelDescriptor(model: ResolvedModel, reference: Descript
       if (!scope && result.kind === "point") quoteReferences.set(result.value, Object.freeze({ ...origin, via: "quote" }));
       return result;
     },
-    member: (point: Point) => evaluate(() => formed.member(args, point)) });
+    member: (point, coverage) => evaluate(() => formed.member(args, point, coverage)) });
 }
