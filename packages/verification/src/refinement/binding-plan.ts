@@ -3,16 +3,17 @@ import { globSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { importProjectModule, type ProjectModuleInput } from "./project-module.ts";
+import { isVerificationOutput } from "./verification-output.ts";
 import { bindingData, requiredVerifierKeys } from "./binding-data.ts";
 import { loadModel, selectDeclaration, type ResolvedModel } from "@archeonis/unvibe-language";
 import type { RefinementBinding, SubjectReference } from "./binding.ts";
 
-export type PlannedSubject = Readonly<SubjectReference & { files: readonly string[] }>;
+export type PlannedSubject = Readonly<SubjectReference & { files: readonly string[]; requested?:string }>;
 import { evidenceBases, type EvidenceBasis } from "./verifier-kernel.ts";
 export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; verifier: object }>;
 export type PlannedObligation = Readonly<{
   id: string; file: string; bindingDigest?: string; bindingInputs?: readonly ProjectModuleInput[]; key: string; kind: RefinementBinding["kind"];
-  claim: Readonly<{ model: ResolvedModel; entry: string; declarationId: string }>;
+  claim: Readonly<{ model: ResolvedModel; entry: string; declarationId: string; lookups?: readonly (readonly [string,string])[] }>;
   subject?: PlannedSubject; verifiers: readonly PlannedVerifier[];
 }>;
 export type VerificationPlanInventory = Readonly<{ projectRoot: string; obligations: readonly PlannedObligation[] }>;
@@ -45,22 +46,32 @@ function pathReference(root: string, base: string, value: unknown): string {
   if (!identifier(value) || isAbsolute(value)) throw new TypeError("Expected a relative binding path");
   return within(root,resolve(base,value));
 }
+export async function expandSubjectFiles(root:string,path:string): Promise<readonly string[]> {
+  const candidates = globSync(path,{cwd:root,exclude:ignored}).map((file)=>file.split(sep).join("/")).filter((file)=>!isVerificationOutput(file));
+  const files = await Promise.all(candidates.map((file)=>canonicalFile(root,resolve(root,file))));
+  if (files.some(isVerificationOutput)) throw new TypeError("Subject cannot alias verification output");
+  return Object.freeze([...new Set(files)].sort());
+}
+
+export async function resolveSubjectExport(root:string,path:string,name:string,executable:boolean) {
+  const file = await canonicalFile(root,resolve(root,path));
+  const {resolveExport} = await import("./subject-syntax.ts");
+  return {file,files:await resolveExport(root,file,name,executable,canonicalFile)};
+}
+
 async function resolveSubject(root: string, base: string, raw: unknown): Promise<PlannedSubject> {
   const value = bindingData(raw,"binding subject");
   const path = pathReference(root,base,value.path);
   if (value.kind === "source") {
-    const candidates = globSync(path,{cwd:root,exclude:ignored});
-    const files = [...new Set(await Promise.all(candidates.map((file)=>canonicalFile(root,resolve(root,file)))))].sort();
+    const files = await expandSubjectFiles(root,path);
     if (!files.length) throw new TypeError(`No files match subject ${path}`);
-    return Object.freeze({kind:"source",path,files:Object.freeze(files)});
+    return Object.freeze({kind:"source",path,files});
   }
   if ((value.kind !== "executable" && value.kind !== "declaration" && value.kind !== "pinned") || !identifier(value.export)) {
     throw new TypeError("Invalid binding export selector");
   }
-  const file = await canonicalFile(root,resolve(root,path));
-  const {resolveExport} = await import("./subject-syntax.ts");
-  const files = await resolveExport(root,file,value.export,value.kind !== "declaration",canonicalFile);
-  return Object.freeze({kind:value.kind,path:file,export:value.export,files});
+  const {file,files} = await resolveSubjectExport(root,path,value.export,value.kind !== "declaration");
+  return Object.freeze({kind:value.kind,path:file,requested:path,export:value.export,files});
 }
 
 /** Resolve trusted definitions without running verifiers or importing subjects. */
@@ -74,7 +85,7 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
     return file;
   }));
   if (new Set(files).size !== files.length) throw new TypeError("Duplicate binding module");
-  const models = new Map<string,ResolvedModel>();
+  const models = new Map<string,{model:ResolvedModel;lookups:readonly (readonly [string,string])[]}>();
   const obligations: PlannedObligation[] = [];
   for (const file of files.sort()) {
     const absolute = resolve(projectRoot,file), base = dirname(absolute);
@@ -94,12 +105,18 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
       if (binding.kind === "specification" && binding.subject !== undefined) throw new TypeError("Specification-only binding cannot select a subject");
       const path = pathReference(projectRoot,base,claim.entry);
       const entry = await canonicalFile(projectRoot,resolve(projectRoot,path));
-      let model = models.get(entry);
-      if (!model) {
-        const result = await loadModel({projectRoot,specification:entry});
+      let linked = models.get(entry);
+      if (!linked) {
+        const lookups = new Map<string,string>();
+        const result = await loadModel({projectRoot,specification:entry,onResolvedFile(requested,canonical) {
+          if (lookups.has(requested) && lookups.get(requested) !== canonical) throw new Error(`Specification lookup changed: ${requested}`);
+          lookups.set(requested,canonical);
+        }});
         if (result.status !== "loaded") throw new TypeError(`Invalid specification ${entry}: ${result.diagnostics.map(({reason})=>reason).join("; ")}`);
-        models.set(entry,model = result.model);
+        linked = {model:result.model,lookups:Object.freeze([...lookups].sort(([a],[b])=>a < b ? -1 : a > b ? 1 : 0).map((lookup)=>Object.freeze(lookup)))};
+        models.set(entry,linked);
       }
+      const {model,lookups} = linked;
       const selection = selectDeclaration(model.specification,claim.name);
       const idParts = [file,key,selection.target.id];
       const subject = binding.kind === "implementation" ? await resolveSubject(projectRoot,base,binding.subject) : undefined;
@@ -120,7 +137,7 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
         return Object.freeze({id:JSON.stringify([...idParts,name]),key:name,required:requiredKeys.has(name),requireBasis:basis[name] as EvidenceBasis | undefined,verifier});
       });
       obligations.push(Object.freeze({id:JSON.stringify(idParts),file,bindingDigest:digest,bindingInputs,key,kind:binding.kind,
-        claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id}),subject,verifiers:Object.freeze(verifiers)}));
+        claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id,lookups:path === entry ? lookups : Object.freeze([...lookups,Object.freeze([path,entry] as const)])}),subject,verifiers:Object.freeze(verifiers)}));
     }
   }
   return Object.freeze({projectRoot,obligations:Object.freeze(obligations)});
