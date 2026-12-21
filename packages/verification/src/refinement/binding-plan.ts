@@ -8,7 +8,7 @@ import { bindingData, requiredVerifierKeys } from "./binding-data.ts";
 import { loadModel, selectDeclaration, type ResolvedModel } from "@archeonis/unvibe-language";
 import type { RefinementBinding, SubjectReference } from "./binding.ts";
 
-export type PlannedSubject = Readonly<SubjectReference & { files: readonly string[]; requested?:string }>;
+export type PlannedSubject = Readonly<SubjectReference & { files: readonly string[]; lookups?: readonly ProjectModuleLookup[]; requested?:string }>;
 import { evidenceBases, type EvidenceBasis } from "./verifier-kernel.ts";
 export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; verifier: object }>;
 export type PlannedObligation = Readonly<{
@@ -46,32 +46,50 @@ function pathReference(root: string, base: string, value: unknown): string {
   if (!identifier(value) || isAbsolute(value)) throw new TypeError("Expected a relative binding path");
   return within(root,resolve(base,value));
 }
-export async function expandSubjectFiles(root:string,path:string): Promise<readonly string[]> {
+// Capture every selected edge, including identity mappings. A set of canonical
+// files alone cannot distinguish paths that resolve to different members of it.
+function subjectResolution() {
+  const edges = new Map<string,string>();
+  return {
+    async canonical(root:string,absolute:string) {
+      const requested = within(root,absolute), file = await canonicalFile(root,absolute);
+      if (isVerificationOutput(file)) throw new TypeError("Subject cannot alias verification output");
+      if (edges.has(requested) && edges.get(requested) !== file) throw new Error(`Subject lookup changed: ${requested}`);
+      edges.set(requested,file);
+      return file;
+    },
+    lookups:()=>Object.freeze([...edges].sort(([a],[b])=>a < b ? -1 : a > b ? 1 : 0).map((edge)=>Object.freeze(edge))),
+  };
+}
+
+export async function expandSubjectFiles(root:string,path:string) {
   const candidates = globSync(path,{cwd:root,exclude:ignored}).map((file)=>file.split(sep).join("/")).filter((file)=>!isVerificationOutput(file));
-  const files = await Promise.all(candidates.map((file)=>canonicalFile(root,resolve(root,file))));
-  if (files.some(isVerificationOutput)) throw new TypeError("Subject cannot alias verification output");
-  return Object.freeze([...new Set(files)].sort());
+  const resolution = subjectResolution();
+  const files = await Promise.all(candidates.map((file)=>resolution.canonical(root,resolve(root,file))));
+  return {file:path,files:Object.freeze([...new Set(files)].sort()),lookups:resolution.lookups()};
 }
 
 export async function resolveSubjectExport(root:string,path:string,name:string,executable:boolean) {
-  const file = await canonicalFile(root,resolve(root,path));
+  const resolution = subjectResolution();
+  const file = await resolution.canonical(root,resolve(root,path));
   const {resolveExport} = await import("./subject-syntax.ts");
-  return {file,files:await resolveExport(root,file,name,executable,canonicalFile)};
+  const files = await resolveExport(root,file,name,executable,resolution.canonical);
+  return {file,files,lookups:resolution.lookups()};
 }
 
 async function resolveSubject(root: string, base: string, raw: unknown): Promise<PlannedSubject> {
   const value = bindingData(raw,"binding subject");
   const path = pathReference(root,base,value.path);
   if (value.kind === "source") {
-    const files = await expandSubjectFiles(root,path);
+    const {files,lookups} = await expandSubjectFiles(root,path);
     if (!files.length) throw new TypeError(`No files match subject ${path}`);
-    return Object.freeze({kind:"source",path,files});
+    return Object.freeze({kind:"source",path,files,lookups});
   }
   if ((value.kind !== "executable" && value.kind !== "declaration" && value.kind !== "pinned") || !identifier(value.export)) {
     throw new TypeError("Invalid binding export selector");
   }
-  const {file,files} = await resolveSubjectExport(root,path,value.export,value.kind !== "declaration");
-  return Object.freeze({kind:value.kind,path:file,requested:path,export:value.export,files});
+  const {file,files,lookups} = await resolveSubjectExport(root,path,value.export,value.kind !== "declaration");
+  return Object.freeze({kind:value.kind,path:file,requested:path,export:value.export,files,lookups});
 }
 
 /** Resolve trusted definitions without running verifiers or importing subjects. */
@@ -141,7 +159,7 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
         return Object.freeze({id:JSON.stringify([...idParts,name]),key:name,required:requiredKeys.has(name),requireBasis:basis[name] as EvidenceBasis | undefined,verifier});
       });
       obligations.push(Object.freeze({id:JSON.stringify(idParts),file,bindingDigest:digest,bindingInputs,bindingLookups,key,kind:binding.kind,
-        claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id,lookups:path === entry ? lookups : Object.freeze([...lookups,Object.freeze([path,entry] as const)])}),subject,verifiers:Object.freeze(verifiers)}));
+        claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id,lookups:Object.freeze([Object.freeze([path,entry] as const),...lookups])}),subject,verifiers:Object.freeze(verifiers)}));
     }
   }
   return Object.freeze({projectRoot,obligations:Object.freeze(obligations)});
