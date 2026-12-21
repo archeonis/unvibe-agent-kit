@@ -10,7 +10,7 @@ export type JudgeCriterion = Readonly<{ id:string; requirement:string }>;
 export type JudgeMaterial = Readonly<{ id:string; text:string; digest:string }>;
 export type JudgeRequest = Readonly<{ claim:string; criteria:readonly JudgeCriterion[]; materials:readonly JudgeMaterial[] }>;
 export interface JudgeProvider {
-  readonly identity: Readonly<{id:string;model:string;version:string}>;
+  readonly identity: Readonly<{id:string;model:string;version:string;endpoint?:string}>;
   judge(request:JudgeRequest): Promise<unknown>;
 }
 const digest = (value:string)=>createHash("sha256").update(value).digest("hex");
@@ -93,9 +93,17 @@ function assessment(response:unknown,request:JudgeRequest) {
 export function llmJudge({provider,materials,maxBytes=64_000}: Readonly<{provider:JudgeProvider;materials:readonly string[];maxBytes?:number}>): Verifier {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 262_144 || !materials.length || materials.length > 32 || new Set(materials).size !== materials.length ||
       materials.some((path)=>/[\\:\x00-\x1f*?\[\]{}()!+@]/u.test(path) || path.split("/").some((part)=>!part || part === "." || part === ".."))) throw new TypeError("Invalid judge material selection or bounds");
-  const {id,model,version} = bindingData(provider.identity,"judge provider identity");
+  const {id,model,version,endpoint} = bindingData(provider.identity,"judge provider identity");
   if (!text(id,200) || !text(model,200) || !text(version,200)) throw new TypeError("Invalid judge provider identity");
-  const ids = Object.freeze([...materials].sort()), identity = Object.freeze({id,model,version});
+  let destination:URL|undefined;
+  if (endpoint !== undefined) {
+    if (!text(endpoint,2048)) throw new TypeError("Invalid judge provider endpoint");
+    destination=new URL(endpoint);
+    if (!/^https?:$/u.test(destination.protocol) || destination.username || destination.password || destination.search || destination.hash) {
+      throw new TypeError("Expected a credential-free judge provider endpoint");
+    }
+  }
+  const ids = Object.freeze([...materials].sort()), identity = Object.freeze({id,model,version,...(destination ? {endpoint:destination.href} : {})});
   async function capture(projectRoot:string) {
     const captured:JudgeMaterial[] = [];
     try {
