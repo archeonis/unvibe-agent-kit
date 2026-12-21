@@ -26,6 +26,7 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
     type Claim(xs:Chain) = Recursive(xs)>0 end type
     type Capture(xs:Chain) = Quote(Restricted(Int,i=>i=Recursive(xs))) end type
     type DecodedClaim(code:U₀,i:Int) = i belongs to El(code) end type
+    type Identity(q:U₀,i:El(q)):point El(q) = i end type
     type ScopedCount(xs:Chain):point Restricted(Int,i=>i+1 in Members(Int)) = match xs
         case End then 0 end case case Next(tail) then 1+ScopedCount(tail) end case end match end type
     type ScopedCapture(xs:Chain) = Quote(Restricted(Int,i=>i=ScopedCount(xs))) end type
@@ -89,6 +90,14 @@ test("annotation-judgments and prerequisite-drift", async (t) => {
   const rejected = verifySelection(updated, {target:"M.DecodedClaim", judgment:"truth", args:[capture(updated), 1n], scope});
   assert.equal(rejected.status, "incomplete");
   assert.match(rejected.diagnostic?.reason ?? "", /Unaccepted point annotation prerequisite/);
+  for (const [source, expected] of [[spec, "contract"], [updated, "incomplete"]] as const) {
+    const args = [capture(source), source === spec ? 2n : 1n];
+    const identity = compileDeclaration(source, '["M","Identity"]', undefined, scope);
+    assert.equal(identity.kind, "formed");
+    assert.equal(identity.verifyAnnotation(args).kind, expected);
+    assert.equal(verifySelection(source, {target:"M.Identity",judgment:"point-contract",args,scope}).status,
+      expected === "contract" ? "verified" : "incomplete");
+  }
   const compiled = compileDeclaration(updated, '["M","Recursive"]');
   assert.equal(compiled.kind, "formed");
   assert.deepEqual(compiled.point([chain]), { kind: "point", value: 1n });

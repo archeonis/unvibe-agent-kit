@@ -58,9 +58,10 @@ export async function createPointOracle(options: OracleOptions): Promise<PointOr
   const admits: PointOracle["admits"] = (args) => unwrap(formed.admits(args), "admission").admitted;
   const accepts: PointOracle["accepts"] = (args, value) => unwrap(formed.accepts(args, value), "result-membership").member;
   const expected: PointOracle["expected"] = (args) => {
-    const value = unwrap(formed.point(args), "point").value;
-    if (!accepts(args, value)) throw new OracleError(`${name}: the specification's own point violates its result contract`);
-    return value;
+    const contract = unwrap(formed.verifyAnnotation(args), "point");
+    if (!contract.satisfied) throw new OracleError(`${name}: the specification's own point violates its result contract`);
+    if (contract.observation === undefined) throw new OracleError(`${name}: the specification did not produce a point`);
+    return contract.observation;
   };
   return {
     name, parameters, resultSort, admits, accepts, expected,

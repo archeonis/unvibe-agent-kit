@@ -79,9 +79,26 @@ test("install the public packages and validate and check canonical entries in a 
     import { readFileSync, writeFileSync } from "node:fs";
     import { fileURLToPath } from "node:url";
     import { test } from "node:test";
-    import { challenge, check, CheckError, createObligationWorkflow, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-verification";
+    import { challenge, check, CheckError, createObligationWorkflow, createPointOracle, OracleError, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-verification";
     import { bindOxlint } from "@archeonis/unvibe-verification/oxlint";
-    import { compileDeclaration, validateProject, parseSpecification, parseSpecificationFile, SpecificationSyntaxError } from "@archeonis/unvibe-language";
+    import { compileDeclaration, loadSpecification, unit, variantPoint, validateProject, parseSpecification, parseSpecificationFile, SpecificationSyntaxError } from "@archeonis/unvibe-language";
+    test("installed point oracle rejects a captured refuted premise", async () => {
+      const specification = "captured.uv";
+      writeFileSync(specification, \`module Captured
+        type Chain=recursive X . sum End:Unit, Next:X end sum end type
+        type Count(n:Chain):point Restricted(Int,i=>i>0) = match n
+          case End then 0 end case case Next(tail) then 1+Count(tail) end case end match end type
+        type Capture(n:Chain)=Quote(Restricted(Int,i=>i=Count(n))) end type
+        type Identity(q:U₀,i:El(q)):point El(q)=i end type
+      end module\`);
+      const spec = await loadSpecification({projectRoot:process.cwd(),specification});
+      const formed = compileDeclaration(spec, '["Captured","Capture"]');
+      assert.equal(formed.kind,"formed");
+      const quote = formed.point([variantPoint("Next",variantPoint("End",unit))]);
+      assert.equal(quote.kind,"point");
+      const oracle = await createPointOracle({specification,declaration:["Captured","Identity"]});
+      assert.throws(() => oracle.judge([quote.value,1n],1n), error => error instanceof OracleError && error.details?.diagnostic.kind === "incomplete");
+    });
     const specification = "spec/example.uv";
     const definition = { specification, target: "Admit", method: "regression", regressionId: "LIMIT-5", oracle: "independent-model", scope: { input: 5 } };
     const mismatch = (stage) => (error) => {
@@ -224,7 +241,7 @@ test("install the public packages and validate and check canonical entries in a 
     cwd: consumer, encoding: "utf8", env: childEnv,
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /^# pass 6$/m, result.stdout + result.stderr);
+  assert.match(result.stdout, /^# pass 7$/m, result.stdout + result.stderr);
 
   writeFileSync(join(consumer, "spec/observation.test.mjs"), 'import { test } from "node:test"; test("admits value", () => {});');
   writeFileSync(join(consumer, "obligations.config.mjs"), `

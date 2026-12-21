@@ -1,4 +1,4 @@
-import { mapPoint } from "@archeonis/unvibe-language";
+import { compileDeclaration, loadSpecification, mapPoint, unit, variantPoint, verifySelection } from "@archeonis/unvibe-language";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -38,4 +38,35 @@ test("the oracle checks membership and exact point equality independently of cod
     error.details?.judgment === "point" && error.details.diagnostic.kind === "undefined" && error.details.declarationId === '["Model","Partial"]');
   const scoped = await derive("Scoped");
   assert.throws(() => scoped.expected([]), (error) => error instanceof OracleError && error.details?.diagnostic.kind === "incomplete");
+});
+
+test("point oracle matches selected contracts for captured recursive premises", async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-oracle-premises-"));
+  t.after(() => rm(projectRoot, {recursive:true,force:true}));
+  const specification = "model.uv";
+  for (const base of [1n,0n]) {
+    await writeFile(join(projectRoot,specification), `module Model
+      type Chain=recursive X . sum End:Unit, Next:X end sum end type
+      type Count(n:Chain):point Restricted(Int,i=>i>0) = match n
+        case End then ${base} end case case Next(tail) then 1+Count(tail) end case end match end type
+      type Capture(n:Chain)=Quote(Restricted(Int,i=>i=Count(n))) end type
+      type Identity(q:U₀,i:El(q)):point El(q)=i end type
+    end module`);
+    const spec = await loadSpecification({projectRoot,specification});
+    const formed = compileDeclaration(spec, '["Model","Capture"]');
+    assert.equal(formed.kind,"formed");
+    const quote = formed.point([variantPoint("Next",variantPoint("End",unit))]);
+    assert.equal(quote.kind,"point");
+    const declaration = ["Model","Identity"] as const, args = [quote.value,base+1n];
+    const selected = verifySelection(spec,{target:declaration,judgment:"point-contract",args});
+    const oracle = await createPointOracle({projectRoot,specification,declaration});
+    if (base === 0n) {
+      assert.equal(selected.status,"incomplete");
+      assert.throws(() => oracle.judge(args,base+1n),(error) => error instanceof OracleError &&
+        error.details?.diagnostic.kind === "incomplete" && /Unaccepted point annotation prerequisite/.test(error.message));
+    } else {
+      assert.equal(selected.status,"verified");
+      assert.deepEqual(oracle.judge(args,base+1n),{ok:true});
+    }
+  }
 });
