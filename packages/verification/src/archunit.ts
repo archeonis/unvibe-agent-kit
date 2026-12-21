@@ -30,7 +30,7 @@ const pair = (from:string,to:string) => JSON.stringify([from,to]);
 /** Use ArchUnitTS as the dependency observer for a supported .uv claim. */
 export function archunit():Verifier {
   return {
-    descriptor:{id:"unvibe-archunit",version:`1:${version}:${compiler.version}`,inputs:[],capabilities:[{target:"source",bases:["static"]}]},
+    descriptor:{id:"unvibe-archunit",version:`2:${version}:${compiler.version}`,inputs:["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}"],capabilities:[{target:"source",bases:["static"]}]},
     async verify(request):Promise<VerifierResult> {
       const claim = resolveStaticClaim(request), {projectRoot,subject} = request;
       if (claim?.kind !== "forbid-dependency" || subject?.kind !== "source") return {verdict:"inconclusive",basis:"none",reason:"Unsupported architecture claim"};
@@ -62,17 +62,21 @@ export function archunit():Verifier {
       }
       const work = await mkdtemp(resolve(tmpdir(),"uv-archunit-"));
       try {
+        const prefix = "sources/";
         for (const [file,bytes] of data) {
-          const target = resolve(work,file);
+          const target = resolve(work,prefix,file);
           await mkdir(dirname(target),{recursive:true});
           await writeFile(target,bytes);
         }
         const config = resolve(work,"tsconfig.json");
-        await writeFile(config,JSON.stringify({compilerOptions,files:[...files]}));
+        await writeFile(config,JSON.stringify({compilerOptions,files:[...files].map((file)=>prefix+file)}));
         const graph = await projectGraph(config).withCheckOptions({clearCache:true}).includeSelfDependencies().snapshot();
-        const seen = new Set(graph.nodes.map(({label})=>label));
-        const edges = graph.edges.filter(({source,target,external})=>!external && files.has(source) && files.has(target) && matchesGlob(source,claim.from));
-        const concrete = edges.filter(({source,target})=>source !== target || expected.has(pair(source,target)));
+        const restored = (path:string)=>path.startsWith(prefix) ? path.slice(prefix.length) : "";
+        const seen = new Set(graph.nodes.map(({label})=>restored(label)));
+        const edges = graph.edges.map((edge)=>({...edge,source:restored(edge.source),target:restored(edge.target)}))
+          .filter(({source,target,external})=>!external && files.has(source) && files.has(target) && matchesGlob(source,claim.from));
+        // ArchUnitTS adds one self-edge per file to describe isolated nodes.
+        const concrete = edges.filter(({source,target,count})=>source !== target || count > 1);
         const observed = new Set(concrete.map(({source,target})=>pair(source,target)));
         if ([...files].some((file)=>!seen.has(file)) || expected.size !== observed.size || [...expected].some((edge)=>!observed.has(edge))) {
           return {verdict:"inconclusive",basis:"none",reason:"ArchUnitTS graph did not match resolved project files and dependency edges"};

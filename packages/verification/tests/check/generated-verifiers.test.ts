@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -39,13 +39,13 @@ async function fixture(t:TestContext) {
         record source:1,target:2,observation:Variant("Visible",record label:"deposit",input:1,output:2 end record) end record
       ] end record end type
     end module`);
-  const run = async (name:string,impl:string,verifier:Verifier)=>{
+  const run = async (name:string,impl:string,verifier:Verifier, dispatchRoot = root)=>{
     const {obligations:[binding]} = await buildVerificationPlan({projectRoot:root,loadBindings:async()=>({
       check:refinement(specification("../main.uv").claim(`Demo.${name}`),source("../impl.mts",{kind:"executable",export:impl}),{verifiers:{run:verifier}}),
     })});
-    return runVerifier(binding,binding.verifiers[0],{projectRoot:root});
+    return runVerifier(binding,binding.verifiers[0],{projectRoot:dispatchRoot});
   };
-  return {run,edit: (text:string)=>writeFile(join(root,"impl.mts"),text), helper:(text:string)=>writeFile(join(root,"helper.mts"),text)};
+  return {root,run,edit: (text:string)=>writeFile(join(root,"impl.mts"),text), helper:(text:string)=>writeFile(join(root,"helper.mts"),text)};
 }
 
 test("property verifier reports a replayable shrunk generated counterexample",async(t)=>{
@@ -116,14 +116,39 @@ test("unavailable candidates do not replace replayable property or model violati
   assert.equal((await run("Choice","partialWallet",modelBased(driver,{runs:12,seed:42,maxSteps:4}))).verdict,"inconclusive");
 });
 
-test("deferred imports in real calls use the selected execution generation",async(t)=>{
-  const {run,edit,helper} = await fixture(t);
+test("deferred imports in real calls use the selected execution generation even under a symlink root",async(t)=>{
+  const {root,run,edit,helper} = await fixture(t);
+  const dir = await mkdtemp(join(tmpdir(),"uv-generated-alias-"));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const alias = join(dir,"project");
+  await symlink(root,alias);
   await edit(`export const good = async (n:bigint) => (await import("./helper.mts")).step(n);`);
   await helper(`export const step = (n:bigint)=>n+1n;`);
   const testFactory = properties({runs:1,seed:42});
-  assert.equal((await run("Inc","good",testFactory)).verdict,"passed");
+  assert.equal((await run("Inc","good",testFactory,alias)).verdict,"passed");
   await helper(`export const step = (n:bigint)=>n+2n;`);
-  assert.equal((await run("Inc","good",testFactory)).verdict,"refuted");
+  assert.equal((await run("Inc","good",testFactory,alias)).verdict,"refuted");
+});
+
+test("deferred imports in a binding-defined model driver share execution scope",async(t)=>{
+  const {root,helper} = await fixture(t);
+  const api = import.meta.resolve("@archeonis/unvibe-verification"), modelApi = import.meta.resolve("@archeonis/unvibe-verification/model");
+  await writeFile(join(root,"refinements/main.refinement.ts"),`import {refinement,specification,source} from ${JSON.stringify(api)};
+    import {modelBased} from ${JSON.stringify(modelApi)};
+    const driver = (factory) => ({reset(){return factory();},async execute(real,{input}){
+      const {observe} = await import('../helper.mts'); return {output:observe(real(input))};
+    }});
+    export default {wallet:refinement(specification('../main.uv').claim('Demo.Wallet'),source('../impl.mts',{kind:'executable',export:'wallet'}),{
+      verifiers:{model:modelBased(driver,{runs:10,seed:42,maxSteps:5,inputs:['helper.mts']})}})};
+  `);
+  const run = async()=>{
+    const {obligations:[binding]} = await buildVerificationPlan({projectRoot:root});
+    return runVerifier(binding,binding.verifiers[0],{projectRoot:root});
+  };
+  await helper(`export const observe = (n:bigint)=>n;`);
+  assert.equal((await run()).verdict,"passed");
+  await helper(`export const observe = (n:bigint)=>n+1n;`);
+  assert.equal((await run()).verdict,"refuted");
 });
 
 test("ambient generation settings do not inject cases and edited exports are reloaded",async(t)=>{

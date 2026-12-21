@@ -96,7 +96,7 @@ async function prepare(plan:VerificationPlanInventory): Promise<Prepared[]> {
     const inputs = expandTrackedPaths(root,descriptor.inputs,true,output,(pattern)=>unmatched.push(pattern));
     const files = await Promise.all([...new Set([...(obligation.subject?.files ?? []),...(obligation.bindingInputs ?? []).map(([path])=>path),...inputs])].sort().map(file));
     const sources = await Promise.all(obligation.claim.model.sources.map(async ({id,text})=>({actual:await file(id),expected:fingerprint(text)})));
-    const lookups = await Promise.all((obligation.claim.lookups ?? []).map(async ([requested,expected])=>({actual:await file(requested),expected})));
+    const lookups = await Promise.all([...(obligation.claim.lookups ?? []),...(obligation.bindingLookups ?? [])].map(async ([requested,expected])=>({actual:await file(requested),expected})));
     const subject = obligation.subject;
     const currentSubject = !subject ? undefined : await (subject.kind === "source"
       ? expandSubjectFiles(root,subject.path).then((files)=>({file:subject.path,files}))
