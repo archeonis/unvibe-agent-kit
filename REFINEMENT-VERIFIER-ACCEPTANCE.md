@@ -163,6 +163,18 @@ Independent baseline `a6347a3b-803d-4d1a-858a-1379b4f42df4` rejected `f7e1811`. 
 
 `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `node --test packages/verification/tests/check/{archunit-verifier,verifier-kernel,verifier-state,binding-plan}.test.ts` (44 passed, no skips), and `git diff --check` passed. This covers the supported relative static import/re-export fragment and persistent resolver drift, not arbitrary package aliases, other TypeScript configurations, unobserved transient changes, or an audit of production architecture. Independent closure review `e8502f26-e56c-4b00-b50a-961f11ff7f3a` approved `3d697d2` with evidence `271c432` and closed T07-01 through T07-05. The reviewer inspected the source, emitted adapter and fixture assertions without independently running the checks.
 
+## Task 08 — Derived lint adapter (open)
+
+Candidate `7bdf722`. The derived fixture first failed because the public adapter export was missing. The adapter reuses the supported Oxlint runner behind `Verifier`, translates the selected canonical static claim, stages only selected source bytes and a private config, and verifies effective rules/options, selected paths, reported counts, diagnostics and exit status. No kernel changes or project lint policy were added.
+
+| Criterion | Executed evidence | Limit |
+|---|---|---|
+| Real clean and violation cases | Oxlint 1.98.0 gives `passed` for a clean source, then `refuted/static` with the exact source and debugger rule. The import rule reports that same source and `no-restricted-imports`. | Only the documented supported constructs; this does not generalize to every Oxlint rule. |
+| Rule comes only from `.uv`; project config is irrelevant | Changing only the claim changes the decision. An invalid project `.oxlintrc.json` and a `.gitignore` that excludes the subject do not change derived evidence or its freshness. | This checks isolated staging, not project-mode behavior beyond the separate existing native binding fixtures. |
+| No pass on unsupported, omitted or failed execution | A real run refuses inline overrides. Instrumented execution checks a missing executable, unsupported version, empty file listing, wrong count, diagnostic for an unselected file, malformed JSON and exit failure; none produce a pass. | The instrumented tool is used for negative evidence checks, not to establish how the real binary detects constructs. The configured installation is trusted. |
+
+`npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, `UNVIBE_TEST_OXLINT="$PWD/node_modules/.bin/oxlint" node --test packages/verification/tests/check/{derived-oxlint,native-bindings,archunit-verifier,verifier-kernel,verifier-state}.test.ts` (42 passed, no skips), and `git diff --check` all passed. Independent comprehensive baseline review pending.
+
 ## Task 09 — Qualitative verification and Pi JudgeProvider (open)
 
 Candidate `f0b70ea`. `npm run build:libraries`, `node scripts/check-verifier-contract.mjs`, and `node --test packages/verification/tests/check/{judge-verifier,verifier-kernel,verifier-state}.test.ts` passed: 18 tests without skips.
