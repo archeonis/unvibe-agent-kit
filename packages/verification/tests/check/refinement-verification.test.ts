@@ -158,3 +158,59 @@ end module` }], resolver: {
   await writeFile(join(root, "withdraw.mjs"), js + "\n// drift");
   assert.equal((await uv.verify(good, {plan: sample(inputs), policy})).status, "invalid");
 });
+
+test("artifact input identity binds portable quotation bytes", async (t) => {
+  const {createUnvibe, nodeBuildDigest} = await import("@archeonis/unvibe-verification");
+  const {encodePoint, pointsEqual, resolveModelDescriptor} = await import("@archeonis/unvibe-language");
+  const root = await mkdtemp(join(tmpdir(), "unvibe-input-identity-"));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  const code = "export const invoke = (input) => input;";
+  await writeFile(join(root,"subject.ts"),code);
+  await writeFile(join(root,"subject.mjs"),code);
+  const build = {source:[{path:"subject.ts",digest:hash(code)}],output:[{path:"subject.mjs",digest:hash(code)}],targets:{invoke:"subject.mjs"}};
+  const artifact = {locator:"subject.ts",revision:"fixture",contentDigest:nodeBuildDigest(build)};
+  const adapter = {id:"quote-input",digest:"fixture",target:"invoke"};
+  const policy = {digest:"quote-input",verifierId:"fixture",verifierDigest:"revision",requiredCoverage:"complete",allowScopedProof:true,acceptedArtifactAdapters:[adapter]} as const;
+  let authorized: import("@archeonis/unvibe-language").Point[] = [];
+  const calls: string[] = [];
+  const runtime = createUnvibe({node:{mode:"trusted-local",builds:[{root,artifact,...build}],adapters:[{...adapter,
+    arguments(input) { const wire = encodePoint(input); calls.push(wire); return [wire]; },
+    observe(_input,outcome) { assert.equal(outcome.kind,"returned"); assert.equal(typeof outcome.value,"string"); return outcome.value; },
+  }]},policies:[{policy,coverage:{id:"catalog",digest:"revision",analyze:()=>({inputs:authorized,outcomes:{kind:"deterministic"},justification:"Fixture explicitly authorizes one portable reference"})}}]});
+  const loaded = await runtime.load({roots:[{id:"main.uv",text:`import "./refinement.uv"
+    module M requires Refinement.* end requires
+      type A=Int end type type B=Int end type
+      type Output=String end type type Observations=Set(String) end type
+    end module`}],resolver:{
+    async byPath(_,path) { return {id:path.slice(2),text:await readFile(new URL(import.meta.resolve(`@archeonis/unvibe-language/stdlib/${path.slice(2)}`)),"utf8")}; },
+    async byModule() { return []; },
+  }});
+  assert.equal(loaded.status,"loaded");
+  const {model} = loaded;
+  const ref = (name:string) => ({model:model.digest,symbol:{module:"M",name},arguments:[]});
+  const a = resolveModelDescriptor(model,ref("A")).quote(), b = resolveModelDescriptor(model,ref("B")).quote();
+  assert.equal(a.kind,"point"); assert.equal(b.kind,"point");
+  assert.ok(pointsEqual(a.value,b.value));
+  assert.notEqual(encodePoint(a.value),encodePoint(b.value));
+  const refinement = runtime.refinement({id:"exact-input",abstract:{kind:"model",descriptor:ref("Output")},
+    concrete:{kind:"artifact",descriptor:ref("Output"),artifact,adapter},claim:{model:model.digest,family:{module:"Refinement",name:"ActualIncluded"},
+      arguments:[{kind:"quote",endpoint:"abstract"},{kind:"quote",endpoint:"concrete"},{kind:"evidence-point",slot:"actual"}]},
+    evidenceSlots:[{name:"actual",origin:"observation",type:ref("Observations")}]});
+  const scope = {carrier:setPoint([a.value])};
+  const request = (input:typeof a.value) => ({policy,plan:{kind:"complete-finite",scope,inputs:[input]} as const});
+  authorized = [a.value];
+  const before = await runtime.snapshot(refinement,request(a.value));
+  assert.notEqual((await runtime.snapshot(refinement,request(b.value))).definition,before.definition);
+  assert.equal((await runtime.verify(refinement,request(b.value))).status,"invalid");
+  assert.deepEqual(calls,[]);
+  assert.equal((await runtime.verify(refinement,request(a.value))).status,"verified");
+  assert.deepEqual(calls,[encodePoint(a.value)]);
+  authorized = [b.value];
+  assert.notEqual((await runtime.snapshot(refinement,request(a.value))).verifier,before.verifier);
+  assert.equal((await runtime.verify(refinement,request(b.value))).status,"verified");
+  assert.deepEqual(calls,[encodePoint(a.value),encodePoint(b.value)]);
+  authorized = [a.value,b.value];
+  const partial = await runtime.verify(refinement,request(a.value));
+  assert.equal(partial.status,"incomplete");
+  assert.deepEqual(partial.coverage?.missing.map(encodePoint),[encodePoint(b.value)]);
+});
