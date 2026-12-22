@@ -25,7 +25,20 @@ test("install the public packages and validate and check canonical entries in a 
   const parser = process.env.PACK_CHECK_ANTLR_TARBALL;
   const localParser = parser ? [resolve(process.env.INIT_CWD ?? process.cwd(), parser), "--cache", join(scratch, "empty-cache")] : [];
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
-    ...archives.map((name) => join(packs, name)), ...consumerTools, ...localParser);
+    ...archives.map((name) => join(packs, name)), ...localParser);
+  const baseLock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
+  for (const tool of [...consumerTools.map((spec) => spec.slice(0, spec.lastIndexOf("@"))), "@earendil-works/pi-coding-agent", "pure-rand"]) {
+    assert.ok(!Object.keys(baseLock.packages).some((path) => path === `node_modules/${tool}` || path.endsWith(`/node_modules/${tool}`)),
+      `Core consumer unexpectedly installs ${tool}`);
+  }
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    const { buildVerificationPlan } = await import('@archeonis/unvibe-verification');
+    await import('@archeonis/unvibe-verification/examples');
+    if ((await buildVerificationPlan()).obligations.length) throw Error('Expected an empty plan');
+  `], { cwd: consumer });
+
+  npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
+    ...consumerTools, ...localParser);
   const lock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
   for (const name of ["@archeonis/unvibe-verification", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli"]) {
     const installed = lock.packages[`node_modules/${name}`];
