@@ -66,6 +66,14 @@ cp -i ./unvibe-codex/agents/*.toml /path/to/project/.codex/agents/
 The assessor is instructed not to edit files; it inherits the parent session's
 permissions rather than running in its own read-only sandbox.
 
+### ChatGPT ZIP import
+
+The same `npm run pack:codex` command also writes
+`packages/agents/dist/unvibe-chatgpt-0.11.3.zip`. Select that one ZIP in the
+ChatGPT plugin importer. It contains only the portable manifest, skills, and
+license. Do not select the Codex ZIP, which includes a local marketplace and
+standalone Codex agent profiles. ChatGPT ZIP import does not register those roles.
+
 Installing the agent kit does not install project tooling. In the target project,
 with Node.js 26.15.0 or later and GitHub Packages configured as above, add the
 published packages that the project uses directly:
