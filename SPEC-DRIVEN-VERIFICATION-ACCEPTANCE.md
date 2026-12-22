@@ -88,7 +88,7 @@ Review 133e51b8 recorded T03-F01..F09 (tracked project inputs, workspace symlink
 - The second application evidence is synthetic; CBD is the only independent real CLI. Registered package names and the private flag are not observed by the CBD registration claim.
 - Three Oxlint tests are env-gated (`UNVIBE_TEST_OXLINT`) and belong to Task 04.
 
-## Task 04 - Shared lint execution and rule verification (candidate)
+## Task 04 - Shared lint execution and rule verification (accepted)
 
 Adapter: `packages/verification/src/oxlint-policy.ts` (`lintScreen`, `lintObserver`, `lintInventory`) on the shared Oxlint core `bindings/oxlint.ts`, `specification/named-point.ts` and `case-template.ts`. Tests: `packages/verification/tests/check/oxlint-policy.test.ts` (independent `acme` plugin; defaults to the repository's Oxlint 1.98.0 and no longer skips). Evidence: `evidence/host-project-lint-cases/`, `scripts/host-project-lint-cases-demo.mjs`, record `SPEC-DRIVEN-VERIFICATION-LINT-CASES.json`.
 
@@ -106,7 +106,7 @@ Review 1ceaf73b recorded T04-F01..F11. Repairs, mapped to the frozen findings:
 | F06 | Tests for a missing rule, a throwing plugin, a missing and an empty subject, exit 1 with stderr, malformed output, timeout (new `timeoutMs`) and a decoy project configuration | test "T04-F06" |
 | F07 | Plugin paths with glob or control characters are rejected; spaces, `#` and Unicode work and are tracked | tests "T04-F06" and "T04-F07" |
 | F08 | Tests for a transitive plugin file, a `$point` policy edit on a stored screen and a different tool | test "T04-F08" |
-| F09 | Clean declaration cases run every rule of the group over the full baseline sources (`cleanDeclarationCases`, `cleanContractCases` by `collect`) | record: `declarations` 17+8 cases, `constructs` accepted |
+| F09 | Clean declaration cases run every rule of the group over the full baseline sources (`cleanDeclarationCases`, `cleanContractCases` by `collect`) | record: `declarations` 20 and `constructs` 26 enumerated cases, both accepted |
 | F10 | The record lists the screened files (22: src 11, tools 1, adapters 9, refinements 1) and the tool and plugin identities | record `screen` |
 | F11 | The test defaults to the repository's Oxlint | `oxlint-policy.test.ts` |
 
@@ -115,3 +115,7 @@ Review 1ceaf73b recorded T04-F01..F11. Repairs, mapped to the frozen findings:
 - **G-Q4** (receiver-type mutation) stays a refuted, recorded gap for Task 05. **G-Q6** is a refuted, recorded gap pending a decision on re-export chains. **G-Q3** is a Task 07 decision.
 - A clean screen is not proof that the plugin observes every construct. The plugin is trusted code; `lintInventory` imports it in the verifying process. Oxlint is pinned to 1.98.0.
 - Messages of built-in Oxlint rules are not asserted. `identifyVerifier` hashes the verifier text, descriptor and settings, so a change in the adapter's helpers needs a `version` bump.
+
+### Closure review (approved)
+
+Review 14aa7b93 closed T04-F01..F11 at `00f24c3` (code `0039bb8`). It noted, without reopening: N13 (message refutation) is shown on the HostProject plugin only; no test uses a quote or `%` in a plugin path; the tool-change test compares settings rather than reloading a stored result. The author's decisions on F04 (plugin messages are contract) and F05 (G-Q6 recorded as a refuted gap) stand until the user decides otherwise. G-Q4 goes to Task 05, G-Q3 to Task 07.
