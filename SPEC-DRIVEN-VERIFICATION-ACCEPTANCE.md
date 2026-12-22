@@ -315,35 +315,38 @@ Review f1c9c171 closed T05-F01..F13 and kept F14 and F15 open. Review 704f8129 c
 
 ## Task 06 - Verify, push and publish every required Agent Kit package (candidate)
 
-Release commit `3660266` (full SHA `366026698d4fd7b46e302e7f54e017b94504eefa`) is on `origin/main` (fast-forward from `73d4196`). Release authorization: the user's goal states the push and publication of Task 06 explicitly.
+Verified release commit: `a4b097ecac2fffd1f1c95088da2a0193451c97f8` (`a4b097e`) on `origin/main`. Release authorization: the user's goal states the push and the publication of Task 06 explicitly. The pushed range is `73d4196..a4b097e`: the Task 01 to 05 commits, the two release commits `3660266` (first release candidate, superseded) and `a4b097e`, and the record commit `70e1032`. All verification gates ran at `a4b097e`.
 
 ### Release set and rationale
 
 | Package | Version | Rationale |
 | --- | --- | --- |
-| `@archeonis/unvibe-verification` | 0.13.0 to **0.14.0** | shared adapters: `cli-session`, `oxlint-policy`, `typescript` (new exports), the observation and case-generation pipeline, `named-point`, changes to the Oxlint, property and examples adapters |
-| `@archeonis/unvibe-cli` | 0.3.3 to **0.3.4** | no source change; its exact Verification pin moves to 0.14.0 |
-| `@archeonis/unvibe-agents` | 0.11.3 to **0.11.4** | shipped guidance (`verification-api.md` names the new adapters and 0.14.0), `compatibility.json` (`verificationApiReferenceVersion` 0.14.0), the open-plugin `plugin.json` and the Codex agent profiles |
-| `@archeonis/unvibe-language` | 0.5.0, **not released** | no change since 0.5.0, which is published; Verification and CLI pin it exactly |
+| `@archeonis/unvibe-verification` | 0.13.0 to **0.14.1** | shared adapters (`cli-session`, `oxlint-policy`, `typescript`), the observation and case-generation pipeline, `named-point`, changes to the Oxlint, property and examples adapters; no peer dependencies (see below) |
+| `@archeonis/unvibe-cli` | 0.3.3 to **0.3.5** | no source change; its exact Verification pin is 0.14.1 |
+| `@archeonis/unvibe-agents` | 0.11.3 to **0.11.5** | shipped guidance (`verification-api.md` names the new adapters and 0.14.1), `compatibility.json`, `plugin.json`, the Codex profiles, install commands |
+| `@archeonis/unvibe-language` | 0.5.0, **not released** | its last change (`f7f46ec`) is before the previous `origin/main`; 0.5.0 is published and is what Verification and the CLI pin |
 
-Pins and documentation updated in the same commit: `packages/cli/package.json`, root and agents README install commands, the skill API reference version, `.claude-plugin/marketplace.json`, `package-lock.json`.
+Versions 0.14.0, 0.3.4 and 0.11.4 were published from `3660266` and are superseded: a clean registry install showed that GitHub Packages serves `peerDependencies` but not `peerDependenciesMeta`, so npm installed the optional peers (fast-check, ArchUnitTS, the Pi agent package, TypeScript) with the neutral workflow. The same holds for the earlier 0.13.0. Verification now declares no peer dependencies and the optional tools are installed explicitly (README and PUBLISHING.md say so). The superseded versions stay published and are not to be used.
 
-### Verification before the push (Node 26.15.0)
+### Verification before the push (Node 26.15.0, at `a4b097e`)
 
-`npm run check:unvibe-parser -w @archeonis/unvibe-language` (generation check), `npm run build`, `node scripts/audit-semantics.mjs --strict` (240 of 240 bundled declarations formed), `npm test` with `audit-test-run` (400 tests across 4 suites, no skips), `npm run pack:check` (56 files), `npm run prepare:pack-cache`, `npm run test:pack` and `npm run test:pack:codex` (offline tarball installs). The clean-consumer test now installs the four tarballs and then Oxlint, ArchUnitTS and its compiler explicitly, asserts that the neutral install contains none of them (also not `typescript`), and runs one binding with only `.uv`, `*.refinement.ts` and implementation files over the CLI session, lint policy, compiler facts and call session adapters. The binding is refuted when the implementation deviates, and the project directory then holds only the specification and implementation files. Local tarball tests are preflight evidence.
+parser generation check, `npm run build`, `node scripts/audit-semantics.mjs --strict` (240 of 240 bundled declarations formed), `npm test` with `audit-test-run` (400 tests across 4 suites, no skips), `npm run pack:check` (56 files), `npm run prepare:pack-cache`, `npm run test:pack` and `npm run test:pack:codex`. The clean-consumer tarball test asserts that no package declares peer dependencies, that the neutral install holds none of Oxlint, fast-check, ArchUnitTS, the Pi agent package, pure-rand and TypeScript, and then runs `scripts/shared-paths-scenario.mjs`. Local tarball tests are preflight evidence.
+
+### Shared paths scenario
+
+One binding, one specification and four implementation files (`shared/tool.mjs`, `impl.mjs`, `plugin.mjs`, `shared.uv`) exercise: `cliSession` (fixtures `dir`, `file` and `json`, `spread` arguments, the `exit`, `stdout`, `tree`, `file`, `json` and `unchanged` selectors), `lintObserver` (lines and `diagnostics` reports), `lintScreen`, `lintInventory`, `typescriptFacts` (`statements`, `exports`, `forwards`, `imports`, `memberCalls` with the receiver relation, `diagnostics`, `programFiles` and `record`) and `callSession` (a plain call, a `stub` argument, `result`, a `ref` and method step with `as`). Each of the ten obligations is accepted, and then refuted by a deviating implementation, plugin or expectation. The scenario compares the test files of the project before and after and asserts that verification generated none. Features of `calls` and `cliSession` that need a tracked module or a second application are covered by the package tests, which use two applications.
 
 ### Publication
 
 | Step | Run | Result |
 | --- | --- | --- |
-| push to `main` (CI: build, validation, tests, tarball install, no publish) | https://github.com/archeonis/unvibe-agent-kit/actions/runs/51062256759 | success |
-| publish Verification 0.14.0 | https://github.com/archeonis/unvibe-agent-kit/actions/runs/51062837836 | success, head `3660266` |
-| publish CLI 0.3.4 | https://github.com/archeonis/unvibe-agent-kit/actions/runs/51063356839 | success, head `3660266` |
-| publish Agents 0.11.4 | https://github.com/archeonis/unvibe-agent-kit/actions/runs/51063827318 | success, head `3660266` |
+| push to `main` (CI: build, validation, tests, tarball install, no publish) | https://github.com/archeonis/unvibe-agent-kit/actions/runs/51066195152 | success, head `a4b097e` |
+| publish Verification 0.14.1 | https://github.com/archeonis/unvibe-agent-kit/actions/runs/51066911776 | success, head `a4b097e` |
+| publish CLI 0.3.5 | https://github.com/archeonis/unvibe-agent-kit/actions/runs/51067716559 | success, head `a4b097e` |
+| publish Agents 0.11.5 | https://github.com/archeonis/unvibe-agent-kit/actions/runs/51068342707 | success, head `a4b097e` |
 
-`npm view` against GitHub Packages lists Verification 0.14.0, CLI 0.3.4 and Agents 0.11.4. A clean directory installed `@archeonis/unvibe-cli@0.3.4`, `@archeonis/unvibe-verification@0.14.0`, `@archeonis/unvibe-agents@0.11.4`, `oxlint@1.98.0` and `archunit@2.5.5` from the registry (resolved URLs on `npm.pkg.github.com`, Language 0.5.0 from the registry) and ran the same four-claim binding with `unvibe verify`: cli, lint, program and call all accepted.
+`npm view` lists Verification 0.14.1, CLI 0.3.5 and Agents 0.11.5. `node scripts/registry-consumer-check.mjs <empty directory> 0.3.5 0.14.1 0.11.5 <record>` installed the three packages from GitHub Packages into an empty directory (resolved URLs on `npm.pkg.github.com`, Language 0.5.0 from the registry), asserted that the neutral install held none of the optional tools, installed Oxlint 1.98.0, fast-check 4.11.0 and ArchUnitTS 2.5.5 explicitly (compiler 5.9.3 comes with ArchUnitTS) and ran the scenario with the published CLI: all ten obligations accepted and refuted by deviation. Record: `SPEC-DRIVEN-VERIFICATION-REGISTRY-CONSUMER.json` (versions, resolved URLs, integrity values, tool lists).
 
-### Limits
+### History and distribution hygiene
 
-- The post-release acceptance record commits are local; only the release commit is pushed.
-- The registry check lists versions with `npm view`; the package pages could not be queried with the available token scope.
+`git log --all -- 'scripts/ametia-*'` is empty and `git ls-tree -r a4b097e` holds no `scripts/ametia-*`. The tracked `evidence/ametia-*` directories hold the Ametia specifications, bindings and the frozen coverage inventory sources (test sources of the old application), not tooling; they are not part of any published package (`files` of each package).
