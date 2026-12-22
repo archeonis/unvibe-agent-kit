@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { auditVerifierDistribution } from "./check-verifier-boundary.mjs";
 import { consumerTools, consumerWorkspaces } from "./pack-consumer-inputs.mjs";
+import { runSamplingScenario } from "./sampling-scenario.mjs";
 import { runSharedPaths } from "./shared-paths-scenario.mjs";
 
 test("install the public packages and validate and check canonical entries in a clean consumer", (t) => {
@@ -42,6 +43,24 @@ test("install the public packages and validate and check canonical entries in a 
     if (typeof (await import('@archeonis/unvibe-verification/typescript')).typescriptFacts !== 'function') throw Error('Expected the TypeScript facts adapter');
     if ((await buildVerificationPlan()).obligations.length) throw Error('Expected an empty plan');
   `], { cwd: consumer });
+
+  const neutral = join(consumer, "neutral");
+  mkdirSync(join(neutral, "refinements"), { recursive: true });
+  writeFileSync(join(neutral, "main.uv"), "module Neutral type Inc(n:Int):point Int = n+1 end type end module");
+  writeFileSync(join(neutral, "subject.mjs"), "export const inc = (n) => n + 1n;");
+  writeFileSync(join(neutral, "refinements/neutral.refinement.ts"), `
+    import { refinement, source, specification } from "@archeonis/unvibe-verification";
+    import { examples } from "@archeonis/unvibe-verification/examples";
+    export default { inc: refinement(specification("../main.uv").claim("Neutral.Inc"),
+      source("../subject.mjs", { kind: "executable", export: "inc" }), { verifiers: { run: examples([[2n]]) } }) };
+  `);
+  const neutralRun = spawnSync(process.execPath, [
+    join(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs"), "verify", "--root", neutral, "--json",
+  ], { cwd: neutral, encoding: "utf8" });
+  assert.equal(neutralRun.status, 0, neutralRun.stdout + neutralRun.stderr);
+  assert.equal(JSON.parse(neutralRun.stdout).obligations[0].checks[0].result.verdict, "passed");
+  // Keep the remaining consumer scenarios scoped to their own fixtures.
+  rmSync(neutral, { recursive: true, force: true });
 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
     ...consumerTools, ...localParser);
@@ -476,6 +495,7 @@ test("install the public packages and validate and check canonical entries in a 
     .find((path) => { try { return Number(JSON.parse(readFileSync(join(path, "package.json"), "utf8")).version.split(".")[0]) < 7; } catch { return false; } });
   assert.ok(compilerRoot, "A compiler with a program API is installed with ArchUnitTS");
   runSharedPaths({ consumer, unified, compiler: compilerRoot });
+  runSamplingScenario({ root: consumer, verify: unified, stdlib: join(consumer, "node_modules/@archeonis/unvibe-language/stdlib") });
 
   // Materialize a second installed copy beneath Verification, as in a wrongly deduplicated install.
   const nestedScopes = join(consumer, "node_modules/@archeonis/unvibe-verification/node_modules/@archeonis");
