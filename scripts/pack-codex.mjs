@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 const pkg = fileURLToPath(new URL("../packages/agents/", import.meta.url));
 const plugin = JSON.parse(await readFile(join(pkg, "plugin.json"), "utf8"));
 const out = join(pkg, "dist");
-const filename = `unvibe-codex-${plugin.version}.zip`;
 const temp = await mkdtemp(join(tmpdir(), "unvibe-codex-"));
 try {
   const stage = join(temp, "plugin");
@@ -28,13 +27,19 @@ try {
       category: "Productivity",
     }],
   }, null, 2) + "\n");
-  const zip = join(temp, filename);
-  execFileSync("zip", ["-q", "-X", "-r", zip, "plugin.json", "skills", "agents", ".agents", "LICENSE", "README.md"], {
-    cwd: stage, stdio: "inherit",
-  });
+  const portable = ["plugin.json", "skills", "LICENSE"];
+  const archives = [
+    ["codex", [...portable, "agents", ".agents", "README.md"]],
+    ["chatgpt", portable],
+  ];
   await mkdir(out, { recursive: true });
-  await copyFile(zip, join(out, filename));
-  console.log(`Created packages/agents/dist/${filename}`);
+  for (const [platform, paths] of archives) {
+    const filename = `unvibe-${platform}-${plugin.version}.zip`;
+    const zip = join(temp, filename);
+    execFileSync("zip", ["-q", "-X", "-D", "-r", zip, ...paths], { cwd: stage, stdio: "inherit" });
+    await copyFile(zip, join(out, filename));
+    console.log(`Created packages/agents/dist/${filename}`);
+  }
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

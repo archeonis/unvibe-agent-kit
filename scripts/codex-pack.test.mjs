@@ -42,3 +42,14 @@ test("Codex ZIP is a local marketplace containing only the plugin and its compan
   assert.equal(marketplace.plugins[0].name, plugin.name);
   assert.deepEqual(marketplace.plugins[0].source, { source: "local", path: "./" });
 });
+
+test("ChatGPT upload ZIP contains a single portable plugin and no Codex marketplace or roles", async () => {
+  const upload = join(pkg, "dist", `unvibe-chatgpt-${metadata.version}.zip`);
+  unzip("-tq", upload);
+  const paths = unzip("-Z1", upload).toString().trimEnd().split("\n");
+  const expected = ["plugin.json", "LICENSE", ...await files("skills")];
+  assert.deepEqual(paths.sort(), expected.sort());
+  for (const path of expected) {
+    assert.deepEqual(unzip("-p", upload, path), await readFile(join(pkg, path)), path);
+  }
+});
