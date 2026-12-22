@@ -21,6 +21,10 @@ registration lists roles but fails launch with `Unknown agent`. This difference
 was observed on Pi 1.10.0 with pi-subagents 0.90.0. Record discovery and actual
 launch separately; see the [Pi installation instructions](README.md#pi-nicobailonpi-subagents).
 
+## Optional tools are not peer dependencies
+
+GitHub Packages serves the `peerDependencies` of a package but not its `peerDependenciesMeta`. A registry install of a package that declares an optional peer therefore installs it, together with everything it brings. Verification declares none: `archunit`, `fast-check`, `@earendil-works/pi-coding-agent`, `oxlint` and a TypeScript compiler are installed explicitly by the project that uses the adapter. `scripts/registry-consumer-check.mjs` installs published versions from the registry into an empty directory, asserts that the neutral install holds none of them and then runs the shared-paths scenario.
+
 ## Prepare a release
 
 1. Confirm that the `archeonis` scope and repository are authorized to distribute the included references. Review applicable licenses. For agents, also run the [runtime smoke tests](README.md#smoke-test-after-installing) and behavioral evals separately from CI.
