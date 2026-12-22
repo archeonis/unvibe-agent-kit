@@ -21,12 +21,12 @@ async function walk(dir) {
 }
 await walk(join(pkg,"skills"));
 await walk(join(pkg,"runtime"));
-for (const path of [".claude-plugin/plugin.json","compatibility.json","package.json","README.md"]) {
+for (const path of [".claude-plugin/plugin.json","plugin.json","compatibility.json","package.json","README.md"]) {
   assert.ok(included.has(path),"Missing from npm tarball: "+path);
 }
 for (const path of included) {
   assert.ok(path.startsWith("skills/")||path.startsWith("runtime/")||
-    [".claude-plugin/plugin.json","compatibility.json","package.json","README.md"].includes(path)||
+    [".claude-plugin/plugin.json","plugin.json","compatibility.json","package.json","README.md"].includes(path)||
     /^(LICENSE|LICENCE|COPYING|NOTICE)(\..*)?$/i.test(path),"Unexpected publication artifact: "+path);
 }
-console.log("Verified npm publication file list: "+included.size+" files, one shared skill tree, native agents and hidden Claude manifest.");
+console.log("Verified npm publication file list: "+included.size+" files, one shared skill tree, native agent profiles and plugin manifests.");

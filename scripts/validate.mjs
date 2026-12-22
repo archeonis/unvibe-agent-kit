@@ -47,9 +47,16 @@ for (const [name,def] of Object.entries(agents)) {
   for (const runtime of ["pi","claude"]) {
     const str = await readFile(join(pkg,"runtime",runtime,"agents",name+".md"),"utf8");
     assert.ok(str.endsWith(body),"Agent body diverges from canonical source");
+    assert.ok(str.includes("description: "+JSON.stringify(def.description)));
     assert.ok(str.includes(runtime==="pi"?"skills: "+def.skill:"  - unvibe:"+def.skill));
     if (def.readonly) assert.ok(str.includes(runtime==="pi"?"tools: read, grep, find, ls":"tools: Read, Grep, Glob"));
   }
+  const profile = await readFile(join(pkg,"runtime/codex/agents",name+".toml"),"utf8");
+  const fields = Object.fromEntries(profile.trimEnd().split("\n").map(line => {
+    const [, key, value] = line.match(/^(\w+) = (.+)$/) ?? [];
+    return [key, JSON.parse(value)];
+  }));
+  assert.deepEqual(fields, {name,description:def.description,developer_instructions:`Use the ${def.skill} skill.\n\n${body}`});
 }
 assert.equal(metadata.name,"@archeonis/unvibe-agents");
 assert.equal(metadata.publishConfig.registry,"https://npm.pkg.github.com");
@@ -61,6 +68,11 @@ assert.deepEqual(metadata.pi.subagents.agents,["./runtime/pi/agents"]);
 assert.ok(metadata.files.includes(".claude-plugin/plugin.json"));
 assert.ok(!metadata.private);
 assert.ok(!metadata.dependencies || Object.keys(metadata.dependencies).length===0);
+const codex = await readJson(join(pkg,"plugin.json"));
+assert.equal(codex.$schema,"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json");
+assert.equal(codex.name,"unvibe");
+assert.equal(codex.version,metadata.version);
+assert.equal(codex.description,metadata.description);
 const claude = await readJson(join(pkg,".claude-plugin/plugin.json"));
 assert.equal(claude.name,"unvibe");
 assert.equal(claude.version,metadata.version);

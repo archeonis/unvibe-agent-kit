@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "unvibe",
+  "version": "0.11.3",
+  "description": "Specification-derived oracles, practical conformance verification and independent assessment",
+  "license": "Apache-2.0",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Unvibe"
+      }
+    }
+  }
+}
