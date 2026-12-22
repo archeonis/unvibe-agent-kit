@@ -2,7 +2,7 @@ describe "Fixture projects for the component-based-design checks, built from sma
 module CbdTs
     provides AttachmentSpec UnitSpec attachmentCases unitCases attachmentFiles unitFiles
         AttachmentFacts AttachmentVerdict UnitFacts UnitVerdict AttachmentErrors
-        BindingSpec bindingCases bindingFiles BindingVerdict BindingFacts EdgeSpec edgeCases edgeFiles EdgeVerdict EdgeFacts
+        BindingSpec bindingCases bindingFactCases bindingFiles BindingVerdict BindingFacts EdgeSpec edgeCases edgeFiles layerPairs libraryEdges EdgeVerdict EdgeFacts
         DomainSpec domainCases domainFactCases domainFiles DomainVerdict DomainFacts DomainProgram end provides
 
     describe "One composite parent with two component children. Each child exposes the contract Input in its required boundary file and Output in its provided boundary file. An attach call wires a required contract of one child to a provided contract of another. placement is facade or misplaced; the value and the connect parameter are written as type names string or number."
@@ -85,12 +85,12 @@ module CbdTs
     end type
 
     describe "The attachment check of the implementation accepts the fixture exactly when nothing is wrong with it, and otherwise names the first thing that is."
-    type AttachmentVerdict(s: AttachmentSpec): point product outcome: String, class: String end product =
-        record outcome: if attachmentClass(s) = "accepted" then "returned" else "threw", class: attachmentClass(s) end record
+    type AttachmentVerdict(s: AttachmentSpec): point product outcome: String, classes: Set(String) end product =
+        record outcome: if attachmentClass(s) = "accepted" then "returned" else "threw", classes: set[attachmentClass(s)] end record
     end type
 
     describe "A single atomic unit. facade is complete, incomplete or shadowed; boundaryExtra is source text appended to the provided boundary file; extraFile is a source path added to the project or empty; internalUsesFacade adds an internal module that imports the unit's own facade."
-    type UnitSpec = product facade: String, boundaryExtra: String, extraFile: String, internalUsesFacade: Bool end product end type
+    type UnitSpec = product facade: String, boundaryExtra: String, extraFile: String, internalUsesFacade: Bool, metadata: String end product end type
 
     type unitPaths(s: UnitSpec): point Set(String) =
         set["package.json", "src/index.ts", "src/boundary/provided.ts", "src/boundary/required.ts", "src/adapters/driving/.gitkeep", "src/adapters/driven/.gitkeep", "src/internal/.gitkeep"]
@@ -99,7 +99,7 @@ module CbdTs
     end type
 
     type unitText(s: UnitSpec, path: String): point String =
-        if path = "package.json" then "{\"name\":\"@fixture/unit\",\"cbd\":{\"kind\":\"component\"}}"
+        if path = "package.json" then (if s.metadata = "missing" then "{\"name\":\"@fixture/unit\"}" else "{\"name\":\"@fixture/unit\",\"cbd\":{\"kind\":\"component\"}}")
         else (if path = "src/index.ts" then (if s.facade = "incomplete" then "export type * from './boundary/provided.js';\n" else (if s.facade = "shadowed" then forwards ++ "export type Port = number;\n" else forwards))
         else (if path = "src/boundary/provided.ts" then "export type Port = string;\n" ++ s.boundaryExtra
         else (if path = "src/boundary/required.ts" then "export type {};\n"
@@ -112,50 +112,63 @@ module CbdTs
     end type
 
     type unitCases: point Set(UnitSpec) = set[
-        record facade: "complete", boundaryExtra: "", extraFile: "", internalUsesFacade: false end record,
-        record facade: "incomplete", boundaryExtra: "", extraFile: "", internalUsesFacade: false end record,
-        record facade: "shadowed", boundaryExtra: "", extraFile: "", internalUsesFacade: false end record,
-        record facade: "complete", boundaryExtra: "export const leakedValue = 1;\n", extraFile: "", internalUsesFacade: false end record,
-        record facade: "complete", boundaryExtra: "", extraFile: "src/boundary/hidden.ts", internalUsesFacade: false end record,
-        record facade: "complete", boundaryExtra: "", extraFile: "src/internal/unit.test.ts", internalUsesFacade: false end record,
-        record facade: "complete", boundaryExtra: "", extraFile: "src/adapters/driven/implementation.js", internalUsesFacade: false end record,
-        record facade: "complete", boundaryExtra: "", extraFile: "", internalUsesFacade: true end record
+        record facade: "complete", boundaryExtra: "", extraFile: "", internalUsesFacade: false, metadata: "present" end record,
+        record facade: "incomplete", boundaryExtra: "", extraFile: "", internalUsesFacade: false, metadata: "present" end record,
+        record facade: "shadowed", boundaryExtra: "", extraFile: "", internalUsesFacade: false, metadata: "present" end record,
+        record facade: "complete", boundaryExtra: "export const leakedValue = 1;\n", extraFile: "", internalUsesFacade: false, metadata: "present" end record,
+        record facade: "complete", boundaryExtra: "", extraFile: "src/boundary/hidden.ts", internalUsesFacade: false, metadata: "present" end record,
+        record facade: "complete", boundaryExtra: "", extraFile: "src/internal/unit.test.ts", internalUsesFacade: false, metadata: "present" end record,
+        record facade: "complete", boundaryExtra: "", extraFile: "src/adapters/driven/implementation.js", internalUsesFacade: false, metadata: "present" end record,
+        record facade: "complete", boundaryExtra: "", extraFile: "", internalUsesFacade: true, metadata: "present" end record
+        , record facade: "complete", boundaryExtra: "", extraFile: "", internalUsesFacade: false, metadata: "missing" end record,
+        record facade: "shadowed", boundaryExtra: "export const leakedValue = 1;\n", extraFile: "", internalUsesFacade: false, metadata: "present" end record
     ] end type
 
     type unitClass(s: UnitSpec): point String =
-        if s.extraFile != "" then "misplaced-source"
+        if s.metadata = "missing" then "missing-metadata"
+        else (if s.extraFile = "src/boundary/hidden.ts" then "hidden-boundary-file"
+        else (if s.extraFile = "src/internal/unit.test.ts" then "test-file-in-source"
+        else (if s.extraFile = "src/adapters/driven/implementation.js" then "javascript-in-source"
         else (if s.facade = "shadowed" then "shadowed-facade"
         else (if s.facade = "incomplete" then "incomplete-facade"
         else (if s.boundaryExtra != "" then "boundary-value"
-        else (if s.internalUsesFacade = true then "internal-to-facade" else "accepted"))))
+        else (if s.internalUsesFacade = true then "internal-to-facade" else "accepted")))))))
     end type
 
     describe "The structure, boundary and layer checks of the implementation accept the unit exactly when it is sound, and otherwise report the first problem."
-    type UnitVerdict(s: UnitSpec): point product outcome: String, class: String end product =
-        record outcome: if unitClass(s) = "accepted" then "returned" else "threw", class: unitClass(s) end record
+    type UnitVerdict(s: UnitSpec): point product outcome: String, classes: Set(String) end product =
+        record outcome: if unitClass(s) = "accepted" then "returned" else "threw", classes: set[unitClass(s)] end record
     end type
 
 
     type baseAttachment: point AttachmentSpec = record placement: "facade", requiredChild: "consumer", providedChild: "producer", requiredContract: "Input", providedContract: "Output", inputType: "string", outputType: "string", valueType: "string", connectParam: "string" end record end type
 
-    describe "A composite parent whose own boundary files bind the contracts of its immediate children. binding is correct (a named type re-export from the same side of a child), wrong-side (from the other side), copied (the definition is repeated) or missing-name (a name the child does not provide)."
+    describe "A composite parent whose own boundary files bind the contracts of its immediate children. binding is correct (a named type re-export from the same side of a child), wrong-side (from the other side), copied (the definition is repeated) or missing-name (a name the child does not provide). Three more modes are about the composite's layout: composite-adapters (the composite owns an adapters directory), missing-child-metadata (a child has no component metadata) and wrong-child-kind (a connector sits in the components directory)."
     type BindingSpec = product binding: String end product end type
 
-    type bindingPaths: point Set(String) = parentPaths end type
+    type bindingPaths(s: BindingSpec): point Set(String) = parentPaths union (if s.binding = "composite-adapters" then set["src/adapters/.gitkeep"] else set[]) end type
     type bindingText(s: BindingSpec, path: String): point String =
-        if path = "src/boundary/provided.ts" then
+        if path = "src/internal/components/consumer/package.json" and s.binding = "missing-child-metadata" then "{\"name\":\"@fixture/child\"}"
+        else (if path = "src/internal/components/consumer/package.json" and s.binding = "wrong-child-kind" then "{\"name\":\"@fixture/child\",\"cbd\":{\"kind\":\"connector\"}}"
+        else (if path = "src/boundary/provided.ts" and s.binding in set["composite-adapters", "missing-child-metadata", "wrong-child-kind"] then "export type { Output } from '../internal/components/consumer/src/boundary/provided.js';\n"
+        else (if path = "src/boundary/provided.ts" then
             (if s.binding = "correct" then "export type { Output } from '../internal/components/consumer/src/boundary/provided.js';\n"
             else (if s.binding = "wrong-side" then "export type { Input } from '../internal/components/consumer/src/boundary/required.js';\n"
             else (if s.binding = "copied" then "export type Output = string;\n"
             else "export type { Nothing } from '../internal/components/consumer/src/boundary/provided.js';\n")))
-        else attachmentText(baseAttachment, path)
+        else attachmentText(baseAttachment, path))))
     end type
-    type bindingFiles(s: BindingSpec): point Map(String, String) = collect map path in bindingPaths yield path -> bindingText(s, path) end collect end type
-    type bindingCases: point Set(BindingSpec) = set[record binding: "correct" end record, record binding: "wrong-side" end record, record binding: "copied" end record, record binding: "missing-name" end record] end type
+    type bindingFiles(s: BindingSpec): point Map(String, String) = collect map path in bindingPaths(s) yield path -> bindingText(s, path) end collect end type
+    type bindingFactCases: point Set(BindingSpec) = set[record binding: "correct" end record, record binding: "wrong-side" end record, record binding: "copied" end record, record binding: "missing-name" end record] end type
+    type bindingCases: point Set(BindingSpec) = bindingFactCases union set[record binding: "composite-adapters" end record, record binding: "missing-child-metadata" end record, record binding: "wrong-child-kind" end record] end type
+    type bindingClass(s: BindingSpec): point String =
+        if s.binding = "correct" then "accepted" else (if s.binding = "composite-adapters" then "composite-adapters" else (if s.binding = "missing-child-metadata" then "missing-metadata"
+        else (if s.binding = "wrong-child-kind" then "wrong-child-kind" else "invalid-binding")))
+    end type
 
     describe "The checks accept the composite exactly when its boundary binds a contract of one of its children from the same side."
-    type BindingVerdict(s: BindingSpec): point product outcome: String, class: String end product =
-        record outcome: if s.binding = "correct" then "returned" else "threw", class: if s.binding = "correct" then "accepted" else "invalid-binding" end record
+    type BindingVerdict(s: BindingSpec): point product outcome: String, classes: Set(String) end product =
+        record outcome: if bindingClass(s) = "accepted" then "returned" else "threw", classes: set[bindingClass(s)] end record
     end type
 
     type Reexport = product target: String, typeOnly: Bool, star: Bool, named: List(String) end product end type
@@ -171,33 +184,59 @@ module CbdTs
     describe "One dependency edge between two modules of a composite with two children, and what the checks say about it. from and target are the paths of the importing and imported module, specifier is how from writes the import, and back is how target imports from, or empty. expected is accepted, cycle, cross-unit-private, descendant-to-facade, driven-to-driving or boundary-to-internal. createTarget is false when target is a module that the base project already has."
     type EdgeSpec = product from: String, specifier: String, target: String, back: String, createTarget: Bool, expected: String end product end type
 
-    type edgeCases: point Set(EdgeSpec) = set[
+    type edgeFixed: point Set(EdgeSpec) = set[
         record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "./b.ts", target: "src/internal/components/consumer/src/internal/b.ts", back: "", createTarget: true, expected: "accepted" end record,
         record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "./b.ts", target: "src/internal/components/consumer/src/internal/b.ts", back: "./a.ts", createTarget: true, expected: "cycle" end record,
         record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "../../../producer/src/internal/y.ts", target: "src/internal/components/producer/src/internal/y.ts", back: "", createTarget: true, expected: "cross-unit-private" end record,
         record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "../../../producer/src/boundary/provided.ts", target: "src/internal/components/producer/src/boundary/provided.ts", back: "", createTarget: false, expected: "accepted" end record,
-        record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "../../../../../index.ts", target: "src/index.ts", back: "", createTarget: false, expected: "descendant-to-facade" end record,
-        record from: "src/internal/components/consumer/src/adapters/driven/a.ts", specifier: "../driving/b.ts", target: "src/internal/components/consumer/src/adapters/driving/b.ts", back: "", createTarget: true, expected: "driven-to-driving" end record,
-        record from: "src/internal/components/consumer/src/boundary/required.ts", specifier: "../internal/z.ts", target: "src/internal/components/consumer/src/internal/z.ts", back: "", createTarget: true, expected: "boundary-to-internal" end record
+        record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "../../../../../index.ts", target: "src/index.ts", back: "", createTarget: false, expected: "descendant-to-facade" end record
     ] end type
+
+    type layers: point Set(String) = set["boundary", "internal", "driving", "driven"] end type
+    describe "Within one unit, the boundary uses only the boundary and the internal part only the internal part; each adapter uses its own side, the boundary and the internal part. Any other direction between two layers is forbidden. This is the same-element rule of the component-based-design specification, written for the four non-facade layers."
+    type layerAllows(from: String, target: String): point Bool =
+        if (from = "boundary" and target = "boundary") or (from = "internal" and target = "internal") or (from in set["driving", "driven"] and target in set[from, "boundary", "internal"]) then true else false
+    end type
+    type layerDirectory(layer: String): point String =
+        if layer = "boundary" then "boundary/" else (if layer = "internal" then "internal/" else (if layer = "driving" then "adapters/driving/" else "adapters/driven/"))
+    end type
+    type layerDepth(layer: String): point String = if layer in set["boundary", "internal"] then "../" else "../../" end type
+    type unitBase: point String = "src/internal/components/consumer/src/" end type
+    describe "Every ordered pair of the four layers inside the consumer unit, as one import from a module of the first layer to a module of the second."
+    type layerPairs: point Set(EdgeSpec) = collect set from in layers, target in layers
+        yield record from: unitBase ++ layerDirectory(from) ++ (if from = "boundary" then "required.ts" else "a.ts"),
+            specifier: layerDepth(from) ++ layerDirectory(target) ++ (if target = "boundary" then "provided.ts" else "b.ts"),
+            target: unitBase ++ layerDirectory(target) ++ (if target = "boundary" then "provided.ts" else "b.ts"), back: "",
+            createTarget: if target = "boundary" then false else true,
+            expected: if layerAllows(from, target) = true then "accepted" else from ++ "-to-" ++ target end record end collect end type
+
+    describe "An import of an installed package. A package may be used by adapters, which implement outside contracts, and not by the boundary or the internal part."
+    type libraryEdges: point Set(EdgeSpec) = set[
+        record from: "src/internal/components/consumer/src/adapters/driven/a.ts", specifier: "@fixture/lib", target: "node_modules/@fixture/lib/index.d.ts", back: "", createTarget: true, expected: "accepted" end record,
+        record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "@fixture/lib", target: "node_modules/@fixture/lib/index.d.ts", back: "", createTarget: true, expected: "internal-to-library" end record,
+        record from: "src/internal/components/consumer/src/boundary/required.ts", specifier: "@fixture/lib", target: "node_modules/@fixture/lib/index.d.ts", back: "", createTarget: true, expected: "boundary-to-library" end record
+    ] end type
+    type edgeCases: point Set(EdgeSpec) = edgeFixed union layerPairs union libraryEdges end type
 
     type edgeSource(specifier: String): point String = "import type { U as Imported } from '" ++ specifier ++ "';\nexport type U = string;\nexport type V = Imported;\n" end type
 
     type edgePaths(s: EdgeSpec): point Set(String) =
         parentPaths union set[s.from] union (if s.createTarget = true then set[s.target] else set[])
+        union (if s.target = "node_modules/@fixture/lib/index.d.ts" then set["node_modules/@fixture/lib/package.json"] else set[])
     end type
     type edgeText(s: EdgeSpec, path: String): point String =
         if path = s.from then edgeSource(s.specifier)
         else (if path = s.target and s.back != "" then edgeSource(s.back)
+        else (if path = "node_modules/@fixture/lib/package.json" then "{\"name\":\"@fixture/lib\",\"version\":\"1.0.0\",\"types\":\"index.d.ts\"}"
         else (if path = s.target and s.createTarget = true then "export type U = string;\n"
-        else attachmentText(baseAttachment, path)))
+        else attachmentText(baseAttachment, path))))
     end type
     describe "The files of an edge fixture: the base project with a valid attachment, the importing module and, when needed, the imported one."
     type edgeFiles(s: EdgeSpec): point Map(String, String) = collect map path in edgePaths(s) yield path -> edgeText(s, path) end collect end type
 
     describe "The checks accept the project exactly when the edge is allowed, and otherwise name what is wrong with it."
-    type EdgeVerdict(s: EdgeSpec): point product outcome: String, class: String end product =
-        record outcome: if s.expected = "accepted" then "returned" else "threw", class: s.expected end record
+    type EdgeVerdict(s: EdgeSpec): point product outcome: String, classes: Set(String) end product =
+        record outcome: if s.expected = "accepted" then "returned" else "threw", classes: set[s.expected] end record
     end type
 
     type Import = product target: String, typeOnly: Bool end product end type
@@ -234,8 +273,8 @@ module CbdTs
         if s.mode = "missing-directories" then "missing-directories" else (if s.mode = "domain-uses-application" then "domain-uses-application" else "accepted")
     end type
     describe "The checks, including the application/domain check, accept the unit exactly when the opted-in directories exist and no domain module depends on an application module."
-    type DomainVerdict(s: DomainSpec): point product outcome: String, class: String end product =
-        record outcome: if domainClass(s) = "accepted" then "returned" else "threw", class: domainClass(s) end record
+    type DomainVerdict(s: DomainSpec): point product outcome: String, classes: Set(String) end product =
+        record outcome: if domainClass(s) = "accepted" then "returned" else "threw", classes: set[domainClass(s)] end record
     end type
     describe "The compiler reports which modules the domain model and the application module import."
     type DomainFacts(s: DomainSpec): point product application: List(product target: String, typeOnly: Bool end product), domain: List(product target: String, typeOnly: Bool end product) end product =
@@ -257,7 +296,7 @@ module CbdTs
             requiredStatements: [record line: 1, kind: "ExportDeclaration", typeOnly: true end record],
             facadeForwards: if s.facade = "incomplete" then [forwardTo("src/boundary/provided.ts")] else [forwardTo("src/boundary/provided.ts"), forwardTo("src/boundary/required.ts")],
             facadeExports: if s.boundaryExtra = "" then map "Port" -> (if s.facade = "shadowed" then "src/index.ts#Port" else "src/boundary/provided.ts#Port") end map
-                else map "Port" -> "src/boundary/provided.ts#Port", "leakedValue" -> "src/boundary/provided.ts#leakedValue" end map,
+                else map "Port" -> (if s.facade = "shadowed" then "src/index.ts#Port" else "src/boundary/provided.ts#Port"), "leakedValue" -> "src/boundary/provided.ts#leakedValue" end map,
             boundaryExports: if s.boundaryExtra = "" then map "Port" -> "src/boundary/provided.ts#Port" end map
                 else map "Port" -> "src/boundary/provided.ts#Port", "leakedValue" -> "src/boundary/provided.ts#leakedValue" end map end record
     end type
