@@ -322,11 +322,20 @@ async function materialize(workspace: string, project: string, fixture: readonly
     else copies.push(item);
   }
   await populate(workspace, files, limits.entries, limits.bytes);
+  const entries = new Set<string>();
+  const countEntries = (path: string, directory: boolean) => {
+    const parts = fixtureParts(path);
+    for (let index = 1; index <= (directory ? parts.length : parts.length - 1); index += 1) entries.add(parts.slice(0, index).join("/"));
+    if (!directory) entries.add(path);
+    if (entries.size > limits.entries) throw new RangeError("CLI fixture exceeds its entry limit");
+  };
+  for (const entry of files) countEntries(entry.path, entry.kind === "directory");
   let bytes = files.reduce((sum, entry) => sum + (entry.kind === "file" ? Buffer.byteLength(entry.text) : 0), 0);
   for (const item of copies) {
     const from = await insideProject(project, item.project);
     const info = await stat(from);
     if (!info.isFile()) throw new Error(`Copied project path is not a regular file: ${item.project}`);
+    countEntries(item.copy, false);
     bytes += info.size;
     if (bytes > limits.bytes) throw new RangeError("CLI fixture exceeds its byte limit");
     const target = join(workspace, ...fixtureParts(item.copy));
