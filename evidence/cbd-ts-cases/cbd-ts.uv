@@ -3,7 +3,9 @@ module CbdTs
     provides AttachmentSpec UnitSpec attachmentCases unitCases attachmentFiles unitFiles
         AttachmentFacts AttachmentVerdict UnitFacts UnitVerdict AttachmentErrors
         BindingSpec bindingCases bindingFactCases bindingFiles BindingVerdict BindingFacts EdgeSpec edgeCases edgeFiles layerPairs libraryEdges EdgeVerdict EdgeFacts
-        DomainSpec domainCases domainFactCases domainFiles DomainVerdict DomainFacts DomainProgram end provides
+        DomainSpec domainCases domainFactCases domainFiles DomainVerdict DomainFacts DomainProgram
+        SelectSpec selectionCases selectionFiles SelectionVerdict PairSpec pairCases pairFiles PairVerdict
+        returnCases AttachReturn AttachDelivers ScopeSpec scopeCases scopeFiles ScopeUnitVerdict ScopeProjectVerdict NestedSpec nestedCases nestedFiles NestedVerdict end provides
 
     describe "One composite parent with two component children. Each child exposes the contract Input in its required boundary file and Output in its provided boundary file. An attach call wires a required contract of one child to a provided contract of another. placement is facade or misplaced; the value and the connect parameter are written as type names string or number."
     type AttachmentSpec = product
@@ -299,5 +301,113 @@ module CbdTs
                 else map "Port" -> (if s.facade = "shadowed" then "src/index.ts#Port" else "src/boundary/provided.ts#Port"), "leakedValue" -> "src/boundary/provided.ts#leakedValue" end map,
             boundaryExports: if s.boundaryExtra = "" then map "Port" -> "src/boundary/provided.ts#Port" end map
                 else map "Port" -> "src/boundary/provided.ts#Port", "leakedValue" -> "src/boundary/provided.ts#leakedValue" end map end record
+    end type
+
+    describe "Project selection. A unit lives in the directory unit of the project; the selection names its root and its kind. mode is sound or the one thing that is wrong: unknown-kind (the kind is not a unit kind), not-a-directory (the root is a file), unmapped-source (the compiler program contains a file that no selected unit owns), no-layer-mapping (the unit owns a source file that is in no layer) or malformed-source (a source file of the unit has a syntax error)."
+    type SelectSpec = product mode: String, root: String, kind: String end product end type
+
+    type selectRel: point Set(String) = set["package.json", "src/index.ts", "src/boundary/provided.ts", "src/boundary/required.ts", "src/adapters/driving/.gitkeep", "src/adapters/driven/.gitkeep", "src/internal/.gitkeep"] end type
+    type selectPaths(s: SelectSpec): point Set(String) =
+        collect set path in selectRel yield "unit/" ++ path end collect union set["tsconfig.json"]
+        union (if s.mode = "unmapped-source" then set["other/x.ts"] else set[])
+        union (if s.mode = "no-layer-mapping" then set["unit/src/loose.ts"] else set[])
+        union (if s.mode = "malformed-source" then set["unit/src/internal/broken.ts"] else set[])
+    end type
+    type selectConfig(s: SelectSpec): point String =
+        "{\"compilerOptions\":{\"module\":\"NodeNext\",\"moduleResolution\":\"NodeNext\",\"target\":\"" ++ "ES2024" ++ "\",\"strict\":true,\"noEmit\":true,\"types\":[],\"skipLibCheck\":true,\"rewriteRelativeImportExtensions\":true},\"include\":[\"unit/**/*.ts\"" ++ (if s.mode = "unmapped-source" then ",\"other/**/*.ts\"" else "") ++ "]}"
+    end type
+    type selectText(s: SelectSpec, path: String): point String =
+        if path = "tsconfig.json" then selectConfig(s)
+        else (if path = "unit/package.json" then "{\"name\":\"@fixture/unit\",\"cbd\":{\"kind\":\"component\"}}"
+        else (if path = "unit/src/index.ts" then forwards
+        else (if path = "unit/src/boundary/provided.ts" then "export type Port = string;\n"
+        else (if path = "unit/src/boundary/required.ts" or path = "other/x.ts" or path = "unit/src/loose.ts" then "export type {};\n" else (if path = "unit/src/internal/broken.ts" then "export type = ;\n" else "")))))
+    end type
+    describe "The files of a selection fixture: one sound unit, the project configuration and what the mode adds."
+    type selectionFiles(s: SelectSpec): point Map(String, String) = collect map path in selectPaths(s) yield path -> selectText(s, path) end collect end type
+    type selectionCases: point Set(SelectSpec) = set[
+        record mode: "sound", root: "unit", kind: "component" end record,
+        record mode: "unknown-kind", root: "unit", kind: "widget" end record,
+        record mode: "not-a-directory", root: "unit/package.json", kind: "component" end record,
+        record mode: "unmapped-source", root: "unit", kind: "component" end record,
+        record mode: "no-layer-mapping", root: "unit", kind: "component" end record,
+        record mode: "malformed-source", root: "unit", kind: "component" end record
+    ] end type
+    describe "The selection and the structure check accept a sound project and otherwise name the one thing that is wrong with the selection or the project."
+    type SelectionVerdict(s: SelectSpec): point product outcome: String, classes: Set(String) end product =
+        record outcome: if s.mode = "sound" then "returned" else "threw", classes: set[if s.mode = "sound" then "accepted" else s.mode] end record
+    end type
+
+    describe "Two selected units. mode is duplicate-roots (the same directory is selected twice) or two-units-in-unit-scope (a composite and one of its children are selected for a check that is limited to one unit). The project is the composite with two children."
+    type PairSpec = product mode: String, first: String, firstKind: String, second: String, secondKind: String end product end type
+    type pairFiles(s: PairSpec): point Map(String, String) = collect map path in attachmentPaths(baseAttachment) yield path -> attachmentText(baseAttachment, path) end collect end type
+    type pairCases: point Set(PairSpec) = set[
+        record mode: "duplicate-roots", first: ".", firstKind: "composite-component", second: ".", secondKind: "composite-component" end record,
+        record mode: "two-units-in-unit-scope", first: ".", firstKind: "composite-component", second: "src/internal/components/consumer", secondKind: "component" end record
+    ] end type
+    describe "The selection is refused for the duplicate and the unit-scoped check is refused for a second unit."
+    type PairVerdict(s: PairSpec): point product outcome: String, classes: Set(String) end product =
+        record outcome: "threw", classes: set[s.mode] end record
+    end type
+
+    describe "A composite whose own files or whose child's files break the rule that an internal module does not use its own facade. broken is none, child (the child has the broken module) or own (the composite has it)."
+    type ScopeSpec = product broken: String end product end type
+    type scopePaths(s: ScopeSpec): point Set(String) =
+        parentPaths union (if s.broken = "child" then set["src/internal/components/consumer/src/internal/uses-facade.ts"] else (if s.broken = "own" then set["src/internal/uses-facade.ts"] else set[]))
+    end type
+    type scopeText(s: ScopeSpec, path: String): point String =
+        if path = "src/internal/uses-facade.ts" or path = "src/internal/components/consumer/src/internal/uses-facade.ts" then "import type { Port } from '../index.ts';\nexport type Local = Port;\n"
+        else attachmentText(baseAttachment, path)
+    end type
+    type scopeFiles(s: ScopeSpec): point Map(String, String) = collect map path in scopePaths(s) yield path -> scopeText(s, path) end collect end type
+    type scopeCases: point Set(ScopeSpec) = set[record broken: "none" end record, record broken: "child" end record, record broken: "own" end record] end type
+    describe "Checked as one unit, a composite is judged by its own files and the broken module of a child is deferred to the child."
+    type ScopeUnitVerdict(s: ScopeSpec): point product outcome: String, classes: Set(String) end product =
+        record outcome: if s.broken = "own" then "threw" else "returned", classes: set[if s.broken = "own" then "internal-to-facade" else "accepted"] end record
+    end type
+    describe "Checked as a whole project, the broken module of a child is found as well."
+    type ScopeProjectVerdict(s: ScopeSpec): point product outcome: String, classes: Set(String) end product =
+        record outcome: if s.broken = "none" then "returned" else "threw", classes: set[if s.broken = "none" then "accepted" else "internal-to-facade"] end record
+    end type
+
+    describe "A project with nested composites: the parent has the component consumer and the composite producer, and producer has the component inner. An import from from to target is allowed or it is expected to be nested-target, a use of a unit that is nested in a sibling."
+    type NestedSpec = product from: String, specifier: String, target: String, expected: String end product end type
+    type componentRel: point Set(String) = set["package.json", "src/index.ts", "src/boundary/provided.ts", "src/boundary/required.ts", "src/adapters/driving/.gitkeep", "src/adapters/driven/.gitkeep", "src/internal/.gitkeep"] end type
+    type compositeRel: point Set(String) = set["package.json", "src/index.ts", "src/boundary/provided.ts", "src/boundary/required.ts", "src/internal/connectors/.gitkeep"] end type
+    type Placed = product prefix: String, rel: String, kind: String end product end type
+    type nestedPlaced(s: NestedSpec): point Set(Placed) =
+        collect set rel in componentRel yield record prefix: "src/internal/components/consumer/", rel: rel, kind: "component" end record end collect
+        union collect set rel in componentRel yield record prefix: "src/internal/components/producer/src/internal/components/inner/", rel: rel, kind: "component" end record end collect
+        union collect set rel in compositeRel yield record prefix: "", rel: rel, kind: "composite-component" end record end collect
+        union collect set rel in compositeRel yield record prefix: "src/internal/components/producer/", rel: rel, kind: "composite-component" end record end collect
+        union set[record prefix: "", rel: s.from, kind: "edge" end record]
+    end type
+    type nestedText(s: NestedSpec, item: Placed): point String =
+        if item.kind = "edge" then edgeSource(s.specifier)
+        else (if item.rel = "package.json" then "{\"name\":\"@fixture/unit\",\"cbd\":{\"kind\":\"" ++ item.kind ++ "\"}}"
+        else (if item.rel = "src/index.ts" then forwards
+        else (if item.rel = "src/boundary/provided.ts" or item.rel = "src/boundary/required.ts" then "export type {};\n" else "")))
+    end type
+    type nestedFiles(s: NestedSpec): point Map(String, String) =
+        (collect map item in nestedPlaced(s) yield item.prefix ++ item.rel -> nestedText(s, item) end collect)
+    end type
+    type nestedCases: point Set(NestedSpec) = set[
+        record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "../../../producer/src/internal/components/inner/src/boundary/provided.ts", target: "src/internal/components/producer/src/internal/components/inner/src/boundary/provided.ts", expected: "nested-target" end record,
+        record from: "src/internal/components/producer/src/internal/a.ts", specifier: "./components/inner/src/boundary/provided.ts", target: "src/internal/components/producer/src/internal/components/inner/src/boundary/provided.ts", expected: "accepted" end record,
+        record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "../../../producer/src/boundary/provided.ts", target: "src/internal/components/producer/src/boundary/provided.ts", expected: "accepted" end record
+    ] end type
+    describe "The checks accept the import exactly when it does not reach into a unit that is nested in a sibling."
+    type NestedVerdict(s: NestedSpec): point product outcome: String, classes: Set(String) end product =
+        record outcome: if s.expected = "accepted" then "returned" else "threw", classes: set[s.expected] end record
+    end type
+
+    type returnCases: point Set(AttachmentSpec) = set[baseAttachment] end type
+    describe "attach supplies the provided value to the connect function of the consumer and returns what that function returns: a connect function that returns 3 makes attach return 3."
+    type AttachReturn(s: AttachmentSpec): point product outcome: String, classes: Set(String), result: String end product =
+        record outcome: "returned", classes: set["accepted"], result: "3" end record
+    end type
+    describe "attach hands the provided value itself to the connect function: a connect function that returns its argument makes attach return the provided value."
+    type AttachDelivers(s: AttachmentSpec): point product outcome: String, classes: Set(String), result: String end product =
+        record outcome: "returned", classes: set["accepted"], result: "\"abc\"" end record
     end type
 end module

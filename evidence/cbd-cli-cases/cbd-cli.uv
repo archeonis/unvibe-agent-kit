@@ -5,12 +5,17 @@ module CbdCli
     requires
         CbdTypeScriptScaffold.Scaffold CbdTypeScriptScaffold.paths CbdTypeScriptScaffold.workspacePaths CbdTypeScriptScaffold.scaffoldCases
     end requires
-    provides RawScaffold WorkspaceScaffold Rejected RejectedOccupied Registration RejectedRegistration Wiring
+    provides RawScaffold RawBoundary WorkspaceScaffold Rejected RejectedOccupied Registration RejectedRegistration Wiring
         rejectedCommands occupiedCommands rejectedRegistrations end provides
 
     describe "A raw scaffold succeeds and creates exactly the specified paths below its destination and nothing outside it."
     type RawScaffold(scaffold: CbdTypeScriptScaffold.Scaffold): point product status: Int, paths: Set(String) end product =
         record status: 0, paths: CbdTypeScriptScaffold.paths(scaffold) end record end type
+
+    describe "For every scaffold shape the two boundary modules are the empty type export that marks an unused boundary as a module, and index.ts forwards the entirety of each boundary side with an unqualified type-only star re-export."
+    type RawBoundary(scaffold: CbdTypeScriptScaffold.Scaffold): point product status: Int, provided: String, required: String, index: String end product =
+        record status: 0, provided: "export type {};\n", required: "export type {};\n",
+            index: "export type * from './boundary/provided.js';\nexport type * from './boundary/required.js';\n" end record end type
 
     describe "A workspace scaffold succeeds, creates exactly the specified paths and a private package with the given name, version and metadata."
     type WorkspaceScaffold(scaffold: CbdTypeScriptScaffold.Scaffold): point product status: Int, paths: Set(String), name: String, isPrivate: Bool,

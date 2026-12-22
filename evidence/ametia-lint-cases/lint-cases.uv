@@ -3,7 +3,7 @@ import "../packages/cbd/spec/cbd-typescript-scaffold.uv"
 describe "Observed lint diagnostics of the functional TypeScript and single-statement-block rules. Each case states the requirement under test, the source, the internal package prefixes and the exact lines that must be diagnosed."
 module AmetiaLint
     requires CbdTypeScriptScaffold.lintRequirements end requires
-    provides PluginInventory LintCase DeclarationLines ConstructLines BlockLines MutationScreenLines ReceiverTypedMutationLines MessageLines ReexportedContractLines
+    provides PluginInventory ReceiverCase receiverFactCases receiverFiles ReceiverFacts LintCase DeclarationLines ConstructLines BlockLines MutationScreenLines ReceiverTypedMutationLines MessageLines ReexportedContractLines
         declarationCases constructCases blockCases mutationCases nonArrayReceiverCases messageCases reexportCases allCases end provides
 
     type LintCase = product requirement: String, source: String, internal: Set(String), expect: List(Int) end product end type
@@ -96,6 +96,20 @@ module AmetiaLint
 
     describe "A call of a method named like an array mutator on a receiver that is not an array is not a mutation of an array. The syntactic screen cannot tell: this claim states the semantic requirement and is known not to hold for it until a receiver-type observation exists."
     type ReceiverTypedMutationLines(c: LintCase): point List(Int) = c.expect end type
+
+    describe "A call of a method named like an array mutator, and whether the compiler sees an array as its receiver. array is true when the receiver is an array and false when it only has a method of that name. The compiler observes the receiver's type; the name alone does not decide."
+    type ReceiverCase = product source: String, array: Bool end product end type
+    type receiverFactCases: point Set(ReceiverCase) = set[
+        record source: "const items: number[] = [];\nitems.push(1);\n", array: true end record,
+        record source: "const queue = { push: (value: number) => value };\nqueue.push(1);\n", array: false end record,
+        record source: "const items: readonly string[] = [];\nitems['pop']();\n", array: true end record,
+        record source: "class Stack { push(value: number) { return value; } }\nnew Stack().push(1);\n", array: false end record
+    ] end type
+    type receiverFiles(c: ReceiverCase): point Map(String, String) = map "app/use.ts" -> c.source, "app/types.ts" -> "export type Items = readonly unknown[];\n" end map end type
+    describe "The compiler reports one mutator-named call on line 2 whose receiver is an array exactly when the case says so."
+    type ReceiverFacts(c: ReceiverCase): point List(product file: String, line: Int, name: String, array: Union(Bool, Null) end product) =
+        [record file: "app/use.ts", line: 2, name: if c.source = "const items: readonly string[] = [];\nitems['pop']();\n" then "pop" else "push", array: c.array end record]
+    end type
 
     type MessageCase = product requirement: String, source: String, internal: Set(String), expect: List(product line: Int, message: String end product) end product end type
 
