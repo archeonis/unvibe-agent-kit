@@ -33,3 +33,21 @@ Closure-only review `11636b0f-e1f0-46cf-a89b-059fc47e9ac2` closed T01-F01 to T01
 T01-F06 was closed by substitution: P3 now shows a real accept/reject flip and the same-child blind spot is an explicit open gap (G-C5, probe P3d) owned by Task 05. This satisfies the Task 01 criterion ("explicitly open gap") and avoids changing the frozen Ametia baseline. Extending the Ametia fixture is a Task 05 deliverable.
 
 Limits: the red probes show that specific defects are detected, not that every defect is. P3c documents an observer defect that hides an implementation defect (G-O1). Coverage rows marked `covered-interim` are not acceptance of any replacement.
+
+## Task 02 - One observation and case-generation pipeline (open)
+
+Candidate `0ddb9f5` (code in `packages/verification/src/{observation,examples,model}.ts`, `src/property/{property,verifier}.ts`; tests `tests/check/observation-pipeline.test.ts`, updated `verifier-examples.test.ts`).
+
+| Criterion | Evidence | Limits |
+| --- | --- | --- |
+| The same observer works for named, finite and sampled cases | One `cliObserver` instance serves `examples({cases:[...]})`, `examples({cases:{domain}})`, `properties({observe})` and `modelBased(observer)` (test 1 and the model test). `PointObserver` in `observation.ts` is the single interface. | Model-based sharing is through `ModelObserver.adapter(request)`, which calls a `PointObserver` per step; stateful sessions in one workspace are Task 03. |
+| A spec-only change changes the selected cases and the expected results | Test 2 edits only the `.uv` source: widening the domain changes the cases run from 3 to 5; changing the point changes the refutation (expected 3, actual 2). | Domains are finite sets of points. |
+| Four kinds x two flags are enumerated deterministically; an omitted case cannot pass | Test 3 reproduces the CBD `scaffoldCases` fragment (4 kinds x Bool via `collect set`). 8 cases run in structural-key order, identically on two runs. A cap below the domain size, an empty domain, a non-set, a missing declaration, an element outside the parameter domain and an arity mismatch are inconclusive; a domain case colliding with a regression name is invalid. | The test uses a copy of the CBD domain fragment in an independent project, not the Ametia files (Task 07 applies it there). |
+| A sampled failure reports seed, path, input, expected and actual; replay uses fresh state and corroborates it | Test 5: shrunk input 50, expected 100, actual 101, seed, replay path, shrinks, `replayed: true`. Every observation asserts an empty before-tree; replay with `{seed, path}` reproduces the same input. | Replay corroborates by a second run from fresh observer state; it is not an OS sandbox. |
+| Unsupported generation, unadmitted fixtures, empty selection, faults and unavailable observations cannot pass | Tests 4 and 6: `Quote` parameter (no generator), non-point observation, throwing observer (`execution-fault`), wrong subject kind, empty and over-limit domains, unadmitted element. | |
+| Exhaustiveness only for a complete explicit scope | Enumerated runs have basis `empirical` and `coverage.kind = "enumerated-domain"`; no check reports `exhaustive`. | The enumerated domain is the declared scope, not the whole parameter type. |
+| A two-project fixture shows no dependence on either layout | Test 7 runs named, enumerated and sampled cases in a second project with a different directory layout, spec module, argument grammar and arithmetic, using the same pipeline code. | |
+
+Verification run at the candidate: workspace tests 187 Language, 6 CLI, 153 Verification, 6 scenario tests, no failures or skips; `node scripts/check-verifier-boundary.mjs` passes.
+
+Reviewer decision: pending.
