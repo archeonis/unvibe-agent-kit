@@ -67,3 +67,23 @@ Independent baseline review `2efa77ba-eded-4006-bad3-ab1fb0372b55` rejected cand
 ### Closure review (approved)
 
 Closure-only review `ab350236-7f5e-4bc9-8667-01b7d8b557da` closed T02-F01 to T02-F11 on candidate `ecab17a` and approved Task 02 without adding findings. The reviewer could not run commands. The author then ran the executable closures: `npm run build:libraries`, the four test files named in the closure request (`observation-closure`, `observation-pipeline`, `generated-verifiers`, `verifier-examples`) and `node scripts/check-verifier-boundary.mjs` all pass, and the full workspace suite passes (187 Language, 6 CLI, 163 Verification, 6 scenarios, no skips).
+
+## Task 03 - Declarative shared CLI harness (accepted)
+
+Candidate `0535d62`. Code: `packages/verification/src/cli-session.ts` and `cli-workspace.ts`; tests `cli-session.test.ts`, `cli-session-closure.test.ts`; evidence `evidence/cbd-cli-cases/`, `SPEC-DRIVEN-VERIFICATION-CLI-CASES.json` (7 CBD obligations accepted from bare bindings, 9 negative runs nonpassing, list mode launched nothing, provenance recorded).
+
+### Baseline review (rejected)
+
+Review 133e51b8 recorded T03-F01..F09 (tracked project inputs, workspace symlink containment, absent handling, limits and `link`/`copy`, session deadline and descendants, selector semantics, real-CLI negative gaps, record provenance, traversal tests).
+
+### Closure reviews
+
+- 98e9cb4e: F01–F03 and F05–F09 Closed; F04 Open (copied entries not counted toward the entry limit).
+- a2809df1 (approved): F04 Closed at `0535d62`; no regression in the other IDs.
+
+### Limits
+
+- A temporary directory is not a sandbox; trusted subjects only.
+- Process-group kill stops descendants that remain in the group; detached descendants are not stopped (documented). The test uses an `sh` background descendant because Node-spawned grandchildren are not reliably in the group in this sandbox.
+- The second application evidence is synthetic; CBD is the only independent real CLI. Registered package names and the private flag are not observed by the CBD registration claim.
+- Three Oxlint tests are env-gated (`UNVIBE_TEST_OXLINT`) and belong to Task 04.
