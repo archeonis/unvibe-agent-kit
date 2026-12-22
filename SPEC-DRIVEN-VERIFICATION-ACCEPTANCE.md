@@ -163,7 +163,7 @@ Review c8c02a49 froze T05-F01..F15. Repairs, mapped to the findings:
 | F14 | A reference to the tracked export other than a direct call is inconclusive | test T05-F14 |
 | F15 | The record separates the five verdict claims, which observe the checker, from the seven facts claims, which observe the compiler on the same fixtures; the worktree digest covers all checker sources | script `host-project-ts-cases-demo.mjs`, record `note` and `verdictClaims` |
 
-`host-project-ts-cases-demo.mjs --only N20,N21` or `--only none` runs part of the controls and never writes the record. The accepted obligations alone run in about one minute and each negative in about twelve seconds.
+**The record `SPEC-DRIVEN-VERIFICATION-TS-CASES.json` is stale.** It predates the cases and mutants N20 to N34 and the observation changes above. Regenerating it needs the slow demonstration script, which the user has ruled out for this goal; how to obtain the evidence (an existing mutation library, `unvibe verify` only, or a one-off user-run) is an open question for the user. Until then the negative-control and record criteria of Task 05 are not evidenced for the new cases.
 
 ### Open items (not silently dropped)
 
