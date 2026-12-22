@@ -361,8 +361,8 @@
     "launchesAfterRun": 35
   },
   "provenance": {
-    "harnessCommit": "ee0c240d2a1056e2416dd314be85dce306935664",
-    "harnessDirty": true,
+    "harnessCommit": "71b8d80ab5f334406bc6c0c5107d6c43abac81ef",
+    "harnessDirty": false,
     "node": "v26.15.0",
     "sha256": {
       "binding": "899ba460b44279fe5af7eec1690ddd06983aadfc6c7540447e0da5ec7ab47bee",
