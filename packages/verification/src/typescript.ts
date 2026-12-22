@@ -222,8 +222,8 @@ async function stage(options: TypeScriptWorkspace, request: VerifierRequest, arg
       const supplied = fileMap.get("tsconfig.json");
       let parsedConfig: unknown;
       try { parsedConfig = JSON.parse(String(supplied)); } catch { throw new OracleError("The supplied tsconfig.json is not plain JSON"); }
-      const reaches = (value: unknown, key = ""): boolean => typeof value === "string" ? (key === "extends" || /^(?:include|files|exclude|typeRoots|paths|rootDirs|baseUrl|outDir|rootDir)$/u.test(key) || key === "") && (isAbsolute(value) || value.split("/").includes(".."))
-        : Array.isArray(value) ? value.some((item) => reaches(item, key)) : isObject(value) ? Object.entries(value).some(([name, item]) => name === "extends" ? true : reaches(item, /^(?:include|files|exclude|typeRoots|paths|rootDirs|baseUrl|outDir|rootDir)$/u.test(key) ? key : name)) : false;
+      const reaches = (value: unknown, key = ""): boolean => typeof value === "string" ? (key === "extends" || /^(?:include|files|exclude|typeRoots|paths|path|references|rootDirs|baseUrl|outDir|rootDir)$/u.test(key) || key === "") && (isAbsolute(value) || value.split("/").includes(".."))
+        : Array.isArray(value) ? value.some((item) => reaches(item, key)) : isObject(value) ? Object.entries(value).some(([name, item]) => name === "extends" ? true : reaches(item, /^(?:include|files|exclude|typeRoots|paths|path|references|rootDirs|baseUrl|outDir|rootDir)$/u.test(key) ? key : name)) : false;
       if (reaches(parsedConfig)) throw new OracleError("The supplied tsconfig.json reaches outside the staged workspace");
     }
     if (!files.has(tsconfig)) {
@@ -361,10 +361,12 @@ function callFacts(compiled: Compiled, staged: Staged, query: Extract<FactQuery,
   for (const source of compiled.program.getSourceFiles()) {
     if (!ownFile(staged, source.fileName)) continue;
     const visit = (node: any): void => {
-      if (ts.isIdentifier(node) && node.text === query.callee.export) {
+      const named = ts.isIdentifier(node) || (ts.isStringLiteralLike(node) && ts.isElementAccessExpression(node.parent) && node.parent.argumentExpression === node);
+      if (named) {
+        // Compare what the name resolves to, not its spelling: a renamed import or an element access reaches the same export.
         const symbol = checker.getSymbolAtLocation(node);
-        const origin = symbol && originOf(compiled, symbol);
-        if (origin && origin.declarations?.some((declaration: any) => { try { return realpathSync(declaration.getSourceFile().fileName) === target; } catch { return false; } })) {
+        const origin = symbol && (node.text === query.callee.export || symbol.flags & ts.SymbolFlags.Alias) ? originOf(compiled, symbol) : undefined;
+        if (origin && origin.name === query.callee.export && origin.declarations?.some((declaration: any) => { try { return realpathSync(declaration.getSourceFile().fileName) === target; } catch { return false; } })) {
           const parent = node.parent, grand = parent?.parent;
           const declaring = origin.declarations.some((declaration: any) => declaration.name === node);
           const direct = declaring || (ts.isCallExpression(parent) && parent.expression === node) ||
