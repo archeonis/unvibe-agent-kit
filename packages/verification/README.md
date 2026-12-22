@@ -40,6 +40,12 @@ Run `npm exec -- unvibe verify --list` to see the obligations, or `npm exec -- u
 
 Derived example, property and model checks use the supported local ESM fragment. Declare project-local runtime helpers not already included in the resolved binding or export chain in the adapter's `inputs`. The verification kernel has no dependency on adapter tool APIs. Finite sampling is empirical, not exhaustive; qualitative evidence does not establish implementation conformance. See the [verification contract](https://github.com/archeonis/unvibe-agent-kit/blob/main/REFINEMENT-VERIFIER-CONTRACT.md) for rule forms, material boundaries and supported evidence.
 
+### Named examples and regression observations
+
+Pass `examples({ cases, observe })` to give examples stable names without maintaining a test file. Each case is `{ name, args }`, where `args` are Unvibe points. The existing tuple form remains available for callable exports. For a CLI or other supported subject, provide an observer with `id`, `version`, `target`, optional `inputs` and `settings`, and `observe(request, args)`. It runs the selected subject and returns the actual Unvibe point; the verifier compares that point to the selected `.uv` contract. Declare the observer's support inputs and keep the observer implementation in the binding module or its tracked import graph. Observers are trusted project code, not sandboxed.
+
+A case may specify `expected` as a hand-authored regression expectation. It cannot replace an explicit `.uv` point contract: a disagreement is invalid, and an unavailable canonical judgment cannot be bypassed. With no point contract, a comparison to an explicit expectation supplies only hand-authored empirical evidence. Never supply a precomputed actual value as fixture data.
+
 ## Artifact refinement
 
 Use `createUnvibe` to load a model, register a refinement and configure trusted Node builds, observation adapters and policies. Then attach `pinnedArtifact({ runtime, registration, request })` to a binding selecting the same claim and pinned source/export. The binding's state preserves runtime observations, receipts and coverage. `runtime.verify` and `verificationJSON` remain available to trusted programs that need the low-level result without the CLI state writer. Workers run trusted pinned code; they do not provide OS isolation.

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -23,7 +23,7 @@ async function fixture(t:TestContext) {
     })});
     return runVerifier(binding,binding.verifiers[0],{projectRoot:root});
   };
-  return {run,spec,put};
+  return {run,spec,put,root};
 }
 
 test("example adapter derives expectations from the resolved model and observes real sync and async exports",async(t)=>{
@@ -41,6 +41,30 @@ test("example adapter derives expectations from the resolved model and observes 
   assert.equal((await f.run("wrong",provided)).verdict,"passed");
   assert.equal((await f.run("sync",provided)).verdict,"refuted");
   for(const cases of [[],[[8n]]]) assert.equal((await f.run("sync",examples(cases))).verdict,"inconclusive");
+});
+
+test("named examples observe the selected source and cannot bypass its canonical point",async(t)=>{
+  const f=await fixture(t);
+  await f.put("selected.txt","5");
+  const {obligations:[binding]}=await buildVerificationPlan({projectRoot:f.root,loadBindings:async()=>({
+    withdrawal:refinement(specification("../model.uv").claim("Wallet.Withdraw"),source("../selected.txt")),
+  })});
+  let calls=0;
+  const observer={id:"source-number",version:"1",target:"source" as const,async observe(request:import("@archeonis/unvibe-verification").VerifierRequest){
+    calls++;
+    return BigInt(await readFile(join(request.projectRoot,request.subject!.files[0]),"utf8"));
+  }};
+  const run=(cases:Parameters<typeof examples>[0]["cases"])=>runVerifier(binding,{id:"named",key:"named",required:true,verifier:examples({cases,observe:observer})},{projectRoot:f.root});
+  const args=[8n,3n];
+  assert.equal((await run([{name:"withdrawal",args,expected:11n}])).verdict,"invalid");
+  assert.equal(calls,0);
+  assert.equal((await run([{name:"withdrawal",args}])).verdict,"passed");
+  assert.deepEqual((await run([{name:"withdrawal",args,expected:5n}])).detail,{provenance:"hand-authored",derived:0,explicit:1});
+  await f.put("selected.txt","11");
+  const wrong=await run([{name:"withdrawal",args}]);
+  assert.equal(wrong.verdict,"refuted");
+  assert.equal((wrong.detail as {case:string}).case,"withdrawal");
+  assert.throws(()=>examples({cases:[{name:"duplicate",args},{name:"duplicate",args}]}),/unique/);
 });
 
 test("native Node adapter only counts named executed tests and does not claim derivation",async(t)=>{
