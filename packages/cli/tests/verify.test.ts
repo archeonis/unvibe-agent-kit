@@ -279,3 +279,14 @@ test("T11-01–04: example dependencies, JSON logs and independent selection",as
   assert.deepEqual(disambiguated.report.obligations.map((o)=>o.id),[exact]);
   assert.doesNotMatch(disambiguated.stderr,/example executed/);
 });
+
+test("coverage evidence and generator freshness round-trip through the public CLI", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "uv-cli-sampling-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const { runSamplingScenario } = await import("../../../scripts/sampling-scenario.mjs");
+  const stdlib = fileURLToPath(new URL("../../language/stdlib/", import.meta.url));
+  runSamplingScenario({
+    root, stdlib, packagePath: (subpath: string) => import.meta.resolve(pkg + subpath),
+    verify: (...args: string[]) => spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: root, encoding: "utf8", timeout: 30_000 }),
+  });
+});
