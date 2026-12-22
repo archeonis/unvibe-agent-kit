@@ -2,12 +2,12 @@
   "worktreeDigestBefore": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
   "worktreeDigestAfter": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
   "provenance": {
-    "harnessCommit": "535cd9d77a2c8ae43f2b03b86bf1a81895950aaa",
-    "harnessDirty": false,
+    "harnessCommit": "f456414cf93b52651831769028f882de8236964a",
+    "harnessDirty": true,
     "node": "v26.15.0",
     "sha256": {
-      "binding": "99d07b86c1955ecc6e1e438c3a05641265d27c39456e58f141b3238263ce1dc9",
-      "specification": "4b22a0aa7d639bbe2ce9aa81a662059b6dda3ec85b0fafab21d01b93373f4866",
+      "binding": "785b0a11d6aa91e6758bc8deb5877f8c5257c48ef6382008232fccac5a62470e",
+      "specification": "1bd43d00b8240989532242d743cba6fe08d8c7c0a2fa87a2aa59084a353bb797",
       "checker": "1d93d546429162df03f0b8f5e119e809de98f2579a6ca7403e7e725ccfa40b54"
     }
   },
@@ -185,6 +185,66 @@
             "cases": 7,
             "declaration": "CbdTs.edgeCases",
             "enumerated": 7,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "domainVerdict",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "reason": null,
+          "case": null,
+          "coverage": {
+            "cases": 3,
+            "declaration": "CbdTs.domainCases",
+            "enumerated": 3,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "domainFacts",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "reason": null,
+          "case": null,
+          "coverage": {
+            "cases": 2,
+            "declaration": "CbdTs.domainFactCases",
+            "enumerated": 2,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "domainProgram",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "reason": null,
+          "case": null,
+          "coverage": {
+            "cases": 3,
+            "declaration": "CbdTs.domainCases",
+            "enumerated": 3,
             "kind": "enumerated-domain",
             "regressions": 0
           },
@@ -544,6 +604,58 @@
       ]
     },
     {
+      "id": "N18",
+      "title": "The checker no longer reports a domain module that depends on an application module",
+      "obligation": "domainVerdict",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "reason": "Named example observed a different point",
+          "case": "record \"mode\": \"domain-uses-application\" end record",
+          "diffs": [
+            {
+              "path": ".class",
+              "expected": "\"domain-uses-application\"",
+              "actual": "\"accepted\""
+            },
+            {
+              "path": ".outcome",
+              "expected": "\"threw\"",
+              "actual": "\"returned\""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N19",
+      "title": "The checker no longer requires the opted-in directories",
+      "obligation": "domainVerdict",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "reason": "Named example observed a different point",
+          "case": "record \"mode\": \"missing-directories\" end record",
+          "diffs": [
+            {
+              "path": ".class",
+              "expected": "\"missing-directories\"",
+              "actual": "\"accepted\""
+            },
+            {
+              "path": ".outcome",
+              "expected": "\"threw\"",
+              "actual": "\"returned\""
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "N15",
       "title": "The compiler package is not installed (its manifest is a tracked input, so the plan is refused)",
       "obligation": "attachmentFacts",
@@ -588,6 +700,9 @@
       "attachmentVerdict",
       "bindingFacts",
       "bindingVerdict",
+      "domainFacts",
+      "domainProgram",
+      "domainVerdict",
       "edgeFacts",
       "edgeVerdict",
       "unitFacts",

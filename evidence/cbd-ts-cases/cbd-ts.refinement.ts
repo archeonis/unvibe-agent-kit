@@ -37,6 +37,8 @@ const checker = (id: string, filesOf: string, calls: readonly string[]) => callS
     { name: 'driven-to-driving', pattern: 'driven to driving within unit' },
     { name: 'boundary-to-internal', pattern: 'boundary to internal within unit' },
     { name: 'cycle', pattern: 'Dependency cycles' },
+    { name: 'missing-directories', pattern: 'Opt-in requires observable application/domain directories' },
+    { name: 'domain-uses-application', pattern: 'Domain depends on application' },
   ],
 });
 const attachmentFixture = { files: { declaration: 'CbdTs.attachmentFiles' }, modules, inputs, options: { target: 'ES2024', rewriteRelativeImportExtensions: true }, include: ['src/**/*.ts'] };
@@ -74,4 +76,11 @@ export default defineRefinements({
     observe: checker('edge', 'CbdTs.edgeFiles', ['structure', 'boundary', 'layers', 'cycles']) }) } }),
   edgeFacts: refinement(spec.claim('CbdTs.EdgeFacts'), index, { verifiers: { cases: examples({ cases: cases('edgeCases'),
     observe: typescriptFacts({ ...attachmentFixture, files: { declaration: 'CbdTs.edgeFiles' }, id: 'edge-facts', version: '1', query: { imports: { file: { field: [0, 'from'] } } } }) }) } }),
+  domainVerdict: refinement(spec.claim('CbdTs.DomainVerdict'), index, { verifiers: { cases: examples({ cases: cases('domainCases'),
+    observe: checker('domain', 'CbdTs.domainFiles', ['structure', 'boundary', 'layers', 'applicationDomain']) }) } }),
+  domainProgram: refinement(spec.claim('CbdTs.DomainProgram'), index, { verifiers: { cases: examples({ cases: cases('domainCases'),
+    observe: typescriptFacts({ ...unitFixture, files: { declaration: 'CbdTs.domainFiles' }, id: 'domain-program', version: '1', query: { programFiles: {} } }) }) } }),
+  domainFacts: refinement(spec.claim('CbdTs.DomainFacts'), index, { verifiers: { cases: examples({ cases: cases('domainFactCases'),
+    observe: typescriptFacts({ ...unitFixture, files: { declaration: 'CbdTs.domainFiles' }, id: 'domain-facts', version: '1', query: { record: {
+      application: { imports: { file: 'src/internal/application/app.ts' } }, domain: { imports: { file: 'src/internal/domain/model.ts' } } } } }) }) } }),
 });

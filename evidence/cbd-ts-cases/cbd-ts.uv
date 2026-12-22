@@ -2,7 +2,8 @@ describe "Fixture projects for the component-based-design checks, built from sma
 module CbdTs
     provides AttachmentSpec UnitSpec attachmentCases unitCases attachmentFiles unitFiles
         AttachmentFacts AttachmentVerdict UnitFacts UnitVerdict AttachmentErrors
-        BindingSpec bindingCases bindingFiles BindingVerdict BindingFacts EdgeSpec edgeCases edgeFiles EdgeVerdict EdgeFacts end provides
+        BindingSpec bindingCases bindingFiles BindingVerdict BindingFacts EdgeSpec edgeCases edgeFiles EdgeVerdict EdgeFacts
+        DomainSpec domainCases domainFactCases domainFiles DomainVerdict DomainFacts DomainProgram end provides
 
     describe "One composite parent with two component children. Each child exposes the contract Input in its required boundary file and Output in its provided boundary file. An attach call wires a required contract of one child to a provided contract of another. placement is facade or misplaced; the value and the connect parameter are written as type names string or number."
     type AttachmentSpec = product
@@ -202,6 +203,45 @@ module CbdTs
     type Import = product target: String, typeOnly: Bool end product end type
     describe "The compiler reports that the importing module imports exactly the stated module with a type-only import."
     type EdgeFacts(s: EdgeSpec): point List(Import) = [record target: s.target, typeOnly: true end record] end type
+
+
+    describe "An atomic unit that opts into the application/domain pattern. mode is sound, missing-directories (no domain directory) or domain-uses-application (a domain module imports an application module)."
+    type DomainSpec = product mode: String end product end type
+    type domainPaths(s: DomainSpec): point Set(String) =
+        set["package.json", "src/index.ts", "src/boundary/provided.ts", "src/boundary/required.ts", "src/adapters/driving/.gitkeep", "src/adapters/driven/.gitkeep", "src/internal/application/app.ts"]
+        union (if s.mode = "missing-directories" then set[] else set["src/internal/domain/model.ts"])
+    end type
+    type domainText(s: DomainSpec, path: String): point String =
+        if path = "package.json" then "{\"name\":\"@fixture/unit\",\"cbd\":{\"kind\":\"component\",\"applicationDomain\":true}}"
+        else (if path = "src/index.ts" then forwards
+        else (if path = "src/boundary/provided.ts" then "export type {};\n"
+        else (if path = "src/boundary/required.ts" then "export type {};\n"
+        else (if path = "src/internal/application/app.ts" then (if s.mode = "missing-directories" then "export type App = string;\n" else "import type { Model } from '../domain/model.js';\nexport type App = Model;\n")
+        else (if path = "src/internal/domain/model.ts" then (if s.mode = "domain-uses-application" then "import type { App } from '../application/app.js';\nexport type Model = string;\nexport type Back = App;\n" else "export type Model = string;\n")
+        else "")))))
+    end type
+    type domainFiles(s: DomainSpec): point Map(String, String) = collect map path in domainPaths(s) yield path -> domainText(s, path) end collect end type
+    type domainCases: point Set(DomainSpec) = set[record mode: "sound" end record, record mode: "missing-directories" end record, record mode: "domain-uses-application" end record] end type
+
+    type domainFactCases: point Set(DomainSpec) = set[record mode: "sound" end record, record mode: "domain-uses-application" end record] end type
+
+    describe "The source files that the compiler sees: the domain directory exists exactly when the unit has not left it out."
+    type DomainProgram(s: DomainSpec): point Set(String) =
+        set["src/index.ts", "src/boundary/provided.ts", "src/boundary/required.ts", "src/internal/application/app.ts"] union (if s.mode = "missing-directories" then set[] else set["src/internal/domain/model.ts"])
+    end type
+
+    type domainClass(s: DomainSpec): point String =
+        if s.mode = "missing-directories" then "missing-directories" else (if s.mode = "domain-uses-application" then "domain-uses-application" else "accepted")
+    end type
+    describe "The checks, including the application/domain check, accept the unit exactly when the opted-in directories exist and no domain module depends on an application module."
+    type DomainVerdict(s: DomainSpec): point product outcome: String, class: String end product =
+        record outcome: if domainClass(s) = "accepted" then "returned" else "threw", class: domainClass(s) end record
+    end type
+    describe "The compiler reports which modules the domain model and the application module import."
+    type DomainFacts(s: DomainSpec): point product application: List(product target: String, typeOnly: Bool end product), domain: List(product target: String, typeOnly: Bool end product) end product =
+        record application: if s.mode = "missing-directories" then [] else [record target: "src/internal/domain/model.ts", typeOnly: true end record],
+            domain: if s.mode = "domain-uses-application" then [record target: "src/internal/application/app.ts", typeOnly: true end record] else [] end record
+    end type
 
     type Statement = product line: Int, kind: String, typeOnly: Bool end product end type
     type Forward = product target: String, typeOnly: Bool, star: Bool, named: List(String) end product end type
