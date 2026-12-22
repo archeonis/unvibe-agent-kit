@@ -119,3 +119,31 @@ Review 1ceaf73b recorded T04-F01..F11. Repairs, mapped to the frozen findings:
 ### Closure review (approved)
 
 Review 14aa7b93 closed T04-F01..F11 at `00f24c3` (code `0039bb8`). It noted, without reopening: N13 (message refutation) is shown on the Ametia plugin only; no test uses a quote or `%` in a plugin path; the tool-change test compares settings rather than reloading a stored result. The author's decisions on F04 (plugin messages are contract) and F05 (G-Q6 recorded as a refuted gap) stand until the user decides otherwise. G-Q4 goes to Task 05, G-Q3 to Task 07.
+
+## Task 05 - Shared TypeScript and architecture observations (candidate)
+
+Adapter: `packages/verification/src/typescript.ts` (`typescriptFacts`, `callSession`), with `specification/named-point.ts` (evaluates a `point` declaration on the case arguments, so fixtures come from `.uv`) and `case-template.ts`. `ArchUnitTS` stays the edge observer (`archunit.ts`, unchanged). Tests: `packages/verification/tests/check/typescript.test.ts` (an independent `acme` project with its own vocabulary: `wire`, `slot`, `give`; unsupported and incomplete cases; identity). Evidence: `evidence/cbd-ts-cases/` (`cbd-ts.uv`, `cbd-ts.refinement.ts`), `scripts/ametia-ts-cases-demo.mjs`, record `SPEC-DRIVEN-VERIFICATION-TS-CASES.json`.
+
+### How the oracle stays independent of the checker
+
+Every fixture is built in `.uv` from a small description. Two claims share each description: a **facts** claim, whose expected value follows from the description and whose observation is what the compiler reports about the generated files (so a fixture that does not realize its description is refuted), and a **verdict** claim, whose expected `{outcome, class}` follows from the description alone and whose observation is what the implementation under verification did (`callSession`). No expected value is read from the checker, and the checker's output is never an accepted label for a fact.
+
+### Criteria and evidence
+
+| Criterion | Evidence |
+| --- | --- |
+| Representative positive and each recorded negative class distinguished with concrete observations | 9 Ametia obligations accepted on the unmodified checker: attachment (8 cases: accepted, same child, absent provided contract, absent required contract, wrong value type, incompatible contracts, connect mismatch, misplaced attachment), unit (8: accepted, incomplete facade, shadowed facade, boundary value, three misplaced-source classes, internal to facade), binding (4: correct, wrong side, copied, missing name), edge (7: accepted internal, cycle, sibling private layer, sibling boundary, descendant to ancestor facade, driven to driving, boundary to internal). Each facts claim reports the compiler's own observation of the same fixture |
+| Negative controls | record N1..N17: the checker's same-child test, assignability, a precomputed acceptance, the shadow test, the boundary-value test, the layer rule, the wrong-side test, the cycle check, the descendant rule, the private-layer rule and the test-file rule are each removed in the copy and the owning claim is refuted at the case named in the record; N12 changes the `attach` signature and the compile-error claim (no checker involved) is refuted; N13 and N14 break a fixture constructor and the facts claims are refuted; N15 to N17 remove the compiler, its API and the checker's export |
+| G-C5 (same child) | every child exposes both contracts, so with N1 the only thing left to reject the case is the same-child check: `expected "same-child"`, `actual "accepted"` |
+| G-C3 (compile-time negative) | `AttachmentErrors`: the compiler reports code 2322 at the attach call exactly when the value does not fit what `connect` accepts; observed with no checker (N12) |
+| G-C4 (observations were the checker's own output) | verdicts come from `callSession` against `.uv`-derived expectations; facts come from the compiler |
+| Each supported claim has an explicit unsupported or incomplete case | `typescript.test.ts`: file not in the program, files argument not a map, absent module directory, absent tracked export module, compiler without an API, absent compiler, file and byte limits, unreadable call arguments, invalid protocols; call session: missing export, missing method; record N15 to N17 |
+| A second TypeScript project with different identifiers shows that the observation code has no CBD semantics | `typescript.test.ts` (`acme`, `wire`, `slot`, `give`, `@acme/wire`); the source of `typescript.ts` names no architecture term (checked by the boundary script allowing no tool names and by review) |
+| No precomputed accepted label replaces an observation | N3 (precomputed acceptance) is refuted |
+
+### Open items (not silently dropped)
+
+- **Inventory rows U02, U03, U07, U08 are not observed.** U02 (application/domain opt-in) needs a unit with metadata and directories; U03 (symlinks inside a unit) cannot be written as a file map; U07 (project selection errors) and U08 (`registerCbdTest` with a string root) use other entries. Part of U04 (library to owned source, nested target outside its parent's subtree) is not observed either. Each needs either another fixture family or a user decision that it is out of scope.
+- **C02** boundary content for all 8 raw shapes and **G-Q4** (receiver-type mutation semantic observation) remain open: the TypeScript facts adapter can observe a receiver's type, but no mutation claim is written for it here.
+- `callSession` runs the implementation in the verifying process without isolation. TypeScript 7 has no program API, so fixtures must be checked with a 5.4 to 6.x compiler that the project supplies.
+- Fixture constructors live in the project's own `.uv`; no shared constructor library is shipped.

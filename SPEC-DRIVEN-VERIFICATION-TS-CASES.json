@@ -2,8 +2,8 @@
   "worktreeDigestBefore": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
   "worktreeDigestAfter": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
   "provenance": {
-    "harnessCommit": "b7105b854eba45100d153fd0771be21d40791ad8",
-    "harnessDirty": true,
+    "harnessCommit": "535cd9d77a2c8ae43f2b03b86bf1a81895950aaa",
+    "harnessDirty": false,
     "node": "v26.15.0",
     "sha256": {
       "binding": "99d07b86c1955ecc6e1e438c3a05641265d27c39456e58f141b3238263ce1dc9",
