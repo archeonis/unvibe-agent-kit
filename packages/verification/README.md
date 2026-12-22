@@ -138,6 +138,30 @@ const tool = { id: "lint", executable: "/abs/path/to/node_modules/.bin/oxlint", 
 
 One implementation stages the sources, generates a configuration that enables exactly the selected rules at error level with exactly the stated options and loads the stated plugins, and confirms the tool version, the effective rules and options, the exact file selection and every diagnostic. Inline overrides, parse errors, unsupported files, unknown or ambiguous requirements, a missing plugin and an unavailable, changed or mismatched tool are never a pass. The identity of the tool at binding load (its launcher, mode and digest, and a digest of the package it lies in together with the sibling `@oxlint` bindings, with no machine-specific path) and the directory of each plugin are part of the verifier's identity, so a stored result stays current when the tree is moved and becomes stale when the tool or a plugin file changes. Plugin paths may contain spaces, `#` and Unicode but no glob or control characters. `timeoutMs` limits each Oxlint invocation (default 30000). A clean screen is static evidence for the selected rules; it does not show that a plugin observes every construct. The plugin is trusted code, and `lintInventory` imports it in the verifying process.
 
+### TypeScript facts and calls from the specification
+
+`@archeonis/unvibe-verification/typescript` observes TypeScript projects with the project's own compiler, for architecture and structure claims that a dependency graph cannot decide. It contains no rule about any architecture. The specification builds a fixture project from a small description (a `point` declaration that returns a `Map(String, String)` of path to text, written with ordinary `.uv` string and collection expressions), states the facts that the description entails and states what the checker under verification must answer. The adapter only reports what the compiler sees.
+
+```ts
+import { callSession, typescriptFacts } from "@archeonis/unvibe-verification/typescript";
+
+const facts = typescriptFacts({
+  id: "wiring", version: "1", files: { declaration: "Project.files" },     // or { arg: 0 } for a case argument that is the map
+  modules: { "@acme/wire": "packages/wire" },                              // linked into the workspace's node_modules
+  query: { calls: { callee: { module: { project: "packages/wire/src/wire.ts" }, export: "wire" },
+    fields: { left: { arg: 0, property: "slot" } },
+    relations: { fits: { assignable: { from: { argProperty: { arg: 1, property: "give" } }, to: { paramOf: { arg: 0, property: "take", index: 0 } } } } } } },
+});
+const verdict = callSession({ id: "check", version: "1", files: { declaration: "Project.files" }, modules: { "@acme/wire": "packages/wire" },
+  steps: [{ call: "load", args: [{ record: { tsconfig: { workspace: "tsconfig.json" } } }], as: "target" }, { call: { ref: "target", method: "run" } }],
+  classes: [{ name: "too-wide", pattern: "too many parameters" }] });
+```
+
+- **Queries** (`typescriptFacts`): `statements` (each top-level statement's line, syntax kind and whether it is type-only), `exports` (each visible name with the file and name of its declaration after resolving aliases, so a shadowed re-export differs), `forwards` (re-exports with resolved target, type-only, star and named), `imports`, `programFiles`, `diagnostics` (compiler errors in the staged files, with code and line, independent of any checker) and `calls` (every call of a tracked export: string-literal fields of its arguments, and relations the compiler decides between selected types: `assignable` and `exists`). A field or relation that cannot be read statically is `null`; it is never guessed. `record` combines several queries.
+- **Calls** (`callSession`) runs exports of the tracked module in the verifying process, in order, with arguments from the case, the staged workspace, earlier results and JSON data. The last outcome is `{ outcome: "returned" | "threw", class }`; a thrown message, together with the `actual` of an assertion error, is classified by the first matching pattern, otherwise `unclassified`. This executes the project's code without isolation: trusted subjects only. A missing export or method is inconclusive, not a verdict.
+- The compiler is the project's: `typescript` names a project-relative directory (default `node_modules/typescript`, its manifest is a tracked input) or an absolute one (its version and digest are part of the identity). It must offer the program API; TypeScript 7 does not, and that is inconclusive. A missing compiler, file, module directory, export, an unreadable project or a limit (`maxFiles`, `maxBytes`) is inconclusive. Staging never reads outside the project and the `modules` links are the only way a fixture sees project files.
+- The identity covers the whole protocol and the compiler. Listing state neither stages a workspace nor loads the compiler. `ArchUnitTS` remains the observer for supported edge claims.
+
 ## Artifact refinement
 
 Use `createUnvibe` to load a model, register a refinement and configure trusted Node builds, observation adapters and policies. Then attach `pinnedArtifact({ runtime, registration, request })` to a binding selecting the same claim and pinned source/export. The binding's state preserves runtime observations, receipts and coverage. `runtime.verify` and `verificationJSON` remain available to trusted programs that need the low-level result without the CLI state writer. Workers run trusted pinned code; they do not provide OS isolation.
