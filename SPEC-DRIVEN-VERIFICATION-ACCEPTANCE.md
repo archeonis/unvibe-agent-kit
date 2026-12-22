@@ -90,26 +90,28 @@ Review 133e51b8 recorded T03-F01..F09 (tracked project inputs, workspace symlink
 
 ## Task 04 - Shared lint execution and rule verification (candidate)
 
-Candidate code commit `d56676f`. Adapter: `packages/verification/src/oxlint-policy.ts` (`lintScreen`, `lintObserver`, `lintInventory`), built on the shared Oxlint core in `bindings/oxlint.ts` (`oxlintVerifier` gained exact effective-option confirmation; `launcherOf` is shared with the derived verifier) and on `specification/named-point.ts` and `case-template.ts` (shared with the Task 02 domain and the Task 03 CLI session). Tests: `packages/verification/tests/check/oxlint-policy.test.ts` (independent `acme` plugin; run with `UNVIBE_TEST_OXLINT`). Evidence: `evidence/host-project-lint-cases/` (`lint-cases.uv`, `host-project-lint.refinement.ts`), `scripts/host-project-lint-cases-demo.mjs`, record `SPEC-DRIVEN-VERIFICATION-LINT-CASES.json`.
+Adapter: `packages/verification/src/oxlint-policy.ts` (`lintScreen`, `lintObserver`, `lintInventory`) on the shared Oxlint core `bindings/oxlint.ts`, `specification/named-point.ts` and `case-template.ts`. Tests: `packages/verification/tests/check/oxlint-policy.test.ts` (independent `acme` plugin; defaults to the repository's Oxlint 1.98.0 and no longer skips). Evidence: `evidence/host-project-lint-cases/`, `scripts/host-project-lint-cases-demo.mjs`, record `SPEC-DRIVEN-VERIFICATION-LINT-CASES.json`.
 
-### Criteria and evidence
+### Baseline review (rejected)
 
-| Criterion | Evidence |
-| --- | --- |
-| An independently authored plugin and HostProject's plugin through the same adapter, with no project lint config, wrapper, fixture files or test runner | `oxlint-policy.test.ts` (acme plugin, rules `no-todo` and `max-params`); record: 6 HostProject obligations accepted from `host-project-lint.refinement.ts`, which holds data only |
-| Unexpected diagnostic on a clean case, and a missed or wrong diagnostic, are refutations | tests "a missed diagnostic and an unexpected diagnostic..."; record N1 (rule never reports), N2 (clean Node built-in contract diagnosed), N3 (one mutator ignored), N9 (wrong expected line) |
-| Editing a `.uv` policy value changes effective options without a TypeScript edit | test "a source screen takes its requirements and policy values from the specification"; record `policyEdit` (`internalPackages` `["@host-project/"]` to `["@host-project/","@other/"]`, 0 TypeScript edits, effective options confirmed by `--print-config`) |
-| Unknown requirements, incomplete file coverage, inline overrides and tool faults are nonpassing | test "unknown requirements, incomplete coverage, ..."; record N4 (violation, refuted), N5 (override), N6 (unknown requirement), N7 (missing plugin), N8 (unavailable tool) |
-| Existing coverage inventory: external/internal package policy, ambient declarations, layout rules, syntactic vs receiver-type mutation | `lint-cases.uv`: 17 declaration cases (Q13-Q17), 25 construct cases (Q18-Q23, Q20, Q22), 4 block cases (Q25-Q28), 54 enumerated mutation cases (Q24: 9 mutators x 2 spellings x 3 receivers, exhaustive in its scope instead of 20 samples), plus the receiver-type claim below |
-| Install without the adapter's dependencies still works; the consuming project opts in | the adapter is a separate export, Oxlint is an executable path and not an import, the boundary check allows it only in `oxlint-policy.js`; the pack test imports the export |
-| Closure (G-Q1) | `lintInventory` + `PluginInventory`: mapped identifiers equal the specified `lintRequirements` (including `ConformingConstructs` identifiers), no unmapped plugin rule (N10), no mapped rule missing (N11) |
-| List mode launches nothing | test "listing verification state never launches the tool"; record `list` (all `not-run`, then `current`) |
+Review 1ceaf73b recorded T04-F01..F11. Repairs, mapped to the frozen findings:
 
-### Open gaps and limits
+| ID | Repair | Closing evidence |
+| --- | --- | --- |
+| F01 | `lintInventory({ caseSets })` observes `cleanCovered` and `violatingCovered`; `PluginInventory` expects every selected requirement in both | test "T04-F01"; record N12 (all violating `FT-TRY` cases removed: refuted) |
+| F02 | Identity holds only the launcher mode and digest and a package digest, with no executable or project path | test "T04-F02/F03": copied tree stays `current`; record asserts no `/` in the tool identity |
+| F03 | Package digest covers the package of the launcher and the sibling `@oxlint` scope; a run recomputes it and refuses a changed tool | same test: implementation behind a stub changes the identity; a tool changed after load never passes |
+| F04 | Decision: the plugin's guidance messages are part of its contract and are modeled in `.uv` (`messageCases`, `MessageLines`, 18 cases); messages of built-in rules (`no-var`, `consistent-type-assertions`) are tool text and are not asserted. `report: "diagnostics"` is executed | record: `messages` accepted; N13 (changed message) refuted |
+| F05 | Named case `reexportCases` states the open question; it is refuted and recorded as gap G-Q6 | record `gaps` |
+| F06 | Tests for a missing rule, a throwing plugin, a missing and an empty subject, exit 1 with stderr, malformed output, timeout (new `timeoutMs`) and a decoy project configuration | test "T04-F06" |
+| F07 | Plugin paths with glob or control characters are rejected; spaces, `#` and Unicode work and are tracked | tests "T04-F06" and "T04-F07" |
+| F08 | Tests for a transitive plugin file, a `$point` policy edit on a stored screen and a different tool | test "T04-F08" |
+| F09 | Clean declaration cases run every rule of the group over the full baseline sources (`cleanDeclarationCases`, `cleanContractCases` by `collect`) | record: `declarations` 17+8 cases, `constructs` accepted |
+| F10 | The record lists the screened files (22: src 11, tools 1, adapters 9, refinements 1) and the tool and plugin identities | record `screen` |
+| F11 | The test defaults to the repository's Oxlint | `oxlint-policy.test.ts` |
 
-- **G-Q4 stays open.** The syntactic plugin diagnoses `queue.push(1)` on a non-array receiver. `ReceiverTypedMutationLines` states the semantic requirement, is refuted and is recorded as a gap, not accepted. A receiver-type observation belongs to Task 05.
-- **G-Q5 (diagnostic message and replacement text)** is not modeled in `.uv`; the adapter can observe messages (`report: "diagnostics"`) but no requirement states them. The baseline message assertions are therefore not replaced. Needs a user decision (Task 07).
-- **G-Q6 (re-export chains for external contracts)** is not stated or tested.
-- **G-Q3 (README consistency)** is a Task 07 decision.
-- Property mode over lint cases is shown in `oxlint-policy.test.ts` with the independent plugin; the HostProject mutation space is enumerated instead.
-- A clean screen is not proof that the plugin observes every construct. The plugin is trusted code; `lintInventory` imports it in the verifying process. The tool is pinned to Oxlint 1.98.0.
+### Limits and open items
+
+- **G-Q4** (receiver-type mutation) stays a refuted, recorded gap for Task 05. **G-Q6** is a refuted, recorded gap pending a decision on re-export chains. **G-Q3** is a Task 07 decision.
+- A clean screen is not proof that the plugin observes every construct. The plugin is trusted code; `lintInventory` imports it in the verifying process. Oxlint is pinned to 1.98.0.
+- Messages of built-in Oxlint rules are not asserted. `identifyVerifier` hashes the verifier text, descriptor and settings, so a change in the adapter's helpers needs a `version` bump.

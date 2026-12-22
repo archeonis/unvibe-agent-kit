@@ -2,12 +2,12 @@
   "worktreeDigestBefore": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
   "worktreeDigestAfter": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
   "provenance": {
-    "harnessCommit": "d56676f38800db5d584f75fd66a5ce4cb4e35815",
-    "harnessDirty": false,
+    "harnessCommit": "3ffdd3f0d56f23bd88e3aec4b01b6d958f19440f",
+    "harnessDirty": true,
     "node": "v26.15.0",
     "sha256": {
-      "binding": "0e42be945163b881b724bdeb09b38dc3a94471063f9289d9897cdcbcf109389c",
-      "specification": "0d099923a85693b76e610c637ef99e5a17e65b9f22b761f47386ee9d668f5322",
+      "binding": "dd4b88bf8132673d62768f7d39f71c5f3b829712b7f20d6cb3b778ea1df2a09d",
+      "specification": "ea73bf1f4100c0b7f4ce898c339c7b6b703409275142df13a8e934c34afe1770",
       "plugin": "0b67c8abee67abe9fc323bf975dda94df333d237c7593ca9fc5ee4629968caee"
     }
   },
@@ -32,6 +32,28 @@
       ]
     },
     {
+      "obligation": "messages",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 19,
+            "declaration": "HostProjectLint.messageCases",
+            "enumerated": 19,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "policy": null,
+          "plugins": null,
+          "diffs": []
+        }
+      ]
+    },
+    {
       "obligation": "declarations",
       "assessment": "accepted",
       "checks": [
@@ -41,9 +63,9 @@
           "case": null,
           "reason": null,
           "coverage": {
-            "cases": 17,
+            "cases": 20,
             "declaration": "HostProjectLint.declarationCases",
-            "enumerated": 17,
+            "enumerated": 20,
             "kind": "enumerated-domain",
             "regressions": 0
           },
@@ -63,9 +85,9 @@
           "case": null,
           "reason": null,
           "coverage": {
-            "cases": 25,
+            "cases": 26,
             "declaration": "HostProjectLint.constructCases",
-            "enumerated": 25,
+            "enumerated": 26,
             "kind": "enumerated-domain",
             "regressions": 0
           },
@@ -220,6 +242,30 @@
         }
       ],
       "note": "A push on a non-array receiver is diagnosed by the syntactic screen; the semantic claim expects no diagnostic. A receiver-type observation is required."
+    },
+    {
+      "id": "G-Q6",
+      "obligation": "reexportedContract",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "record \"expect\": [], \"internal\": set[], \"requirement\": \"FT-DECL-CLASS\", \"source\": \"import { Base } from './shared.ts';\\nexport class Local extends Base {}\\n\" end record",
+          "reason": "Named example observed a different point",
+          "coverage": null,
+          "policy": null,
+          "plugins": null,
+          "diffs": [
+            {
+              "path": "",
+              "expected": "[]",
+              "actual": "[2]"
+            }
+          ]
+        }
+      ],
+      "note": "A class extending a base imported from a relative module that re-exports an external library is diagnosed as local; whether re-export chains must be resolved is an open decision."
     }
   ],
   "negatives": [
@@ -450,6 +496,52 @@
       ]
     },
     {
+      "id": "N12",
+      "title": "Every violating case of one requirement removed (nothing challenges the rule)",
+      "obligation": "inventory",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "plugin and mapping",
+          "reason": "Named example observed a different point",
+          "policy": null,
+          "plugins": null,
+          "diffs": [
+            {
+              "path": ".violatingCovered",
+              "expected": "set[\"BLOCK-SINGLE\", \"FT-ANY\", \"FT-ASSERTION\", \"FT-DECL-CLASS\", \"FT-DECL-ENUM\", \"FT-DECL-INTERFACE\", \"FT-DECL-MODULE\", \"FT-LET\", \"FT-LOOPS\", \"FT-MUTATION\", \"FT-READONLY\", \"FT-REASSIGN\", \"FT-THIS\", \"FT-THROW\", \"FT-TRY\", \"FT-VAR\"]",
+              "actual": "set[\"BLOCK-SINGLE\", \"FT-ANY\", \"FT-ASSERTION\", \"FT-DECL-CLASS\", \"FT-DECL-ENUM\", \"FT-DECL-INTERFACE\", \"FT-DECL-MODULE\", \"FT-LET\", \"FT-LOOPS\", \"FT-MUTATION\", \"FT-READONLY\", \"FT-REASSIGN\", \"FT-THIS\", \"FT-THROW\", \"FT-VAR\"]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N13",
+      "title": "A wrong guidance message",
+      "obligation": "messages",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "record \"expect\": [record \"line\": 1, \"message\": \"throw statement. Use instead: return an error value such as a tagged union, or fail with Effect.fail(error).\" end record], \"internal\": set[], \"requirement\": \"FT-THROW\", \"source\": \"export const fail = () => { throw new Error('no'); };\\n\" end record",
+          "reason": "Named example observed a different point",
+          "policy": null,
+          "plugins": null,
+          "diffs": [
+            {
+              "path": "",
+              "expected": "[record \"line\": 1, \"message\": \"throw statement. Use instead: return an error value such as a tagged union, or fail with Effect.fail(error).\" end record]",
+              "actual": "[record \"line\": 1, \"message\": \"throw statement! Use instead: return an error value such as a tagged union, or fail with Effect.fail(error).\" end record]"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "N7",
       "title": "A plugin that is missing",
       "obligation": "declarations",
@@ -504,8 +596,10 @@
       "constructs",
       "declarations",
       "inventory",
+      "messages",
       "mutationScreen",
-      "receiverTypedMutation"
+      "receiverTypedMutation",
+      "reexportedContract"
     ],
     "freshness": [
       "not-run"

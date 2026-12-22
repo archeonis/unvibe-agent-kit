@@ -22,17 +22,21 @@ const mapping = (internalPackages: OptionTemplate): LintRequirements => {
 };
 const base = { executable, plugins: [plugin] };
 const behavior = lintObserver({ ...base, id: 'host-project-rules', requirements: mapping({ $case: 'internal' }) });
+const messages = lintObserver({ ...base, id: 'host-project-messages', report: 'diagnostics', requirements: mapping({ $case: 'internal' }) });
 const lint = specification('../spec/lint-cases.uv');
 const scaffold = specification('../packages/cbd/spec/cbd-typescript-scaffold.uv');
 const rule = (claim: string, domain: string) => refinement(lint.claim(`HostProjectLint.${claim}`), source(`../${plugin}`), { verifiers: { cases: examples({ observe: behavior, cases: { domain: `HostProjectLint.${domain}` } }) } });
 
 export default defineRefinements({
   inventory: refinement(lint.claim('HostProjectLint.PluginInventory'), source(`../${plugin}`), { verifiers: { inventory: examples({ cases: [{ name: 'plugin and mapping', args: [] }],
-    observe: lintInventory({ ...base, id: 'host-project-inventory', requirements: mapping({ $case: 'internal' }) }) }) } }),
+    observe: lintInventory({ ...base, id: 'host-project-inventory', requirements: mapping({ $case: 'internal' }),
+      caseSets: ['HostProjectLint.declarationCases', 'HostProjectLint.constructCases', 'HostProjectLint.blockCases', 'HostProjectLint.mutationCases'] }) }) } }),
   declarations: rule('DeclarationLines', 'declarationCases'),
   constructs: rule('ConstructLines', 'constructCases'),
   blocks: rule('BlockLines', 'blockCases'),
   mutationScreen: rule('MutationScreenLines', 'mutationCases'),
+  messages: refinement(lint.claim('HostProjectLint.MessageLines'), source(`../${plugin}`), { verifiers: { cases: examples({ observe: messages, cases: { domain: 'HostProjectLint.messageCases' } }) } }),
+  reexportedContract: rule('ReexportedContractLines', 'reexportCases'),
   receiverTypedMutation: rule('ReceiverTypedMutationLines', 'nonArrayReceiverCases'),
   cbdScreen: refinement(scaffold.claim('CbdTypeScriptScaffold.CleanLintScreen'), source('../packages/cbd/{src,tools,adapters,refinements}/**/*.ts'), {
     verifiers: { lint: lintScreen({ ...base, id: 'host-project-screen', selection: 'CbdTypeScriptScaffold.lintRequirements',

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-verification";
 import { examples } from "@archeonis/unvibe-verification/examples";
@@ -9,8 +10,9 @@ import { properties } from "@archeonis/unvibe-verification/property";
 import { project, type Layout } from "./support/pipeline-project.ts";
 
 // An independently authored plugin: different rule names, a different namespace and its own options. Nothing here comes from HostProject.
-const executable = process.env.UNVIBE_TEST_OXLINT;
-const skip = executable ? false : "Set UNVIBE_TEST_OXLINT to an Oxlint 1.98.0 executable";
+// The repository's own Oxlint 1.98.0 is the default, so the adapter tests never skip silently; a missing executable fails them.
+const executable = process.env.UNVIBE_TEST_OXLINT ?? fileURLToPath(new URL("../../../../node_modules/.bin/oxlint", import.meta.url));
+const skip = false;
 const pluginPath = "plugins/acme/index.mjs";
 const plugin = (flaws: { silent?: boolean; noisy?: boolean } = {}) => `export default { meta: { name: "acme" }, rules: {
   "no-todo": { create(context) { return { CallExpression(node) {
@@ -176,4 +178,135 @@ test("listing verification state never launches the tool", { skip }, async (t) =
   assert.notEqual(run.verdict, "passed", "a tool that cannot confirm the effective configuration never passes");
   await writeFile(fake, `#!${process.execPath}\nconsole.log("Version: 1.98.0");\n// changed\n`);
   assert.equal((await p.run("Acme.Diagnosed", examples({ observe, cases: { domain: "Acme.fixed" } }))).verdict, "inconclusive");
+});
+
+const screenOf = (extra: Record<string, unknown> = {}) => lintScreen({ ...tool(extra), selection: "Acme.requirements" });
+async function outcome(p: Awaited<ReturnType<typeof project>>, claim: string, file: string, verifier: ReturnType<typeof lintScreen> | ReturnType<typeof examples>): Promise<string> {
+  const { buildVerificationPlan, refinement, runVerifier, source, specification } = await import("@archeonis/unvibe-verification");
+  try {
+    const { obligations: [binding] } = await buildVerificationPlan({ projectRoot: p.root, loadBindings: async () => ({
+      claim: refinement(specification("../model.uv").claim(claim), source(`../${file}`), { verifiers: { check: verifier } }) }) });
+    return (await runVerifier(binding, binding.verifiers[0], { projectRoot: p.root })).verdict;
+  } catch { return "plan-refused"; }
+}
+const fakeTool = async (p: Awaited<ReturnType<typeof project>>, name: string, body: string) => {
+  const path = join(p.root, name);
+  await writeFile(path, `#!${process.execPath}\nconst args = process.argv.slice(2);\nif (args.includes("--version")) { console.log("Version: 1.98.0"); process.exit(0); }\n${body}\n`);
+  await chmod(path, 0o755);
+  return path;
+};
+
+test("T04-F06: unresolved rules, crashing plugins, bad subjects, tool faults and decoy configuration are never a pass", { skip }, async (t) => {
+  const p = await project(t, layout(), { files: { "src/clean.mjs": "export const one = (a) => a;\n", ".oxlintrc.json": "{ not json", "oxlint.config.ts": "throw new Error('decoy');" } });
+  assert.equal(await outcome(p, "Acme.Screen", "src/clean.mjs", screenOf()), "passed", "a decoy project configuration is ignored");
+  const ghost = await p.run("Acme.Diagnosed", examples({ observe: lintObserver(tool({ requirements: { ...requirements, "ACME-TODO": { rule: "acme/ghost" } } })), cases: { domain: "Acme.fixed" } }));
+  assert.notEqual(ghost.verdict, "passed", "a rule that the plugin does not provide");
+  const crash = await project(t, { ...layout(), code: plugin().replace("create(context) { return { CallExpression", "create(context) { throw new Error('boom'); return { CallExpression") });
+  const crashed = await crash.run("Acme.Diagnosed", recordCases());
+  assert.notEqual(crashed.verdict, "passed", "a plugin whose rule throws cannot be read as no diagnostics");
+  assert.notEqual(crashed.verdict, "refuted", "and it is a fault, not a mere wrong value");
+  assert.notEqual(await outcome(p, "Acme.Screen", "src/missing.mjs", screenOf()), "passed", "nonexistent subject file");
+  assert.notEqual(await outcome(p, "Acme.Screen", "src/*.nothing", screenOf()), "passed", "empty subject");
+  const exitOne = await fakeTool(p, "exit-one", 'process.stderr.write("boom"); process.exit(1);');
+  const malformed = await fakeTool(p, "malformed", 'console.log("not json");');
+  const hung = await fakeTool(p, "hung", "setInterval(() => {}, 1000);");
+  for (const [name, path, extra] of [["exit 1 with stderr", exitOne, {}], ["malformed output", malformed, {}], ["timeout", hung, { timeoutMs: 500 }]] as const) {
+    assert.notEqual(await outcome(p, "Acme.Screen", "src/clean.mjs", screenOf({ executable: path, ...extra })), "passed", name);
+  }
+  assert.throws(() => screenOf({ timeoutMs: 0 }), /Invalid timeoutMs/u);
+  for (const bad of ["/abs/plugin.mjs", "plugins/./x.mjs", "plugins//x.mjs", "plugins/[x]/p.mjs", "plugins/{a,b}/p.mjs", "plugins/a*/p.mjs", "plugins/a\\b.mjs"]) {
+    assert.throws(() => lintObserver(tool({ plugins: [bad] })), /Invalid plugin path/u, bad);
+  }
+  assert.throws(() => lintObserver(tool({ plugins: [pluginPath, pluginPath] })), /Duplicate plugin path/u);
+});
+
+test("T04-F07: plugin paths with spaces, hash signs and Unicode are tracked and run", { skip }, async (t) => {
+  const odd = "plugins/my plug#ü/index.mjs";
+  const p = await project(t, { ...layout(), script: odd });
+  const verifier = () => examples({ observe: lintObserver(tool({ plugins: [odd] })), cases: { domain: "Acme.fixed" } });
+  assert.equal((await p.run("Acme.Diagnosed", verifier())).verdict, "passed");
+  await executeVerificationPlan({ plan: () => p.plan("Acme.Diagnosed", verifier()) });
+  const state = async () => (await readVerificationState(await p.plan("Acme.Diagnosed", verifier())))[0].freshness;
+  assert.equal(await state(), "current");
+  await p.write(odd, `${plugin()}\n// edited`);
+  assert.equal(await state(), "stale");
+});
+
+test("T04-F08: a transitive plugin file, a policy value and the tool identity make stored results stale", { skip }, async (t) => {
+  const helper = "plugins/acme/helper.mjs";
+  const code = plugin().replace("export default", 'import { limit } from "./helper.mjs";\nexport default').replace("context.options[0]?.max ?? 3", "context.options[0]?.max ?? limit");
+  const p = await project(t, { ...layout(), code }, { files: { [helper]: "export const limit = 3;\n", "src/wide.mjs": "export const w = (a, b, c) => 1;\n" } });
+  const observer = () => examples({ observe: lintObserver(tool()), cases: { domain: "Acme.fixed" } });
+  await executeVerificationPlan({ plan: () => p.plan("Acme.Diagnosed", observer()) });
+  const state = async () => (await readVerificationState(await p.plan("Acme.Diagnosed", observer())))[0].freshness;
+  assert.equal(await state(), "current");
+  await p.write(helper, "export const limit = 4;\n");
+  assert.equal(await state(), "stale", "a file the plugin imports");
+  await p.write(helper, "export const limit = 3;\n");
+  assert.equal(await state(), "current");
+  const screen = () => screenOf();
+  const screenState = async () => {
+    const { buildVerificationPlan, refinement, source, specification } = await import("@archeonis/unvibe-verification");
+    const plan = await buildVerificationPlan({ projectRoot: p.root, loadBindings: async () => ({ claim: refinement(specification("../model.uv").claim("Acme.Screen"), source("../src/wide.mjs"), { verifiers: { check: screen() } }) }) });
+    return { plan, freshness: (await readVerificationState(plan))[0].freshness };
+  };
+  const first = await screenState();
+  assert.equal(first.freshness, "not-run");
+  await executeVerificationPlan({ plan: async () => (await screenState()).plan });
+  assert.equal((await screenState()).freshness, "current");
+  await p.edit(spec(3));
+  assert.equal((await screenState()).freshness, "stale", "a policy value edited in the specification");
+  await p.edit(spec());
+  assert.equal((await screenState()).freshness, "current");
+  const other = await fakeTool(p, "other-oxlint", "process.exit(0);");
+  assert.notDeepEqual(lintObserver(tool()).settings, lintObserver(tool({ executable: other })).settings, "a different tool at load time");
+});
+
+test("T04-F02/F03: the identity has no machine-specific path, survives a copy of the tree and covers the package behind a launcher", { skip }, async (t) => {
+  const p = await project(t, layout());
+  const verifier = () => examples({ observe: lintObserver(tool()), cases: { domain: "Acme.fixed" } });
+  await executeVerificationPlan({ plan: () => p.plan("Acme.Diagnosed", verifier()) });
+  assert.ok(!JSON.stringify(lintObserver(tool()).settings).includes(p.root), "no project path in the identity");
+  assert.ok(!JSON.stringify(lintObserver(tool()).settings).includes(executable), "no executable path in the identity");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const copy = await mkdtemp(join(tmpdir(), "uv-moved-"));
+  t.after(() => rm(copy, { recursive: true, force: true }));
+  await cp(p.root, copy, { recursive: true });
+  const moved = await project(t, layout());
+  await rm(moved.root, { recursive: true, force: true });
+  await cp(copy, moved.root, { recursive: true });
+  const state = (await readVerificationState(await moved.plan("Acme.Diagnosed", verifier())))[0].freshness;
+  assert.equal(state, "current", "the stored result stays current at another location");
+  // A launcher stub whose implementation lives next to it: editing the sibling changes the identity.
+  const pkg = join(p.root, "node_modules/fake-lint");
+  await mkdir(join(pkg, "bin"), { recursive: true });
+  await writeFile(join(pkg, "package.json"), '{"name":"fake-lint"}');
+  await writeFile(join(pkg, "bin/stub"), `#!${process.execPath}\nimport "../impl.mjs";\n`); await chmod(join(pkg, "bin/stub"), 0o755);
+  await writeFile(join(pkg, "impl.mjs"), "export const v = 1;\n");
+  const settings = () => JSON.stringify(lintObserver(tool({ executable: join(pkg, "bin/stub") })).settings);
+  const before = settings();
+  await writeFile(join(pkg, "impl.mjs"), "export const v = 2;\n");
+  assert.notEqual(settings(), before, "a changed implementation behind the stub");
+  const rerun = lintObserver(tool({ executable: join(pkg, "bin/stub") }));
+  await writeFile(join(pkg, "impl.mjs"), "export const v = 3;\n");
+  assert.notEqual(await outcome(p, "Acme.Diagnosed", "plugins/acme/index.mjs", examples({ observe: rerun, cases: { domain: "Acme.fixed" } })), "passed", "a tool changed after the binding was loaded");
+});
+
+test("T04-F01: a requirement without a clean case or without a violating case is refuted", { skip }, async (t) => {
+  const covering = (extra = "") => `module Acme
+  type requirements: point Set(String) = set["ACME-TODO"] end type
+  type Case = product requirement: String, expect: List(Int) end product end type
+  type cases: point Set(Case) = set[record requirement: "ACME-TODO", expect: [1] end record${extra}] end type
+  type Inventory: point product requirements: Set(String), cleanCovered: Set(String), violatingCovered: Set(String), unmapped: Set(String), missing: Set(String) end product =
+    record requirements: set["ACME-TODO"], cleanCovered: set["ACME-TODO"], violatingCovered: set["ACME-TODO"], unmapped: set["acme/max-params"], missing: set[] end record end type
+end module`;
+  const only = { "ACME-TODO": requirements["ACME-TODO"] };
+  const check = (text: string) => project(t, { ...layout(), spec: text }).then((p) => p.run("Acme.Inventory", examples({ cases: [{ name: "inventory", args: [] }],
+    observe: lintInventory(tool({ requirements: only, caseSets: ["Acme.cases"] })) })));
+  assert.equal((await check(covering(', record requirement: "ACME-TODO", expect: [] end record'))).verdict, "passed");
+  const violatingOnly = await check(covering());
+  assert.equal(violatingOnly.verdict, "refuted", "no clean case");
+  assert.match(JSON.stringify(violatingOnly.detail), /cleanCovered/u);
+  assert.equal((await check(covering().replace("expect: [1]", "expect: []"))).verdict, "refuted", "no violating case");
 });

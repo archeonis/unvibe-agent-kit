@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CollectionPoint, RecordPoint, listPoint, pointsEqual, recordPoint, setPoint, type Point } from "@archeonis/unvibe-language";
 import { argumentText, checkRef, only, refPoint, scalar, scalarPoint, text, type Ref, type Scalar } from "./case-template.ts";
@@ -31,6 +31,8 @@ export type LintToolOptions = Readonly<{
   requirements: LintRequirements;
   /** Further tracked inputs. The directory of each plugin entry is tracked by default; list sources outside it that a plugin imports. */
   inputs?: readonly string[];
+  /** Time limit of each Oxlint invocation in milliseconds. Default 30000. */
+  timeoutMs?: number;
   /** Bump when the adapter's mapping or the project's use of it changes in a way its text does not show. */
   version?: string;
 }>;
@@ -57,7 +59,12 @@ function validate(options: LintToolOptions): void {
   if (!options || typeof options !== "object") throw new TypeError("Lint options are required");
   if (typeof options.id !== "string" || !options.id.trim()) throw new TypeError("A lint adapter needs an id");
   if (typeof options.executable !== "string" || !isAbsolute(options.executable)) throw new TypeError("Supply the absolute path to the project's Oxlint executable");
-  for (const plugin of options.plugins ?? []) if (typeof plugin !== "string" || !plugin || isAbsolute(plugin) || plugin.split("/").some((part) => !part || part === "." || part === "..")) throw new TypeError(`Invalid plugin path: ${String(plugin)}`);
+  for (const plugin of options.plugins ?? []) {
+    if (typeof plugin !== "string" || !plugin || isAbsolute(plugin) || plugin.split("/").some((part) => !part || part === "." || part === "..") || /[*?[\]{}!()\\\0-\x1f]/u.test(plugin)) {
+      throw new TypeError(`Invalid plugin path: ${String(plugin)}`);
+    }
+  }
+  if (options.timeoutMs !== undefined && (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 300_000)) throw new TypeError("Invalid timeoutMs");
   if (new Set(options.plugins ?? []).size !== (options.plugins ?? []).length) throw new TypeError("Duplicate plugin path");
   const entries = Object.entries(options.requirements ?? {});
   if (!entries.length) throw new TypeError("Map at least one requirement to a rule");
@@ -80,24 +87,58 @@ function resolveTemplate(value: unknown, request: Pick<VerifierRequest, "claim">
   return value as JsonData;
 }
 
-type Launcher = Readonly<{ path: string; mode: number; digest: string }> | null;
-const launchers = new Map<string, Launcher>();
+/** Location-independent identity of the tool: its launcher, and the package that the launcher belongs to together with its `@oxlint` bindings. */
+type Launcher = Readonly<{ mode: number; digest: string; packageDigest: string | null }> | null;
+const maxToolFiles = 2000, maxToolBytes = 128 * 1024 * 1024;
+
+function treeDigest(directories: readonly string[], into: ReturnType<typeof createHash>, budget: { files: number; bytes: number }): void {
+  for (const directory of directories) {
+    const walk = (current: string, prefix: string): void => {
+      for (const entry of readdirSync(current, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : x.name > y.name ? 1 : 0)) {
+        if (entry.name === "node_modules" && prefix !== "") continue;
+        const path = resolve(current, entry.name), name = `${prefix}${entry.name}`;
+        if (entry.isDirectory()) { into.update(`d:${name}\0`); walk(path, `${name}/`); continue; }
+        if (entry.isSymbolicLink()) { into.update(`l:${name}:${readlinkSync(path)}\0`); continue; }
+        if (!entry.isFile()) continue;
+        const size = statSync(path).size;
+        budget.files += 1; budget.bytes += size;
+        if (budget.files > maxToolFiles || budget.bytes > maxToolBytes) throw new OracleError("The Oxlint package is too large to identify");
+        into.update(`f:${name}:${size}:`).update(readFileSync(path)).update("\0");
+      }
+    };
+    into.update(`root:${basename(directory)}\0`);
+    walk(directory, "");
+  }
+}
+
 /**
- * The executable's identity when the binding is loaded, so that it is part of the verifier's identity and no hook is needed to detect a
- * changed tool. A run compares the executable it finds with this identity and never accepts a different one.
+ * The executable's identity, with no machine-specific path: the launcher's digest and mode and, when the launcher lies in an installed package,
+ * a digest of that package and of the sibling `@oxlint` scope that holds its native binding. A launcher is often a small stub, so hashing it
+ * alone would not notice a changed implementation behind it.
  */
-function loadedLauncher(executable: string): Launcher {
+function toolIdentity(executable: string): Launcher {
   try {
     const path = realpathSync(executable), info = statSync(path);
     if (!info.isFile()) return null;
-    const key = `${path}:${info.size}:${info.mtimeMs}:${info.mode}`;
-    if (!launchers.has(key)) launchers.set(key, { path, mode: info.mode & 0o777, digest: createHash("sha256").update(readFileSync(path)).digest("hex") });
-    return launchers.get(key)!;
+    let directory = dirname(path), packageDirectory: string | undefined;
+    while (directory !== dirname(directory)) {
+      if (existsSync(resolve(directory, "package.json"))) { packageDirectory = directory; break; }
+      directory = dirname(directory);
+    }
+    let packageDigest: string | null = null;
+    if (packageDirectory) {
+      const scope = resolve(dirname(packageDirectory), "@oxlint");
+      const hash = createHash("sha256");
+      treeDigest([packageDirectory, ...(existsSync(scope) ? [scope] : [])], hash, { files: 0, bytes: 0 });
+      packageDigest = hash.digest("hex");
+    }
+    return { mode: info.mode & 0o777, digest: createHash("sha256").update(readFileSync(path)).digest("hex"), packageDigest };
   } catch (error) {
     if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
     throw error;
   }
 }
+const loadedLauncher = toolIdentity;
 
 type Staged = Readonly<{ path: string; bytes: Buffer }>;
 type Run = Readonly<{ diagnostics: readonly Readonly<{ file: string; rule: string; message: string; line: number }>[]; plugins: readonly (readonly [string, string])[] }>;
@@ -119,7 +160,7 @@ async function lint(tool: LintToolOptions, loaded: Launcher, projectRoot: string
   const plugins = await pluginFiles(root, tool.plugins ?? []);
   const selected = await launcherOf(tool.executable);
   if (!selected) throw new OracleError("Oxlint executable is unavailable");
-  if (JSON.stringify(selected) !== JSON.stringify(loaded)) throw new OracleError("Oxlint executable changed since the binding was loaded");
+  if (JSON.stringify(toolIdentity(tool.executable)) !== JSON.stringify(loaded)) throw new OracleError("Oxlint executable changed since the binding was loaded");
   const work = await mkdtemp(resolve(tmpdir(), "uv-oxlint-policy-"));
   try {
     const config = ".unvibe-lint.json";
@@ -133,8 +174,8 @@ async function lint(tool: LintToolOptions, loaded: Launcher, projectRoot: string
     }
     const run = oxlintVerifier(selected.path, async () => {
       const actual = await launcherOf(tool.executable);
-      if (JSON.stringify(actual) !== JSON.stringify(selected)) throw new Error("Oxlint executable changed");
-    });
+      if (JSON.stringify(actual) !== JSON.stringify(selected) || JSON.stringify(toolIdentity(tool.executable)) !== JSON.stringify(loaded)) throw new Error("Oxlint executable changed");
+    }, tool.timeoutMs);
     const checked = await run({ config, rules: [...rules.keys()], files: files.map(({ path }) => path), project: true,
       ruleOptions: Object.fromEntries([...rules].flatMap(([rule, options]) => options === undefined ? [] : [[rule, options]])) }, { projectRoot: work, isolated: true });
     return { plugins: plugins.map(([name, , sha]) => [name, sha] as const), diagnostics: checked.evidence.diagnostics.map((diagnostic) => {
@@ -149,7 +190,7 @@ async function lint(tool: LintToolOptions, loaded: Launcher, projectRoot: string
 function trackedInputs(tool: LintToolOptions): readonly string[] {
   return [...new Set([...(tool.inputs ?? []), ...(tool.plugins ?? []).map((plugin) => `${dirname(plugin) === "." ? "" : `${dirname(plugin)}/`}**/*.${pluginExtensions}`)])];
 }
-const settingsOf = (tool: LintToolOptions, launcher: Launcher, extra: Record<string, unknown> = {}) => JSON.parse(JSON.stringify({ executable: tool.executable, launcher, plugins: tool.plugins ?? [],
+const settingsOf = (tool: LintToolOptions, launcher: Launcher, extra: Record<string, unknown> = {}) => JSON.parse(JSON.stringify({ launcher, timeoutMs: tool.timeoutMs ?? null, plugins: tool.plugins ?? [],
   requirements: tool.requirements, tool: supportedVersion, ...extra }));
 const rulesFor = (tool: LintToolOptions, ids: readonly string[], request: Pick<VerifierRequest, "claim">, fields?: Readonly<Record<string, Point>>) => {
   const rules = new Map<string, JsonData | undefined>();
@@ -189,7 +230,7 @@ export function lintScreen(options: LintToolOptions & Readonly<{ selection: stri
         const files = [...subject.files].sort();
         const staged = await Promise.all(files.map(async (path) => ({ path, bytes: await readFile(await canonicalFile(root, path)) })));
         const run = await lint(options, loaded, projectRoot, staged, rules);
-        const detail = { adapter, toolVersion: supportedVersion, files, requirements: ids, rules: [...rules.keys()].sort(), policy: Object.fromEntries([...rules].sort(([x], [y]) => x < y ? -1 : 1).map(([rule, options]) => [rule, options ?? null])), plugins: run.plugins.map(([path, sha]) => ({ path, sha256: sha })),
+        const detail = { adapter, toolVersion: supportedVersion, tool: loaded, files, requirements: ids, rules: [...rules.keys()].sort(), policy: Object.fromEntries([...rules].sort(([x], [y]) => x < y ? -1 : 1).map(([rule, options]) => [rule, options ?? null])), plugins: run.plugins.map(([path, sha]) => ({ path, sha256: sha })),
           diagnostics: run.diagnostics.length };
         if (!run.diagnostics.length) return { verdict: "passed", basis: "static", detail };
         const sample = run.diagnostics.map(({ file, rule, line }) => `${file}:${line} ${rule}`).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).slice(0, 5);
@@ -276,12 +317,15 @@ export function lintObserver(options: LintToolOptions & Readonly<{ report?: "lin
 
 /**
  * Observe the consistency of the requirement mapping and the plugin: the mapped requirement identifiers, the plugin rules that no requirement
- * maps (`unmapped`) and the mapped rules in a configured plugin's namespace that the plugin does not provide (`missing`). The plugin module is
+ * maps (`unmapped`) and the mapped rules in a configured plugin's namespace that the plugin does not provide (`missing`). With `caseSets`, which
+ * name `point Set` declarations of lint cases, it also observes the requirements that have at least one clean case (`cleanCovered`, empty
+ * expectation) and one violating case (`violatingCovered`), so a requirement that no case challenges is a refutation. The plugin module is
  * imported from the project, so it must be trusted. The specification states the expected identifiers; a rule shipped without a requirement
  * and a requirement without a rule are both refutations.
  */
-export function lintInventory(options: LintToolOptions): PointObserver {
+export function lintInventory(options: LintToolOptions & Readonly<{ caseSets?: readonly string[] }>): PointObserver {
   validate(options);
+  for (const name of options.caseSets ?? []) if (typeof name !== "string" || !name.trim()) throw new TypeError("caseSets names point declarations");
   if (!options.plugins?.length) throw new TypeError("An inventory needs at least one plugin");
   const loaded = loadedLauncher(options.executable);
   return {
@@ -302,7 +346,19 @@ export function lintInventory(options: LintToolOptions): PointObserver {
         for (const name of Object.keys(exported.rules)) provided.add(`${meta.name}/${name}`);
       }
       const mapped = new Set(Object.values(options.requirements).map(({ rule }) => rule));
-      return recordPoint({ requirements: setPoint(Object.keys(options.requirements)), unmapped: setPoint([...provided].filter((rule) => !mapped.has(rule))),
+      const clean = new Set<string>(), violating = new Set<string>();
+      for (const name of options.caseSets ?? []) {
+        const cases = namedPoint(request, name);
+        if (!(cases instanceof CollectionPoint) || cases.sort !== "Set") throw new OracleError(`${name} must be a set of lint cases`);
+        for (const item of cases.items) {
+          const requirement = item instanceof RecordPoint ? item.fields.requirement : undefined, expect = item instanceof RecordPoint ? item.fields.expect : undefined;
+          if (typeof requirement !== "string" || !(expect instanceof CollectionPoint) || expect.sort !== "List") throw new OracleError(`${name} holds a case without a requirement and an expected list`);
+          (expect.items.length ? violating : clean).add(requirement);
+        }
+      }
+      const coverage: Record<string, Point> = options.caseSets?.length ? { cleanCovered: setPoint([...clean].filter((id) => Object.hasOwn(options.requirements, id))),
+        violatingCovered: setPoint([...violating].filter((id) => Object.hasOwn(options.requirements, id))) } : {};
+      return recordPoint({ requirements: setPoint(Object.keys(options.requirements)), ...coverage, unmapped: setPoint([...provided].filter((rule) => !mapped.has(rule))),
         missing: setPoint([...mapped].filter((rule) => namespaces.has(rule.split("/")[0]) && !provided.has(rule))) });
     },
   };
