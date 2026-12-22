@@ -1,25 +1,54 @@
-import { compileDeclaration, describeValue, encodePoint, findAstDeclaration, isPoint, pointsEqual, type Point } from "@archeonis/unvibe-language";
+import { CollectionPoint, compileDeclaration, describeValue, encodePoint, findAstDeclaration, isPoint, pointKey, pointsEqual, selectDeclaration, type Point } from "@archeonis/unvibe-language";
 import { bindNodeTest, type NodeTestBindingOptions } from "./bindings/node/node-test-binding.ts";
 import { decode, encode } from "./bindings/host-points.ts";
 import { withSelectedExecutable, type Executable } from "./bindings/selected-executable.ts";
 import { OracleError, pointOracleFromSpecification, type PointOracle } from "./specification/point-oracle.ts";
-import { snapshotEvidenceData, type EvidenceValue, type Verifier, type VerifierRequest, type VerifierResult, type VerifierTarget } from "./refinement/verifier-kernel.ts";
+import { snapshotEvidenceData, type EvidenceValue, type Verifier, type VerifierRequest, type VerifierResult } from "./refinement/verifier-kernel.ts";
+import { validateObserver, type PointObserver } from "./observation.ts";
 
 export type ExampleCase = Readonly<{ name: string; args: readonly Point[]; expected?: Point }>;
-export type ExampleObserver = Readonly<{
-  id: string;
-  version: string;
-  target: Exclude<VerifierTarget, "specification">;
-  inputs?: readonly string[];
-  settings?: EvidenceValue;
-  observe(request: VerifierRequest, args: readonly Point[]): Point | Promise<Point>;
-}>;
+/** Kept for compatibility; every observer is a `PointObserver`. */
+export type ExampleObserver = PointObserver;
 export type ExampleOptions = Readonly<{ numbers?: boolean; inputs?: readonly string[] }>;
-export type NamedExamples = ExampleOptions & Readonly<{ cases: readonly ExampleCase[]; observe?: ExampleObserver }>;
+/**
+ * A finite case domain taken from the linked model: `domain` names a parameterless point declaration whose value is a set.
+ * Each element is one case, in the order of its structural key. A claim with one parameter takes the element itself;
+ * a claim with several parameters takes a list with one item per parameter. `regressions` are named cases that run first.
+ * A domain larger than `maxCases` or with elements outside the claim's parameter domain never passes.
+ */
+export type CaseDomain = Readonly<{ domain: string; regressions?: readonly ExampleCase[]; maxCases?: number }>;
+export type NamedExamples = ExampleOptions & Readonly<{ cases: readonly ExampleCase[] | CaseDomain; observe?: PointObserver }>;
+
+const defaultMaxCases = 10_000;
+
+function domainPoints(request: VerifierRequest, domain: string): readonly Point[] {
+  const { claim } = request, spec = claim.model.specification;
+  try {
+    const formed = compileDeclaration(spec, selectDeclaration(spec, domain, claim.entry).target.id);
+    if (formed.kind !== "formed" || formed.annotationKind !== "point") throw new OracleError(`Case domain ${domain} needs an explicit point contract`);
+    const result = formed.verifyAnnotation([]);
+    if (result.kind !== "contract" || !result.satisfied || !(result.observation instanceof CollectionPoint) || result.observation.sort !== "Set") {
+      throw new OracleError(`Case domain ${domain} must evaluate to a set that satisfies its contract`);
+    }
+    return [...result.observation.items].sort((left, right) => { const a = pointKey(left), b = pointKey(right); return a < b ? -1 : a > b ? 1 : 0; });
+  } catch (error) {
+    throw error instanceof OracleError ? error : new OracleError(`Case domain ${domain} could not be evaluated`, { cause: error });
+  }
+}
+
+function argumentsFor(item: Point, arity: number): readonly Point[] | undefined {
+  if (arity === 1) return [item];
+  return item instanceof CollectionPoint && item.sort === "List" && item.items.length === arity ? item.items : undefined;
+}
 
 function namedExamples({cases,observe:observer,numbers=false,inputs=[]}:NamedExamples):Verifier {
   const names = new Set<string>();
-  const selected = cases.map(({name,args,expected})=>{
+  const domain = Array.isArray(cases) ? undefined : (cases as CaseDomain);
+  const maxCases = domain?.maxCases ?? defaultMaxCases;
+  if (domain && (typeof domain.domain !== "string" || !domain.domain.trim() || !Number.isSafeInteger(maxCases) || maxCases < 1 || maxCases > 1_000_000)) {
+    throw new TypeError("A case domain needs a declaration name and a positive maxCases");
+  }
+  const selected = (domain ? domain.regressions ?? [] : cases as readonly ExampleCase[]).map(({name,args,expected})=>{
     if (typeof name !== "string" || !name.trim() || names.has(name)) throw new TypeError("Example names must be nonempty and unique");
     names.add(name);
     return Object.freeze({name,args:Object.freeze([...args]),expected});
@@ -27,26 +56,44 @@ function namedExamples({cases,observe:observer,numbers=false,inputs=[]}:NamedExa
   const tracked = Object.freeze([...new Set([...inputs,...(observer?.inputs ?? [])])]);
   const observe = observer?.observe.bind(observer);
   const target = observer?.target ?? "executable";
-  if (observer && (!observer.id?.trim() || !observer.version?.trim() || !["executable","source","declaration","pinned"].includes(target))) {
-    throw new TypeError("Invalid example observer identity or subject target");
-  }
+  if (observer) validateObserver(observer);
   const settings = snapshotEvidenceData({cases:selected.map(({name,args,expected})=>({name,args:args.map((point)=>encodePoint(point)),
-    ...(expected === undefined ? {} : {expected:encodePoint(expected)})})),numbers,
+    ...(expected === undefined ? {} : {expected:encodePoint(expected)})})),numbers,domain:domain ? {declaration:domain.domain,maxCases} : null,
     observer:observer ? {id:observer.id,version:observer.version,settings:observer.settings ?? null} : null});
   return {
-    descriptor:{id:"unvibe-named-examples",version:`1:${process.version}`,capabilities:[{target,bases:["empirical"]}],inputs:tracked,settings},
+    descriptor:{id:"unvibe-named-examples",version:`2:${process.version}`,capabilities:[{target,bases:["empirical"]}],inputs:tracked,settings},
     async verify(request):Promise<VerifierResult> {
       const {claim,subject}=request;
-      if (subject?.kind !== target || !selected.length) return {verdict:"inconclusive",basis:"none",reason:"No named examples for the selected subject"};
+      if (subject?.kind !== target || (!selected.length && !domain)) return {verdict:"inconclusive",basis:"none",reason:"No named examples for the selected subject"};
       const spec=claim.model.specification;
       const hasPointContract=findAstDeclaration(spec,claim.declarationId)?.result?.kind === "point";
       const formed=compileDeclaration(spec,claim.declarationId);
       if (formed.kind !== "formed") return {verdict:"inconclusive",basis:"none",reason:"The selected declaration could not be formed"};
       const oracle=hasPointContract ? pointOracleFromSpecification(spec,{entry:claim.entry,declaration:JSON.parse(claim.declarationId) as string[]}) : undefined;
       const declaration=formed;
+      let cases:readonly (typeof selected[number])[]=selected, enumerated=0;
+      if (domain) {
+        if (!oracle || oracle.parameters.length < 1) return {verdict:"inconclusive",basis:"none",reason:"A case domain needs a claim with an explicit point contract and parameters"};
+        let points:readonly Point[];
+        try { points=domainPoints(request,domain.domain); }
+        catch (error) {
+          if (error instanceof OracleError) return {verdict:"inconclusive",basis:"none",reason:error.message};
+          throw error;
+        }
+        if (!points.length) return {verdict:"inconclusive",basis:"none",reason:`Case domain ${domain.domain} is empty`};
+        if (points.length > maxCases) return {verdict:"inconclusive",basis:"none",reason:`Case domain ${domain.domain} has ${points.length} elements; the limit is ${maxCases}`};
+        const generated=points.map((point)=>{
+          const args=argumentsFor(point,oracle.parameters.length);
+          return args ? Object.freeze({name:describeValue(point),args:Object.freeze([...args]),expected:undefined}) : undefined;
+        });
+        if (generated.some((item)=>!item)) return {verdict:"inconclusive",basis:"none",reason:`Case domain ${domain.domain} has elements that do not match the claim's ${oracle.parameters.length} parameters`};
+        const fromDomain=generated as typeof selected;
+        if (fromDomain.some(({name})=>names.has(name)) || new Set(fromDomain.map(({name})=>name)).size !== fromDomain.length) return {verdict:"invalid",basis:"none",reason:"Domain case names collide with regression names or each other"};
+        cases=[...selected,...fromDomain]; enumerated=fromDomain.length;
+      }
       async function run(implementation?:Executable):Promise<VerifierResult> {
         let derived=0, explicit=0;
-        for (const {name,args,expected:authored} of selected) {
+        for (const {name,args,expected:authored} of cases) {
           const detail={case:name,args:args.map((point)=>encodePoint(point))};
           const admission=declaration.admits(args);
           if (admission.kind !== "admission" || !admission.admitted) return {verdict:"inconclusive",basis:"none",reason:"Named example inputs were not admitted",detail};
@@ -64,7 +111,9 @@ function namedExamples({cases,observe:observer,numbers=false,inputs=[]}:NamedExa
             detail:{...detail,provenance,expected:encodePoint(point),actual:encodePoint(actual)}};
           if (authored === undefined) derived++; else explicit++;
         }
-        return {verdict:"passed",basis:"empirical",detail:{provenance:derived && explicit ? "mixed" : explicit ? "hand-authored" : "specification-derived",derived,explicit}};
+        const coverage:EvidenceValue=domain ? {kind:"enumerated-domain",declaration:domain.domain,enumerated,regressions:selected.length,cases:cases.length}
+          : {kind:"named",cases:cases.length};
+        return {verdict:"passed",basis:"empirical",detail:{provenance:derived && explicit ? "mixed" : explicit ? "hand-authored" : "specification-derived",derived,explicit,coverage}};
       }
       try {
         if (observe) return await run();
