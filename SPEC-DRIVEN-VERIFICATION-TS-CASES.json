@@ -1,715 +1,251 @@
 {
-  "worktreeDigestBefore": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
-  "worktreeDigestAfter": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
+  "note": "Canonical `unvibe verify` over the evidence bindings, run in a copy of the HostProject worktree. Verdict claims observe the checker under verification; facts claims observe the compiler on the same fixtures. Obligations that are refuted are recorded gaps, not passes.",
+  "command": "node packages/cli/bin/unvibe.mjs verify --root <copy of the worktree> --binding refinements/<binding>.refinement.ts --json",
   "provenance": {
-    "harnessCommit": "fd0dea07c09a9fd0497a2fc358076015b292cfd7",
-    "harnessDirty": false,
-    "node": "v26.15.0",
+    "harnessCommit": "677bd46937a3547241cfd1bc2165b8f07563d538",
     "sha256": {
-      "binding": "785b0a11d6aa91e6758bc8deb5877f8c5257c48ef6382008232fccac5a62470e",
-      "specification": "1bd43d00b8240989532242d743cba6fe08d8c7c0a2fa87a2aa59084a353bb797",
-      "checker": "1d93d546429162df03f0b8f5e119e809de98f2579a6ca7403e7e725ccfa40b54"
+      "cbd-ts.uv": "800eb729b395a8a61e0db8dd65114cd33a129030f644828df9b5c037be2781f9",
+      "cbd-ts.refinement.ts": "9907903dce67c99eda9f167b8a96f7de07f8207fa42b14cf718f8bdcad9c658f",
+      "cbd-cli.uv": "4d69c8438240e31a168627440caaeea7c2138ec0e8d2ad8658f4033622052902",
+      "cbd-cli.refinement.ts": "c00f7e78962403b3fc650eedcd923b7bde285bf79b79e753aa039d08833f3e6a",
+      "lint-cases.uv": "0f6ed4abae92d0063169a6c7b40ff3eb942cc3a8b690f7498e159ed43cd55e31",
+      "host-project-lint.refinement.ts": "4703a68e42b555821c54aa7111639b60e18e9258851912d9bb4facdc81075388"
     }
   },
-  "controls": [
-    {
-      "obligation": "attachmentVerdict",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 8,
-            "declaration": "CbdTs.attachmentCases",
-            "enumerated": 8,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
+  "bindings": {
+    "cbd-ts": {
+      "attachDelivers": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "attachReturn": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "attachmentErrors": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "attachmentFacts": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "attachmentVerdict": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "bindingFacts": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "bindingVerdict": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "domainFacts": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "domainProgram": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "domainUnitVerdict": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "domainVerdict": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "edgeFacts": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "edgeVerdict": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "nestedVerdict": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "pairVerdict": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "scopeProjectVerdict": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "scopeUnitVerdict": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "selectionVerdict": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "unitFacts": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "unitVerdict": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      }
     },
-    {
-      "obligation": "attachmentFacts",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 8,
-            "declaration": "CbdTs.attachmentCases",
-            "enumerated": 8,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
+    "cbd-cli": {
+      "rawBoundary": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "rawScaffold": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "registration": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "rejected": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "rejectedOccupied": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "rejectedRegistration": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "wiring": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "workspaceScaffold": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      }
     },
-    {
-      "obligation": "attachmentErrors",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 8,
-            "declaration": "CbdTs.attachmentCases",
-            "enumerated": 8,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
-    },
-    {
-      "obligation": "unitVerdict",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 8,
-            "declaration": "CbdTs.unitCases",
-            "enumerated": 8,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
-    },
-    {
-      "obligation": "unitFacts",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 8,
-            "declaration": "CbdTs.unitCases",
-            "enumerated": 8,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
-    },
-    {
-      "obligation": "bindingVerdict",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 4,
-            "declaration": "CbdTs.bindingCases",
-            "enumerated": 4,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
-    },
-    {
-      "obligation": "bindingFacts",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 4,
-            "declaration": "CbdTs.bindingCases",
-            "enumerated": 4,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
-    },
-    {
-      "obligation": "edgeVerdict",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 7,
-            "declaration": "CbdTs.edgeCases",
-            "enumerated": 7,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
-    },
-    {
-      "obligation": "edgeFacts",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 7,
-            "declaration": "CbdTs.edgeCases",
-            "enumerated": 7,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
-    },
-    {
-      "obligation": "domainVerdict",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 3,
-            "declaration": "CbdTs.domainCases",
-            "enumerated": 3,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
-    },
-    {
-      "obligation": "domainFacts",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 2,
-            "declaration": "CbdTs.domainFactCases",
-            "enumerated": 2,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
-    },
-    {
-      "obligation": "domainProgram",
-      "assessment": "accepted",
-      "checks": [
-        {
-          "verdict": "passed",
-          "basis": "empirical",
-          "reason": null,
-          "case": null,
-          "coverage": {
-            "cases": 3,
-            "declaration": "CbdTs.domainCases",
-            "enumerated": 3,
-            "kind": "enumerated-domain",
-            "regressions": 0
-          },
-          "diffs": []
-        }
-      ]
+    "host-project-lint": {
+      "blocks": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "cbdScreen": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "constructs": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "declarations": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "inventory": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "messages": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "mutationScreen": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "receiverFacts": {
+        "assessment": "accepted",
+        "verdicts": [
+          "passed"
+        ]
+      },
+      "receiverTypedMutation": {
+        "assessment": "refuted",
+        "verdicts": [
+          "refuted"
+        ]
+      },
+      "reexportedContract": {
+        "assessment": "refuted",
+        "verdicts": [
+          "refuted"
+        ]
+      }
     }
-  ],
-  "negatives": [
-    {
-      "id": "N1",
-      "title": "The checker accepts two attach endpoints on the same child (the fixture exposes both contracts on each child, so nothing else rejects it)",
-      "obligation": "attachmentVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"connectParam\": \"string\", \"inputType\": \"string\", \"outputType\": \"string\", \"placement\": \"facade\", \"providedChild\": \"consumer\", \"providedContract\": \"Output\", \"requiredChild\": \"consumer\", \"requiredContract\": \"Input\", \"valueType\": \"string\" end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"same-child\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N2",
-      "title": "The checker decides assignability by always accepting",
-      "obligation": "attachmentVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"connectParam\": \"number\", \"inputType\": \"string\", \"outputType\": \"string\", \"placement\": \"facade\", \"providedChild\": \"producer\", \"providedContract\": \"Output\", \"requiredChild\": \"consumer\", \"requiredContract\": \"Input\", \"valueType\": \"string\" end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"connect-mismatch\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N3",
-      "title": "The checker is replaced by a precomputed acceptance of every attachment",
-      "obligation": "attachmentVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"connectParam\": \"number\", \"inputType\": \"string\", \"outputType\": \"string\", \"placement\": \"facade\", \"providedChild\": \"producer\", \"providedContract\": \"Output\", \"requiredChild\": \"consumer\", \"requiredContract\": \"Input\", \"valueType\": \"string\" end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"connect-mismatch\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N4",
-      "title": "The checker no longer notices a shadowed facade export",
-      "obligation": "unitVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"boundaryExtra\": \"\", \"extraFile\": \"\", \"facade\": \"shadowed\", \"internalUsesFacade\": false end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"shadowed-facade\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N5",
-      "title": "The checker no longer reports a value statement in a boundary file",
-      "obligation": "unitVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"boundaryExtra\": \"export const leakedValue = 1;\\n\", \"extraFile\": \"\", \"facade\": \"complete\", \"internalUsesFacade\": false end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"boundary-value\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N6",
-      "title": "The checker no longer reports a forbidden layer edge",
-      "obligation": "unitVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"boundaryExtra\": \"\", \"extraFile\": \"\", \"facade\": \"complete\", \"internalUsesFacade\": true end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"internal-to-facade\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N7",
-      "title": "The checker accepts a composite binding from the wrong side",
-      "obligation": "bindingVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"binding\": \"wrong-side\" end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"invalid-binding\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N8",
-      "title": "The checker no longer reports a cycle",
-      "obligation": "edgeVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"back\": \"./a.ts\", \"createTarget\": true, \"expected\": \"cycle\", \"from\": \"src/internal/components/consumer/src/internal/a.ts\", \"specifier\": \"./b.ts\", \"target\": \"src/internal/components/consumer/src/internal/b.ts\" end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"cycle\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N9",
-      "title": "The checker allows a descendant to use its ancestor's facade",
-      "obligation": "edgeVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"back\": \"\", \"createTarget\": false, \"expected\": \"descendant-to-facade\", \"from\": \"src/internal/components/consumer/src/internal/a.ts\", \"specifier\": \"../../../../../index.ts\", \"target\": \"src/index.ts\" end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"descendant-to-facade\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N10",
-      "title": "The checker allows a sibling's private layer",
-      "obligation": "edgeVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"back\": \"\", \"createTarget\": true, \"expected\": \"cross-unit-private\", \"from\": \"src/internal/components/consumer/src/internal/a.ts\", \"specifier\": \"../../../producer/src/internal/y.ts\", \"target\": \"src/internal/components/producer/src/internal/y.ts\" end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"cross-unit-private\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N11",
-      "title": "The checker accepts a misplaced test file in source",
-      "obligation": "unitVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"boundaryExtra\": \"\", \"extraFile\": \"src/internal/unit.test.ts\", \"facade\": \"complete\", \"internalUsesFacade\": false end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"misplaced-source\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N12",
-      "title": "The attach contract no longer makes a wrong-typed value a compile-time error (an observation that does not use the checker)",
-      "obligation": "attachmentErrors",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"connectParam\": \"number\", \"inputType\": \"string\", \"outputType\": \"string\", \"placement\": \"facade\", \"providedChild\": \"producer\", \"providedContract\": \"Output\", \"requiredChild\": \"consumer\", \"requiredContract\": \"Input\", \"valueType\": \"string\" end record",
-          "diffs": [
-            {
-              "path": "",
-              "expected": "set[record \"code\": 2322, \"file\": \"src/index.ts\", \"line\": 4 end record]",
-              "actual": "set[]"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N13",
-      "title": "A fixture that does not realize its description (the shadowing line is dropped from the constructor)",
-      "obligation": "unitFacts",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"boundaryExtra\": \"\", \"extraFile\": \"\", \"facade\": \"shadowed\", \"internalUsesFacade\": false end record",
-          "diffs": [
-            {
-              "path": ".facadeExports[\"Port\"]",
-              "expected": "\"src/index.ts#Port\"",
-              "actual": "\"src/boundary/provided.ts#Port\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N14",
-      "title": "A fixture whose edge goes to another module than the description states",
-      "obligation": "edgeFacts",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"back\": \"\", \"createTarget\": true, \"expected\": \"cross-unit-private\", \"from\": \"src/internal/components/consumer/src/internal/a.ts\", \"specifier\": \"../../../producer/src/internal/w.ts\", \"target\": \"src/internal/components/producer/src/internal/y.ts\" end record",
-          "diffs": [
-            {
-              "path": "",
-              "expected": "[record \"target\": \"src/internal/components/producer/src/internal/y.ts\", \"typeOnly\": true end record]",
-              "actual": "[record \"target\": \"unresolved:../../../producer/src/internal/w.ts\", \"typeOnly\": true end record]"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N18",
-      "title": "The checker no longer reports a domain module that depends on an application module",
-      "obligation": "domainVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"mode\": \"domain-uses-application\" end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"domain-uses-application\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N19",
-      "title": "The checker no longer requires the opted-in directories",
-      "obligation": "domainVerdict",
-      "assessment": "refuted",
-      "checks": [
-        {
-          "verdict": "refuted",
-          "basis": "empirical",
-          "reason": "Named example observed a different point",
-          "case": "record \"mode\": \"missing-directories\" end record",
-          "diffs": [
-            {
-              "path": ".class",
-              "expected": "\"missing-directories\"",
-              "actual": "\"accepted\""
-            },
-            {
-              "path": ".outcome",
-              "expected": "\"threw\"",
-              "actual": "\"returned\""
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "N15",
-      "title": "The compiler package is not installed (its manifest is a tracked input, so the plan is refused)",
-      "obligation": "attachmentFacts",
-      "assessment": "not-verified (plan refused: tracked compiler package missing)",
-      "checks": []
-    },
-    {
-      "id": "N17",
-      "title": "The compiler package has no compiler API",
-      "obligation": "attachmentFacts",
-      "assessment": "open",
-      "checks": [
-        {
-          "verdict": "inconclusive",
-          "basis": "none",
-          "reason": "TypeScript 6.0.3 has no compiler API; install a version that has one",
-          "case": null,
-          "diffs": []
-        }
-      ]
-    },
-    {
-      "id": "N16",
-      "title": "The checker no longer exports the entry that the binding calls",
-      "obligation": "attachmentVerdict",
-      "assessment": "open",
-      "checks": [
-        {
-          "verdict": "inconclusive",
-          "basis": "none",
-          "reason": "The tracked module does not export a function architectureChecks",
-          "case": null,
-          "diffs": []
-        }
-      ]
-    }
-  ],
-  "list": {
-    "obligations": [
-      "attachmentErrors",
-      "attachmentFacts",
-      "attachmentVerdict",
-      "bindingFacts",
-      "bindingVerdict",
-      "domainFacts",
-      "domainProgram",
-      "domainVerdict",
-      "edgeFacts",
-      "edgeVerdict",
-      "unitFacts",
-      "unitVerdict"
-    ],
-    "freshness": [
-      "not-run"
-    ]
   }
 }
