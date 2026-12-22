@@ -1,0 +1,58 @@
+import "../packages/cbd/spec/cbd-typescript-scaffold.uv"
+
+describe "Canonical cases for the CBD command-line tool: scaffold output, rejection, workspace registration and script wiring."
+module CbdCli
+    requires
+        CbdTypeScriptScaffold.Scaffold CbdTypeScriptScaffold.paths CbdTypeScriptScaffold.workspacePaths CbdTypeScriptScaffold.scaffoldCases
+    end requires
+    provides RawScaffold WorkspaceScaffold Rejected RejectedOccupied Registration RejectedRegistration Wiring
+        rejectedCommands occupiedCommands rejectedRegistrations end provides
+
+    describe "A raw scaffold succeeds and creates exactly the specified paths below its destination and nothing outside it."
+    type RawScaffold(scaffold: CbdTypeScriptScaffold.Scaffold): point product status: Int, paths: Set(String) end product =
+        record status: 0, paths: CbdTypeScriptScaffold.paths(scaffold) end record end type
+
+    describe "A workspace scaffold succeeds, creates exactly the specified paths and a private package with the given name, version and metadata."
+    type WorkspaceScaffold(scaffold: CbdTypeScriptScaffold.Scaffold): point product status: Int, paths: Set(String), name: String, isPrivate: Bool,
+        version: String, kind: String, metadata: Set(String) end product =
+        record status: 0, paths: CbdTypeScriptScaffold.workspacePaths(scaffold), name: "@fixture/generated-unit", isPrivate: true, version: "0.1.0",
+            kind: scaffold.kind, metadata: (if scaffold.applicationDomain = true then set["applicationDomain", "kind"] else set["kind"]) end record end type
+
+    type rejectedCommands: point Set(List(String)) = set[
+        [], ["component"], ["not-a-kind", "destination"], ["component", "destination", "--unknown"],
+        ["component", "destination", "--application-domain", "--application-domain"], ["component", "missing/destination"],
+        ["component", "destination", "--workspace"]] end type
+
+    describe "An invalid command exits with status 1 and creates nothing."
+    type Rejected(command: List(String)): point product status: Int, unchanged: Bool, paths: Set(String) end product =
+        record status: 1, unchanged: true, paths: set[] end record end type
+
+    type occupiedCommands: point Set(List(String)) = set[
+        ["component", "occupied"], ["component", "occupied-file"],
+        ["component", "occupied", "--workspace", "@fixture/occupied"], ["component", "occupied-file", "--workspace", "@fixture/occupied"]] end type
+
+    describe "A command whose destination exists exits with status 1 and leaves every existing byte and entry unchanged."
+    type RejectedOccupied(command: List(String)): point product status: Int, unchanged: Bool end product =
+        record status: 1, unchanged: true end record end type
+
+    describe "Four adds register a composite, a child, a connector and a nested composite connector, in order, with their metadata."
+    type Registration: point product first: Int, second: Int, third: Int, fourth: Int, workspaces: List(String), kinds: List(String),
+        applicationDomains: List(Bool) end product =
+        record first: 0, second: 0, third: 0, fourth: 0,
+            workspaces: ["datavault/src/components/parent", "datavault/src/components/parent/src/internal/components/child",
+                "datavault/src/components/parent/src/internal/connectors/wire", "datavault/src/components/parent/src/internal/connectors/nested"],
+            kinds: ["composite-component", "component", "connector", "composite-connector"],
+            applicationDomains: [false, false, false, true] end record end type
+
+    type rejectedRegistrations: point Set(List(String)) = set[
+        ["component", "--source-root", "datavault/src", "--package-prefix", "@ametia/datavault-", "duplicate", "--parent", "child"],
+        ["component", "--source-root", "datavault/src", "--package-prefix", "@ametia/datavault-", "child", "--parent", "parent"],
+        ["component", "--source-root", "datavault/src", "--package-prefix", "@ametia/datavault-", "../escape"]] end type
+
+    describe "An invalid add exits with status 1 and leaves every manifest unchanged."
+    type RejectedRegistration(command: List(String)): point product status: Int, unchanged: Bool end product =
+        record status: 1, unchanged: true end record end type
+
+    describe "The root script for adding a component runs the tool with the source root and package prefix of the project."
+    type Wiring: point String = "node packages/cbd/tools/cbd.ts add component --source-root datavault/src --package-prefix @ametia/datavault-" end type
+end module

@@ -36,6 +36,7 @@ test("install the public packages and validate and check canonical entries in a 
     await import('@archeonis/unvibe-verification/examples');
     const { cliObserver } = await import('@archeonis/unvibe-verification/cli-observer');
     if (typeof cliObserver !== 'function') throw Error('Expected the standalone CLI observer');
+    if (typeof (await import('@archeonis/unvibe-verification/cli-session')).cliSession !== 'function') throw Error('Expected the CLI session adapter');
     if ((await buildVerificationPlan()).obligations.length) throw Error('Expected an empty plan');
   `], { cwd: consumer });
 
