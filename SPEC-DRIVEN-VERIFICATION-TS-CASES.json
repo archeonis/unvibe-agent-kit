@@ -1,8 +1,11 @@
 {
-  "note": "Canonical `unvibe verify` over the evidence bindings, run in a copy of the Ametia worktree. Verdict claims observe the checker under verification; facts claims observe the compiler on the same fixtures. Obligations that are refuted are recorded gaps, not passes.",
+  "note": "Canonical `unvibe verify` over the evidence bindings, run in a copy of the Ametia worktree. Verdict claims observe the checker under verification; facts claims observe the compiler on the same fixtures. A refuted obligation is a recorded gap, not a pass.",
   "command": "node packages/cli/bin/unvibe.mjs verify --root <copy of the worktree> --binding refinements/<binding>.refinement.ts --json",
   "provenance": {
-    "harnessCommit": "677bd46937a3547241cfd1bc2165b8f07563d538",
+    "evidenceCommit": "068741b44239c86fca7a64154b0c8c55c82bd4a4",
+    "ametiaWorktreeHead": "1d0e531d6689bfbd4efc6c3b81b4c7bdb39829ff",
+    "ametiaWorktreeDirty": true,
+    "checkerSourcesSha256": "874c7505b59be9133b1cd453295e8bfa298da548927824b2d3cd7bcaa3631fe6",
     "sha256": {
       "cbd-ts.uv": "800eb729b395a8a61e0db8dd65114cd33a129030f644828df9b5c037be2781f9",
       "cbd-ts.refinement.ts": "9907903dce67c99eda9f167b8a96f7de07f8207fa42b14cf718f8bdcad9c658f",
