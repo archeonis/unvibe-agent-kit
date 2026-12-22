@@ -1,0 +1,342 @@
+{
+  "worktreeDigestBefore": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
+  "worktreeDigestAfter": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
+  "controls": [
+    {
+      "obligation": "rawScaffold",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 8,
+            "declaration": "CbdTypeScriptScaffold.scaffoldCases",
+            "enumerated": 8,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "registration",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 1,
+            "kind": "named"
+          },
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "rejected",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 7,
+            "declaration": "CbdCli.rejectedCommands",
+            "enumerated": 7,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "rejectedOccupied",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 4,
+            "declaration": "CbdCli.occupiedCommands",
+            "enumerated": 4,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "rejectedRegistration",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 3,
+            "declaration": "CbdCli.rejectedRegistrations",
+            "enumerated": 3,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "wiring",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 1,
+            "kind": "named"
+          },
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "workspaceScaffold",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 8,
+            "declaration": "CbdTypeScriptScaffold.scaffoldCases",
+            "enumerated": 8,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "diffs": []
+        }
+      ]
+    }
+  ],
+  "negatives": [
+    {
+      "id": "N1",
+      "title": "A rejected command that mutates existing data but keeps the expected exit status",
+      "obligation": "rejectedOccupied",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "[\"component\", \"occupied-file\"]",
+          "reason": "Named example observed a different point",
+          "diffs": [
+            {
+              "path": ".unchanged",
+              "expected": "true",
+              "actual": "false"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N1b",
+      "title": "A command that writes before it rejects its arguments",
+      "obligation": "rejected",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "[]",
+          "reason": "Named example observed a different point",
+          "diffs": [
+            {
+              "path": ".paths",
+              "expected": "set[]",
+              "actual": "set[\".touched\"]"
+            },
+            {
+              "path": ".unchanged",
+              "expected": "true",
+              "actual": "false"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N2",
+      "title": "A workspace scaffold that writes the wrong package version",
+      "obligation": "workspaceScaffold",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "record \"applicationDomain\": false, \"kind\": \"component\" end record",
+          "reason": "Named example observed a different point",
+          "diffs": [
+            {
+              "path": ".version",
+              "expected": "\"0.1.0\"",
+              "actual": "\"0.2.0\""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N3",
+      "title": "A scaffold that writes a stray file next to the expected ones",
+      "obligation": "rawScaffold",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "record \"applicationDomain\": false, \"kind\": \"component\" end record",
+          "reason": "Named example observed a different point",
+          "diffs": [
+            {
+              "path": ".paths",
+              "expected": "set[\"adapters\", \"adapters/driven\", \"adapters/driving\", \"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\"]",
+              "actual": "set[\"adapters\", \"adapters/driven\", \"adapters/driving\", \"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"stray.txt\"]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N4",
+      "title": "A registration that lists the new workspace twice",
+      "obligation": "registration",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "four adds",
+          "reason": "Named example observed a different point",
+          "diffs": [
+            {
+              "path": ".applicationDomains",
+              "expected": "[false, false, false, true]",
+              "actual": "[false, false]"
+            },
+            {
+              "path": ".fourth",
+              "expected": "0",
+              "actual": "1"
+            },
+            {
+              "path": ".kinds",
+              "expected": "[\"composite-component\", \"component\", \"connector\", \"composite-connector\"]",
+              "actual": "[\"composite-component\", \"composite-component\"]"
+            },
+            {
+              "path": ".second",
+              "expected": "0",
+              "actual": "1"
+            },
+            {
+              "path": ".third",
+              "expected": "0",
+              "actual": "1"
+            },
+            {
+              "path": ".workspaces",
+              "expected": "[\"datavault/src/components/parent\", \"datavault/src/components/parent/src/internal/components/child\", \"datavault/src/components/parent/src/internal/connectors/wire\", \"datavault/src/components/parent/src/internal/connectors/nested\"]",
+              "actual": "[\"datavault/src/components/parent\", \"datavault/src/components/parent\"]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N5",
+      "title": "A tool that never terminates",
+      "obligation": "rawScaffold",
+      "assessment": "open",
+      "checks": [
+        {
+          "verdict": "execution-fault",
+          "basis": "none",
+          "case": null,
+          "reason": "Verifier execution failed",
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "id": "N6",
+      "title": "A tool that fails to start",
+      "obligation": "rawScaffold",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "record \"applicationDomain\": false, \"kind\": \"component\" end record",
+          "reason": "Named example observed a different point",
+          "diffs": [
+            {
+              "path": ".paths",
+              "expected": "set[\"adapters\", \"adapters/driven\", \"adapters/driving\", \"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\"]",
+              "actual": "set[]"
+            },
+            {
+              "path": ".status",
+              "expected": "0",
+              "actual": "1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N7",
+      "title": "A tool whose file is missing",
+      "obligation": "rawScaffold",
+      "assessment": "not-verified (plan refused: tracked source missing)",
+      "checks": []
+    }
+  ],
+  "list": {
+    "exit": 0,
+    "obligations": [
+      "rawScaffold",
+      "registration",
+      "rejected",
+      "rejectedOccupied",
+      "rejectedRegistration",
+      "wiring",
+      "workspaceScaffold"
+    ],
+    "launchesAfterList": 0,
+    "freshness": [
+      "not-run"
+    ],
+    "launchesAfterRun": 35
+  }
+}

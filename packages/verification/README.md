@@ -91,6 +91,26 @@ const verifier = examples({ observe, cases: [{ name: "literal argument", args: [
 
 An invocation can declare relative fixture directories and UTF-8 files and request `tree: "paths"` or `tree: "contents"` to observe the working tree before and after the command. Contents mode includes regular-file bytes as Base64; symlinks are recorded without following their targets. Observation limits are fixed per adapter instance and included in its settings. Normal nonzero exit statuses are observations; startup errors, signals, timeouts and exceeded limits cannot pass an example. The temporary directory is **not a security sandbox**: the command inherits the current environment and access of the running process. Use only trusted commands and declare their support inputs.
 
+### Observe a CLI from data
+
+`@archeonis/unvibe-verification/cli-session` is the declarative form: a binding is plain data and contains no functions, so a project needs no adapter code. A session states a fixture, one or more commands run in order in one fresh temporary workspace, and what to read back. Every expected value comes from the `.uv` claim.
+
+```ts
+import { cliSession } from "@archeonis/unvibe-verification/cli-session";
+
+const observe = cliSession({
+  id: "scaffold", version: "1", runtime: "node",
+  fixture: [{ json: "package.json", value: { workspaces: [] } }],            // dir, file, json, link, copy
+  steps: [{ args: ["add", { field: [0, "kind"] }, "unit",                   // literal, arg, field, workspace, spread, flag
+    { flag: "--application-domain", when: { field: [0, "applicationDomain"] }, equals: true }] }],
+  result: { record: { status: { exit: 0 }, paths: { tree: { under: "unit" } },
+    version: { json: { file: "unit/package.json", path: ["version"] } },
+    untouched: { unchanged: {} } } },                                         // exit, stdout, tree, unchanged, file, json, each
+});
+```
+
+`link` and `copy` take project paths and cannot leave the project. A selector that cannot be read is an inconclusive observation unless an `absent` value is given; start failures, signals, timeouts and exceeded limits are execution faults. The whole protocol is validated before anything runs, is part of the observer identity, and is not evaluated when verification state is listed. The temporary directory is not a sandbox.
+
 ## Artifact refinement
 
 Use `createUnvibe` to load a model, register a refinement and configure trusted Node builds, observation adapters and policies. Then attach `pinnedArtifact({ runtime, registration, request })` to a binding selecting the same claim and pinned source/export. The binding's state preserves runtime observations, receipts and coverage. `runtime.verify` and `verificationJSON` remain available to trusted programs that need the low-level result without the CLI state writer. Workers run trusted pinned code; they do not provide OS isolation.
