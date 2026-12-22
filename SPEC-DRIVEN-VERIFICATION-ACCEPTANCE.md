@@ -350,3 +350,7 @@ One binding, one specification and four implementation files (`shared/tool.mjs`,
 ### History and distribution hygiene
 
 `git log --all -- 'scripts/host-project-*'` is empty and `git ls-tree -r a4b097e` holds no `scripts/host-project-*`. The tracked `evidence/host-project-*` directories hold the HostProject specifications, bindings and the frozen coverage inventory sources (test sources of the old application), not tooling; they are not part of any published package (`files` of each package).
+
+### Baseline and closure reviews (approved)
+
+Baseline review 7f62d894 rejected the first candidate (`3660266`) and froze T06-F01..F09 (F07 and F09 satisfied). Repairs: F01 and F03 by `scripts/shared-paths-scenario.mjs`; F02 by `scripts/registry-consumer-check.mjs` and the record, which exposed that GitHub Packages drops `peerDependenciesMeta` (fixed by declaring no peer dependencies and releasing 0.14.1, 0.3.5 and 0.11.5 from `a4b097e`); F04 to F06 and F08 by the statements above. Closure-only review b20958bc closed F01 to F06 and F08 and approved Task 06 without adding findings. The reviewer had no shell; the author ran and confirmed the unchecked claims: `git log --all -- 'scripts/host-project-*'` empty, `f7f46ec` an ancestor of `73d4196`, the four runs concluded `success` with head `a4b097e`, `npm view` lists 0.14.1, 0.3.5 and 0.11.5, and the registry consumer check passed (20 s).
