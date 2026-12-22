@@ -194,7 +194,7 @@ test("T06-01: declared executable and driver helpers participate in persisted fr
   await rm(path); await symlink("alternate.mts",path);
   assert.deepEqual(await states(),["stale","stale","current"]);
   assert.deepEqual(await verdicts(),["refuted","refuted","passed"]);
-  const lock=join(root,"unvibe-verification.lock.json"), before=await readFile(lock);
+  const lock=join(root,"proof-obligations.lock"), before=await readFile(lock);
   await rm(path);
   await helper(`import {writeFileSync} from 'node:fs'; export const observe=(n)=>n;
     export const step=(n)=>{writeFileSync(${JSON.stringify(path)},${JSON.stringify(good)});return n+1n;};`);

@@ -119,7 +119,7 @@ end module`;
   assert.match(firstEvidence.evidence.digest,/^unvibe-verification-v2:/);
   assert.equal(decodePoint(firstEvidence.evidence.observations[0].concrete),1n);
   assert.match(firstEvidence.evidence.observations[0].receipt,/^unvibe-node-receipt-v1:/);
-  const unifiedLock=join(root,"unvibe-verification.lock.json"), unifiedBefore=await readFile(unifiedLock);
+  const unifiedLock=join(root,"proof-obligations.lock"), unifiedBefore=await readFile(unifiedLock);
   const stale=async(change:()=>void|Promise<void>,restore:()=>void|Promise<void>)=>{
     await change();
     try {

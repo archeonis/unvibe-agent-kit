@@ -29,7 +29,7 @@ The `.uv` claim is the source of the required behavior. An example supplies argu
 
 An agent assessment is a verifier run, not a separate review or approval step. The kernel applies the binding's acceptance policy directly to the recorded evidence. There is no `review` or `approve` command, approval record, or review flag in the new workflow.
 
-The catalog is derived in memory; no maintained or generated catalog file is required. The only persisted workflow state is `unvibe-verification.lock.json`. A stable obligation ID consists of the project-relative binding module, explicit binding key, and qualified claim ID. A verifier ID adds the local verifier key. The state stores the latest attempt, its evidence basis, and fingerprints for each obligation/verifier pair. The current plan determines which obligations exist. No entry means `not-run`; differing fingerprints mean `stale`. Removed bindings are not shown as current. Scoped and sampled results are never reported as universal proof.
+The catalog is derived in memory; no maintained or generated catalog file is required. The only persisted workflow state is `proof-obligations.lock`. A stable obligation ID consists of the project-relative binding module, explicit binding key, and qualified claim ID. A verifier ID adds the local verifier key. The state stores the latest attempt, its evidence basis, and fingerprints for each obligation/verifier pair. The current plan determines which obligations exist. No entry means `not-run`; differing fingerprints mean `stale`. Removed bindings are not shown as current. Scoped and sampled results are never reported as universal proof.
 
 ## Dependency order
 

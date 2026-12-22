@@ -83,7 +83,7 @@ test("judge assessment resolves a named rubric, validates citations and tracks m
   const {obligations:[binding]}=await plan();
   assert.doesNotMatch(JSON.stringify(binding.verifiers[0].verifier),/canary|not-evidence/);
   await executeVerificationPlan({plan});
-  const lock=join(root,"unvibe-verification.lock.json"), beforeDrift=await readFile(lock);
+  const lock=join(root,"proof-obligations.lock"), beforeDrift=await readFile(lock);
   const [stored]=await readVerificationState(await plan());
   assert.equal(stored.id,binding.verifiers[0].id);
   assert.equal(stored.obligationId,binding.id);

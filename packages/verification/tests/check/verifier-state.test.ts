@@ -33,7 +33,7 @@ async function fixture(t: TestContext) {
     if(key === "b" && removed) return {};
     return {[key]:refinement(specification(`../${key}.uv`).claim("Demo.Claim"),source(`../${key}.ts`,{kind:"executable",export:"run"}),{verifiers:{run:plugin(key)}})};
   }});
-  const path = join(root,"unvibe-verification.lock.json");
+  const path = join(root,"proof-obligations.lock");
   const view = async()=>readVerificationState(await plan());
   const run = (checkIds?:readonly string[])=>executeVerificationPlan({plan,checkIds});
   return {root,put,path,view,run,plan,effect:(run:typeof effect)=>{effect=run},version:()=>{version+="x"},setting:()=>{setting++},remove:()=>{removed=true}};

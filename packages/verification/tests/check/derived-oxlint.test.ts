@@ -166,7 +166,7 @@ test("FA-03: Oxlint cannot persist transient staging or launcher observations",a
   assert.equal((await executeVerificationPlan({plan:build}))[0].result?.verdict,"passed");
   await put("subject.ts","debugger;");
   assert.equal((await executeVerificationPlan({plan:build}))[0].result?.verdict,"refuted");
-  const lock=join(root,"unvibe-verification.lock.json"), before=await readFile(lock);
+  const lock=join(root,"proof-obligations.lock"), before=await readFile(lock);
   for(drift of ["source","launcher"]) {
     await assert.rejects(executeVerificationPlan({plan:build}),/changed during verification/);
     assert.deepEqual(await readFile(lock),before);
