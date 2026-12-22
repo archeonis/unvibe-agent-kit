@@ -275,3 +275,38 @@ test("T05-F09: a compiler outside the project is identified by its content, not 
   await writeFile(entry, `module.exports = require(${JSON.stringify(compiler)}); // same version, different code\n`);
   assert.equal(await state(), "stale", "the entry module changed while the version did not");
 });
+
+test("a call session stands in for a function argument and can report what the last call returned", async (t) => {
+  const check = "export const apply = (fn, value) => fn(value);\nexport const none = () => undefined;\nexport const boom = () => { throw new Error('x'); };\n";
+  const { p } = await acmeProject(t, "Acme.Outcome", { "tsconfig.json": tsconfig, "app/x.ts": "export {};\n" },
+    `  type Result(s: Spec): point product outcome: String, classes: Set(String), result: String end product = record outcome: "returned", classes: set["accepted"], result: "3" end record end type`, { "lib/check.mjs": check });
+  const observe = (steps: Parameters<typeof callSession>[0]["steps"], extra: Record<string, unknown> = { result: true }) =>
+    examples({ observe: callSession({ id: "r", version: "1", files: { declaration: "Acme.pieces" }, typescript: compiler, steps, ...extra }), cases: { domain: "Acme.specs" } });
+  assert.equal((await p.run("Acme.Result", observe([{ call: "apply", args: [{ stub: { returns: 3 } }, "v"] }]))).verdict, "passed", "a stub that returns a value");
+  assert.equal((await p.run("Acme.Result", observe([{ call: "apply", args: [{ stub: { echo: 0 } }, 3] }]))).verdict, "passed", "a stub that returns its argument");
+  assert.equal((await p.run("Acme.Result", observe([{ call: "apply", args: [{ stub: { returns: 4 } }, 3] }]))).verdict, "refuted", "a different result is refuted");
+  assert.equal((await p.run("Acme.Result", observe([{ call: "boom" }]))).verdict, "refuted", "a throw has no result");
+  assert.equal((await p.run("Acme.Result", observe([{ call: "none" }]))).verdict, "refuted", "returning nothing is an empty result, not 3");
+  for (const bad of [{ stub: {} }, { stub: { echo: -1 } }, { stub: { returns: 1, echo: 0 } }, { stub: { returns: () => 1 } }]) assert.throws(() => callSession({ id: "s", version: "1", files: { declaration: "x" }, steps: [{ call: "f", args: [bad as never] }] }), /stub|plain/u);
+  assert.throws(() => callSession({ id: "s", version: "1", files: { declaration: "x" }, steps: [{ call: "f" }], result: "yes" as never }), /result must/u);
+});
+
+test("calls of a named method are observed with the compiler's relation about their receiver, and a computed member name is unsupported", async (t) => {
+  const use = "const list: string[] = [];\nlist.push('a');\nconst queue = { push: (x: string) => x };\nqueue.push('b');\nconst seen = new Map<string, number>();\nseen.set('a', 1);\nlist['pop']();\n";
+  const row = `  type Row = product file: String, line: Int, name: String, array: Union(Bool, Null), anyReceiver: Union(Bool, Null) end product end type
+  type Calls(s: Spec): point List(Row) = [record file: "app/use.ts", line: 2, name: "push", array: true, anyReceiver: false end record,
+    record file: "app/use.ts", line: 4, name: "push", array: false, anyReceiver: false end record, record file: "app/use.ts", line: 7, name: "pop", array: true, anyReceiver: false end record] end type`;
+  const pieces = { "tsconfig.json": tsconfig, "app/use.ts": use, "app/types.ts": "export type Items = readonly unknown[];\n" };
+  const query = { memberCalls: { names: ["push", "pop"], relations: { array: { assignable: { from: { receiver: {} }, to: { declared: { file: "app/types.ts", name: "Items" } } } }, anyReceiver: { isAny: { receiver: {} } } } } } as const;
+  const observe = (options: Partial<TypeScriptFactsOptions>) => examples({ observe: typescriptFacts({ id: "m", version: "1", files: { declaration: "Acme.pieces" }, typescript: compiler, query, ...options } as TypeScriptFactsOptions), cases: { domain: "Acme.specs" } });
+  const { p } = await acmeProject(t, "Acme.Calls", pieces, row);
+  assert.equal((await p.run("Acme.Calls", observe({}))).verdict, "passed", "the receiver's type, not the method name, decides");
+  const wrong = await p.run("Acme.Calls", observe({ query: { memberCalls: { names: ["push", "pop"], relations: { array: { assignable: { from: { receiver: {} }, to: { declared: { file: "app/types.ts", name: "Nothing" } } } }, anyReceiver: { isAny: { receiver: {} } } } } } }));
+  assert.equal(wrong.verdict, "refuted", "a missing target type is a null fact, not false");
+  const computed = await acmeProject(t, "Acme.Calls", { ...pieces, "app/use.ts": `${use}const method = 'push';\nlist[method]('c');\n` }, row);
+  const open = await computed.p.run("Acme.Calls", observe({}));
+  assert.equal(open.verdict, "inconclusive");
+  assert.match(open.reason ?? "", /computed member name/u);
+  assert.throws(() => typescriptFacts({ id: "m", version: "1", files: { declaration: "x" }, query: { memberCalls: { names: [] } } }), /1 to 32/u);
+  assert.throws(() => typescriptFacts({ id: "m", version: "1", files: { declaration: "x" }, query: { memberCalls: { names: ["a"], relations: { line: { isAny: { receiver: {} } } } } } }), /reserved/u);
+});

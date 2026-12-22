@@ -23,13 +23,14 @@ import { OracleError } from "./specification/point-oracle.ts";
 type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };
 export type FilePath = string | Ref;
 export type Template = string;
-export type TypeSelector = Readonly<{ argProperty: { arg: number; property: string } } | { paramOf: { arg: number; property: string; index: number } } |
+/** `receiver` is the type of the expression that a member call is made on, as the compiler sees it. */
+export type TypeSelector = Readonly<{ receiver: Record<string, never> } | { argProperty: { arg: number; property: string } } | { paramOf: { arg: number; property: string; index: number } } |
   { declared: { file: Template; name: Template } }>;
 /** `assignable` is the compiler's own answer, `any` included; `isAny` reports whether a type is `any`, so a claim can state a policy about it. */
 export type Relation = Readonly<{ assignable: { from: TypeSelector; to: TypeSelector } } | { exists: TypeSelector } | { isAny: TypeSelector }>;
 export type ArgumentPath = Readonly<{ arg: number; property?: string }>;
 export type CalleeLocation = Readonly<{ module: Readonly<{ project: string } | { workspace: string }>; export: string }>;
-export type FactQuery = Readonly<{ statements: { file: FilePath } } | { exports: { file: FilePath } } | { forwards: { file: FilePath } } | { imports: { file: FilePath } } | { programFiles: Record<string, never> } |
+export type FactQuery = Readonly<{ memberCalls: { names: readonly string[]; relations?: Readonly<Record<string, Relation>> } } | { statements: { file: FilePath } } | { exports: { file: FilePath } } | { forwards: { file: FilePath } } | { imports: { file: FilePath } } | { programFiles: Record<string, never> } |
   { diagnostics: Record<string, never> } | { calls: { callee: CalleeLocation; fields?: Readonly<Record<string, ArgumentPath>>; relations?: Readonly<Record<string, Relation>> } } |
   { record: Readonly<Record<string, FactQuery>> }>;
 export type TypeScriptWorkspace = Readonly<{
@@ -78,7 +79,8 @@ function checkTypeSelector(value: unknown, what: string): void {
   if (!isObject(value) || Object.keys(value).length !== 1) throw new TypeError(`${what} must select one kind of type`);
   const [kind] = Object.keys(value);
   const inner = value[kind];
-  if (kind === "argProperty") { const item = only(inner, what, ["arg", "property"]); integer(item.arg, `${what}.arg`); text(item.property, `${what}.property`); }
+  if (kind === "receiver") only(inner, what, []);
+  else if (kind === "argProperty") { const item = only(inner, what, ["arg", "property"]); integer(item.arg, `${what}.arg`); text(item.property, `${what}.property`); }
   else if (kind === "paramOf") { const item = only(inner, what, ["arg", "property", "index"]); integer(item.arg, `${what}.arg`); text(item.property, `${what}.property`); integer(item.index, `${what}.index`); }
   else if (kind === "declared") { const item = only(inner, what, ["file", "name"]); text(item.file, `${what}.file`); text(item.name, `${what}.name`); }
   else throw new TypeError(`${what} is not a supported type selector`);
@@ -97,6 +99,16 @@ function checkQuery(value: unknown, what: string, depth = 0): void {
   switch (kind) {
     case "statements": case "exports": case "forwards": case "imports": pathOrRef(only(inner, what, ["file"]).file, `${what}.file`); return;
     case "programFiles": case "diagnostics": only(inner, what, []); return;
+    case "memberCalls": {
+      const item = only(inner, what, ["names"], ["relations"]);
+      if (!Array.isArray(item.names) || !item.names.length || item.names.length > 32) throw new TypeError(`${what}.names must list 1 to 32 method names`);
+      item.names.forEach((name, index) => text(name, `${what}.names[${index}]`));
+      for (const [name, relation] of Object.entries(item.relations ?? {})) {
+        if (name === "name" || name === "file" || name === "line") throw new TypeError(`${what}: ${name} is reserved`);
+        checkRelation(relation, `${what}.relations.${name}`);
+      }
+      return;
+    }
     case "calls": {
       const item = only(inner, what, ["callee"], ["fields", "relations"]);
       const callee = only(item.callee, `${what}.callee`, ["module", "export"]);
@@ -325,6 +337,7 @@ function declaredType(compiled: Compiled, staged: Staged, file: string, name: st
 }
 function selectType(compiled: Compiled, staged: Staged, call: any, selector: TypeSelector, fields: Readonly<Record<string, string | null>>) {
   const { ts, checker } = compiled;
+  if ("receiver" in selector) return ts.isPropertyAccessExpression(call.expression) || ts.isElementAccessExpression(call.expression) ? checker.getTypeAtLocation(call.expression.expression) : undefined;
   if ("argProperty" in selector) {
     const expression = propertyOf(compiled, call.arguments[selector.argProperty.arg], selector.argProperty.property);
     return expression ? checker.getTypeAtLocation(expression) : undefined;
@@ -371,13 +384,45 @@ function callFacts(compiled: Compiled, staged: Staged, query: Extract<FactQuery,
             values[name] = literalText(compiled, path.property === undefined ? argument : propertyOf(compiled, argument, path.property));
           }
           const facts: Record<string, Point> = Object.fromEntries(Object.entries(values));
-          for (const [name, relation] of Object.entries(query.relations ?? {})) {
-            if ("exists" in relation) { facts[name] = selectType(compiled, staged, node, relation.exists, values) !== undefined; continue; }
-            if ("isAny" in relation) { const type = selectType(compiled, staged, node, relation.isAny, values); facts[name] = type ? !!(type.flags & ts.TypeFlags.Any) : null; continue; }
-            const from = selectType(compiled, staged, node, relation.assignable.from, values), to = selectType(compiled, staged, node, relation.assignable.to, values);
-            facts[name] = !from || !to ? null : checker.isTypeAssignableTo(from, to);
-          }
+          Object.assign(facts, relationFacts(compiled, staged, node, query.relations ?? {}, values));
           rows.push({ file: describe(staged, source.fileName), line: lineOf(compiled, node), position: node.getStart(source), fields: facts });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  rows.sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : a.position - b.position);
+  return listPoint(rows.map(({ file, line, fields }) => recordPoint({ file, line, ...fields })));
+}
+
+function relationFacts(compiled: Compiled, staged: Staged, node: any, relations: Readonly<Record<string, Relation>>, values: Readonly<Record<string, string | null>>): Record<string, Point> {
+  const { ts, checker } = compiled, facts: Record<string, Point> = {};
+  for (const [name, relation] of Object.entries(relations)) {
+    if ("exists" in relation) { facts[name] = selectType(compiled, staged, node, relation.exists, values) !== undefined; continue; }
+    if ("isAny" in relation) { const type = selectType(compiled, staged, node, relation.isAny, values); facts[name] = type ? !!(type.flags & ts.TypeFlags.Any) : null; continue; }
+    const from = selectType(compiled, staged, node, relation.assignable.from, values), to = selectType(compiled, staged, node, relation.assignable.to, values);
+    facts[name] = !from || !to ? null : checker.isTypeAssignableTo(from, to);
+  }
+  return facts;
+}
+
+/** Every call of a named method on some receiver, with the compiler's relations about the receiver. A call whose method name cannot be read is unsupported. */
+function memberCallFacts(compiled: Compiled, staged: Staged, query: Extract<FactQuery, { memberCalls: unknown }>["memberCalls"]): Point {
+  const { ts } = compiled, names = new Set(query.names);
+  const rows: { file: string; line: bigint; position: number; fields: Record<string, Point> }[] = [];
+  for (const source of compiled.program.getSourceFiles()) {
+    if (!ownFile(staged, source.fileName)) continue;
+    const visit = (node: any): void => {
+      if (ts.isCallExpression(node)) {
+        const callee = node.expression;
+        if (ts.isElementAccessExpression(callee) && !ts.isStringLiteralLike(callee.argumentExpression)) {
+          throw new OracleError(`A call through a computed member name in ${describe(staged, source.fileName)} cannot be observed by name`);
+        }
+        const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression) ? callee.argumentExpression.text : undefined;
+        if (name !== undefined && names.has(name)) {
+          if (rows.length >= maxFacts) throw new OracleError("The project has too many observed calls");
+          rows.push({ file: describe(staged, source.fileName), line: lineOf(compiled, node), position: node.getStart(source), fields: { name, ...relationFacts(compiled, staged, node, query.relations ?? {}, {}) } });
         }
       }
       ts.forEachChild(node, visit);
@@ -434,6 +479,7 @@ function answer(compiled: Compiled, staged: Staged, query: FactQuery, args: read
     return setPoint(rows);
   }
   if ("calls" in query) return callFacts(compiled, staged, query.calls);
+  if ("memberCalls" in query) return memberCallFacts(compiled, staged, query.memberCalls);
   return recordPoint(Object.fromEntries(Object.entries(query.record).map(([name, inner]) => [name, answer(compiled, staged, inner, args)])));
 }
 
@@ -458,12 +504,15 @@ export function typescriptFacts(options: TypeScriptFactsOptions): PointObserver 
 
 // ---- A data-only call session on the tracked module -------------------------------------------------------------------------------------------
 
-export type CallArgument = Json | Readonly<{ workspace: string }> | Ref | Readonly<{ ref: string }> | Readonly<{ record: Readonly<Record<string, CallArgument>> }> | Readonly<{ list: readonly CallArgument[] }>;
+export type CallArgument = Json | Readonly<{ workspace: string }> | Ref | Readonly<{ ref: string }> | Readonly<{ record: Readonly<Record<string, CallArgument>> }> | Readonly<{ list: readonly CallArgument[] }>
+  | Readonly<{ stub: Readonly<{ returns: Json } | { echo: number }> }>;
 export type CallStep = Readonly<{ call: string | { ref: string; method: string }; args?: readonly CallArgument[]; as?: string }>;
 export type CallSessionOptions = TypeScriptWorkspace & Readonly<{
   id: string; version: string;
   /** Calls run in order on the exports of the tracked module; the last one decides the outcome. */
   steps: readonly CallStep[];
+  /** With `result`, the observation also holds `result`: the JSON text of what the last step returned (empty when it returned nothing). */
+  result?: boolean;
   /** A thrown message is classified by the first matching pattern, in order; no match is `unclassified`. */
   classes?: readonly Readonly<{ name: string; pattern: string }>[];
 }>;
@@ -478,17 +527,26 @@ function checkCallArgument(value: unknown, what: string, names: ReadonlySet<stri
     if (keys.length === 1 && keys[0] === "ref") { if (typeof value.ref !== "string" || !names.has(value.ref)) throw new TypeError(`${what} refers to an unknown result`); return; }
     if (keys.length === 1 && keys[0] === "record") { if (!isObject(value.record)) throw new TypeError(`${what}.record must be an object`); for (const [key, item] of Object.entries(value.record)) checkCallArgument(item, `${what}.${key}`, names, depth + 1); return; }
     if (keys.length === 1 && keys[0] === "list") { if (!Array.isArray(value.list)) throw new TypeError(`${what}.list must be a list`); value.list.forEach((item, index) => checkCallArgument(item, `${what}[${index}]`, names, depth + 1)); return; }
+    if (keys.length === 1 && keys[0] === "stub") {
+      const stub = value.stub;
+      if (!isObject(stub) || Object.keys(stub).length !== 1) throw new TypeError(`${what}.stub must state returns or echo`);
+      if ("returns" in stub) plainJson(stub.returns, `${what}.stub.returns`);
+      else if ("echo" in stub) { if (!Number.isSafeInteger(stub.echo) || (stub.echo as number) < 0 || (stub.echo as number) > 8) throw new TypeError(`${what}.stub.echo must be an argument index`); }
+      else throw new TypeError(`${what}.stub must state returns or echo`);
+      return;
+    }
     throw new TypeError(`${what} is not a supported argument`);
   }
   plainJson(value, what);
 }
-type Wire = { lit: unknown } | { ref: string } | { record: Record<string, Wire> } | { list: Wire[] };
+type Wire = { lit: unknown } | { stub: { returns: unknown } | { echo: number } } | { ref: string } | { record: Record<string, Wire> } | { list: Wire[] };
 /** Resolve everything that depends on the case in the parent, so that the child gets plain data and only result references remain. */
 function wireValue(value: unknown, args: readonly Point[], workspace: string): Wire {
   if (!isObject(value)) return Array.isArray(value) ? { list: value.map((item) => wireValue(item, args, workspace)) } : { lit: value };
   if ("workspace" in value) return { lit: join(workspace, ...fixtureParts(String(value.workspace))) };
   if ("arg" in value || "field" in value) return { lit: argumentText(refPoint(value as Ref, args)) };
   if ("ref" in value) return { ref: String(value.ref) };
+  if ("stub" in value) return { stub: value.stub as { returns: unknown } };
   if ("record" in value) return { record: Object.fromEntries(Object.entries(value.record as object).map(([key, item]) => [key, wireValue(item, args, workspace)])) };
   if ("list" in value) return { list: (value.list as unknown[]).map((item) => wireValue(item, args, workspace)) };
   return { lit: value };
@@ -505,9 +563,10 @@ const catastrophic = /\([^)]*[+*][^)]*\)[+*{]/u;
  * unloadable module or an exceeded deadline is never a verdict.
  */
 export function callSession(options: CallSessionOptions): PointObserver {
-  only(options, "A call session", ["id", "version", "files", "steps"], ["modules", "options", "include", "typescript", "inputs", "maxFiles", "maxBytes", "timeoutMs", "classes"]);
+  only(options, "A call session", ["id", "version", "files", "steps"], ["modules", "options", "include", "typescript", "inputs", "maxFiles", "maxBytes", "timeoutMs", "classes", "result"]);
   text(options.id, "id"); text(options.version, "version");
   checkWorkspace(options);
+  if (options.result !== undefined && typeof options.result !== "boolean") throw new TypeError("result must be true or false");
   if (!Array.isArray(options.steps) || !options.steps.length || options.steps.length > 16) throw new TypeError("A call session has 1 to 16 steps");
   const names = new Set<string>();
   for (const [index, step] of options.steps.entries()) {
@@ -526,7 +585,7 @@ export function callSession(options: CallSessionOptions): PointObserver {
   return {
     id: `unvibe-typescript-call/${options.id}`, version: `1:${options.version}`, target: "source", inputs: trackedInputs(options),
     settings: JSON.parse(JSON.stringify({ files: options.files, modules: options.modules ?? null, options: options.options ?? null, include: options.include ?? null,
-      compiler: compilerIdentity(options), maxFiles: options.maxFiles ?? null, maxBytes: options.maxBytes ?? null, timeoutMs: options.timeoutMs ?? null, steps: options.steps, classes: options.classes ?? [] })),
+      compiler: compilerIdentity(options), maxFiles: options.maxFiles ?? null, maxBytes: options.maxBytes ?? null, timeoutMs: options.timeoutMs ?? null, result: options.result ?? false, steps: options.steps, classes: options.classes ?? [] })),
     async observe(request, args) {
       if (request.subject?.kind !== "source" || request.subject.files.length !== 1) throw new OracleError("A call session needs exactly one tracked source module");
       const project = await realpath(request.projectRoot);
@@ -535,7 +594,7 @@ export function callSession(options: CallSessionOptions): PointObserver {
       const { staged, clean } = await stage(options, request, args);
       try {
         const steps = options.steps.map((step) => ({ call: step.call, as: step.as, args: (step.args ?? []).map((argument) => wireValue(argument, args, staged.workspace)) }));
-        let report: { outcome?: string; message?: string; actual?: string; setup?: string };
+        let report: { outcome?: string; message?: string; actual?: string; setup?: string; result?: string };
         try {
           const run = await invoke(process.execPath, [runnerPath], staged.workspace, options.timeoutMs ?? 15_000, 1024 * 1024, JSON.stringify({ file, steps }));
           const line = run.stdout.split("\n").filter(Boolean).at(-1);
@@ -546,10 +605,11 @@ export function callSession(options: CallSessionOptions): PointObserver {
           throw new OracleError("The call session did not finish within its limits", { cause: error });
         }
         if (report.setup !== undefined) throw new OracleError(report.setup);
-        if (report.outcome === "returned") return recordPoint({ outcome: "returned", classes: setPoint(["accepted"]) });
+        const extra = options.result ? { result: report.result ?? "" } : {};
+        if (report.outcome === "returned") return recordPoint({ outcome: "returned", classes: setPoint(["accepted"]), ...extra });
         const message = `${report.message ?? ""}\n${report.actual ?? ""}`.slice(0, 4000);
         const matched = classes.filter(({ expression }) => expression.test(message)).map(({ name }) => name);
-        return recordPoint({ outcome: "threw", classes: setPoint(matched.length ? matched : ["unclassified"]) });
+        return recordPoint({ outcome: "threw", classes: setPoint(matched.length ? matched : ["unclassified"]), ...(options.result ? { result: "" } : {}) });
       } finally { await clean(); }
     },
   };
