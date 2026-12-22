@@ -72,20 +72,33 @@ The same `npm run pack:codex` command also writes
 `packages/agents/dist/unvibe-chatgpt-0.11.3.zip`. Select that one ZIP in the
 ChatGPT plugin importer. It contains only the portable manifest, skills, and
 license. Do not select the Codex ZIP, which includes a local marketplace and
-standalone Codex agent profiles. ChatGPT ZIP import does not register those roles.
+standalone Codex agent profiles. ChatGPT ZIP import does not register those roles
+or connect an executable validator. In ChatGPT on the web, the imported skills
+can guide authoring and review, but cannot provide parser, linker, or test run
+evidence on their own. Run the tooling in a Codex workspace that has it installed,
+or provide the output from a local run as evidence. This ZIP does not connect to
+an MCP server.
 
-Installing the agent kit does not install project tooling. In the target project,
-with Node.js 26.15.0 or later and GitHub Packages configured as above, add the
-published packages that the project uses directly:
+### Project tooling
+
+Plugin installation does not install the CLI. Use the project's existing
+validation command if available. Otherwise, in the target project, with Node.js
+26.15.0 or later and GitHub Packages configured as above, install the CLI and
+run it from the project root:
+
+```sh
+npm install --save-dev --save-exact @archeonis/unvibe-cli@0.3.3
+npm exec -- unvibe validate --root .
+```
+
+The CLI brings in pinned language and verification packages. Declare them as
+direct dependencies too if the project imports their APIs itself:
 
 ```sh
 npm install --save-dev --save-exact @archeonis/unvibe-language@0.5.0
 npm install --save-dev --save-exact @archeonis/unvibe-verification@0.13.0
 ```
 
-Use `@archeonis/unvibe-cli` for `unvibe validate`, language for the parser/linker API, and check for
-specification-linked Node tests. Verification brings in its pinned language dependency;
-install language directly if the project invokes the validator or imports its API
-by name. See `compatibility.json` for the reference revisions.
+See `compatibility.json` for the reference revisions.
 
 [Repository and development instructions](https://github.com/archeonis/unvibe-agent-kit)
