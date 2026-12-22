@@ -2,6 +2,7 @@ import { CollectionPoint, compileDeclaration, describeValue, encodePoint, findAs
 import { bindNodeTest, type NodeTestBindingOptions } from "./bindings/node/node-test-binding.ts";
 import { decode, encode } from "./bindings/host-points.ts";
 import { withSelectedExecutable, type Executable } from "./bindings/selected-executable.ts";
+import { namedPoint } from "./specification/named-point.ts";
 import { OracleError, pointOracleFromSpecification, type PointOracle } from "./specification/point-oracle.ts";
 import { snapshotEvidenceData, type EvidenceValue, type Verifier, type VerifierRequest, type VerifierResult } from "./refinement/verifier-kernel.ts";
 import { observerIdentity, pipelineVersion, validateObserver, type PointObserver } from "./observation.ts";
@@ -26,18 +27,9 @@ const defaultMaxCases = 10_000;
 const maxDomainCases = 100_000;
 
 function domainPoints(request: VerifierRequest, domain: string): readonly Point[] {
-  const { claim } = request, spec = claim.model.specification;
-  try {
-    const formed = compileDeclaration(spec, selectDeclaration(spec, domain, claim.entry).target.id);
-    if (formed.kind !== "formed" || formed.annotationKind !== "point") throw new OracleError(`Case domain ${domain} needs an explicit point contract`);
-    const result = formed.verifyAnnotation([]);
-    if (result.kind !== "contract" || !result.satisfied || !(result.observation instanceof CollectionPoint) || result.observation.sort !== "Set") {
-      throw new OracleError(`Case domain ${domain} must evaluate to a set that satisfies its contract`);
-    }
-    return [...result.observation.items].sort((left, right) => { const a = pointKey(left), b = pointKey(right); return a < b ? -1 : a > b ? 1 : 0; });
-  } catch (error) {
-    throw error instanceof OracleError ? error : new OracleError(`Case domain ${domain} could not be evaluated`, { cause: error });
-  }
+  const observation = namedPoint(request, domain);
+  if (!(observation instanceof CollectionPoint) || observation.sort !== "Set") throw new OracleError(`Case domain ${domain} must evaluate to a set that satisfies its contract`);
+  return [...observation.items].sort((left, right) => { const a = pointKey(left), b = pointKey(right); return a < b ? -1 : a > b ? 1 : 0; });
 }
 
 function argumentsFor(item: Point, arity: number): readonly Point[] | undefined {

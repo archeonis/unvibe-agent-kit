@@ -33,7 +33,7 @@ export type OxlintWorkflowOptions = Readonly<{ executable: string }> & OxlintBin
   Readonly<{ mode: "rule-contract"; expected: readonly OxlintFixtureDiagnostic[] }>
 );
 
-const supportedVersion = "1.98.0";
+export const supportedVersion = "1.98.0";
 const rules = new Map([["no-debugger", "eslint(no-debugger)"], ["no-restricted-imports", "eslint(no-restricted-imports)"]]);
 const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const requireEvidence: (condition: unknown, message: string) => asserts condition = (condition, message) => {
@@ -50,7 +50,7 @@ function invoke(executable: string, cwd: string, args: string[], admitViolation 
   });
 }
 
-async function canonicalFile(root: string, path: unknown): Promise<string> {
+export async function canonicalFile(root: string, path: unknown): Promise<string> {
   requireEvidence(typeof path === "string" && path.length > 0 && !isAbsolute(path) && !/[\\\r\n\0]/.test(path),
     "Oxlint requires an explicit project-relative file path");
   const absolute = resolve(root, path);
@@ -60,6 +60,9 @@ async function canonicalFile(root: string, path: unknown): Promise<string> {
     name.split(sep).join("/") === path && (await stat(canonical)).isFile(), `Not a canonical project file: ${path}`);
   return canonical;
 }
+
+const canonicalJson = (value: unknown): string => JSON.stringify(value, (_key, item: unknown) => record(item)
+  ? Object.fromEntries(Object.keys(item).sort().map((name) => [name, item[name]])) : item);
 
 function severity(setting: unknown): unknown {
   return Array.isArray(setting) ? setting[0] : setting;
@@ -76,10 +79,10 @@ type LintDiagnostic = OxlintFixtureDiagnostic & Readonly<{message:string}>;
 type Verification = Readonly<{ status: "passed" | "violation"; evidence: Readonly<Record<string, unknown> & {diagnostics:readonly LintDiagnostic[]}> }>;
 
 /** Use a caller-selected executable already installed by the target project. Anything unconfirmed throws. */
-function oxlintVerifier(executable: string, beforeInvoke?:()=>Promise<void>): (options: unknown, context: Readonly<{ projectRoot: string; isolated?:boolean }>) => Promise<Verification> {
+export function oxlintVerifier(executable: string, beforeInvoke?:()=>Promise<void>): (options: unknown, context: Readonly<{ projectRoot: string; isolated?:boolean }>) => Promise<Verification> {
   if (typeof executable !== "string" || !isAbsolute(executable)) throw new TypeError("Supply the absolute path to the project's Oxlint executable");
   return async (options, { projectRoot, isolated }) => {
-    requireEvidence(record(options) && Object.keys(options).every((key) => ["config", "rule", "rules", "files", "project"].includes(key)) &&
+    requireEvidence(record(options) && Object.keys(options).every((key) => ["config", "rule", "rules", "files", "project", "ruleOptions"].includes(key)) &&
       typeof options.config === "string" && Array.isArray(options.files) && options.files.length > 0 &&
       (options.project === undefined || options.project === true), "Oxlint requires a config, a nonempty file list and valid options");
     const project = options.project === true;
@@ -147,6 +150,14 @@ function oxlintVerifier(executable: string, beforeInvoke?:()=>Promise<void>): (o
       requireEvidence(Array.isArray(configured) ? Array.isArray(setting) && setting.length === 2 &&
         JSON.stringify(setting[1]) === JSON.stringify(configured[1]) : setting === "deny", "Oxlint did not confirm the expected rule options");
     }
+    // Exact effective options of a generated configuration: a rule given no options has none, and a rule given options has exactly those.
+    const stated = options.ruleOptions;
+    requireEvidence(stated === undefined || (project && record(stated) && Object.keys(stated).every((key) => keys.includes(key))), "Rule options need project mode and selected rules");
+    if (record(stated)) for (const [key, setting] of effective) {
+      const expectedOption = stated[key];
+      requireEvidence(expectedOption === undefined ? !Array.isArray(setting) || setting.length === 1
+        : Array.isArray(setting) && setting.length === 2 && canonicalJson(setting[1]) === canonicalJson(expectedOption), `Oxlint did not confirm the effective options of ${key}`);
+    }
     const byCode = new Map(keys.map((key) => [project ? diagnosticCode(key) : rules.get(key), key]));
     const paths = files.map((path) => `./${path}`);
     const listed = (await launch([...lintArgs, "--debug=files", "--", ...paths])).stdout
@@ -171,23 +182,26 @@ function oxlintVerifier(executable: string, beforeInvoke?:()=>Promise<void>): (o
   };
 }
 
+/** The selected executable's resolved path, mode and content digest, or null when it is not an available regular file. */
+export async function launcherOf(executable: string) {
+  try {
+    const path = await realpath(executable);
+    const info = await stat(path);
+    if (!info.isFile()) return null;
+    const hash = createHash("sha256");
+    for await (const chunk of createReadStream(path)) hash.update(chunk);
+    return { path, mode: info.mode & 0o777, digest: hash.digest("hex") };
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
+    throw error;
+  }
+}
+
 /** Run only lint rules derived from the selected .uv claim on its bound files. */
 export function oxlint({executable}:Readonly<{executable:string}>):Verifier {
   if (!isAbsolute(executable)) throw new TypeError("Supply the absolute path to the project's Oxlint executable");
   const adapter = Object.freeze({id:"unvibe-oxlint",version:`3:${supportedVersion}`});
-  async function launcher() {
-      try {
-        const path=await realpath(executable);
-        const info=await stat(path);
-        if (!info.isFile()) return null;
-        const hash=createHash("sha256");
-        for await (const chunk of createReadStream(path)) hash.update(chunk);
-        return {path,mode:info.mode & 0o777,digest:hash.digest("hex")};
-      } catch (error) {
-        if (["ENOENT","ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
-        throw error;
-      }
-  }
+  const launcher = () => launcherOf(executable);
   const digest=(bytes:Buffer)=>createHash("sha256").update(bytes).digest("hex");
   return {
     descriptor:{...adapter,settings:{executable},inputs:[],capabilities:[{target:"source",bases:["static"]}]},
