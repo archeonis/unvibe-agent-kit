@@ -133,7 +133,7 @@ Every fixture is built in `.uv` from a small description. Two claims share each 
 | Criterion | Evidence |
 | --- | --- |
 | Representative positive and each recorded negative class distinguished with concrete observations | 12 HostProject obligations accepted on the unmodified checker: attachment (8 cases: accepted, same child, absent provided contract, absent required contract, wrong value type, incompatible contracts, connect mismatch, misplaced attachment), unit (8: accepted, incomplete facade, shadowed facade, boundary value, three misplaced-source classes, internal to facade), binding (4: correct, wrong side, copied, missing name), edge (7: accepted internal, cycle, sibling private layer, sibling boundary, descendant to ancestor facade, driven to driving, boundary to internal), application/domain opt-in (3: sound, missing directories, domain uses application; U02). Each facts claim reports the compiler's own observation of the same fixture |
-| Negative controls | record N1..N19: the checker's same-child test, assignability, a precomputed acceptance, the shadow test, the boundary-value test, the layer rule, the wrong-side test, the cycle check, the descendant rule, the private-layer rule and the test-file rule are each removed in the copy and the owning claim is refuted at the case named in the record; N12 changes the `attach` signature and the compile-error claim (no checker involved) is refuted; N13 and N14 break a fixture constructor and the facts claims are refuted; N15 to N17 remove the compiler, its API and the checker's export; N18 and N19 remove the domain-to-application rule and the opt-in directory requirement |
+| Negative controls | record N1..N34 (N20 to N34 in the table below): the checker's same-child test, assignability, a precomputed acceptance, the shadow test, the boundary-value test, the layer rule, the wrong-side test, the cycle check, the descendant rule, the private-layer rule and the test-file rule are each removed in the copy and the owning claim is refuted at the case named in the record; N12 changes the `attach` signature and the compile-error claim (no checker involved) is refuted; N13 and N14 break a fixture constructor and the facts claims are refuted; N15 to N17 remove the compiler, its API and the checker's export; N18 and N19 remove the domain-to-application rule and the opt-in directory requirement |
 | G-C5 (same child) | every child exposes both contracts, so with N1 the only thing left to reject the case is the same-child check: `expected "same-child"`, `actual "accepted"` |
 | G-C3 (compile-time negative) | `AttachmentErrors`: the compiler reports code 2322 at the attach call exactly when the value does not fit what `connect` accepts; observed with no checker (N12) |
 | G-C4 (observations were the checker's own output) | verdicts come from `callSession` against `.uv`-derived expectations; facts come from the compiler |
@@ -141,9 +141,33 @@ Every fixture is built in `.uv` from a small description. Two claims share each 
 | A second TypeScript project with different identifiers shows that the observation code has no CBD semantics | `typescript.test.ts` (`acme`, `wire`, `slot`, `give`, `@acme/wire`); the source of `typescript.ts` names no architecture term (checked by the boundary script allowing no tool names and by review) |
 | No precomputed accepted label replaces an observation | N3 (precomputed acceptance) is refuted |
 
+### Baseline review (rejected)
+
+Review c8c02a49 froze T05-F01..F15. Repairs, mapped to the findings:
+
+| ID | Repair | Closing evidence |
+| --- | --- | --- |
+| F01 | U01, U04 (cycle, private layer, descendant to facade, library to and from layers) and U05 (all 16 ordered layer pairs) are observed; U02 observed for the unit rules. U03, U07, U08, C02 boundary content for 8 shapes, the nested-target part of U04, the generated `--application-domain` path of U02 and G-Q4 are recorded as open in the inventory with an author proposal | inventory rows; record controls `edgeVerdict` and `unitVerdict` |
+| F02 | Row-by-row status in the inventory (C06 to C10, U01 to U05, U07, U08). Separate classes for hidden boundary file, test file in source and `.js` in source; missing metadata, composite adapters and wrong child kind added | inventory; `cbd-ts.uv` unit and binding cases |
+| F03 | Mutants N20 to N34 each remove one check: absent required and provided contract, misplaced attachment, wrong value type, incompatible contracts, connect mismatch, incomplete facade, copied and missing-name binding, driven to driving, boundary to internal, layer to library, composite adapters, wrong child kind, missing metadata | record `negatives`: each is refuted at the case of its class |
+| F04 | Every expected class is a predicate over the described attributes in `.uv` (`attachmentClass`, `unitClass`, `bindingClass`, `layerAllows`); the 16 layer pairs are generated, not listed; a multi-fault unit case exists (shadowed facade with a boundary value). The classes trace to the inventory rows named in each table above. Author decision: this is the independent oracle; the first-failure order is stated in `.uv`, and the observation is the set of all matching classes | `cbd-ts.uv`; test T05-F05 |
+| F05 | `classes` is the set of every matching pattern | test T05-F05/F12 |
+| F06 | Own files are decided by location, not by a name prefix | test T05-F06 |
+| F07 | `assignable` is the compiler's raw answer; `isAny` is a separate fact | test T05-F13 |
+| F08 | `typeOnly` is tested for inline `type` specifiers, `import type = require`, `export {}` and local and re-exporting type exports under both `verbatimModuleSyntax` settings | test T05-F08 |
+| F09 | Compiler identity hashes `package.json` and `lib/typescript.js`; a project compiler is tracked | test T05-F09; N17 replaces the entry module by a stub |
+| F10 | Callee modules and linked module directories are tracked; `callSession` settings carry the limits | test T05-F10/F11 |
+| F11 | Module specifiers are package names; `include` and a supplied `tsconfig.json` cannot leave the workspace; the callee path must resolve inside its root | test T05-F10/F11 |
+| F12 | `callSession` runs in a child process per observation, with a deadline, its own process group, a fresh module graph and a pattern restriction | test T05-F05/F12 |
+| F13 | Second-fixture tests for `declared`, `exists`, `isAny`, a workspace callee, `include` and every argument form | test T05-F13 |
+| F14 | A reference to the tracked export other than a direct call is inconclusive | test T05-F14 |
+| F15 | The record separates the five verdict claims, which observe the checker, from the seven facts claims, which observe the compiler on the same fixtures; the worktree digest covers all checker sources | script `host-project-ts-cases-demo.mjs`, record `note` and `verdictClaims` |
+
+`host-project-ts-cases-demo.mjs --only N20,N21` or `--only none` runs part of the controls and never writes the record. The accepted obligations alone run in about one minute and each negative in about twelve seconds.
+
 ### Open items (not silently dropped)
 
-- **Inventory rows U03, U07, U08 are not observed.** U03 (symlinks inside a unit) cannot be written as a file map; U07 (project selection errors) and U08 (`registerCbdTest` with a string root) use other entries. U01, U02, U04 (cross-unit private layer, descendant to ancestor facade) and U05 (same-unit direction) are observed. Part of U04 (library to owned source, nested target outside its parent's subtree) is not observed either. Each needs either another fixture family or a user decision that it is out of scope.
-- **C02** boundary content for all 8 raw shapes and **G-Q4** (receiver-type mutation semantic observation) remain open: the TypeScript facts adapter can observe a receiver's type, but no mutation claim is written for it here.
-- `callSession` runs the implementation in the verifying process without isolation. TypeScript 7 has no program API, so fixtures must be checked with a 5.4 to 6.x compiler that the project supplies.
+- **U03, U07, U08, C02 (boundary content for 8 shapes), the nested-target part of U04, the `--application-domain` path of U02, C07 (deferral of a broken child) and the return value of `attach`** have no observation. U07 and C07 fit a further call-session family over `selectWorkspaceProject`; U03 needs a symlink, which a file map cannot express; U08 has no accept or reject outcome. They need a user decision (Task 07 or out of scope) and stay open until then.
+- **G-Q4** (receiver-type mutation) stays open: the facts adapter can observe a receiver's type, but no mutation claim is written for it.
+- TypeScript 7 has no program API, so fixtures need a 5.4 to 6.x compiler that the project supplies.
 - Fixture constructors live in the project's own `.uv`; no shared constructor library is shipped.
