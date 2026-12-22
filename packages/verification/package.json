@@ -12,6 +12,7 @@
     "./archunit": { "types": "./dist/archunit.d.ts", "import": "./dist/archunit.js" },
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./oxlint": { "types": "./dist/oxlint.d.ts", "import": "./dist/oxlint.js" },
+    "./oxlint-policy": { "types": "./dist/oxlint-policy.d.ts", "import": "./dist/oxlint-policy.js" },
     "./model": { "types": "./dist/model.d.ts", "import": "./dist/model.js" },
     "./property": { "types": "./dist/property.d.ts", "import": "./dist/property.js" },
     "./examples": { "types": "./dist/examples.d.ts", "import": "./dist/examples.js" },

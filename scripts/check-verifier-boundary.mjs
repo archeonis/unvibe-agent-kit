@@ -9,7 +9,7 @@ const tools=new Map([
   ["fast-check",new Set(["bindings/fast-check-runtime.js","model.js","property/property.js","property/verifier.js"])],
   ["archunit",new Set(["archunit.js"])],
   ["@earendil-works/pi-coding-agent",new Set(["pi-judge.js"])],
-  ["oxlint",new Set(["bindings/oxlint.js"])],
+  ["oxlint",new Set(["bindings/oxlint.js","oxlint-policy.js"])],
 ]);
 
 export function auditVerifierDistribution(directory, read=(file)=>readFileSync(resolve(directory,file),"utf8"), entries=roots, files) {
