@@ -78,17 +78,18 @@ export async function snapshot(root:string, contents:boolean, maxEntries:number,
  * Run one command without a shell, in its own process group where the platform has one. On timeout, overflow or normal exit the whole group
  * is killed, so a descendant that outlives the command cannot keep writing into the workspace.
  */
-export function invoke(file:string,args:readonly string[],cwd:string,timeout:number,maxBuffer:number):Promise<CliStep> {
+export function invoke(file:string,args:readonly string[],cwd:string,timeout:number,maxBuffer:number,input?:string):Promise<CliStep> {
   return new Promise((accept,reject)=>{
     const group=process.platform !== "win32";
-    const child=spawn(file,args,{cwd,shell:false,windowsHide:true,detached:group,stdio:["ignore","pipe","pipe"]});
+    const child=spawn(file,args,{cwd,shell:false,windowsHide:true,detached:group,stdio:[input === undefined ? "ignore" : "pipe","pipe","pipe"]});
+    if (input !== undefined) { child.stdin!.on("error",()=>{}); child.stdin!.end(input); }
     const chunks:{out:Buffer[];err:Buffer[]}={out:[],err:[]};
     let size=0;
     let failure:Error | undefined;
     const kill=()=>{ try { if (group && child.pid !== undefined) process.kill(-child.pid,"SIGKILL"); else child.kill("SIGKILL"); } catch { /* already gone */ } };
     const fail=(message:string,cause?:unknown)=>{ failure ??= new Error(message,{cause}); kill(); };
     const timer=setTimeout(()=>fail("CLI did not exit normally: timeout"),timeout);
-    for (const [stream,list] of [[child.stdout,chunks.out],[child.stderr,chunks.err]] as const) {
+    for (const [stream,list] of [[child.stdout!,chunks.out],[child.stderr!,chunks.err]] as const) {
       stream.on("data",(chunk:Buffer)=>{ size+=chunk.length; if (size > maxBuffer) fail("CLI did not exit normally: output limit"); else list.push(chunk); });
     }
     child.on("error",(error)=>{ clearTimeout(timer); reject(new Error("CLI did not exit normally",{cause:error})); });

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification } from "@archeonis/unvibe-verification";
 import { examples } from "@archeonis/unvibe-verification/examples";
+import { recordPoint } from "@archeonis/unvibe-language";
 import { callSession, typescriptFacts, type TypeScriptFactsOptions } from "@archeonis/unvibe-verification/typescript";
 import { project, type Layout } from "./support/pipeline-project.ts";
 
@@ -106,7 +108,7 @@ test("a call session runs the tracked module's exports, classifies what is throw
   const p = await project(t, layout, { files });
   const outcome = async (steps: Parameters<typeof callSession>[0]["steps"], classes?: { name: string; pattern: string }[]) => {
     const claim = "Acme.Outcome";
-    const text = spec.replace("end module", `type Outcome(s: Spec): point product outcome: String, class: String end product = record outcome: "returned", class: "accepted" end record end type\nend module`);
+    const text = spec.replace("end module", `type Outcome(s: Spec): point product outcome: String, classes: Set(String) end product = record outcome: "returned", classes: set["accepted"] end record end type\nend module`);
     await p.edit(text);
     return p.run(claim, examples({ observe: session(steps, classes), cases: { domain: "Acme.specs" } }));
   };
@@ -140,4 +142,136 @@ test("listing launches nothing and identity covers the protocol and the compiler
   await writeFile(join(p.root, "lib/index.ts"), `${library["lib/index.ts"]}// edited\n`);
   assert.equal(await state(base(calls, { inputs: ["lib/index.ts"] })), "stale", "a tracked input edited");
   void buildVerificationPlan; void refinement; void runVerifier; void source; void specification;
+});
+
+// ---- Closure tests for the baseline findings ----
+
+const recordPointFor = (slot: string) => recordPoint({ slot, give: "x", param: "y", extra: "" });
+const acmeProject = async (t: Parameters<typeof project>[0], claim: string, pieces: Record<string, string>, extraSpec: string, extraFiles: Record<string, string> = {}) => {
+  const body = Object.entries(pieces).map(([path, text]) => `    "${path}" -> "${text.replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll('"', '\\"')}"`).join(",\n");
+  const text = `module Acme
+  type Spec = product slot: String end product end type
+  type pieces(s: Spec): point Map(String, String) = map\n${body}\n  end map end type
+  type specs: point Set(Spec) = set[record slot: "left" end record] end type
+${extraSpec}
+end module`;
+  const p = await project(t, { script: "lib/check.mjs", code: "", spec: text }, { files: { ...files, ...extraFiles } });
+  return { p, text };
+};
+const tsconfig = '{"compilerOptions":{"module":"NodeNext","moduleResolution":"NodeNext","strict":true,"noEmit":true,"types":[]},"include":["app/**/*.ts"]}';
+const verbatim = '{"compilerOptions":{"module":"NodeNext","moduleResolution":"NodeNext","strict":true,"noEmit":true,"types":[],"verbatimModuleSyntax":true},"include":["app/**/*.ts"]}';
+
+test("T05-F08: type-only statements follow the stated definition under both module settings", async (t) => {
+  const source = "import type { A } from './a.js';\nimport { type B } from './a.js';\nimport { type C, D } from './a.js';\nexport {};\nexport type { A };\nexport { type B };\nimport type E = require('./a.js');\nexport const v = 1;\n";
+  const claim = (typeOnly: string) => `  type Row = product line: Int, kind: String, typeOnly: Bool end product end type
+  type Shape(s: Spec): point List(Row) = [${typeOnly}] end type`;
+  const kinds = ["ImportDeclaration", "ImportDeclaration", "ImportDeclaration", "ExportDeclaration", "ExportDeclaration", "ExportDeclaration", "ImportEqualsDeclaration", "VariableStatement"];
+  const rows = (flags: boolean[]) => flags.map((flag, index) => `record line: ${index + 1}, kind: "${kinds[index]}", typeOnly: ${flag} end record`).join(", ");
+  const query = base({ statements: { file: "app/use.ts" } });
+  // Inline `type` specifiers are type-only without verbatimModuleSyntax and retained as imports with it; `export {}` is a module marker and never a value.
+  for (const [config, flags] of [[tsconfig, [true, true, false, true, true, true, true, false]], [verbatim, [true, false, false, true, true, true, true, false]]] as const) {
+    const { p } = await acmeProject(t, "Acme.Shape", { "tsconfig.json": config, "app/use.ts": source, "app/a.ts": "export type A = string;\nexport type B = string;\nexport type C = string;\nexport const D = 1;\nexport type E = string;\n" }, claim(rows([...flags])));
+    const result = await p.run("Acme.Shape", examples({ observe: typescriptFacts({ ...query, files: { declaration: "Acme.pieces" } }), cases: { domain: "Acme.specs" } }));
+    assert.equal(result.verdict, "passed", `${config === verbatim ? "verbatimModuleSyntax" : "default"}: ${JSON.stringify(result.detail).slice(0, 600)}`);
+  }
+});
+
+test("T05-F13: declared types, existence, a workspace callee, include, and every call-session argument form", async (t) => {
+  const own = "export function pair<T>(left: { tag: string; take: (x: T) => number }, right: { give: NoInfer<T> }): number { return left.take(right.give); }\n";
+  const use = "import { pair } from './own.js';\nexport const n = pair({ tag: 'one', take: (x: string) => 0 }, { give: 'abc' });\n";
+  const rowOf = (fields: string) => `  type R = product ${fields} end product end type`;
+  const { p } = await acmeProject(t, "Acme.Own", { "tsconfig.json": tsconfig, "app/own.ts": own, "app/use.ts": use, "app/types.ts": "export type Id = string;\nexport type N = number;\n" },
+    `${rowOf("file: String, line: Int, tag: Union(String, Null), idExists: Bool, nopeExists: Bool, idFits: Union(Bool, Null), nFits: Union(Bool, Null), idAny: Union(Bool, Null)")}
+  type Own(s: Spec): point List(R) = [record file: "app/use.ts", line: 2, tag: "one", idExists: true, nopeExists: false, idFits: true, nFits: false, idAny: false end record] end type
+  type Program(s: Spec): point Set(String) = set["app/use.ts"] end type`);
+  const relation = { callee: { module: { workspace: "app/own.ts" }, export: "pair" }, fields: { tag: { arg: 0, property: "tag" } }, relations: {
+    idExists: { exists: { declared: { file: "app/types.ts", name: "Id" } } }, nopeExists: { exists: { declared: { file: "app/types.ts", name: "Nope" } } },
+    idFits: { assignable: { from: { declared: { file: "app/types.ts", name: "Id" } }, to: { paramOf: { arg: 0, property: "take", index: 0 } } } },
+    nFits: { assignable: { from: { declared: { file: "app/types.ts", name: "N" } }, to: { paramOf: { arg: 0, property: "take", index: 0 } } } },
+    idAny: { isAny: { declared: { file: "app/types.ts", name: "Id" } } } } } as const;
+  const observe = (options: TypeScriptFactsOptions) => examples({ observe: typescriptFacts({ ...options, files: { declaration: "Acme.pieces" }, typescript: compiler }), cases: { domain: "Acme.specs" } });
+  const first = await p.run("Acme.Own", observe({ ...base({ calls: relation }) }));
+  assert.equal(first.verdict, "passed", `a callee written in the staged project: ${first.reason} ${JSON.stringify(first.detail).slice(0, 2500)}`);
+  const wrong = await p.run("Acme.Own", observe({ ...base({ calls: { ...relation, relations: { ...relation.relations, nFits: { assignable: { from: { declared: { file: "app/types.ts", name: "Id" } }, to: { paramOf: { arg: 0, property: "take", index: 0 } } } } } } }) }));
+  assert.equal(wrong.verdict, "refuted", "the compiler says a string is assignable where the specification says it is not");
+  assert.equal((await p.run("Acme.Program", observe({ ...base({ programFiles: {} }), include: ["app/use.ts"] }))).verdict, "refuted", "include also pulls in what the file imports");
+});
+
+test("T05-F14: a reference to the tracked export other than a direct call is unsupported, never an empty answer", async (t) => {
+  const { p } = await acmeProject(t, "Acme.Own", { "tsconfig.json": tsconfig, "app/use.ts": "import { wire } from '@acme/wire';\nconst alias = wire;\nexport const n = alias({ slot: 'a', take: (x: string) => 0 }, { slot: 'b', give: 'c' });\n" },
+    `  type Own(s: Spec): point List(Int) = [] end type`);
+  const result = await p.run("Acme.Own", examples({ observe: typescriptFacts(base(calls, { files: { declaration: "Acme.pieces" } })), cases: { domain: "Acme.specs" } }));
+  assert.equal(result.verdict, "inconclusive");
+  assert.match(result.reason ?? "", /direct call/u);
+});
+
+test("T05-F06: a staged file whose name starts with external is observed like any other", async (t) => {
+  const { p } = await acmeProject(t, "Acme.Own", { "tsconfig.json": '{"compilerOptions":{"module":"NodeNext","moduleResolution":"NodeNext","strict":true,"noEmit":true,"types":[]},"include":["external/**/*.ts"]}',
+    "external/use.ts": "import { wire } from '@acme/wire';\nexport const n = wire({ slot: 'a', take: (x: string) => 0 }, { slot: 'b', give: 'c' });\n" },
+    `  type Own(s: Spec): point List(product file: String, line: Int, slot: Union(String, Null), fits: Union(Bool, Null) end product) = [record file: "external/use.ts", line: 2, slot: "a", fits: true end record] end type`);
+  assert.equal((await p.run("Acme.Own", examples({ observe: typescriptFacts(base(calls, { files: { declaration: "Acme.pieces" } })), cases: { domain: "Acme.specs" } }))).verdict, "passed");
+});
+
+test("T05-F05/F12: a call session reports every matching class, runs in a child with a deadline and leaves no state behind", async (t) => {
+  const check = "let count = 0;\nexport const echo = (...values) => { throw new Error('echo:' + JSON.stringify(values)); };\nexport const both = () => { throw new Error('alpha beta'); };\nexport const spin = () => { for (;;) { /* never returns */ } };\nexport const quit = () => { process.exit(0); };\nexport const state = () => { count += 1; if (count > 1) throw new Error('state leaked'); };\nexport const make = () => ({ run: (value) => { throw new Error('ran:' + value); } });\n";
+  const { p } = await acmeProject(t, "Acme.Outcome", { "tsconfig.json": tsconfig, "app/x.ts": "export {};\n" },
+    `  type Outcome(s: Spec): point product outcome: String, classes: Set(String) end product = record outcome: "returned", classes: set["accepted"] end record end type`, { "lib/check.mjs": check });
+  const run = (steps: Parameters<typeof callSession>[0]["steps"], classes: { name: string; pattern: string }[] = [], extra: Record<string, unknown> = {}) =>
+    p.run("Acme.Outcome", examples({ observe: callSession({ id: "s", version: "1", files: { declaration: "Acme.pieces" }, typescript: compiler, steps, classes, ...extra }), cases: { domain: "Acme.specs" } }));
+  const classOf = async (steps: Parameters<typeof callSession>[0]["steps"], classes: { name: string; pattern: string }[]) => { const r = await run(steps, classes); return JSON.stringify(r.detail ?? r.reason); };
+  assert.match(await classOf([{ call: "both" }], [{ name: "a", pattern: "alpha" }, { name: "b", pattern: "beta" }, { name: "c", pattern: "gamma" }]), /\\"string\\",\\"a\\"\],\[\\"string\\",\\"b\\"\]/u, "every matching class, not the first");
+  // Every argument form reaches the call.
+  const forms = await classOf([{ call: "echo", args: [{ field: [0, "slot"] }, { workspace: "tsconfig.json" }, { record: { n: 1, flag: true } }, { list: ["x", null] }, "lit", 7] }],
+    [{ name: "all", pattern: 'echo:\\[.*"left".*tsconfig\\.json.*\\{"n":1,"flag":true\\}.*\\["x",null\\].*"lit",7\\]' }]);
+  assert.match(forms, /\\"string\\",\\"all\\"\]/u);
+  assert.match(await classOf([{ call: "make", as: "thing" }, { call: { ref: "thing", method: "run" }, args: [{ ref: "thing" }, "v"] }], [{ name: "ref-method", pattern: "ran:\\[object Object\\]" }]), /ref-method/u);
+  // Bounded execution: a call that never returns, one that ends the process, and state that would leak between observations.
+  const hung = await run([{ call: "spin" }], [], { timeoutMs: 500 });
+  assert.equal(hung.verdict, "inconclusive");
+  assert.match(hung.reason ?? "", /limits/u);
+  assert.equal((await run([{ call: "quit" }])).verdict, "inconclusive");
+  assert.equal((await p.run("Acme.Outcome", examples({ observe: callSession({ id: "s2", version: "1", files: { declaration: "Acme.pieces" }, typescript: compiler, steps: [{ call: "state" }] }),
+    cases: [{ name: "one", args: [recordPointFor("left")] }, { name: "two", args: [recordPointFor("left")] }] }))).verdict, "passed", "each observation is a fresh process");
+  assert.throws(() => callSession({ id: "s", version: "1", files: { declaration: "x" }, steps: [{ call: "f" }], classes: [{ name: "n", pattern: "(a+)+" }] }), /nested quantifiers/u);
+});
+
+test("T05-F10/F11: linked modules and the callee are tracked, and a staging or module name cannot reach outside", async (t) => {
+  const p = await project(t, layout, { files: { ...files, "lib/other.ts": "export {};\n" } });
+  const verifier = (options: TypeScriptFactsOptions) => examples({ observe: typescriptFacts(options), cases: { domain: "Acme.specs" } });
+  const state = async (options: TypeScriptFactsOptions) => (await readVerificationState(await p.plan("Acme.Calls", verifier(options))))[0].freshness;
+  await executeVerificationPlan({ plan: () => p.plan("Acme.Calls", verifier(base(calls))) });
+  assert.equal(await state(base(calls)), "current");
+  await writeFile(join(p.root, "lib/other.ts"), "export const changed = 1;\n");
+  assert.equal(await state(base(calls)), "stale", "a file of a linked module directory");
+  await writeFile(join(p.root, "lib/other.ts"), "export {};\n");
+  assert.equal(await state(base(calls)), "current");
+  for (const bad of ["../escape", "a/../b", "Bad Name", "@scope", "x/y/z", ""]) assert.throws(() => typescriptFacts(base(calls, { modules: { [bad]: "lib" } })), /Invalid module specifier/u, bad);
+  for (const bad of ["../x/**", "/abs/*", "a//b"]) assert.throws(() => typescriptFacts(base(calls, { include: [bad] })), /Invalid include pattern/u, bad);
+  const escape = await project(t, layout, { files });
+  const reaching = (config: string) => escape.p === undefined ? undefined : undefined;
+  void reaching;
+  const outside = await project(t, { ...layout, spec: spec.replace('"tsconfig.json" -> "{\\"compilerOptions\\"', '"tsconfig.json" -> "{\\"extends\\":\\"../outside.json\\",\\"compilerOptions\\"') }, { files });
+  const extended = await outside.run("Acme.Calls", verifier(base(calls)));
+  assert.equal(extended.verdict, "inconclusive");
+  assert.match(extended.reason ?? "", /reaches outside/u);
+  const include = await project(t, { ...layout, spec: spec.replace('\\"include\\":[\\"app/**/*.ts\\"]', '\\"include\\":[\\"../**/*.ts\\"]') }, { files });
+  assert.match((await include.run("Acme.Calls", verifier(base(calls)))).reason ?? "", /reaches outside/u);
+  const callee = await project(t, layout, { files });
+  assert.throws(() => typescriptFacts(base({ calls: { callee: { module: { project: "lib/../../x.ts" }, export: "wire" } } })), /Invalid fixture path/u);
+});
+
+test("T05-F09: a compiler outside the project is identified by its content, not only its version", async (t) => {
+  const stub = await mkdtemp(join(tmpdir(), "uv-compiler-"));
+  t.after(() => rm(stub, { recursive: true, force: true }));
+  await mkdir(join(stub, "lib"));
+  await writeFile(join(stub, "package.json"), '{"name":"typescript","version":"5.9.9","main":"lib/typescript.js"}');
+  const entry = join(stub, "lib/typescript.js");
+  await writeFile(entry, `module.exports = require(${JSON.stringify(compiler)});\n`);
+  const p = await project(t, layout, { files });
+  const verifier = (options: TypeScriptFactsOptions) => examples({ observe: typescriptFacts(options), cases: { domain: "Acme.specs" } });
+  const state = async () => (await readVerificationState(await p.plan("Acme.Calls", verifier(base(calls, { typescript: stub })))))[0].freshness;
+  await executeVerificationPlan({ plan: () => p.plan("Acme.Calls", verifier(base(calls, { typescript: stub }))) });
+  assert.equal(await state(), "current");
+  await writeFile(entry, `module.exports = require(${JSON.stringify(compiler)}); // same version, different code\n`);
+  assert.equal(await state(), "stale", "the entry module changed while the version did not");
 });

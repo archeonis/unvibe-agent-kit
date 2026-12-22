@@ -1,14 +1,14 @@
 // @ts-nocheck -- The compiler is an optional peer that the project selects at run time; this module drives its API without a type dependency on it.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { MapPoint, RecordPoint, listPoint, mapPoint, recordPoint, setPoint, type Point } from "@archeonis/unvibe-language";
 import { argumentText, checkRef, integer, isObject, only, refPoint, scalar, scalarPoint, text, type Ref, type Scalar } from "./case-template.ts";
-import { fixtureParts } from "./cli-workspace.ts";
+import { fixtureParts, invoke } from "./cli-workspace.ts";
 import type { PointObserver } from "./observation.ts";
 import type { VerifierRequest } from "./refinement/verifier-kernel.ts";
 import { namedPoint } from "./specification/named-point.ts";
@@ -25,7 +25,8 @@ export type FilePath = string | Ref;
 export type Template = string;
 export type TypeSelector = Readonly<{ argProperty: { arg: number; property: string } } | { paramOf: { arg: number; property: string; index: number } } |
   { declared: { file: Template; name: Template } }>;
-export type Relation = Readonly<{ assignable: { from: TypeSelector; to: TypeSelector } } | { exists: TypeSelector }>;
+/** `assignable` is the compiler's own answer, `any` included; `isAny` reports whether a type is `any`, so a claim can state a policy about it. */
+export type Relation = Readonly<{ assignable: { from: TypeSelector; to: TypeSelector } } | { exists: TypeSelector } | { isAny: TypeSelector }>;
 export type ArgumentPath = Readonly<{ arg: number; property?: string }>;
 export type CalleeLocation = Readonly<{ module: Readonly<{ project: string } | { workspace: string }>; export: string }>;
 export type FactQuery = Readonly<{ statements: { file: FilePath } } | { exports: { file: FilePath } } | { forwards: { file: FilePath } } | { imports: { file: FilePath } } | { programFiles: Record<string, never> } |
@@ -48,6 +49,8 @@ export type TypeScriptWorkspace = Readonly<{
   inputs?: readonly string[];
   maxFiles?: number;
   maxBytes?: number;
+  /** Deadline of one observation in milliseconds (default 15000, at most 300000). */
+  timeoutMs?: number;
 }>;
 export type TypeScriptFactsOptions = TypeScriptWorkspace & Readonly<{ id: string; version: string; query: FactQuery }>;
 
@@ -84,6 +87,7 @@ function checkRelation(value: unknown, what: string): void {
   if (!isObject(value) || Object.keys(value).length !== 1) throw new TypeError(`${what} must state one relation`);
   if ("assignable" in value) { const item = only(value.assignable, what, ["from", "to"]); checkTypeSelector(item.from, `${what}.from`); checkTypeSelector(item.to, `${what}.to`); }
   else if ("exists" in value) checkTypeSelector(value.exists, `${what}.exists`);
+  else if ("isAny" in value) checkTypeSelector(value.isAny, `${what}.isAny`);
   else throw new TypeError(`${what} is not a supported relation`);
 }
 function checkQuery(value: unknown, what: string, depth = 0): void {
@@ -118,9 +122,15 @@ function checkQuery(value: unknown, what: string, depth = 0): void {
 function checkWorkspace(options: TypeScriptWorkspace): void {
   if (isObject(options.files) && "declaration" in options.files) text(only(options.files, "files", ["declaration"]).declaration, "files.declaration");
   else checkRef(options.files, "files");
-  for (const [name, file] of Object.entries(options.modules ?? {})) { text(name, "module specifier"); fixtureParts(file); }
+  for (const [name, file] of Object.entries(options.modules ?? {})) {
+    if (!/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u.test(name)) throw new TypeError(`Invalid module specifier: ${name}`);
+    fixtureParts(file);
+  }
   if (options.options !== undefined) plainJson(options.options, "options");
-  for (const pattern of options.include ?? []) text(pattern, "include pattern");
+  for (const pattern of options.include ?? []) {
+    if (typeof pattern !== "string" || !pattern || isAbsolute(pattern) || pattern.split("/").some((part) => part === ".." || part === "") || /[\\\0-\x1f]/u.test(pattern)) throw new TypeError(`Invalid include pattern: ${String(pattern)}`);
+  }
+  if (options.timeoutMs !== undefined && (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 300_000)) throw new TypeError("Invalid timeoutMs");
   if (options.typescript !== undefined) text(options.typescript, "typescript");
   for (const input of options.inputs ?? []) text(input, "input");
 }
@@ -138,16 +148,35 @@ function loadCompiler(options: TypeScriptWorkspace, projectRoot: string): Loaded
   if (typeof ts.createProgram({ rootNames: [], options: {} }).getTypeChecker().isTypeAssignableTo !== "function") throw new OracleError(`TypeScript ${version} cannot decide assignability`);
   return { ts, version };
 }
-function compilerIdentity(options: TypeScriptWorkspace): Json {
-  if (!isAbsolute(options.typescript ?? "")) return options.typescript ?? "node_modules/typescript";
+const compilerHashes = new Map<string, string>();
+/** Digest of the compiler package's manifest and entry module, cached by size and modification time. */
+function compilerDigest(root: string): string | null {
   try {
-    const manifest = readFileSync(join(options.typescript!, "package.json"));
-    return { version: (JSON.parse(manifest.toString("utf8")) as { version?: string }).version ?? null, sha256: createHash("sha256").update(manifest).digest("hex") };
+    const hash = createHash("sha256");
+    for (const name of ["package.json", "lib/typescript.js"]) {
+      const path = join(root, name), info = statSync(path), key = `${path}:${info.size}:${info.mtimeMs}`;
+      if (!compilerHashes.has(key)) compilerHashes.set(key, createHash("sha256").update(readFileSync(path)).digest("hex"));
+      hash.update(`${name}:${compilerHashes.get(key)};`);
+    }
+    return hash.digest("hex");
   } catch { return null; }
 }
-function trackedInputs(options: TypeScriptWorkspace): readonly string[] | undefined {
+function compilerIdentity(options: TypeScriptWorkspace): Json {
+  const directory = options.typescript ?? "node_modules/typescript";
+  // An absolute compiler lies outside the project and cannot be tracked, so its content is part of the identity; a project one is tracked as well.
+  return isAbsolute(directory) ? { digest: compilerDigest(directory) } : { directory };
+}
+function queryModules(query: FactQuery): readonly string[] {
+  if ("calls" in query) { const module = query.calls.callee.module as { project?: string; workspace?: string }; return module.project !== undefined ? [module.project] : []; }
+  if ("record" in query) return Object.values(query.record).flatMap(queryModules);
+  return [];
+}
+const sourceGlob = "**/*.{ts,mts,cts,js,mjs,cjs,json}";
+/** The tracked inputs of a TypeScript observation: the compiler, every linked module directory, the callee modules and what the binding lists. */
+function trackedInputs(options: TypeScriptWorkspace, extra: readonly string[] = []): readonly string[] | undefined {
   const compiler = options.typescript ?? "node_modules/typescript";
-  const list = [...(options.inputs ?? []), ...(isAbsolute(compiler) ? [] : [`${compiler}/package.json`])];
+  const list = [...(options.inputs ?? []), ...extra, ...Object.values(options.modules ?? {}).map((directory) => `${directory}/${sourceGlob}`),
+    ...(isAbsolute(compiler) ? [] : [`${compiler}/package.json`, `${compiler}/lib/typescript.js`])];
   return list.length ? [...new Set(list)] : undefined;
 }
 
@@ -176,6 +205,15 @@ async function stage(options: TypeScriptWorkspace, request: VerifierRequest, arg
       files.add(parts.join("/"));
     }
     let tsconfig = "tsconfig.json";
+    if (files.has(tsconfig)) {
+      // A supplied configuration may not reach outside the staged workspace.
+      const supplied = fileMap.get("tsconfig.json");
+      let parsedConfig: unknown;
+      try { parsedConfig = JSON.parse(String(supplied)); } catch { throw new OracleError("The supplied tsconfig.json is not plain JSON"); }
+      const reaches = (value: unknown, key = ""): boolean => typeof value === "string" ? (key === "extends" || /^(?:include|files|exclude|typeRoots|paths|rootDirs|baseUrl|outDir|rootDir)$/u.test(key) || key === "") && (isAbsolute(value) || value.split("/").includes(".."))
+        : Array.isArray(value) ? value.some((item) => reaches(item, key)) : isObject(value) ? Object.entries(value).some(([name, item]) => name === "extends" ? true : reaches(item, /^(?:include|files|exclude|typeRoots|paths|rootDirs|baseUrl|outDir|rootDir)$/u.test(key) ? key : name)) : false;
+      if (reaches(parsedConfig)) throw new OracleError("The supplied tsconfig.json reaches outside the staged workspace");
+    }
     if (!files.has(tsconfig)) {
       const config = { compilerOptions: { ...defaultOptions, ...(options.options ?? {}) },
         include: options.include ?? ["**/*.ts", "**/*.mts", "**/*.cts"], exclude: ["**/node_modules"] };
@@ -204,6 +242,12 @@ function program(loaded: Loaded, staged: Staged) {
 }
 type Compiled = ReturnType<typeof program>;
 
+/** True for a file of the staged project, whatever its name. Project and external files never count as staged. */
+function ownFile(staged: Staged, file: string): boolean {
+  let canonical = file;
+  try { canonical = realpathSync(file); } catch { /* keep the given path */ }
+  return within(staged.workspace, canonical) && !canonical.split(sep).includes("node_modules");
+}
 function describe(staged: Staged, file: string): string {
   let canonical = file;
   try { canonical = realpathSync(file); } catch { /* keep the given path */ }
@@ -265,7 +309,10 @@ function calleeFile(staged: Staged, callee: CalleeLocation): string {
   const module = callee.module as { project?: string; workspace?: string };
   const base = module.project !== undefined ? staged.project : staged.workspace;
   const path = join(base, ...fixtureParts((module.project ?? module.workspace)!));
-  try { return realpathSync(path); } catch { throw new OracleError(`The module of the tracked export does not exist: ${module.project ?? module.workspace}`); }
+  let canonical: string;
+  try { canonical = realpathSync(path); } catch { throw new OracleError(`The module of the tracked export does not exist: ${module.project ?? module.workspace}`); }
+  if (!within(base, canonical)) throw new OracleError(`The module of the tracked export resolves outside its root: ${module.project ?? module.workspace}`);
+  return canonical;
 }
 
 function declaredType(compiled: Compiled, staged: Staged, file: string, name: string) {
@@ -299,8 +346,20 @@ function callFacts(compiled: Compiled, staged: Staged, query: Extract<FactQuery,
   const target = calleeFile(staged, query.callee);
   const rows: { file: string; line: bigint; position: number; fields: Record<string, Point> }[] = [];
   for (const source of compiled.program.getSourceFiles()) {
-    if (describe(staged, source.fileName).startsWith("external") || describe(staged, source.fileName).startsWith("project:")) continue;
+    if (!ownFile(staged, source.fileName)) continue;
     const visit = (node: any): void => {
+      if (ts.isIdentifier(node) && node.text === query.callee.export) {
+        const symbol = checker.getSymbolAtLocation(node);
+        const origin = symbol && originOf(compiled, symbol);
+        if (origin && origin.declarations?.some((declaration: any) => { try { return realpathSync(declaration.getSourceFile().fileName) === target; } catch { return false; } })) {
+          const parent = node.parent, grand = parent?.parent;
+          const declaring = origin.declarations.some((declaration: any) => declaration.name === node);
+          const direct = declaring || (ts.isCallExpression(parent) && parent.expression === node) ||
+            (ts.isPropertyAccessExpression(parent) && parent.name === node && ts.isCallExpression(grand) && grand.expression === parent) ||
+            ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent);
+          if (!direct) throw new OracleError(`${query.callee.export} is referenced other than by a direct call in ${describe(staged, source.fileName)}; calls through it cannot be observed`);
+        }
+      }
       if (ts.isCallExpression(node)) {
         const symbol = checker.getSymbolAtLocation(node.expression);
         const origin = symbol && originOf(compiled, symbol);
@@ -314,8 +373,9 @@ function callFacts(compiled: Compiled, staged: Staged, query: Extract<FactQuery,
           const facts: Record<string, Point> = Object.fromEntries(Object.entries(values));
           for (const [name, relation] of Object.entries(query.relations ?? {})) {
             if ("exists" in relation) { facts[name] = selectType(compiled, staged, node, relation.exists, values) !== undefined; continue; }
+            if ("isAny" in relation) { const type = selectType(compiled, staged, node, relation.isAny, values); facts[name] = type ? !!(type.flags & ts.TypeFlags.Any) : null; continue; }
             const from = selectType(compiled, staged, node, relation.assignable.from, values), to = selectType(compiled, staged, node, relation.assignable.to, values);
-            facts[name] = !from || !to ? null : !(from.flags & ts.TypeFlags.Any) && !(to.flags & ts.TypeFlags.Any) && checker.isTypeAssignableTo(from, to);
+            facts[name] = !from || !to ? null : checker.isTypeAssignableTo(from, to);
           }
           rows.push({ file: describe(staged, source.fileName), line: lineOf(compiled, node), position: node.getStart(source), fields: facts });
         }
@@ -363,11 +423,11 @@ function answer(compiled: Compiled, staged: Staged, query: FactQuery, args: read
     return listPoint(rows.map(({ target, typeOnly }) => recordPoint({ target, typeOnly })));
   }
   if ("programFiles" in query) {
-    return setPoint(compiled.program.getSourceFiles().map((file) => describe(staged, file.fileName)).filter((name) => name !== "external" && !name.startsWith("project:")));
+    return setPoint(compiled.program.getSourceFiles().filter((file) => ownFile(staged, file.fileName)).map((file) => describe(staged, file.fileName)));
   }
   if ("diagnostics" in query) {
     // Only the files of the staged project are judged; diagnostics inside packages that the project links to are theirs.
-    const own = (file: any) => !file || describe(staged, file.fileName) !== "external" && !describe(staged, file.fileName).startsWith("project:");
+    const own = (file: any) => !file || ownFile(staged, file.fileName);
     const rows = ts.getPreEmitDiagnostics(compiled.program).filter((diagnostic) => own(diagnostic.file)).map((diagnostic) => recordPoint({ file: diagnostic.file ? describe(staged, diagnostic.file.fileName) : "",
       line: diagnostic.file && diagnostic.start !== undefined ? BigInt(diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start).line + 1) : 0n, code: BigInt(diagnostic.code) }));
     if (rows.length > maxFacts) throw new OracleError("The project has too many diagnostics");
@@ -384,7 +444,7 @@ export function typescriptFacts(options: TypeScriptFactsOptions): PointObserver 
   checkWorkspace(options);
   checkQuery(options.query, "query");
   return {
-    id: `unvibe-typescript-facts/${options.id}`, version: `1:${options.version}`, target: "source", inputs: trackedInputs(options),
+    id: `unvibe-typescript-facts/${options.id}`, version: `1:${options.version}`, target: "source", inputs: trackedInputs(options, queryModules(options.query)),
     settings: JSON.parse(JSON.stringify({ files: options.files, modules: options.modules ?? null, options: options.options ?? null, include: options.include ?? null,
       compiler: compilerIdentity(options), maxFiles: options.maxFiles ?? null, maxBytes: options.maxBytes ?? null, query: options.query })),
     async observe(request, args) {
@@ -422,22 +482,30 @@ function checkCallArgument(value: unknown, what: string, names: ReadonlySet<stri
   }
   plainJson(value, what);
 }
-function hostValue(value: unknown, args: readonly Point[], results: ReadonlyMap<string, unknown>, workspace: string): unknown {
-  if (!isObject(value)) return Array.isArray(value) ? value.map((item) => hostValue(item, args, results, workspace)) : value;
-  if ("workspace" in value) return join(workspace, ...fixtureParts(String(value.workspace)));
-  if ("arg" in value || "field" in value) return argumentText(refPoint(value as Ref, args));
-  if ("ref" in value) return results.get(String(value.ref));
-  if ("record" in value) return Object.fromEntries(Object.entries(value.record as object).map(([key, item]) => [key, hostValue(item, args, results, workspace)]));
-  if ("list" in value) return (value.list as unknown[]).map((item) => hostValue(item, args, results, workspace));
-  return value;
+type Wire = { lit: unknown } | { ref: string } | { record: Record<string, Wire> } | { list: Wire[] };
+/** Resolve everything that depends on the case in the parent, so that the child gets plain data and only result references remain. */
+function wireValue(value: unknown, args: readonly Point[], workspace: string): Wire {
+  if (!isObject(value)) return Array.isArray(value) ? { list: value.map((item) => wireValue(item, args, workspace)) } : { lit: value };
+  if ("workspace" in value) return { lit: join(workspace, ...fixtureParts(String(value.workspace))) };
+  if ("arg" in value || "field" in value) return { lit: argumentText(refPoint(value as Ref, args)) };
+  if ("ref" in value) return { ref: String(value.ref) };
+  if ("record" in value) return { record: Object.fromEntries(Object.entries(value.record as object).map(([key, item]) => [key, wireValue(item, args, workspace)])) };
+  if ("list" in value) return { list: (value.list as unknown[]).map((item) => wireValue(item, args, workspace)) };
+  return { lit: value };
 }
+const runnerPath = fileURLToPath(new URL(import.meta.url.endsWith(".ts") ? "./typescript-call-runner.ts" : "./typescript-call-runner.js", import.meta.url));
+const catastrophic = /\([^)]*[+*][^)]*\)[+*{]/u;
 
 /**
- * Call the tracked module's exports in the verifying process, in a staged workspace, and observe `{ outcome, class }`. This runs the project's code
- * without isolation, so use it only for trusted subjects. The observation is what the implementation did; whether that was right is the claim's.
+ * Call the tracked module's exports in a child process of the verifier, in order, with a deadline, in a staged workspace, and observe
+ * `{ outcome, classes }`: `outcome` is `returned` or `threw`, and `classes` is the set of the names of every pattern that matches what was
+ * thrown (its message and, for an assertion error, its `actual`), `{unclassified}` when none does and `{accepted}` when nothing was thrown.
+ * Each observation has a fresh process, so no module state survives it, and the child is killed with its process group at the deadline. The
+ * child runs the project's code with the verifier's access and environment: use it only for trusted subjects. A missing export or method, an
+ * unloadable module or an exceeded deadline is never a verdict.
  */
 export function callSession(options: CallSessionOptions): PointObserver {
-  only(options, "A call session", ["id", "version", "files", "steps"], ["modules", "options", "include", "typescript", "inputs", "maxFiles", "maxBytes", "classes"]);
+  only(options, "A call session", ["id", "version", "files", "steps"], ["modules", "options", "include", "typescript", "inputs", "maxFiles", "maxBytes", "timeoutMs", "classes"]);
   text(options.id, "id"); text(options.version, "version");
   checkWorkspace(options);
   if (!Array.isArray(options.steps) || !options.steps.length || options.steps.length > 16) throw new TypeError("A call session has 1 to 16 steps");
@@ -452,13 +520,13 @@ export function callSession(options: CallSessionOptions): PointObserver {
   }
   const classes = (options.classes ?? []).map(({ name, pattern }, index) => {
     text(name, `classes[${index}].name`);
-    if (typeof pattern !== "string" || !pattern || pattern.length > 200) throw new TypeError(`classes[${index}].pattern must be a short pattern`);
+    if (typeof pattern !== "string" || !pattern || pattern.length > 200 || catastrophic.test(pattern)) throw new TypeError(`classes[${index}].pattern must be a short pattern without nested quantifiers`);
     return { name, expression: new RegExp(pattern, "u") };
   });
   return {
     id: `unvibe-typescript-call/${options.id}`, version: `1:${options.version}`, target: "source", inputs: trackedInputs(options),
     settings: JSON.parse(JSON.stringify({ files: options.files, modules: options.modules ?? null, options: options.options ?? null, include: options.include ?? null,
-      compiler: compilerIdentity(options), steps: options.steps, classes: options.classes ?? [] })),
+      compiler: compilerIdentity(options), maxFiles: options.maxFiles ?? null, maxBytes: options.maxBytes ?? null, timeoutMs: options.timeoutMs ?? null, steps: options.steps, classes: options.classes ?? [] })),
     async observe(request, args) {
       if (request.subject?.kind !== "source" || request.subject.files.length !== 1) throw new OracleError("A call session needs exactly one tracked source module");
       const project = await realpath(request.projectRoot);
@@ -466,34 +534,22 @@ export function callSession(options: CallSessionOptions): PointObserver {
       if (!within(project, file)) throw new OracleError("The tracked module is outside the project");
       const { staged, clean } = await stage(options, request, args);
       try {
-        const module = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
-        const results = new Map<string, unknown>();
-        let outcome = "returned", message = "";
+        const steps = options.steps.map((step) => ({ call: step.call, as: step.as, args: (step.args ?? []).map((argument) => wireValue(argument, args, staged.workspace)) }));
+        let report: { outcome?: string; message?: string; actual?: string; setup?: string };
         try {
-          for (const step of options.steps) {
-            const values = (step.args ?? []).map((argument) => hostValue(argument, args, results, staged.workspace));
-            let result: unknown;
-            if (typeof step.call === "string") {
-              const target = module[step.call];
-              if (typeof target !== "function") throw new OracleError(`The tracked module does not export a function ${step.call}`);
-              result = await Reflect.apply(target, undefined, values);
-            } else {
-              const holder = results.get(step.call.ref) as Record<string, unknown> | null | undefined;
-              const target = holder?.[step.call.method];
-              if (typeof target !== "function") throw new OracleError(`${step.call.ref} has no method ${step.call.method}`);
-              result = await Reflect.apply(target, holder, values);
-            }
-            if (step.as) results.set(step.as, result);
-          }
+          const run = await invoke(process.execPath, [runnerPath], staged.workspace, options.timeoutMs ?? 15_000, 1024 * 1024, JSON.stringify({ file, steps }));
+          const line = run.stdout.split("\n").filter(Boolean).at(-1);
+          if (run.status !== 0 || !line) throw new OracleError("The call session did not report a result");
+          report = JSON.parse(line) as typeof report;
         } catch (error) {
           if (error instanceof OracleError) throw error;
-          outcome = "threw";
-          // An assertion failure carries its findings in `actual`; classify the message together with them.
-          const found = isObject(error) && "actual" in error ? JSON.stringify(error.actual) : "";
-          message = `${error instanceof Error ? error.message : String(error)}\n${found ?? ""}`.slice(0, 4000);
+          throw new OracleError("The call session did not finish within its limits", { cause: error });
         }
-        const matched = outcome === "returned" ? "accepted" : classes.find(({ expression }) => expression.test(message))?.name ?? "unclassified";
-        return recordPoint({ outcome, class: matched });
+        if (report.setup !== undefined) throw new OracleError(report.setup);
+        if (report.outcome === "returned") return recordPoint({ outcome: "returned", classes: setPoint(["accepted"]) });
+        const message = `${report.message ?? ""}\n${report.actual ?? ""}`.slice(0, 4000);
+        const matched = classes.filter(({ expression }) => expression.test(message)).map(({ name }) => name);
+        return recordPoint({ outcome: "threw", classes: setPoint(matched.length ? matched : ["unclassified"]) });
       } finally { await clean(); }
     },
   };
