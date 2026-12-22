@@ -1,8 +1,8 @@
-import { CollectionPoint, compileDeclaration, describeValue, encodePoint, findAstDeclaration, isPoint, pointKey, pointsEqual, selectDeclaration, type Point } from "@archeonis/unvibe-language";
+import { compileDeclaration, describeValue, encodePoint, findAstDeclaration, isPoint, pointsEqual, selectDeclaration, type Point } from "@archeonis/unvibe-language";
 import { bindNodeTest, type NodeTestBindingOptions } from "./bindings/node/node-test-binding.ts";
 import { decode, encode } from "./bindings/host-points.ts";
 import { withSelectedExecutable, type Executable } from "./bindings/selected-executable.ts";
-import { namedPoint } from "./specification/named-point.ts";
+import { argumentsFor, caseLimit, defaultMaxCases, domainPoints } from "./specification/case-domain.ts";
 import { OracleError, pointOracleFromSpecification, type PointOracle } from "./specification/point-oracle.ts";
 import { snapshotEvidenceData, type EvidenceValue, type Verifier, type VerifierRequest, type VerifierResult } from "./refinement/verifier-kernel.ts";
 import { observerIdentity, pipelineVersion, validateObserver, type PointObserver } from "./observation.ts";
@@ -22,30 +22,12 @@ export type ExampleOptions = Readonly<{ numbers?: boolean; inputs?: readonly str
 export type CaseDomain = Readonly<{ domain: string; regressions?: readonly ExampleCase[]; maxCases?: number }>;
 export type NamedExamples = ExampleOptions & Readonly<{ cases: readonly ExampleCase[] | CaseDomain; observe?: PointObserver }>;
 
-const defaultMaxCases = 10_000;
-// The evaluator itself stops at 100000 collection elements; a larger cap could never be reached.
-const maxDomainCases = 100_000;
-
-function domainPoints(request: VerifierRequest, domain: string): readonly Point[] {
-  const observation = namedPoint(request, domain);
-  if (!(observation instanceof CollectionPoint) || observation.sort !== "Set") throw new OracleError(`Case domain ${domain} must evaluate to a set that satisfies its contract`);
-  return [...observation.items].sort((left, right) => { const a = pointKey(left), b = pointKey(right); return a < b ? -1 : a > b ? 1 : 0; });
-}
-
-function argumentsFor(item: Point, arity: number): readonly Point[] | undefined {
-  if (arity === 1) return [item];
-  return item instanceof CollectionPoint && item.sort === "List" && item.items.length === arity ? item.items : undefined;
-}
-
 type PreparedCase = Readonly<{ name: string; args: readonly Point[]; authored: Point | undefined; point: Point; provenance: "specification-derived" | "hand-authored"; detail: { case: string; args: string[] } }>;
 
 function namedExamples({cases,observe:observer,numbers=false,inputs=[]}:NamedExamples):Verifier {
   const names = new Set<string>();
   const domain = Array.isArray(cases) ? undefined : (cases as CaseDomain);
-  const maxCases = domain?.maxCases ?? defaultMaxCases;
-  if (domain && (typeof domain.domain !== "string" || !domain.domain.trim() || !Number.isSafeInteger(maxCases) || maxCases < 1 || maxCases > maxDomainCases)) {
-    throw new TypeError(`A case domain needs a declaration name and a positive maxCases of at most ${maxDomainCases}`);
-  }
+  const maxCases = domain ? caseLimit(domain.domain, domain.maxCases) : defaultMaxCases;
   const selected = (domain ? domain.regressions ?? [] : cases as readonly ExampleCase[]).map(({name,args,expected})=>{
     if (typeof name !== "string" || !name.trim() || names.has(name)) throw new TypeError("Example names must be nonempty and unique");
     names.add(name);
@@ -72,13 +54,11 @@ function namedExamples({cases,observe:observer,numbers=false,inputs=[]}:NamedExa
       if (domain) {
         if (!oracle || oracle.parameters.length < 1) return {verdict:"inconclusive",basis:"none",reason:"A case domain needs a claim with an explicit point contract and parameters"};
         let points:readonly Point[];
-        try { points=domainPoints(request,domain.domain); }
+        try { points=domainPoints(request,domain.domain,maxCases); }
         catch (error) {
           if (error instanceof OracleError) return {verdict:"inconclusive",basis:"none",reason:error.message};
           throw error;
         }
-        if (!points.length) return {verdict:"inconclusive",basis:"none",reason:`Case domain ${domain.domain} is empty`};
-        if (points.length > maxCases) return {verdict:"inconclusive",basis:"none",reason:`Case domain ${domain.domain} has ${points.length} elements; the limit is ${maxCases}`};
         const generated=points.map((point)=>{
           const args=argumentsFor(point,oracle.parameters.length);
           return args ? Object.freeze({name:describeValue(point),args:Object.freeze([...args]),expected:undefined}) : undefined;
