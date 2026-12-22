@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-verification";
 import { examples } from "@archeonis/unvibe-verification/examples";
-import { lintObserver, lintScreen, type LintRequirements } from "@archeonis/unvibe-verification/oxlint-policy";
+import { lintInventory, lintObserver, lintScreen, type LintRequirements } from "@archeonis/unvibe-verification/oxlint-policy";
 import { properties } from "@archeonis/unvibe-verification/property";
 import { project, type Layout } from "./support/pipeline-project.ts";
 
@@ -39,6 +39,8 @@ const spec = (maxParams = 2) => `module Acme
   type Diagnosed(c: LintCase): point List(Int) = c.expect end type
   type Wide(count: Int, flag: Bool): point List(Int) = if flag = true then [2] else [] end type
   type Screen(selected: Set(String)): point Int = 0 end type
+  type Inventory: point product requirements: Set(String), unmapped: Set(String), missing: Set(String) end product =
+    record requirements: set["ACME-TODO", "ACME-PARAMS", "ACME-SCREEN-PARAMS"], unmapped: set[], missing: set[] end record end type
 end module`;
 const layout = (flaws?: Parameters<typeof plugin>[0]): Layout => ({ script: pluginPath, code: plugin(flaws), spec: spec() });
 const tool = (extra: Record<string, unknown> = {}) => ({ id: "acme", executable: executable!, plugins: [pluginPath], requirements, ...extra });
@@ -136,4 +138,42 @@ test("identity: the mapping, the policy value, the plugin source and the rule op
   assert.equal(await state(lintObserver(tool({ version: "2" }))), "stale", "version bumped");
   await p.write(pluginPath, `${plugin()}\n// edited`);
   assert.equal(await state(), "stale", "plugin source edited");
+});
+
+test("the inventory refutes a rule without a requirement, a requirement without a rule and a mapping that disagrees with the specification", { skip }, async (t) => {
+  const inventory = (extra: Record<string, unknown> = {}) => examples({ cases: [{ name: "inventory", args: [] }], observe: lintInventory(tool(extra)) });
+  const p = await project(t, layout());
+  assert.equal((await p.run("Acme.Inventory", inventory())).verdict, "passed");
+  const extraRule = await project(t, { ...layout(), code: plugin().replace('"max-params": {', '"shadow-rule": { create() { return {}; } },\n  "max-params": {') });
+  const unmapped = await extraRule.run("Acme.Inventory", inventory());
+  assert.equal(unmapped.verdict, "refuted");
+  assert.match(JSON.stringify(unmapped.detail), /acme\/shadow-rule/u);
+  const ghost = await p.run("Acme.Inventory", inventory({ requirements: { ...requirements, "ACME-GHOST": { rule: "acme/ghost" } } }));
+  assert.equal(ghost.verdict, "refuted", "a requirement mapped to a rule the plugin does not provide");
+  const { "ACME-PARAMS": _removed, ...fewer } = requirements;
+  assert.equal((await p.run("Acme.Inventory", inventory({ requirements: fewer }))).verdict, "refuted", "the mapping lacks a specified requirement");
+  const noPlugin = await project(t, layout());
+  await noPlugin.write(pluginPath, "export default {};");
+  assert.equal((await noPlugin.run("Acme.Inventory", inventory())).verdict, "inconclusive");
+  assert.throws(() => lintInventory(tool({ plugins: [] })), /at least one plugin/u);
+});
+
+test("listing verification state never launches the tool", { skip }, async (t) => {
+  const p = await project(t, layout());
+  const marker = join(p.root, "launched.log");
+  const fake = join(p.root, "fake-oxlint");
+  await writeFile(fake, `#!${process.execPath}\nrequire("node:fs").appendFileSync(${JSON.stringify(marker)}, "x");\nconsole.log("Version: 1.98.0");\n`);
+  await chmod(fake, 0o755);
+  const observe = lintObserver(tool({ executable: fake }));
+  const states = await readVerificationState(await p.plan("Acme.Diagnosed", examples({ observe, cases: { domain: "Acme.fixed" } })));
+  assert.equal(states[0].freshness, "not-run");
+  assert.equal(await readFile(marker, "utf8").catch(() => "absent"), "absent");
+  const screen = lintScreen({ ...tool({ executable: fake }), selection: "Acme.requirements" });
+  assert.equal((await readVerificationState(await p.plan("Acme.Diagnosed", screen)))[0].freshness, "not-run");
+  assert.equal(await readFile(marker, "utf8").catch(() => "absent"), "absent");
+  // A tool that changes after the binding was loaded is never accepted.
+  const run = await p.run("Acme.Diagnosed", examples({ observe, cases: { domain: "Acme.fixed" } }));
+  assert.notEqual(run.verdict, "passed", "a tool that cannot confirm the effective configuration never passes");
+  await writeFile(fake, `#!${process.execPath}\nconsole.log("Version: 1.98.0");\n// changed\n`);
+  assert.equal((await p.run("Acme.Diagnosed", examples({ observe, cases: { domain: "Acme.fixed" } }))).verdict, "inconclusive");
 });

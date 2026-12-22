@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import { CollectionPoint, RecordPoint, listPoint, pointsEqual, recordPoint, type Point } from "@archeonis/unvibe-language";
+import { dirname, isAbsolute, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { CollectionPoint, RecordPoint, listPoint, pointsEqual, recordPoint, setPoint, type Point } from "@archeonis/unvibe-language";
 import { argumentText, checkRef, only, refPoint, scalar, scalarPoint, text, type Ref, type Scalar } from "./case-template.ts";
 import { canonicalFile, launcherOf, oxlintVerifier, supportedVersion } from "./bindings/oxlint.ts";
 import type { PointObserver } from "./observation.ts";
@@ -78,6 +80,25 @@ function resolveTemplate(value: unknown, request: Pick<VerifierRequest, "claim">
   return value as JsonData;
 }
 
+type Launcher = Readonly<{ path: string; mode: number; digest: string }> | null;
+const launchers = new Map<string, Launcher>();
+/**
+ * The executable's identity when the binding is loaded, so that it is part of the verifier's identity and no hook is needed to detect a
+ * changed tool. A run compares the executable it finds with this identity and never accepts a different one.
+ */
+function loadedLauncher(executable: string): Launcher {
+  try {
+    const path = realpathSync(executable), info = statSync(path);
+    if (!info.isFile()) return null;
+    const key = `${path}:${info.size}:${info.mtimeMs}:${info.mode}`;
+    if (!launchers.has(key)) launchers.set(key, { path, mode: info.mode & 0o777, digest: createHash("sha256").update(readFileSync(path)).digest("hex") });
+    return launchers.get(key)!;
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
+    throw error;
+  }
+}
+
 type Staged = Readonly<{ path: string; bytes: Buffer }>;
 type Run = Readonly<{ diagnostics: readonly Readonly<{ file: string; rule: string; message: string; line: number }>[]; plugins: readonly (readonly [string, string])[] }>;
 
@@ -93,11 +114,12 @@ async function pluginFiles(root: string, plugins: readonly string[]): Promise<re
  * level with exactly the stated options and loads the stated plugins, and lets the shared Oxlint core confirm the tool version, the effective
  * rules and options, the exact file selection, inline overrides, parse errors and the diagnostics before any result is accepted.
  */
-async function lint(tool: LintToolOptions, projectRoot: string, files: readonly Staged[], rules: ReadonlyMap<string, JsonData | undefined>): Promise<Run> {
+async function lint(tool: LintToolOptions, loaded: Launcher, projectRoot: string, files: readonly Staged[], rules: ReadonlyMap<string, JsonData | undefined>): Promise<Run> {
   const root = await realpath(projectRoot);
   const plugins = await pluginFiles(root, tool.plugins ?? []);
   const selected = await launcherOf(tool.executable);
   if (!selected) throw new OracleError("Oxlint executable is unavailable");
+  if (JSON.stringify(selected) !== JSON.stringify(loaded)) throw new OracleError("Oxlint executable changed since the binding was loaded");
   const work = await mkdtemp(resolve(tmpdir(), "uv-oxlint-policy-"));
   try {
     const config = ".unvibe-lint.json";
@@ -127,7 +149,7 @@ async function lint(tool: LintToolOptions, projectRoot: string, files: readonly 
 function trackedInputs(tool: LintToolOptions): readonly string[] {
   return [...new Set([...(tool.inputs ?? []), ...(tool.plugins ?? []).map((plugin) => `${dirname(plugin) === "." ? "" : `${dirname(plugin)}/`}**/*.${pluginExtensions}`)])];
 }
-const settingsOf = (tool: LintToolOptions, extra: Record<string, unknown> = {}) => JSON.parse(JSON.stringify({ executable: tool.executable, plugins: tool.plugins ?? [],
+const settingsOf = (tool: LintToolOptions, launcher: Launcher, extra: Record<string, unknown> = {}) => JSON.parse(JSON.stringify({ executable: tool.executable, launcher, plugins: tool.plugins ?? [],
   requirements: tool.requirements, tool: supportedVersion, ...extra }));
 const rulesFor = (tool: LintToolOptions, ids: readonly string[], request: Pick<VerifierRequest, "claim">, fields?: Readonly<Record<string, Point>>) => {
   const rules = new Map<string, JsonData | undefined>();
@@ -150,14 +172,9 @@ export function lintScreen(options: LintToolOptions & Readonly<{ selection: stri
   validate(options);
   if (typeof options.selection !== "string" || !options.selection.trim()) throw new TypeError("Name the point that lists the selected requirements");
   const adapter = Object.freeze({ id: "unvibe-oxlint-screen", version: `${options.version ?? "1"}:${supportedVersion}` });
-  const observation = async (root: string, files: readonly string[]) => {
-    const real = await realpath(root);
-    return { files: await Promise.all([...files].sort().map(async (file) => [file, digest(await readFile(await canonicalFile(real, file)))])),
-      plugins: (await pluginFiles(real, options.plugins ?? [])).map(([name, , sha]) => [name, sha]), launcher: await launcherOf(options.executable) };
-  };
+  const loaded = loadedLauncher(options.executable);
   return {
-    descriptor: { ...adapter, settings: settingsOf(options, { selection: options.selection }), inputs: trackedInputs(options), capabilities: [{ target: "source", bases: ["static"] }] },
-    async snapshotInputs({ projectRoot, subject }) { return observation(projectRoot, subject?.files ?? []); },
+    descriptor: { ...adapter, settings: settingsOf(options, loaded, { selection: options.selection }), inputs: trackedInputs(options), capabilities: [{ target: "source", bases: ["static"] }] },
     async verify(request): Promise<VerifierResult> {
       const { subject, projectRoot } = request;
       if (subject?.kind !== "source" || !subject.files.length) return { verdict: "inconclusive", basis: "none", reason: "The selected subject has no source files" };
@@ -171,10 +188,8 @@ export function lintScreen(options: LintToolOptions & Readonly<{ selection: stri
         const root = await realpath(projectRoot);
         const files = [...subject.files].sort();
         const staged = await Promise.all(files.map(async (path) => ({ path, bytes: await readFile(await canonicalFile(root, path)) })));
-        request.confirmInputs?.(await observation(projectRoot, files));
-        const run = await lint(options, projectRoot, staged, rules);
-        request.confirmInputs?.(await observation(projectRoot, files));
-        const detail = { adapter, toolVersion: supportedVersion, files, requirements: ids, rules: [...rules.keys()].sort(), plugins: run.plugins.map(([path, sha]) => ({ path, sha256: sha })),
+        const run = await lint(options, loaded, projectRoot, staged, rules);
+        const detail = { adapter, toolVersion: supportedVersion, files, requirements: ids, rules: [...rules.keys()].sort(), policy: Object.fromEntries([...rules].sort(([x], [y]) => x < y ? -1 : 1).map(([rule, options]) => [rule, options ?? null])), plugins: run.plugins.map(([path, sha]) => ({ path, sha256: sha })),
           diagnostics: run.diagnostics.length };
         if (!run.diagnostics.length) return { verdict: "passed", basis: "static", detail };
         const sample = run.diagnostics.map(({ file, rule, line }) => `${file}:${line} ${rule}`).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).slice(0, 5);
@@ -234,10 +249,11 @@ export function lintObserver(options: LintToolOptions & Readonly<{ report?: "lin
     for (const [name, ref] of Object.entries(template.fields ?? {})) checkRef(ref, `case.fields.${name}`);
   }
   const report = options.report ?? "lines";
+  const loaded = loadedLauncher(options.executable);
   if (report !== "lines" && report !== "diagnostics") throw new TypeError("report must be lines or diagnostics");
   return {
     id: `unvibe-oxlint-rule/${options.id}`, version: `${options.version ?? "1"}:${supportedVersion}`, target: "source", inputs: trackedInputs(options),
-    settings: settingsOf(options, { report, case: template ?? null }),
+    settings: settingsOf(options, loaded, { report, case: template ?? null }),
     async observe(request, args) {
       const [subject] = args;
       if (!template && (args.length !== 1 || !(subject instanceof RecordPoint))) throw new OracleError("A lint case must be one record with requirement and source");
@@ -251,9 +267,43 @@ export function lintObserver(options: LintToolOptions & Readonly<{ report?: "lin
       const bound = new Set(request.subject?.kind === "source" ? request.subject.files : []);
       if (!(options.plugins ?? []).every((plugin) => bound.has(plugin))) throw new OracleError("The configured plugins are not the bound subject of this obligation");
       const rules = rulesFor(options, [requirement], request, rest);
-      const run = await lint(options, request.projectRoot, [{ path: file, bytes: Buffer.from(source) }], rules);
+      const run = await lint(options, loaded, request.projectRoot, [{ path: file, bytes: Buffer.from(source) }], rules);
       const lines = run.diagnostics.map(({ line, message }) => ({ line, message })).sort((a, b) => a.line - b.line || (a.message < b.message ? -1 : a.message > b.message ? 1 : 0));
       return listPoint(lines.map(({ line, message }) => report === "lines" ? BigInt(line) : recordPoint({ line: BigInt(line), message })));
+    },
+  };
+}
+
+/**
+ * Observe the consistency of the requirement mapping and the plugin: the mapped requirement identifiers, the plugin rules that no requirement
+ * maps (`unmapped`) and the mapped rules in a configured plugin's namespace that the plugin does not provide (`missing`). The plugin module is
+ * imported from the project, so it must be trusted. The specification states the expected identifiers; a rule shipped without a requirement
+ * and a requirement without a rule are both refutations.
+ */
+export function lintInventory(options: LintToolOptions): PointObserver {
+  validate(options);
+  if (!options.plugins?.length) throw new TypeError("An inventory needs at least one plugin");
+  const loaded = loadedLauncher(options.executable);
+  return {
+    id: `unvibe-oxlint-inventory/${options.id}`, version: `${options.version ?? "1"}:${supportedVersion}`, target: "source", inputs: trackedInputs(options),
+    settings: settingsOf(options, loaded),
+    async observe(request) {
+      const bound = new Set(request.subject?.kind === "source" ? request.subject.files : []);
+      if (!options.plugins!.every((plugin) => bound.has(plugin))) throw new OracleError("The configured plugins are not the bound subject of this obligation");
+      const root = await realpath(request.projectRoot);
+      const provided = new Set<string>(), namespaces = new Set<string>();
+      for (const plugin of options.plugins!) {
+        const path = await canonicalFile(root, plugin);
+        const module: unknown = await import(`${pathToFileURL(path).href}?sha256=${digest(await readFile(path))}`);
+        const exported = record(module) ? module.default : undefined;
+        const meta = record(exported) ? exported.meta : undefined;
+        if (!record(exported) || !record(meta) || typeof meta.name !== "string" || !meta.name || !record(exported.rules)) throw new OracleError(`${plugin} does not export a plugin with a name and rules`);
+        namespaces.add(meta.name);
+        for (const name of Object.keys(exported.rules)) provided.add(`${meta.name}/${name}`);
+      }
+      const mapped = new Set(Object.values(options.requirements).map(({ rule }) => rule));
+      return recordPoint({ requirements: setPoint(Object.keys(options.requirements)), unmapped: setPoint([...provided].filter((rule) => !mapped.has(rule))),
+        missing: setPoint([...mapped].filter((rule) => namespaces.has(rule.split("/")[0]) && !provided.has(rule))) });
     },
   };
 }

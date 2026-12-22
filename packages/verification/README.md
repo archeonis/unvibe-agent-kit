@@ -118,6 +118,26 @@ Behaviour that the protocol fixes:
 - `stdout` selectors trim surrounding whitespace; `capture` collects the first group of every match as a set. `tree` lists paths relative to `under`; entries outside it appear as `../name`, so a stray sibling is visible.
 - A start failure, signal, timeout or exceeded limit is an execution fault. A selector that cannot be read is inconclusive unless an `absent` value is given for a missing file. The whole protocol is validated before anything runs, is part of the observer identity, and is not evaluated when verification state is listed. The temporary directory is not a sandbox.
 
+### Lint rules and plugins from the specification
+
+`@archeonis/unvibe-verification/oxlint-policy` lints with Oxlint and project-supplied JS plugins without a project lint configuration, tool wrapper or fixture files. The consuming project opts in by installing Oxlint (version 1.98.0) and the plugin; nothing else in the package needs either. The specification supplies stable requirement identifiers, policy values and every expected diagnostic. One data mapping says which rule and options each identifier means:
+
+```ts
+import { lintObserver, lintScreen, lintInventory } from "@archeonis/unvibe-verification/oxlint-policy";
+
+const requirements = {
+  "FT-DECL-CLASS": { rule: "ametia/no-classes", options: { internalPackages: { $point: "Policy.internalPrefixes" } } },
+  "FT-ASSERTION": { rule: "typescript/consistent-type-assertions", options: { assertionStyle: "never" } },
+};
+const tool = { id: "lint", executable: "/abs/path/to/node_modules/.bin/oxlint", plugins: ["tools/lint/plugin.ts"], requirements };
+```
+
+- `lintScreen({ ...tool, selection: "Policy.requirements" })` is a source screen. `selection` names a parameterless `point Set(String)` of requirement identifiers; `{ $point: "Module.name" }` options take their value from a `point` declaration, so a policy value is edited in the `.uv` file only. The screen lints exactly the bound files with exactly the selected rules and passes only when nothing is diagnosed.
+- `lintObserver({ ...tool })` observes rule behavior with named examples, an enumerated domain or `properties`. A case is a record with `requirement`, `source` and optionally `file`; other fields feed `{ $case: "field" }` options. The observation is the sorted list of diagnosed lines (`report: "diagnostics"` adds messages). Expected lines come from the claim, so a spurious diagnostic on a clean case and a missed or misplaced one on a violating case are refutations. `case: { requirement, source: [...pieces] }` builds the source from the claim's arguments with literal text, `{ arg }`, `{ field }` and conditional pieces, so a claim with several parameters can be enumerated or sampled with Fast-check.
+- `lintInventory({ ...tool })` observes `{ requirements, unmapped, missing }`: the mapped identifiers, the plugin rules no requirement maps and the mapped rules the plugin does not provide. Pair it with a claim that lists the specified requirements.
+
+One implementation stages the sources, generates a configuration that enables exactly the selected rules at error level with exactly the stated options and loads the stated plugins, and confirms the tool version, the effective rules and options, the exact file selection and every diagnostic. Inline overrides, parse errors, unsupported files, unknown or ambiguous requirements, a missing plugin and an unavailable, changed or mismatched tool are never a pass. The executable's identity at binding load and the plugin directory are part of the verifier's identity. A clean screen is static evidence for the selected rules; it does not show that a plugin observes every construct. The plugin is trusted code, and `lintInventory` imports it in the verifying process.
+
 ## Artifact refinement
 
 Use `createUnvibe` to load a model, register a refinement and configure trusted Node builds, observation adapters and policies. Then attach `pinnedArtifact({ runtime, registration, request })` to a binding selecting the same claim and pinned source/export. The binding's state preserves runtime observations, receipts and coverage. `runtime.verify` and `verificationJSON` remain available to trusted programs that need the low-level result without the CLI state writer. Workers run trusted pinned code; they do not provide OS isolation.

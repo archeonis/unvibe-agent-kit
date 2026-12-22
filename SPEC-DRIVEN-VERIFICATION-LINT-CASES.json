@@ -1,0 +1,528 @@
+{
+  "worktreeDigestBefore": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
+  "worktreeDigestAfter": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
+  "provenance": {
+    "harnessCommit": "e705d8fadb2117a6e1c6427a4ceaf0e26297c736",
+    "harnessDirty": true,
+    "node": "v26.15.0",
+    "sha256": {
+      "binding": "0e42be945163b881b724bdeb09b38dc3a94471063f9289d9897cdcbcf109389c",
+      "specification": "0d099923a85693b76e610c637ef99e5a17e65b9f22b761f47386ee9d668f5322",
+      "plugin": "0b67c8abee67abe9fc323bf975dda94df333d237c7593ca9fc5ee4629968caee"
+    }
+  },
+  "controls": [
+    {
+      "obligation": "inventory",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 1,
+            "kind": "named"
+          },
+          "policy": null,
+          "plugins": null,
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "declarations",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 17,
+            "declaration": "AmetiaLint.declarationCases",
+            "enumerated": 17,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "policy": null,
+          "plugins": null,
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "constructs",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 25,
+            "declaration": "AmetiaLint.constructCases",
+            "enumerated": 25,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "policy": null,
+          "plugins": null,
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "blocks",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 4,
+            "declaration": "AmetiaLint.blockCases",
+            "enumerated": 4,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "policy": null,
+          "plugins": null,
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "mutationScreen",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "empirical",
+          "case": null,
+          "reason": null,
+          "coverage": {
+            "cases": 54,
+            "declaration": "AmetiaLint.mutationCases",
+            "enumerated": 54,
+            "kind": "enumerated-domain",
+            "regressions": 0
+          },
+          "policy": null,
+          "plugins": null,
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "obligation": "cbdScreen",
+      "assessment": "accepted",
+      "checks": [
+        {
+          "verdict": "passed",
+          "basis": "static",
+          "case": null,
+          "reason": null,
+          "coverage": null,
+          "policy": {
+            "ametia/no-any": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-classes": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-enums": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-interfaces": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-let": null,
+            "ametia/no-loops": null,
+            "ametia/no-module-declarations": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-mutation": null,
+            "ametia/no-reassignment": null,
+            "ametia/no-this": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-throw": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-try": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/readonly-types": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/single-statement-blocks": null,
+            "no-var": null,
+            "typescript/consistent-type-assertions": {
+              "assertionStyle": "never"
+            }
+          },
+          "plugins": [
+            {
+              "path": "packages/code-quality/src/oxlint/plugin.ts",
+              "sha256": "0b67c8abee67abe9fc323bf975dda94df333d237c7593ca9fc5ee4629968caee"
+            }
+          ],
+          "diffs": []
+        }
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "G-Q4",
+      "obligation": "receiverTypedMutation",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "record \"expect\": [], \"internal\": set[], \"requirement\": \"FT-MUTATION\", \"source\": \"const queue = { push: (value: number) => value };\\nqueue.push(1);\\n\" end record",
+          "reason": "Named example observed a different point",
+          "coverage": null,
+          "policy": null,
+          "plugins": null,
+          "diffs": [
+            {
+              "path": "",
+              "expected": "[]",
+              "actual": "[2]"
+            }
+          ]
+        }
+      ],
+      "note": "A push on a non-array receiver is diagnosed by the syntactic screen; the semantic claim expects no diagnostic. A receiver-type observation is required."
+    }
+  ],
+  "negatives": [
+    {
+      "id": "N1",
+      "title": "A plugin rule that never reports (missed diagnostic)",
+      "obligation": "constructs",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "record \"expect\": [3, 5], \"internal\": set[], \"requirement\": \"FT-LET\", \"source\": \"const items: number[] = [3, 1];\\nconst record = { count: 0 };\\nlet counter = 0;\\nvar legacy = 1;\\nfor (let i = 0; i < 2; i++) { console.log(i); }\\nwhile (counter < 1) { console.log(counter); }\\ndo { console.log(counter); } while (counter < 1);\\nfor (const key in record) { console.log(key); }\\nfunction update(value: number) { value = 2; value += 1; return value; }\\nrecord.count = 1;\\nrecord['count']++;\\ndelete (record as { count?: number }).count;\\nitems.push(1);\\nitems.sort();\\n\" end record",
+          "reason": "Named example observed a different point",
+          "policy": null,
+          "plugins": null,
+          "diffs": [
+            {
+              "path": "",
+              "expected": "[3, 5]",
+              "actual": "[]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N2",
+      "title": "A rule that treats a Node built-in contract as local (unexpected diagnostic on a clean case)",
+      "obligation": "declarations",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "record \"expect\": [], \"internal\": set[], \"requirement\": \"FT-DECL-CLASS\", \"source\": \"import { EventEmitter } from 'node:events';\\nimport * as lib from 'ext-lib';\\nimport { Base, type Props } from 'ext-lib';\\nexport class Mine extends Base {}\\nexport class Bus extends EventEmitter {}\\nexport class Qualified extends lib.Base implements lib.Props { a = 'x'; }\\nexport interface Extended extends Props { b: number }\\ndeclare module 'ext-lib' { interface Props { c: boolean } }\\ndeclare global { interface Window { vault: string } }\\ndeclare global { namespace NodeJS { interface ProcessEnv { VAULT?: string } } }\\ndeclare module 'ext-lib' { namespace Inner { type Id = string } }\\n\" end record",
+          "reason": "Named example observed a different point",
+          "policy": null,
+          "plugins": null,
+          "diffs": [
+            {
+              "path": "",
+              "expected": "[]",
+              "actual": "[5]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N3",
+      "title": "A mutation screen that ignores one mutator name",
+      "obligation": "mutationScreen",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "record \"expect\": [2], \"internal\": set[], \"requirement\": \"FT-MUTATION\", \"source\": \"const items0 = [];\\nitems0.copyWithin();\\nconst method = 'copyWithin';\\nitems0[method]();\\nitems0.slice();\\n\" end record",
+          "reason": "Named example observed a different point",
+          "policy": null,
+          "plugins": null,
+          "diffs": [
+            {
+              "path": "",
+              "expected": "[2]",
+              "actual": "[]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N4",
+      "title": "A forbidden construct introduced into a CBD source file",
+      "obligation": "cbdScreen",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "static",
+          "case": null,
+          "reason": "2 diagnostic(s), for example packages/cbd/tools/cbd.ts:1 ametia/no-let; packages/cbd/tools/cbd.ts:2 ametia/no-reassignment",
+          "policy": {
+            "ametia/no-any": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-classes": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-enums": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-interfaces": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-let": null,
+            "ametia/no-loops": null,
+            "ametia/no-module-declarations": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-mutation": null,
+            "ametia/no-reassignment": null,
+            "ametia/no-this": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-throw": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/no-try": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/readonly-types": {
+              "internalPackages": [
+                "@ametia/"
+              ]
+            },
+            "ametia/single-statement-blocks": null,
+            "no-var": null,
+            "typescript/consistent-type-assertions": {
+              "assertionStyle": "never"
+            }
+          },
+          "plugins": [
+            {
+              "path": "packages/code-quality/src/oxlint/plugin.ts",
+              "sha256": "0b67c8abee67abe9fc323bf975dda94df333d237c7593ca9fc5ee4629968caee"
+            }
+          ],
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "id": "N5",
+      "title": "An inline lint override in a CBD source file",
+      "obligation": "cbdScreen",
+      "assessment": "open",
+      "checks": [
+        {
+          "verdict": "inconclusive",
+          "basis": "none",
+          "case": null,
+          "reason": "Possible inline lint override in packages/cbd/tools/cbd.ts",
+          "policy": null,
+          "plugins": null,
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "id": "N6",
+      "title": "A requirement identifier that the mapping does not know",
+      "obligation": "cbdScreen",
+      "assessment": "open",
+      "checks": [
+        {
+          "verdict": "inconclusive",
+          "basis": "none",
+          "case": null,
+          "reason": "Unsupported lint requirement: FT-NOPE",
+          "policy": null,
+          "plugins": null,
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "id": "N10",
+      "title": "A plugin rule that no requirement maps",
+      "obligation": "inventory",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "plugin and mapping",
+          "reason": "Named example observed a different point",
+          "policy": null,
+          "plugins": null,
+          "diffs": [
+            {
+              "path": ".unmapped",
+              "expected": "set[]",
+              "actual": "set[\"ametia/unmapped-rule\"]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N11",
+      "title": "A requirement whose rule the plugin no longer provides",
+      "obligation": "inventory",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "plugin and mapping",
+          "reason": "Named example observed a different point",
+          "policy": null,
+          "plugins": null,
+          "diffs": [
+            {
+              "path": ".missing",
+              "expected": "set[]",
+              "actual": "set[\"ametia/no-let\"]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "N7",
+      "title": "A plugin that is missing",
+      "obligation": "declarations",
+      "assessment": "not-verified (plan refused: tracked source missing)",
+      "checks": []
+    },
+    {
+      "id": "N8",
+      "title": "An unavailable tool executable",
+      "obligation": "cbdScreen",
+      "assessment": "open",
+      "checks": [
+        {
+          "verdict": "inconclusive",
+          "basis": "none",
+          "case": null,
+          "reason": "Oxlint executable is unavailable",
+          "policy": null,
+          "plugins": null,
+          "diffs": []
+        }
+      ]
+    },
+    {
+      "id": "N9",
+      "title": "A wrong expectation in the specification",
+      "obligation": "blocks",
+      "assessment": "refuted",
+      "checks": [
+        {
+          "verdict": "refuted",
+          "basis": "empirical",
+          "case": "record \"expect\": [2], \"internal\": set[], \"requirement\": \"BLOCK-SINGLE\", \"source\": \"function process() {\\n  if (ready) { submit(); notify(); }\\n  if (ready) {\\n    submit()\\n    notify()\\n  }\\n}\\n\" end record",
+          "reason": "Named example observed a different point",
+          "policy": null,
+          "plugins": null,
+          "diffs": [
+            {
+              "path": "",
+              "expected": "[2]",
+              "actual": "[2, 3]"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "list": {
+    "obligations": [
+      "blocks",
+      "cbdScreen",
+      "constructs",
+      "declarations",
+      "inventory",
+      "mutationScreen",
+      "receiverTypedMutation"
+    ],
+    "freshness": [
+      "not-run"
+    ]
+  },
+  "policyEdit": {
+    "before": {
+      "internalPackages": [
+        "@ametia/"
+      ]
+    },
+    "after": {
+      "internalPackages": [
+        "@ametia/",
+        "@other/"
+      ]
+    },
+    "typescriptEdits": 0
+  }
+}
