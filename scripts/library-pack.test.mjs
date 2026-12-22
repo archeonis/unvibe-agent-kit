@@ -43,7 +43,7 @@ test("install the public packages and validate and check canonical entries in a 
   for(const path of readdirSync(skillsDir,{recursive:true}).filter((file)=>file.endsWith(".md"))) {
     assert.doesNotMatch(readFileSync(join(skillsDir,path),"utf8"),/unvibe (?:obligations|refinement) (?:list|status|evaluate|verify|register|review|scaffold)|recorded with `review`|reasoned obligations .* by default/u,path);
   }
-  assert.match(readFileSync(join(skillsDir,"unvibe-verification/references/verification-api.md"),"utf8"),/workspace reference 0\.11\.0/u);
+  assert.match(readFileSync(join(skillsDir,"unvibe-verification/references/verification-api.md"),"utf8"),/workspace reference 0\.12\.0/u);
   assert.match(readFileSync(join(skillsDir,"unvibe-specification/references/tooling.md"),"utf8"),/language package version \(0\.5\.0\)/u);
   const agentGuide = readFileSync(join(consumer, "node_modules/@archeonis/unvibe-agents/README.md"), "utf8");
   assert.match(agentGuide, /^claude plugin marketplace add 'archeonis\/unvibe-agent-kit#v\d+\.\d+\.\d+'$/m);
@@ -418,7 +418,7 @@ test("install the public packages and validate and check canonical entries in a 
     if (![modelBased,llmJudge,piJudge].every((adapter)=>typeof adapter === 'function')) throw Error('Missing installed adapter export');
     const spec=specification('../derived.uv');
     export default {
-      point:refinement(spec.claim('Derived.Inc'),source('../subject.ts',{kind:'executable',export:'increment'}),{verifiers:{examples:examples([[2n]]),properties:properties({runs:3})}}),
+      point:refinement(spec.claim('Derived.Inc'),source('../subject.ts',{kind:'executable',export:'increment'}),{verifiers:{examples:examples({cases:[{name:'increment two',args:[2n]}]}),properties:properties({runs:3})}}),
       architecture:refinement(spec.claim('Derived.Edges'),source('../subject.ts'),{verifiers:{run:archunit()}}),
       lint:refinement(spec.claim('Derived.Lint'),source('../subject.ts'),{verifiers:{run:oxlint({executable:resolve('node_modules/.bin/oxlint')})}}),
     };
