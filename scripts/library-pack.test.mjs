@@ -87,7 +87,9 @@ test("install the public packages and validate and check canonical entries in a 
   for(const path of readdirSync(skillsDir,{recursive:true}).filter((file)=>file.endsWith(".md"))) {
     assert.doesNotMatch(readFileSync(join(skillsDir,path),"utf8"),/unvibe (?:obligations|refinement) (?:list|status|evaluate|verify|register|review|scaffold)|recorded with `review`|reasoned obligations .* by default/u,path);
   }
-  assert.match(readFileSync(join(skillsDir,"unvibe-verification/references/verification-api.md"),"utf8"),/workspace reference 0\.14\.1/u);
+  const verificationVersion = JSON.parse(readFileSync(join(consumer, "node_modules/@archeonis/unvibe-verification/package.json"), "utf8")).version;
+  const verificationGuide = readFileSync(join(skillsDir, "unvibe-verification/references/verification-api.md"), "utf8");
+  assert.equal(verificationGuide.match(/workspace reference (\d+\.\d+\.\d+)\)/u)?.[1], verificationVersion);
   assert.match(readFileSync(join(skillsDir,"unvibe-specification/references/tooling.md"),"utf8"),/language package version \(0\.5\.0\)/u);
   const agentGuide = readFileSync(join(consumer, "node_modules/@archeonis/unvibe-agents/README.md"), "utf8");
   assert.match(agentGuide, /^claude plugin marketplace add 'archeonis\/unvibe-agent-kit#v\d+\.\d+\.\d+'$/m);
