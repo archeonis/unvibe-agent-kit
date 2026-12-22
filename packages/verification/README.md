@@ -34,11 +34,13 @@ Run `npm exec -- unvibe verify --list` to see the obligations, or `npm exec -- u
 | `examples` | Compare selected argument points to the canonical contract, or use `nativeNodeTests` to attach existing named tests explicitly. |
 | `property` | Sample admitted points and replay a failing point with its seed and path. Install the optional `fast-check` peer to use this adapter. |
 | `model` | Run generated traces through a driver and the selected `.uv` LTS. Install `fast-check` for this adapter too. |
-| `archunit` | Apply a supported `.uv` static dependency claim to a selected source set. |
+| `archunit` | Apply a supported `.uv` static dependency claim to a selected source set. Install the optional `archunit` peer to use this adapter. |
 | `oxlint` | Translate a supported `.uv` construct claim into an isolated rule; supply a trusted Oxlint 1.98.0 executable. |
 | `judge` / `pi-judge` | Assess a named qualitative rubric over selected material using an explicit provider. The optional Pi SDK is required only for the Pi provider; it requires authorization for the supported transport and endpoint. |
 
 Derived example, property and model checks use the supported local ESM fragment. Declare project-local runtime helpers not already included in the resolved binding or export chain in the adapter's `inputs`. The verification kernel has no dependency on adapter tool APIs. Finite sampling is empirical, not exhaustive; qualitative evidence does not establish implementation conformance. See the [verification contract](https://github.com/archeonis/unvibe-agent-kit/blob/main/REFINEMENT-VERIFIER-CONTRACT.md) for rule forms, material boundaries and supported evidence.
+
+Install only the tools for the adapters your project uses. For example, `npm install -D fast-check@4` enables property and model checks, and `npm install -D archunit@2.5.5` enables architecture checks. The core workflow and example checks need neither; Verification keeps Language and the parser used for TypeScript subject resolution as runtime dependencies.
 
 ### Named examples and regression observations
 
