@@ -34,6 +34,8 @@ test("install the public packages and validate and check canonical entries in a 
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     const { buildVerificationPlan } = await import('@archeonis/unvibe-verification');
     await import('@archeonis/unvibe-verification/examples');
+    const { cliObserver } = await import('@archeonis/unvibe-verification/cli-observer');
+    if (typeof cliObserver !== 'function') throw Error('Expected the standalone CLI observer');
     if ((await buildVerificationPlan()).obligations.length) throw Error('Expected an empty plan');
   `], { cwd: consumer });
 

@@ -48,6 +48,30 @@ Pass `examples({ cases, observe })` to give examples stable names without mainta
 
 A case may specify `expected` as a hand-authored regression expectation. It cannot replace an explicit `.uv` point contract: a disagreement is invalid, and an unavailable canonical judgment cannot be bypassed. With no point contract, a comparison to an explicit expectation supplies only hand-authored empirical evidence. Never supply a precomputed actual value as fixture data.
 
+### Observe a CLI
+
+Use `@archeonis/unvibe-verification/cli-observer` with named examples when the subject is one tracked CLI file. The observer runs it with Node (`runtime: "node"`) or as a directly executable file (`runtime: "direct"`). It supplies a fresh working directory per invocation without invoking a shell. The project supplies arguments and a projection from the actual output into an Unvibe point:
+
+```ts
+import { recordPoint } from "@archeonis/unvibe-language";
+import { cliObserver } from "@archeonis/unvibe-verification/cli-observer";
+import { examples } from "@archeonis/unvibe-verification/examples";
+
+const observe = cliObserver({
+  id: "command-result",
+  version: "1",
+  runtime: "node",
+  async observe({ run }, [value]) {
+    if (typeof value !== "string") throw new TypeError("Expected a string argument");
+    const result = await run({ args: [value] });
+    return recordPoint({ status: BigInt(result.status), output: result.stdout });
+  },
+});
+const verifier = examples({ observe, cases: [{ name: "literal argument", args: ["two words"] }] });
+```
+
+An invocation can declare relative fixture directories and UTF-8 files and request `tree: "paths"` or `tree: "contents"` to observe the working tree before and after the command. Contents mode includes regular-file bytes as Base64; symlinks are recorded without following their targets. Observation limits are fixed per adapter instance and included in its settings. Normal nonzero exit statuses are observations; startup errors, signals, timeouts and exceeded limits cannot pass an example. The temporary directory is **not a security sandbox**: the command inherits the current environment and access of the running process. Use only trusted commands and declare their support inputs.
+
 ## Artifact refinement
 
 Use `createUnvibe` to load a model, register a refinement and configure trusted Node builds, observation adapters and policies. Then attach `pinnedArtifact({ runtime, registration, request })` to a binding selecting the same claim and pinned source/export. The binding's state preserves runtime observations, receipts and coverage. `runtime.verify` and `verificationJSON` remain available to trusted programs that need the low-level result without the CLI state writer. Workers run trusted pinned code; they do not provide OS isolation.
