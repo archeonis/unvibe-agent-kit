@@ -3,16 +3,16 @@ import type { VerifierRequest } from "../refinement/verifier-kernel.ts";
 import { OracleError } from "./point-oracle.ts";
 
 /**
- * Evaluate a parameterless `point` declaration of the linked model by its qualified name, for example `Module.requirements`. The value is what
+ * Evaluate a `point` declaration of the linked model by its qualified name, for example `Module.requirements`, on the given arguments (none for a parameterless declaration). The value is what
  * the specification states; nothing is read from the implementation. Anything that does not form, does not satisfy its contract or needs
  * arguments is an `OracleError`, which verifiers report as an inconclusive judgment.
  */
-export function namedPoint(request: Pick<VerifierRequest, "claim">, name: string): Point {
+export function namedPoint(request: Pick<VerifierRequest, "claim">, name: string, args: readonly Point[] = []): Point {
   const { claim } = request, spec = claim.model.specification;
   try {
     const formed = compileDeclaration(spec, selectDeclaration(spec, name, claim.entry).target.id);
-    if (formed.kind !== "formed" || formed.annotationKind !== "point" || formed.parameters.length) throw new OracleError(`${name} needs a parameterless point contract`);
-    const result = formed.verifyAnnotation([]);
+    if (formed.kind !== "formed" || formed.annotationKind !== "point" || formed.parameters.length !== args.length) throw new OracleError(`${name} needs a point contract with ${args.length} parameter(s)`);
+    const result = formed.verifyAnnotation(args);
     if (result.kind !== "contract" || !result.satisfied) throw new OracleError(`${name} must evaluate to a value that satisfies its contract`);
     if (result.observation === undefined) throw new OracleError(`${name} has no value`);
     return result.observation;

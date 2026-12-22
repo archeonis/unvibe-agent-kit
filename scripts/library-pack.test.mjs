@@ -38,6 +38,7 @@ test("install the public packages and validate and check canonical entries in a 
     if (typeof cliObserver !== 'function') throw Error('Expected the standalone CLI observer');
     if (typeof (await import('@archeonis/unvibe-verification/cli-session')).cliSession !== 'function') throw Error('Expected the CLI session adapter');
     if (typeof (await import('@archeonis/unvibe-verification/oxlint-policy')).lintScreen !== 'function') throw Error('Expected the lint policy adapter');
+    if (typeof (await import('@archeonis/unvibe-verification/typescript')).typescriptFacts !== 'function') throw Error('Expected the TypeScript facts adapter');
     if ((await buildVerificationPlan()).obligations.length) throw Error('Expected an empty plan');
   `], { cwd: consumer });
 

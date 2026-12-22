@@ -1,0 +1,224 @@
+describe "Fixture projects for the component-based-design checks, built from small descriptions, and the facts and verdicts that each description entails. A description states what is wrong with a project; the files realize it; the expected facts and the expected verdict follow from the description alone."
+module CbdTs
+    provides AttachmentSpec UnitSpec attachmentCases unitCases attachmentFiles unitFiles
+        AttachmentFacts AttachmentVerdict UnitFacts UnitVerdict AttachmentErrors
+        BindingSpec bindingCases bindingFiles BindingVerdict BindingFacts EdgeSpec edgeCases edgeFiles EdgeVerdict EdgeFacts end provides
+
+    describe "One composite parent with two component children. Each child exposes the contract Input in its required boundary file and Output in its provided boundary file. An attach call wires a required contract of one child to a provided contract of another. placement is facade or misplaced; the value and the connect parameter are written as type names string or number."
+    type AttachmentSpec = product
+        placement: String, requiredChild: String, providedChild: String, requiredContract: String, providedContract: String,
+        inputType: String, outputType: String, valueType: String, connectParam: String
+    end product end type
+
+    type parentPaths: point Set(String) = set["package.json", "src/index.ts", "src/boundary/provided.ts", "src/boundary/required.ts",
+        "src/internal/components/consumer/package.json", "src/internal/components/consumer/src/index.ts", "src/internal/components/consumer/src/boundary/provided.ts", "src/internal/components/consumer/src/boundary/required.ts", "src/internal/components/consumer/src/adapters/driving/.gitkeep", "src/internal/components/consumer/src/adapters/driven/.gitkeep", "src/internal/components/consumer/src/internal/.gitkeep",
+        "src/internal/components/producer/package.json", "src/internal/components/producer/src/index.ts", "src/internal/components/producer/src/boundary/provided.ts", "src/internal/components/producer/src/boundary/required.ts", "src/internal/components/producer/src/adapters/driving/.gitkeep", "src/internal/components/producer/src/adapters/driven/.gitkeep", "src/internal/components/producer/src/internal/.gitkeep",
+        "src/internal/connectors/.gitkeep"] end type
+
+    type forwards: point String = "export type * from './boundary/provided.js';\nexport type * from './boundary/required.js';\n" end type
+
+    describe "The attach call is written on one line so that its position is known."
+    type attachCall(s: AttachmentSpec): point String =
+        "attach({ child: 'internal/components/" ++ s.requiredChild ++ "', contract: '" ++ s.requiredContract ++ "', connect: (value: " ++ s.connectParam ++ ") => 0 }, { child: 'internal/components/" ++ s.providedChild ++ "', contract: '" ++ s.providedContract ++ "', value: " ++ (if s.valueType = "string" then "'abc'" else "123") ++ " });\n"
+    end type
+
+    type attachPath(s: AttachmentSpec): point String = if s.placement = "facade" then "src/index.ts" else "src/internal/misplaced.ts" end type
+    type attachLine(s: AttachmentSpec): point Int = if s.placement = "facade" then 4 else 2 end type
+
+    type attachmentPaths(s: AttachmentSpec): point Set(String) =
+        parentPaths union (if s.placement = "facade" then set[] else set["src/internal/misplaced.ts"])
+    end type
+
+    type attachmentText(s: AttachmentSpec, path: String): point String =
+        if path = "package.json" then "{\"name\":\"@fixture/parent\",\"cbd\":{\"kind\":\"composite-component\"}}"
+        else (if path = "src/index.ts" then forwards ++ (if s.placement = "facade" then "import { attach } from '@ametia/cbd';\n" ++ "export const value = " ++ attachCall(s) else "")
+        else (if path = "src/internal/misplaced.ts" then "import { attach } from '@ametia/cbd';\nexport const value = " ++ attachCall(s)
+        else (if path = "src/internal/components/consumer/package.json" or path = "src/internal/components/producer/package.json" then "{\"name\":\"@fixture/child\",\"cbd\":{\"kind\":\"component\"}}"
+        else (if path = "src/internal/components/consumer/src/index.ts" or path = "src/internal/components/producer/src/index.ts" then forwards
+        else (if path = "src/internal/components/consumer/src/boundary/required.ts" or path = "src/internal/components/producer/src/boundary/required.ts" then "export type Input = " ++ s.inputType ++ ";\n"
+        else (if path = "src/internal/components/consumer/src/boundary/provided.ts" or path = "src/internal/components/producer/src/boundary/provided.ts" then "export type Output = " ++ s.outputType ++ ";\n"
+        else (if path = "src/boundary/provided.ts" or path = "src/boundary/required.ts" then "export type {};\n" else ""))))))) 
+    end type
+
+    describe "The files of an attachment fixture, relative to the parent unit."
+    type attachmentFiles(s: AttachmentSpec): point Map(String, String) =
+        collect map path in attachmentPaths(s) yield path -> attachmentText(s, path) end collect
+    end type
+
+    type attachmentCases: point Set(AttachmentSpec) = set[
+        record placement: "facade", requiredChild: "consumer", providedChild: "producer", requiredContract: "Input", providedContract: "Output", inputType: "string", outputType: "string", valueType: "string", connectParam: "string" end record,
+        record placement: "facade", requiredChild: "consumer", providedChild: "consumer", requiredContract: "Input", providedContract: "Output", inputType: "string", outputType: "string", valueType: "string", connectParam: "string" end record,
+        record placement: "facade", requiredChild: "consumer", providedChild: "producer", requiredContract: "Input", providedContract: "Missing", inputType: "string", outputType: "string", valueType: "string", connectParam: "string" end record,
+        record placement: "facade", requiredChild: "consumer", providedChild: "producer", requiredContract: "Missing", providedContract: "Output", inputType: "string", outputType: "string", valueType: "string", connectParam: "string" end record,
+        record placement: "facade", requiredChild: "consumer", providedChild: "producer", requiredContract: "Input", providedContract: "Output", inputType: "string", outputType: "string", valueType: "number", connectParam: "string" end record,
+        record placement: "facade", requiredChild: "consumer", providedChild: "producer", requiredContract: "Input", providedContract: "Output", inputType: "string", outputType: "number", valueType: "number", connectParam: "string" end record,
+        record placement: "facade", requiredChild: "consumer", providedChild: "producer", requiredContract: "Input", providedContract: "Output", inputType: "string", outputType: "string", valueType: "string", connectParam: "number" end record,
+        record placement: "misplaced", requiredChild: "consumer", providedChild: "producer", requiredContract: "Input", providedContract: "Output", inputType: "string", outputType: "string", valueType: "string", connectParam: "string" end record
+    ] end type
+
+    describe "The facts that the compiler reports about the one attach call of the fixture. A fact that cannot be decided because a contract is absent is null."
+    type AttachmentFacts(s: AttachmentSpec): point List(product file: String, line: Int, requiredChild: Union(String, Null), requiredContract: Union(String, Null), providedChild: Union(String, Null), providedContract: Union(String, Null),
+        requiredExists: Bool, providedExists: Bool, providedSatisfiesRequired: Union(Bool, Null), valueSatisfiesProvided: Union(Bool, Null), consumerAcceptsRequired: Union(Bool, Null) end product) =
+        [record file: "src/" ++ "" ++ (if s.placement = "facade" then "index.ts" else "internal/misplaced.ts"), line: attachLine(s),
+            requiredChild: "internal/components/" ++ s.requiredChild, requiredContract: s.requiredContract,
+            providedChild: "internal/components/" ++ s.providedChild, providedContract: s.providedContract,
+            requiredExists: if s.requiredContract = "Input" then true else false, providedExists: if s.providedContract = "Output" then true else false,
+            providedSatisfiesRequired: if s.requiredContract = "Input" and s.providedContract = "Output" then (if s.outputType = s.inputType then true else false) else null,
+            valueSatisfiesProvided: if s.providedContract = "Output" then (if s.valueType = s.outputType then true else false) else null,
+            consumerAcceptsRequired: if s.requiredContract = "Input" then (if s.inputType = s.connectParam then true else false) else null end record]
+    end type
+
+    describe "The compiler errors in the fixture: the attached value must satisfy what the connect function accepts, which is a compile-time failure independent of any checker. 2322 is the compiler's code for a value that is not assignable."
+    type AttachmentErrors(s: AttachmentSpec): point Set(product file: String, line: Int, code: Int end product) =
+        if s.valueType = s.connectParam then set[] else set[record file: "src/" ++ (if s.placement = "facade" then "index.ts" else "internal/misplaced.ts"), line: attachLine(s), code: 2322 end record]
+    end type
+
+    type attachmentClass(s: AttachmentSpec): point String =
+        if s.placement != "facade" then "misplaced-attachment"
+        else (if s.requiredChild = s.providedChild then "same-child"
+        else (if s.requiredContract != "Input" then "missing-required-contract"
+        else (if s.providedContract != "Output" then "missing-provided-contract"
+        else (if s.outputType != s.inputType then "incompatible-contracts"
+        else (if s.valueType != s.outputType then "wrong-value-type"
+        else (if s.connectParam != s.inputType then "connect-mismatch" else "accepted"))))))
+    end type
+
+    describe "The attachment check of the implementation accepts the fixture exactly when nothing is wrong with it, and otherwise names the first thing that is."
+    type AttachmentVerdict(s: AttachmentSpec): point product outcome: String, class: String end product =
+        record outcome: if attachmentClass(s) = "accepted" then "returned" else "threw", class: attachmentClass(s) end record
+    end type
+
+    describe "A single atomic unit. facade is complete, incomplete or shadowed; boundaryExtra is source text appended to the provided boundary file; extraFile is a source path added to the project or empty; internalUsesFacade adds an internal module that imports the unit's own facade."
+    type UnitSpec = product facade: String, boundaryExtra: String, extraFile: String, internalUsesFacade: Bool end product end type
+
+    type unitPaths(s: UnitSpec): point Set(String) =
+        set["package.json", "src/index.ts", "src/boundary/provided.ts", "src/boundary/required.ts", "src/adapters/driving/.gitkeep", "src/adapters/driven/.gitkeep", "src/internal/.gitkeep"]
+        union (if s.extraFile = "" then set[] else set[s.extraFile])
+        union (if s.internalUsesFacade = true then set["src/internal/uses-facade.ts"] else set[])
+    end type
+
+    type unitText(s: UnitSpec, path: String): point String =
+        if path = "package.json" then "{\"name\":\"@fixture/unit\",\"cbd\":{\"kind\":\"component\"}}"
+        else (if path = "src/index.ts" then (if s.facade = "incomplete" then "export type * from './boundary/provided.js';\n" else (if s.facade = "shadowed" then forwards ++ "export type Port = number;\n" else forwards))
+        else (if path = "src/boundary/provided.ts" then "export type Port = string;\n" ++ s.boundaryExtra
+        else (if path = "src/boundary/required.ts" then "export type {};\n"
+        else (if path = "src/internal/uses-facade.ts" then "import type { Port } from '../index.ts';\nexport type Local = Port;\n"
+        else (if path = s.extraFile then "export {};\n" else "")))))
+    end type
+
+    type unitFiles(s: UnitSpec): point Map(String, String) =
+        collect map path in unitPaths(s) yield path -> unitText(s, path) end collect
+    end type
+
+    type unitCases: point Set(UnitSpec) = set[
+        record facade: "complete", boundaryExtra: "", extraFile: "", internalUsesFacade: false end record,
+        record facade: "incomplete", boundaryExtra: "", extraFile: "", internalUsesFacade: false end record,
+        record facade: "shadowed", boundaryExtra: "", extraFile: "", internalUsesFacade: false end record,
+        record facade: "complete", boundaryExtra: "export const leakedValue = 1;\n", extraFile: "", internalUsesFacade: false end record,
+        record facade: "complete", boundaryExtra: "", extraFile: "src/boundary/hidden.ts", internalUsesFacade: false end record,
+        record facade: "complete", boundaryExtra: "", extraFile: "src/internal/unit.test.ts", internalUsesFacade: false end record,
+        record facade: "complete", boundaryExtra: "", extraFile: "src/adapters/driven/implementation.js", internalUsesFacade: false end record,
+        record facade: "complete", boundaryExtra: "", extraFile: "", internalUsesFacade: true end record
+    ] end type
+
+    type unitClass(s: UnitSpec): point String =
+        if s.extraFile != "" then "misplaced-source"
+        else (if s.facade = "shadowed" then "shadowed-facade"
+        else (if s.facade = "incomplete" then "incomplete-facade"
+        else (if s.boundaryExtra != "" then "boundary-value"
+        else (if s.internalUsesFacade = true then "internal-to-facade" else "accepted"))))
+    end type
+
+    describe "The structure, boundary and layer checks of the implementation accept the unit exactly when it is sound, and otherwise report the first problem."
+    type UnitVerdict(s: UnitSpec): point product outcome: String, class: String end product =
+        record outcome: if unitClass(s) = "accepted" then "returned" else "threw", class: unitClass(s) end record
+    end type
+
+
+    type baseAttachment: point AttachmentSpec = record placement: "facade", requiredChild: "consumer", providedChild: "producer", requiredContract: "Input", providedContract: "Output", inputType: "string", outputType: "string", valueType: "string", connectParam: "string" end record end type
+
+    describe "A composite parent whose own boundary files bind the contracts of its immediate children. binding is correct (a named type re-export from the same side of a child), wrong-side (from the other side), copied (the definition is repeated) or missing-name (a name the child does not provide)."
+    type BindingSpec = product binding: String end product end type
+
+    type bindingPaths: point Set(String) = parentPaths end type
+    type bindingText(s: BindingSpec, path: String): point String =
+        if path = "src/boundary/provided.ts" then
+            (if s.binding = "correct" then "export type { Output } from '../internal/components/consumer/src/boundary/provided.js';\n"
+            else (if s.binding = "wrong-side" then "export type { Input } from '../internal/components/consumer/src/boundary/required.js';\n"
+            else (if s.binding = "copied" then "export type Output = string;\n"
+            else "export type { Nothing } from '../internal/components/consumer/src/boundary/provided.js';\n")))
+        else attachmentText(baseAttachment, path)
+    end type
+    type bindingFiles(s: BindingSpec): point Map(String, String) = collect map path in bindingPaths yield path -> bindingText(s, path) end collect end type
+    type bindingCases: point Set(BindingSpec) = set[record binding: "correct" end record, record binding: "wrong-side" end record, record binding: "copied" end record, record binding: "missing-name" end record] end type
+
+    describe "The checks accept the composite exactly when its boundary binds a contract of one of its children from the same side."
+    type BindingVerdict(s: BindingSpec): point product outcome: String, class: String end product =
+        record outcome: if s.binding = "correct" then "returned" else "threw", class: if s.binding = "correct" then "accepted" else "invalid-binding" end record
+    end type
+
+    type Reexport = product target: String, typeOnly: Bool, star: Bool, named: List(String) end product end type
+    describe "What the parent's provided boundary file re-exports according to the compiler, and what statements it holds."
+    type BindingFacts(s: BindingSpec): point product forwards: List(Reexport), statements: List(Statement) end product =
+        record forwards: (if s.binding = "copied" then []
+                else (if s.binding = "wrong-side" then [record target: "src/internal/components/consumer/src/boundary/required.ts", typeOnly: true, star: false, named: ["Input"] end record]
+                else (if s.binding = "missing-name" then [record target: "src/internal/components/consumer/src/boundary/provided.ts", typeOnly: true, star: false, named: ["Nothing"] end record]
+                else [record target: "src/internal/components/consumer/src/boundary/provided.ts", typeOnly: true, star: false, named: ["Output"] end record]))),
+            statements: [record line: 1, kind: (if s.binding = "copied" then "TypeAliasDeclaration" else "ExportDeclaration"), typeOnly: true end record] end record
+    end type
+
+    describe "One dependency edge between two modules of a composite with two children, and what the checks say about it. from and target are the paths of the importing and imported module, specifier is how from writes the import, and back is how target imports from, or empty. expected is accepted, cycle, cross-unit-private, descendant-to-facade, driven-to-driving or boundary-to-internal. createTarget is false when target is a module that the base project already has."
+    type EdgeSpec = product from: String, specifier: String, target: String, back: String, createTarget: Bool, expected: String end product end type
+
+    type edgeCases: point Set(EdgeSpec) = set[
+        record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "./b.ts", target: "src/internal/components/consumer/src/internal/b.ts", back: "", createTarget: true, expected: "accepted" end record,
+        record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "./b.ts", target: "src/internal/components/consumer/src/internal/b.ts", back: "./a.ts", createTarget: true, expected: "cycle" end record,
+        record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "../../../producer/src/internal/y.ts", target: "src/internal/components/producer/src/internal/y.ts", back: "", createTarget: true, expected: "cross-unit-private" end record,
+        record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "../../../producer/src/boundary/provided.ts", target: "src/internal/components/producer/src/boundary/provided.ts", back: "", createTarget: false, expected: "accepted" end record,
+        record from: "src/internal/components/consumer/src/internal/a.ts", specifier: "../../../../../index.ts", target: "src/index.ts", back: "", createTarget: false, expected: "descendant-to-facade" end record,
+        record from: "src/internal/components/consumer/src/adapters/driven/a.ts", specifier: "../driving/b.ts", target: "src/internal/components/consumer/src/adapters/driving/b.ts", back: "", createTarget: true, expected: "driven-to-driving" end record,
+        record from: "src/internal/components/consumer/src/boundary/required.ts", specifier: "../internal/z.ts", target: "src/internal/components/consumer/src/internal/z.ts", back: "", createTarget: true, expected: "boundary-to-internal" end record
+    ] end type
+
+    type edgeSource(specifier: String): point String = "import type { U as Imported } from '" ++ specifier ++ "';\nexport type U = string;\nexport type V = Imported;\n" end type
+
+    type edgePaths(s: EdgeSpec): point Set(String) =
+        parentPaths union set[s.from] union (if s.createTarget = true then set[s.target] else set[])
+    end type
+    type edgeText(s: EdgeSpec, path: String): point String =
+        if path = s.from then edgeSource(s.specifier)
+        else (if path = s.target and s.back != "" then edgeSource(s.back)
+        else (if path = s.target and s.createTarget = true then "export type U = string;\n"
+        else attachmentText(baseAttachment, path)))
+    end type
+    describe "The files of an edge fixture: the base project with a valid attachment, the importing module and, when needed, the imported one."
+    type edgeFiles(s: EdgeSpec): point Map(String, String) = collect map path in edgePaths(s) yield path -> edgeText(s, path) end collect end type
+
+    describe "The checks accept the project exactly when the edge is allowed, and otherwise name what is wrong with it."
+    type EdgeVerdict(s: EdgeSpec): point product outcome: String, class: String end product =
+        record outcome: if s.expected = "accepted" then "returned" else "threw", class: s.expected end record
+    end type
+
+    type Import = product target: String, typeOnly: Bool end product end type
+    describe "The compiler reports that the importing module imports exactly the stated module with a type-only import."
+    type EdgeFacts(s: EdgeSpec): point List(Import) = [record target: s.target, typeOnly: true end record] end type
+
+    type Statement = product line: Int, kind: String, typeOnly: Bool end product end type
+    type Forward = product target: String, typeOnly: Bool, star: Bool, named: List(String) end product end type
+
+    type forwardTo(path: String): point Forward = record target: path, typeOnly: true, star: true, named: [] end record end type
+
+    describe "The facts that the compiler reports about the unit: the statements of each boundary file with their classes, what the facade forwards, and where each name visible through the facade and through the provided boundary is declared. A shadowed facade declares its own Port."
+    type UnitFacts(s: UnitSpec): point product
+        providedStatements: List(Statement), requiredStatements: List(Statement),
+        facadeForwards: List(Forward), facadeExports: Map(String, String), boundaryExports: Map(String, String) end product =
+        record providedStatements: [record line: 1, kind: "TypeAliasDeclaration", typeOnly: true end record]
+                ++ (if s.boundaryExtra = "" then [] else [record line: 2, kind: "VariableStatement", typeOnly: false end record]),
+            requiredStatements: [record line: 1, kind: "ExportDeclaration", typeOnly: true end record],
+            facadeForwards: if s.facade = "incomplete" then [forwardTo("src/boundary/provided.ts")] else [forwardTo("src/boundary/provided.ts"), forwardTo("src/boundary/required.ts")],
+            facadeExports: if s.boundaryExtra = "" then map "Port" -> (if s.facade = "shadowed" then "src/index.ts#Port" else "src/boundary/provided.ts#Port") end map
+                else map "Port" -> "src/boundary/provided.ts#Port", "leakedValue" -> "src/boundary/provided.ts#leakedValue" end map,
+            boundaryExports: if s.boundaryExtra = "" then map "Port" -> "src/boundary/provided.ts#Port" end map
+                else map "Port" -> "src/boundary/provided.ts#Port", "leakedValue" -> "src/boundary/provided.ts#leakedValue" end map end record
+    end type
+end module
