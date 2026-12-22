@@ -1,12 +1,88 @@
-import { describeValue, encodePoint, type Point } from "@archeonis/unvibe-language";
+import { compileDeclaration, describeValue, encodePoint, findAstDeclaration, isPoint, pointsEqual, type Point } from "@archeonis/unvibe-language";
 import { bindNodeTest, type NodeTestBindingOptions } from "./bindings/node/node-test-binding.ts";
 import { decode, encode } from "./bindings/host-points.ts";
-import { withSelectedExecutable } from "./bindings/selected-executable.ts";
+import { withSelectedExecutable, type Executable } from "./bindings/selected-executable.ts";
 import { OracleError, pointOracleFromSpecification, type PointOracle } from "./specification/point-oracle.ts";
-import type { Verifier, VerifierResult } from "./refinement/verifier-kernel.ts";
+import { snapshotEvidenceData, type EvidenceValue, type Verifier, type VerifierRequest, type VerifierResult, type VerifierTarget } from "./refinement/verifier-kernel.ts";
+
+export type ExampleCase = Readonly<{ name: string; args: readonly Point[]; expected?: Point }>;
+export type ExampleObserver = Readonly<{
+  id: string;
+  version: string;
+  target: Exclude<VerifierTarget, "specification">;
+  inputs?: readonly string[];
+  settings?: EvidenceValue;
+  observe(request: VerifierRequest, args: readonly Point[]): Point | Promise<Point>;
+}>;
+export type ExampleOptions = Readonly<{ numbers?: boolean; inputs?: readonly string[] }>;
+export type NamedExamples = ExampleOptions & Readonly<{ cases: readonly ExampleCase[]; observe?: ExampleObserver }>;
+
+function namedExamples({cases,observe:observer,numbers=false,inputs=[]}:NamedExamples):Verifier {
+  const names = new Set<string>();
+  const selected = cases.map(({name,args,expected})=>{
+    if (typeof name !== "string" || !name.trim() || names.has(name)) throw new TypeError("Example names must be nonempty and unique");
+    names.add(name);
+    return Object.freeze({name,args:Object.freeze([...args]),expected});
+  });
+  const tracked = Object.freeze([...new Set([...inputs,...(observer?.inputs ?? [])])]);
+  const observe = observer?.observe.bind(observer);
+  const target = observer?.target ?? "executable";
+  if (observer && (!observer.id?.trim() || !observer.version?.trim() || !["executable","source","declaration","pinned"].includes(target))) {
+    throw new TypeError("Invalid example observer identity or subject target");
+  }
+  const settings = snapshotEvidenceData({cases:selected.map(({name,args,expected})=>({name,args:args.map((point)=>encodePoint(point)),
+    ...(expected === undefined ? {} : {expected:encodePoint(expected)})})),numbers,
+    observer:observer ? {id:observer.id,version:observer.version,settings:observer.settings ?? null} : null});
+  return {
+    descriptor:{id:"unvibe-named-examples",version:`1:${process.version}`,capabilities:[{target,bases:["empirical"]}],inputs:tracked,settings},
+    async verify(request):Promise<VerifierResult> {
+      const {claim,subject}=request;
+      if (subject?.kind !== target || !selected.length) return {verdict:"inconclusive",basis:"none",reason:"No named examples for the selected subject"};
+      const spec=claim.model.specification;
+      const hasPointContract=findAstDeclaration(spec,claim.declarationId)?.result?.kind === "point";
+      const formed=compileDeclaration(spec,claim.declarationId);
+      if (formed.kind !== "formed") return {verdict:"inconclusive",basis:"none",reason:"The selected declaration could not be formed"};
+      const oracle=hasPointContract ? pointOracleFromSpecification(spec,{entry:claim.entry,declaration:JSON.parse(claim.declarationId) as string[]}) : undefined;
+      const declaration=formed;
+      async function run(implementation?:Executable):Promise<VerifierResult> {
+        let derived=0, explicit=0;
+        for (const {name,args,expected:authored} of selected) {
+          const detail={case:name,args:args.map((point)=>encodePoint(point))};
+          const admission=declaration.admits(args);
+          if (admission.kind !== "admission" || !admission.admitted) return {verdict:"inconclusive",basis:"none",reason:"Named example inputs were not admitted",detail};
+          const canonical=oracle?.expected(args);
+          if (canonical !== undefined && authored !== undefined && !pointsEqual(canonical,authored)) return {
+            verdict:"invalid",basis:"none",reason:"The explicit expectation disagrees with the specification",detail};
+          const point=canonical === undefined ? authored : canonical;
+          if (point === undefined) return {verdict:"inconclusive",basis:"none",reason:"No canonical or explicit expectation for the case",detail};
+          const provenance=authored === undefined ? "specification-derived" : "hand-authored";
+          let actual:unknown;
+          if (observe) actual=await observe(request,args);
+          else if (implementation) actual=decode(await Reflect.apply(implementation,undefined,args.map((value)=>encode(value,numbers))),numbers);
+          if (!isPoint(actual)) return {verdict:"inconclusive",basis:"none",reason:"Observer did not produce an Unvibe point",detail};
+          if (!(oracle ? oracle.judge(args,actual).ok : pointsEqual(point,actual))) return {verdict:"refuted",basis:"empirical",reason:"Named example observed a different point",
+            detail:{...detail,provenance,expected:encodePoint(point),actual:encodePoint(actual)}};
+          if (authored === undefined) derived++; else explicit++;
+        }
+        return {verdict:"passed",basis:"empirical",detail:{provenance:derived && explicit ? "mixed" : explicit ? "hand-authored" : "specification-derived",derived,explicit}};
+      }
+      try {
+        if (observe) return await run();
+        return await withSelectedExecutable(request,(implementation)=>implementation ? run(implementation) :
+          {verdict:"invalid",basis:"none",reason:"Selected export is not callable"},tracked);
+      } catch (error) {
+        if (error instanceof OracleError) return {verdict:"inconclusive",basis:"none",reason:error.message};
+        throw error;
+      }
+    },
+  };
+}
 
 /** Run supplied examples against the point contract in the selected model snapshot. */
-export function examples(cases: readonly (readonly Point[])[], { numbers = false, inputs: support = [] }: Readonly<{numbers?:boolean;inputs?:readonly string[]}> = {}): Verifier {
+export function examples(cases: readonly (readonly Point[])[], options?: ExampleOptions): Verifier;
+export function examples(options: NamedExamples): Verifier;
+export function examples(cases: readonly (readonly Point[])[] | NamedExamples, { numbers = false, inputs: support = [] }: ExampleOptions = {}): Verifier {
+  if ("cases" in cases) return namedExamples(cases);
   const inputs = cases.map((tuple)=>Object.freeze([...tuple]));
   const tracked = Object.freeze([...support]);
   const settings = Object.freeze({cases:Object.freeze(inputs.map((tuple)=>Object.freeze(tuple.map((point)=>encodePoint(point))))),numbers});
