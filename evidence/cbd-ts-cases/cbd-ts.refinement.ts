@@ -10,12 +10,15 @@ const attach = source('../packages/cbd/src/internal/cbd-attachment.ts');
 const implementation = 'packages/cbd/src/internal/cbd-attachment.ts';
 const inputs = ['packages/cbd/src/**/*.ts', 'packages/cbd/package.json'];
 const modules = { '@host-project/cbd': 'packages/cbd' };
-const checker = (id: string, filesOf: string, calls: readonly string[]) => callSession({
+type Selection = { readonly call: 'selectWorkspaceProject' | 'selectProject'; readonly args: readonly unknown[] };
+const workspace = { call: 'selectWorkspaceProject', args: [{ record: { tsconfig: { workspace: 'tsconfig.json' }, roots: ['.'] } }] } as const;
+const unit = (root: unknown, kind: unknown) => ({ record: { root, kind, source: 'src' } });
+const checker = (id: string, filesOf: string, calls: readonly string[], selection: Selection = workspace, scope?: 'unit') => callSession({
   id, version: '1', files: { declaration: filesOf }, modules, inputs,
   options: { target: 'ES2024', rewriteRelativeImportExtensions: true }, include: ['src/**/*.ts'],
   steps: [
-    { call: 'selectWorkspaceProject', args: [{ record: { tsconfig: { workspace: 'tsconfig.json' }, roots: ['.'] } }], as: 'target' },
-    { call: 'architectureChecks', args: [{ ref: 'target' }], as: 'checks' },
+    { ...selection, as: 'target' },
+    { call: 'architectureChecks', args: scope ? [{ ref: 'target' }, scope] : [{ ref: 'target' }], as: 'checks' },
     ...calls.map((method) => ({ call: { ref: 'checks', method } })),
   ],
   classes: [
@@ -46,6 +49,14 @@ const checker = (id: string, filesOf: string, calls: readonly string[]) => callS
     { name: 'cycle', pattern: 'Dependency cycles' },
     { name: 'missing-directories', pattern: 'Opt-in requires observable application/domain directories' },
     { name: 'domain-uses-application', pattern: 'Domain depends on application' },
+    { name: 'unknown-kind', pattern: 'Unknown unit kind' },
+    { name: 'not-a-directory', pattern: 'Not a project unit directory' },
+    { name: 'unmapped-source', pattern: 'Project source has no unit mapping' },
+    { name: 'no-layer-mapping', pattern: 'No scaffold layer mapping' },
+    { name: 'malformed-source', pattern: 'Cannot observe malformed project configuration or syntax' },
+    { name: 'duplicate-roots', pattern: 'Duplicate physical unit roots' },
+    { name: 'two-units-in-unit-scope', pattern: 'Unit scope requires one selected unit' },
+    { name: 'nested-target', pattern: 'nested target outside its parent subtree' },
   ],
 });
 const attachmentFixture = { files: { declaration: 'CbdTs.attachmentFiles' }, modules, inputs, options: { target: 'ES2024', rewriteRelativeImportExtensions: true }, include: ['src/**/*.ts'] };
@@ -90,4 +101,22 @@ export default defineRefinements({
   domainFacts: refinement(spec.claim('CbdTs.DomainFacts'), index, { verifiers: { cases: examples({ cases: cases('domainFactCases'),
     observe: typescriptFacts({ ...unitFixture, files: { declaration: 'CbdTs.domainFiles' }, id: 'domain-facts', version: '1', query: { record: {
       application: { imports: { file: 'src/internal/application/app.ts' } }, domain: { imports: { file: 'src/internal/domain/model.ts' } } } } }) }) } }),
+  domainUnitVerdict: refinement(spec.claim('CbdTs.DomainVerdict'), index, { verifiers: { cases: examples({ cases: cases('domainCases'),
+    observe: checker('domain-unit', 'CbdTs.domainFiles', ['structure', 'boundary', 'layers', 'applicationDomain'], workspace, 'unit') }) } }),
+  selectionVerdict: refinement(spec.claim('CbdTs.SelectionVerdict'), index, { verifiers: { cases: examples({ cases: cases('selectionCases'),
+    observe: checker('selection', 'CbdTs.selectionFiles', ['structure'], { call: 'selectProject', args: [{ record: { tsconfig: { workspace: 'tsconfig.json' }, units: [unit({ field: [0, 'root'] }, { field: [0, 'kind'] })] } }] }) }) } }),
+  pairVerdict: refinement(spec.claim('CbdTs.PairVerdict'), index, { verifiers: { cases: examples({ cases: cases('pairCases'),
+    observe: checker('pair', 'CbdTs.pairFiles', ['structure'], { call: 'selectProject', args: [{ record: { tsconfig: { workspace: 'tsconfig.json' }, units: [unit({ field: [0, 'first'] }, { field: [0, 'firstKind'] }), unit({ field: [0, 'second'] }, { field: [0, 'secondKind'] })] } }] }, 'unit') }) } }),
+  scopeUnitVerdict: refinement(spec.claim('CbdTs.ScopeUnitVerdict'), index, { verifiers: { cases: examples({ cases: cases('scopeCases'),
+    observe: checker('scope-unit', 'CbdTs.scopeFiles', ['structure', 'boundary', 'layers'], { call: 'selectProject', args: [{ record: { tsconfig: { workspace: 'tsconfig.json' }, units: [unit('.', 'composite-component')] } }] }, 'unit') }) } }),
+  scopeProjectVerdict: refinement(spec.claim('CbdTs.ScopeProjectVerdict'), index, { verifiers: { cases: examples({ cases: cases('scopeCases'),
+    observe: checker('scope-project', 'CbdTs.scopeFiles', ['structure', 'boundary', 'layers']) }) } }),
+  nestedVerdict: refinement(spec.claim('CbdTs.NestedVerdict'), index, { verifiers: { cases: examples({ cases: cases('nestedCases'),
+    observe: checker('nested', 'CbdTs.nestedFiles', ['structure', 'boundary', 'layers', 'cycles']) }) } }),
+  attachReturn: refinement(spec.claim('CbdTs.AttachReturn'), attach, { verifiers: { cases: examples({ cases: cases('returnCases'),
+    observe: callSession({ id: 'attach-return', version: '1', files: { declaration: 'CbdTs.attachmentFiles' }, include: ['src/**/*.ts'], result: true,
+      steps: [{ call: 'attach', args: [{ record: { child: 'consumer', contract: 'Input', connect: { stub: { returns: 3 } } } }, { record: { child: 'producer', contract: 'Output', value: 'abc' } }] }] }) }) } }),
+  attachDelivers: refinement(spec.claim('CbdTs.AttachDelivers'), attach, { verifiers: { cases: examples({ cases: cases('returnCases'),
+    observe: callSession({ id: 'attach-delivers', version: '1', files: { declaration: 'CbdTs.attachmentFiles' }, include: ['src/**/*.ts'], result: true,
+      steps: [{ call: 'attach', args: [{ record: { child: 'consumer', contract: 'Input', connect: { stub: { echo: 0 } } } }, { record: { child: 'producer', contract: 'Output', value: 'abc' } }] }] }) }) } }),
 });

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineRefinements, refinement, source, specification } from '@archeonis/unvibe-verification';
 import { examples } from '@archeonis/unvibe-verification/examples';
+import { typescriptFacts } from '@archeonis/unvibe-verification/typescript';
 import { lintInventory, lintObserver, lintScreen, type LintRequirements, type OptionTemplate } from '@archeonis/unvibe-verification/oxlint-policy';
 
 // Data only. The specification lists the requirement identifiers, the policy values and every expected diagnostic; this file says which Oxlint
@@ -38,6 +39,10 @@ export default defineRefinements({
   messages: refinement(lint.claim('HostProjectLint.MessageLines'), source(`../${plugin}`), { verifiers: { cases: examples({ observe: messages, cases: { domain: 'HostProjectLint.messageCases' } }) } }),
   reexportedContract: rule('ReexportedContractLines', 'reexportCases'),
   receiverTypedMutation: rule('ReceiverTypedMutationLines', 'nonArrayReceiverCases'),
+  receiverFacts: refinement(lint.claim('HostProjectLint.ReceiverFacts'), source(`../${plugin}`), { verifiers: { cases: examples({ cases: { domain: 'HostProjectLint.receiverFactCases' },
+    observe: typescriptFacts({ id: 'receivers', version: '1', files: { declaration: 'HostProjectLint.receiverFiles' }, include: ['app/**/*.ts'], inputs: [plugin],
+      query: { memberCalls: { names: ['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin'],
+        relations: { array: { assignable: { from: { receiver: {} }, to: { declared: { file: 'app/types.ts', name: 'Items' } } } } } } } }) }) } }),
   cbdScreen: refinement(scaffold.claim('CbdTypeScriptScaffold.CleanLintScreen'), source('../packages/cbd/{src,tools,adapters,refinements}/**/*.ts'), {
     verifiers: { lint: lintScreen({ ...base, id: 'host-project-screen', selection: 'CbdTypeScriptScaffold.lintRequirements',
       requirements: mapping({ $point: 'CbdTypeScriptScaffold.internalPackagePrefixes' }) }) },
