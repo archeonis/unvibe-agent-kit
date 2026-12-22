@@ -27,7 +27,7 @@ export default {
 };
 ```
 
-Run `npm exec -- unvibe verify --list` to see the obligations, or `npm exec -- unvibe verify` to run them and update `unvibe-verification.lock.json`. Add `--json` for a structured report. `--binding FILE` and `--obligation KEY_OR_ID` may be repeated. Binding modules are trusted program code; importing them may run top-level code even during listing. A binding without a verifier remains open. Use `specificationObligation` with `semanticVerifier` for explicitly selected executable specifications that have no implementation subject.
+Run `npm exec -- unvibe verify --list` to see the obligations, or `npm exec -- unvibe verify` to run them and update `proof-obligations.lock`. Add `--json` for a structured report. `--binding FILE` and `--obligation KEY_OR_ID` may be repeated. Binding modules are trusted program code; importing them may run top-level code even during listing. A binding without a verifier remains open. Use `specificationObligation` with `semanticVerifier` for explicitly selected executable specifications that have no implementation subject.
 
 | Adapter subpath | Operation |
 |---|---|
@@ -82,4 +82,4 @@ Use `createUnvibe` to load a model, register a refinement and configure trusted 
 
 ## Migration
 
-Move old refinement configuration to explicit TypeScript bindings. Replace listing and status commands with `verify --list` and execution commands with `verify`. There is no separate register, scaffold or review command. JSDoc annotations, legacy configuration, `proof-obligations.lock` and old approvals do not create or close current obligations. Keep historical records outside the workflow if needed, and run the new workflow to establish new evidence.
+Move old refinement configuration to explicit TypeScript bindings. Replace listing and status commands with `verify --list` and execution commands with `verify`. There is no separate register, scaffold or review command. JSDoc annotations, legacy configuration and old approvals do not create or close current obligations. The only active state path is `proof-obligations.lock`. A file with the current `unvibe-verification-v1` schema can be moved there from `unvibe-verification.lock.json` if the destination does not exist. Archive a retired lock before rerunning verification; retired schemas are rejected without rewriting them.

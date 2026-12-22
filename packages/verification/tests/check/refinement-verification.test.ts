@@ -243,7 +243,7 @@ end module`;
   const [mismatched]=await executeVerificationPlan({plan:unified(good,complete(inputs),policy,"wrong")});
   assert.equal(mismatched.result?.verdict,"invalid");
   assert.equal(calls,beforeMismatch);
-  const pinned=unified(good,complete(inputs)), lock=join(root,"unvibe-verification.lock.json");
+  const pinned=unified(good,complete(inputs)), lock=join(root,"proof-obligations.lock");
   await executeVerificationPlan({plan:pinned});
   dropReceipt=true;
   try { assert.equal((await executeVerificationPlan({plan:pinned}))[0].result?.verdict,"invalid"); }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, writeFile, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,8 +47,16 @@ test("retired commands and legacy artifacts cannot create or close obligations",
   await writeFile(join(root,"implementation.ts"),"/** @unvibe-verifies Demo.Inc */ export const inc=(x:bigint)=>x+1n;");
   await writeFile(join(root,"unvibe.json"),JSON.stringify({specification:"main.uv",truthClaims:["Demo.Inc"],verification:true}));
   await writeFile(join(root,"obligations.config.mjs"),"throw new Error('Legacy config loaded');");
-  const legacy=join(root,"proof-obligations.lock"), lock=join(root,"unvibe-verification.lock.json");
+  const legacy=join(root,"unvibe-verification.lock.json"), lock=join(root,"proof-obligations.lock");
   const old=JSON.stringify({format:"unvibe-relation-lock-v3",records:{review:{outcome:"passed",reviewed:true}}});
+  await writeFile(lock,old);
+  for (const flags of [["--list"],[]]) {
+    const result=run("verify",...flags,"--json");
+    assert.equal(result.status,1);
+    assert.match(JSON.parse(result.stdout).reason,/Invalid or unsupported verification state/u);
+    assert.equal(await readFile(lock,"utf8"),old);
+  }
+  await rm(lock);
   await writeFile(legacy,old);
   const list=()=>{const result=run("verify","--list","--json");assert.equal(result.status,0,result.stderr);return JSON.parse(result.stdout).obligations;};
   assert.deepEqual(list(),[]);
@@ -136,7 +144,7 @@ claim:{model:model.digest,family:{module:'Refinement',name:'ActualIncluded'},arg
 evidenceSlots:[{name:'actual',type:ref('Observations'),origin:'observation'}]});
 export default {pinned:refinement(specification('../main.uv').claim('Refinement.ActualIncluded'),source('../pinned.ts',{kind:'pinned',export:'invoke'}),{
 verifiers:{run:pinnedArtifact({runtime,registration,request:{policy,plan:{kind:'complete-finite',inputs:[1n],scope:{carrier:setPoint([1n]),provenance:'Fixture'}}}})}})};`);
-  const lock=join(root,"unvibe-verification.lock.json");
+  const lock=join(root,"proof-obligations.lock");
   const before=json(0,"--list");
   assert.equal(before.obligations.length,7);
   assert.ok(before.obligations.every((o)=>o.checks.every((c)=>c.freshness === "not-run" && !c.result)));
@@ -152,6 +160,12 @@ verifiers:{run:pinnedArtifact({runtime,registration,request:{policy,plan:{kind:'
   assert.equal(results.pinned.checks[0].result.detail.evidence.receipts.length,1);
   assert.equal(await readFile(join(root,"judge.calls"),"utf8"),"x");
   const saved=await readFile(lock);
+  const previousName=join(root,"unvibe-verification.lock.json");
+  await assert.rejects(stat(previousName),{code:"ENOENT"});
+  await rename(lock,previousName);
+  assert.ok(json(0,"--list").obligations.every((o)=>o.checks.every((c)=>c.freshness === "not-run")));
+  assert.deepEqual(await readFile(previousName),saved);
+  await rename(previousName,lock);
   const snapshotCalls=await readFile(join(root,"snapshot.calls"),"utf8");
   assert.ok(snapshotCalls.length>0);
   const listedAfterRun=json(0,"--list");
@@ -213,7 +227,7 @@ test("T11-01–04: example dependencies, JSON logs and independent selection",as
     descriptor:{id:'fixture',version:'1',inputs:[],capabilities:[{target:'specification',bases:['selected-specification']}]},
     snapshotInputs(){console.log('fault snapshot');throw Error('optional report unavailable');},
     verify(){console.log('fault verifier');throw Error('unexpected dispatch');}}}})};`);
-  const lock=join(project,"unvibe-verification.lock.json");
+  const lock=join(project,"proof-obligations.lock");
   const bindings=["--binding",first,"--binding",second];
   function invoke(code:number,...args:string[]) {
     const {status,stdout,stderr,error}=spawnSync(process.execPath,[cli,"verify","--root",project,"--json",...args],{cwd,encoding:"utf8",timeout:15000});

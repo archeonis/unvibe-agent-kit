@@ -110,7 +110,7 @@ test("T07-01: an alias creating a preferred target invalidates persisted resolut
       return result;
     }};
   });
-  const matches = ()=>globSync("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}",{cwd:root}).filter((file)=>file!=="unvibe-verification.lock.json").sort();
+  const matches = ()=>globSync("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}",{cwd:root}).sort();
   const selected = async()=> (await plan()).obligations[0].subject?.files;
   const before = {matches:matches(),files:await selected()};
   const [a] = await executeVerificationPlan({plan});
@@ -121,7 +121,7 @@ test("T07-01: an alias creating a preferred target invalidates persisted resolut
   assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"inconclusive");
   await rm(alias);
   await executeVerificationPlan({plan});
-  const lock=join(root,"unvibe-verification.lock.json"), saved=await readFile(lock);
+  const lock=join(root,"proof-obligations.lock"), saved=await readFile(lock);
   drift=true;
   await assert.rejects(executeVerificationPlan({plan,checkIds:[a.id]}),/changed during verification/);
   assert.deepEqual(await readFile(lock),saved);
@@ -183,7 +183,7 @@ test("FA-03: ArchUnitTS cannot record a transient clean graph",async(t)=>{
   assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"passed");
   await ledger("../http/client.js");
   assert.equal((await executeVerificationPlan({plan}))[0].result?.verdict,"refuted");
-  const lock=join(root,"unvibe-verification.lock.json"), before=await readFile(lock);
+  const lock=join(root,"proof-obligations.lock"), before=await readFile(lock);
   drift=true;
   await assert.rejects(executeVerificationPlan({plan}),/changed during verification/);
   assert.deepEqual(await readFile(lock),before);
