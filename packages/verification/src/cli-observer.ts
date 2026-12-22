@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, open, opendir, readlink, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -122,7 +123,8 @@ export function cliObserver({id,version,runtime,inputs,settings,observe,timeoutM
   bounded("CLI tree byte limit",maxTreeBytes,64*1024*1024);
   return {
     id:`unvibe-cli/${id}`,version:`1:${runtime === "node" ? process.version : process.platform}:${version}`,target:"source",inputs,
-    settings:{runtime,timeoutMs,maxOutputBytes,maxTreeEntries,maxTreeBytes,observer:settings ?? null},
+    settings:{runtime,timeoutMs,maxOutputBytes,maxTreeEntries,maxTreeBytes,observer:settings ?? null,
+      projectionSha256:createHash("sha256").update(String(observe)).digest("hex")},
     async observe(request,args) {
       if (request.subject?.kind !== "source" || request.subject.files.length !== 1) throw new Error("CLI observer requires exactly one tracked source file");
       const root=await realpath(request.projectRoot);

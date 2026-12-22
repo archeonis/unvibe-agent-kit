@@ -4,7 +4,9 @@ import { decode, encode } from "./bindings/host-points.ts";
 import { withSelectedExecutable, type Executable } from "./bindings/selected-executable.ts";
 import { OracleError, pointOracleFromSpecification, type PointOracle } from "./specification/point-oracle.ts";
 import { snapshotEvidenceData, type EvidenceValue, type Verifier, type VerifierRequest, type VerifierResult } from "./refinement/verifier-kernel.ts";
-import { validateObserver, type PointObserver } from "./observation.ts";
+import { observerIdentity, pipelineVersion, validateObserver, type PointObserver } from "./observation.ts";
+
+export type { PointObserver } from "./observation.ts";
 
 export type ExampleCase = Readonly<{ name: string; args: readonly Point[]; expected?: Point }>;
 /** Kept for compatibility; every observer is a `PointObserver`. */
@@ -20,6 +22,8 @@ export type CaseDomain = Readonly<{ domain: string; regressions?: readonly Examp
 export type NamedExamples = ExampleOptions & Readonly<{ cases: readonly ExampleCase[] | CaseDomain; observe?: PointObserver }>;
 
 const defaultMaxCases = 10_000;
+// The evaluator itself stops at 100000 collection elements; a larger cap could never be reached.
+const maxDomainCases = 100_000;
 
 function domainPoints(request: VerifierRequest, domain: string): readonly Point[] {
   const { claim } = request, spec = claim.model.specification;
@@ -41,12 +45,14 @@ function argumentsFor(item: Point, arity: number): readonly Point[] | undefined 
   return item instanceof CollectionPoint && item.sort === "List" && item.items.length === arity ? item.items : undefined;
 }
 
+type PreparedCase = Readonly<{ name: string; args: readonly Point[]; authored: Point | undefined; point: Point; provenance: "specification-derived" | "hand-authored"; detail: { case: string; args: string[] } }>;
+
 function namedExamples({cases,observe:observer,numbers=false,inputs=[]}:NamedExamples):Verifier {
   const names = new Set<string>();
   const domain = Array.isArray(cases) ? undefined : (cases as CaseDomain);
   const maxCases = domain?.maxCases ?? defaultMaxCases;
-  if (domain && (typeof domain.domain !== "string" || !domain.domain.trim() || !Number.isSafeInteger(maxCases) || maxCases < 1 || maxCases > 1_000_000)) {
-    throw new TypeError("A case domain needs a declaration name and a positive maxCases");
+  if (domain && (typeof domain.domain !== "string" || !domain.domain.trim() || !Number.isSafeInteger(maxCases) || maxCases < 1 || maxCases > maxDomainCases)) {
+    throw new TypeError(`A case domain needs a declaration name and a positive maxCases of at most ${maxDomainCases}`);
   }
   const selected = (domain ? domain.regressions ?? [] : cases as readonly ExampleCase[]).map(({name,args,expected})=>{
     if (typeof name !== "string" || !name.trim() || names.has(name)) throw new TypeError("Example names must be nonempty and unique");
@@ -59,9 +65,9 @@ function namedExamples({cases,observe:observer,numbers=false,inputs=[]}:NamedExa
   if (observer) validateObserver(observer);
   const settings = snapshotEvidenceData({cases:selected.map(({name,args,expected})=>({name,args:args.map((point)=>encodePoint(point)),
     ...(expected === undefined ? {} : {expected:encodePoint(expected)})})),numbers,domain:domain ? {declaration:domain.domain,maxCases} : null,
-    observer:observer ? {id:observer.id,version:observer.version,settings:observer.settings ?? null} : null});
+    pipeline:pipelineVersion,observer:observer ? observerIdentity(observer) : null});
   return {
-    descriptor:{id:"unvibe-named-examples",version:`2:${process.version}`,capabilities:[{target,bases:["empirical"]}],inputs:tracked,settings},
+    descriptor:{id:"unvibe-named-examples",version:`2:${pipelineVersion}:${process.version}`,capabilities:[{target,bases:["empirical"]}],inputs:tracked,settings},
     async verify(request):Promise<VerifierResult> {
       const {claim,subject}=request;
       if (subject?.kind !== target || (!selected.length && !domain)) return {verdict:"inconclusive",basis:"none",reason:"No named examples for the selected subject"};
@@ -70,8 +76,7 @@ function namedExamples({cases,observe:observer,numbers=false,inputs=[]}:NamedExa
       const formed=compileDeclaration(spec,claim.declarationId);
       if (formed.kind !== "formed") return {verdict:"inconclusive",basis:"none",reason:"The selected declaration could not be formed"};
       const oracle=hasPointContract ? pointOracleFromSpecification(spec,{entry:claim.entry,declaration:JSON.parse(claim.declarationId) as string[]}) : undefined;
-      const declaration=formed;
-      let cases:readonly (typeof selected[number])[]=selected, enumerated=0;
+      let list:readonly (typeof selected[number])[]=selected, enumerated=0;
       if (domain) {
         if (!oracle || oracle.parameters.length < 1) return {verdict:"inconclusive",basis:"none",reason:"A case domain needs a claim with an explicit point contract and parameters"};
         let points:readonly Point[];
@@ -89,30 +94,44 @@ function namedExamples({cases,observe:observer,numbers=false,inputs=[]}:NamedExa
         if (generated.some((item)=>!item)) return {verdict:"inconclusive",basis:"none",reason:`Case domain ${domain.domain} has elements that do not match the claim's ${oracle.parameters.length} parameters`};
         const fromDomain=generated as typeof selected;
         if (fromDomain.some(({name})=>names.has(name)) || new Set(fromDomain.map(({name})=>name)).size !== fromDomain.length) return {verdict:"invalid",basis:"none",reason:"Domain case names collide with regression names or each other"};
-        cases=[...selected,...fromDomain]; enumerated=fromDomain.length;
+        list=[...selected,...fromDomain]; enumerated=fromDomain.length;
+      }
+      // Validate every case before the first observation, so that no unadmitted or contradicted case is discovered after the subject has run.
+      const prepared:PreparedCase[]=[];
+      for (const {name,args,expected:authored} of list) {
+        const detail={case:name,args:args.map((point)=>encodePoint(point))};
+        const admission=formed.admits(args);
+        if (admission.kind !== "admission" || !admission.admitted) return {verdict:"inconclusive",basis:"none",reason:"Named example inputs were not admitted",detail};
+        const canonical=oracle?.expected(args);
+        if (canonical !== undefined && authored !== undefined && !pointsEqual(canonical,authored)) return {
+          verdict:"invalid",basis:"none",reason:"The explicit expectation disagrees with the specification",detail};
+        const point=canonical === undefined ? authored : canonical;
+        if (point === undefined) return {verdict:"inconclusive",basis:"none",reason:"No canonical or explicit expectation for the case",detail};
+        prepared.push({name,args,authored,point,provenance:authored === undefined ? "specification-derived" : "hand-authored",detail});
       }
       async function run(implementation?:Executable):Promise<VerifierResult> {
         let derived=0, explicit=0;
-        for (const {name,args,expected:authored} of cases) {
-          const detail={case:name,args:args.map((point)=>encodePoint(point))};
-          const admission=declaration.admits(args);
-          if (admission.kind !== "admission" || !admission.admitted) return {verdict:"inconclusive",basis:"none",reason:"Named example inputs were not admitted",detail};
-          const canonical=oracle?.expected(args);
-          if (canonical !== undefined && authored !== undefined && !pointsEqual(canonical,authored)) return {
-            verdict:"invalid",basis:"none",reason:"The explicit expectation disagrees with the specification",detail};
-          const point=canonical === undefined ? authored : canonical;
-          if (point === undefined) return {verdict:"inconclusive",basis:"none",reason:"No canonical or explicit expectation for the case",detail};
-          const provenance=authored === undefined ? "specification-derived" : "hand-authored";
+        for (const {args,authored,point,provenance,detail} of prepared) {
           let actual:unknown;
           if (observe) actual=await observe(request,args);
-          else if (implementation) actual=decode(await Reflect.apply(implementation,undefined,args.map((value)=>encode(value,numbers))),numbers);
+          else if (implementation) {
+            let host:unknown[];
+            try { host=args.map((value)=>encode(value,numbers)); }
+            catch { return {verdict:"inconclusive",basis:"none",reason:"Example inputs cannot be passed to the implementation",detail}; }
+            let raw:unknown;
+            try { raw=await Reflect.apply(implementation,undefined,host); }
+            catch { return {verdict:"refuted",basis:"empirical",reason:"Implementation threw instead of returning the specified point",
+              detail:{...detail,provenance,expected:encodePoint(point)}}; }
+            try { actual=decode(raw,numbers); }
+            catch { return {verdict:"inconclusive",basis:"none",reason:`Example observation could not be compared to ${describeValue(point)}`,detail}; }
+          }
           if (!isPoint(actual)) return {verdict:"inconclusive",basis:"none",reason:"Observer did not produce an Unvibe point",detail};
           if (!(oracle ? oracle.judge(args,actual).ok : pointsEqual(point,actual))) return {verdict:"refuted",basis:"empirical",reason:"Named example observed a different point",
             detail:{...detail,provenance,expected:encodePoint(point),actual:encodePoint(actual)}};
           if (authored === undefined) derived++; else explicit++;
         }
-        const coverage:EvidenceValue=domain ? {kind:"enumerated-domain",declaration:domain.domain,enumerated,regressions:selected.length,cases:cases.length}
-          : {kind:"named",cases:cases.length};
+        const coverage:EvidenceValue=domain ? {kind:"enumerated-domain",declaration:domain.domain,enumerated,regressions:selected.length,cases:prepared.length}
+          : {kind:"named",cases:prepared.length};
         return {verdict:"passed",basis:"empirical",detail:{provenance:derived && explicit ? "mixed" : explicit ? "hand-authored" : "specification-derived",derived,explicit,coverage}};
       }
       try {

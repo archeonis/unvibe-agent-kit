@@ -3,7 +3,7 @@ import { encodePoint } from "@archeonis/unvibe-language";
 import { withSelectedExecutable } from "../bindings/selected-executable.ts";
 import { pointOracleFromSpecification, OracleError } from "../specification/point-oracle.ts";
 import type { Verifier, VerifierResult } from "../refinement/verifier-kernel.ts";
-import { validateObserver, type PointObserver } from "../observation.ts";
+import { observerIdentity, pipelineVersion, validateObserver, type PointObserver } from "../observation.ts";
 import { PropertyCounterexample, runPointProperties, type PropertyTestOptions } from "./property.ts";
 
 export type PropertyVerifierOptions = Pick<PropertyTestOptions,"runs"|"seed"|"path"|"numbers"|"bounds"|"samples"> & Readonly<{inputs?:readonly string[];observe?:PointObserver}>;
@@ -14,9 +14,9 @@ export function properties({runs=200,seed=0x756e7669,path,numbers=false,bounds={
   const limits = Object.freeze({min:bounds.min,max:bounds.max});
   const tracked = Object.freeze([...new Set([...inputs,...(observer?.inputs ?? [])])]);
   return {
-    descriptor:{id:"unvibe-properties",version:`3:${fastCheckVersion}:${process.version}`,inputs:tracked,capabilities:[{target:observer?.target ?? "executable",bases:["empirical"]}],
+    descriptor:{id:"unvibe-properties",version:`3:${pipelineVersion}:${fastCheckVersion}:${process.version}`,inputs:tracked,capabilities:[{target:observer?.target ?? "executable",bases:["empirical"]}],
       settings:{runs,seed,path:path ?? null,numbers,samples,bounds:[limits.min.toString(),limits.max.toString()],
-        observer:observer ? {id:observer.id,version:observer.version,settings:observer.settings ?? null} : null}},
+        observer:observer ? observerIdentity(observer) : null}},
     async verify(request):Promise<VerifierResult> {
       const {claim} = request;
       try {

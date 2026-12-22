@@ -1,11 +1,12 @@
 import { AssertionError } from "node:assert";
+import { createHash } from "node:crypto";
 import { fastCheck as fc } from "./bindings/fast-check-runtime.ts";
 import { encodePoint, CollectionPoint, RecordPoint, VariantPoint, describeValue, isPoint, pointsEqual, unit, type Point } from "@archeonis/unvibe-language";
 import { createPointOracle, pointOracleFromSpecification, OracleError, type OracleOptions, type PointOracle } from "./specification/point-oracle.ts";
 
 import { withSelectedExecutable, type Executable } from "./bindings/selected-executable.ts";
 import type { EvidenceValue, Verifier, VerifierRequest, VerifierResult } from "./refinement/verifier-kernel.ts";
-import { validateObserver } from "./observation.ts";
+import { observerIdentity, pipelineVersion, validateObserver, type PointObserver } from "./observation.ts";
 
 export type ModelCommand = Readonly<{ label: Point; input: Point }>;
 export type ModelObservation = Readonly<{ output: Point; state?: Point }>;
@@ -224,35 +225,70 @@ export type ModelObserver<T = unknown> = Readonly<{
   adapter(request: VerifierRequest): ModelTestOptions<T>["adapter"];
 }>;
 
-/** Drive the selected executable with a project-supplied driver, or a tracked subject with a `ModelObserver`, against a .uv model. */
-export function modelBased<T>(driver:((implementation:Executable)=>ModelTestOptions<T>["adapter"]) | ModelObserver<T>,
+/**
+ * Derive a trace observer from a point observer. Each model command becomes one observation of the arguments `[label, input]`;
+ * the observed point is the command's output. State is not reported, so the observer must make each command independent of earlier
+ * ones (stateful sessions need an adapter that holds state).
+ */
+export function traceObserver(observer: PointObserver): ModelObserver {
+  validateObserver(observer);
+  if (observer.target === "executable") throw new TypeError("An executable subject is driven by a driver function, not an observer");
+  return Object.freeze({ id: observer.id, version: observer.version, target: observer.target, inputs: observer.inputs, settings: observer.settings,
+    adapter: (request: VerifierRequest) => ({
+      reset: () => undefined,
+      execute: async (_real: unknown, { label, input }: ModelCommand) => ({ output: await observer.observe(request, [label, input]) }),
+    }),
+    // The identity of the derived observer is the identity of the observer it wraps.
+    source: observer });
+}
+
+const digest = (value: unknown) => createHash("sha256").update(String(value)).digest("hex");
+const isModelObserver = (value: object): value is ModelObserver => "adapter" in value;
+
+/**
+ * Drive the selected executable with a project-supplied driver, or a tracked subject with a `ModelObserver` or a `PointObserver`, against a .uv model.
+ * A refutation is reported only after the same trace is reproduced from a fresh run at the reported seed and path. A throwing adapter or an
+ * observation that is not a point makes the trace unavailable, which is inconclusive.
+ */
+export function modelBased<T>(driver:((implementation:Executable)=>ModelTestOptions<T>["adapter"]) | ModelObserver<T> | PointObserver,
     {args=[],runs=100,maxSteps=30,maxEvents=100,seed=0x756e7669,path,inputs=[]}:ModelVerifierOptions = {}):Verifier {
-  const observer = typeof driver === "function" ? undefined : driver;
+  const observer = typeof driver === "function" ? undefined : isModelObserver(driver) ? driver : traceObserver(driver);
   if (observer) validateObserver({...observer,observe:()=>unit});
+  const source = observer && "source" in observer ? (observer as unknown as { source: PointObserver }).source : undefined;
   const points = Object.freeze([...args]);
   const tracked = Object.freeze([...new Set([...inputs,...(observer?.inputs ?? [])])]);
   return {
-    descriptor:{id:"unvibe-model-based",version:`3:${fc.__version}:${process.version}`,inputs:tracked,capabilities:[{target:observer?.target ?? "executable",bases:["empirical"]}],
+    descriptor:{id:"unvibe-model-based",version:`4:${pipelineVersion}:${fc.__version}:${process.version}`,inputs:tracked,capabilities:[{target:observer?.target ?? "executable",bases:["empirical"]}],
       settings:{args:points.map((point)=>encodePoint(point)),runs,maxSteps,maxEvents,seed,path:path ?? null,
-        observer:observer ? {id:observer.id,version:observer.version,settings:observer.settings ?? null} : null}},
+        observer:observer ? (source ? observerIdentity(source) : {id:observer.id,version:observer.version,settings:observer.settings ?? null,adapterSha256:digest(observer.adapter)}) : null}},
     async verify(request):Promise<VerifierResult> {
       const {claim} = request;
       try {
         const oracle = pointOracleFromSpecification(claim.model.specification,{entry:claim.entry,declaration:JSON.parse(claim.declarationId) as string[]});
-        const passed = {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",runs,seed,path:path ?? null}} as const;
-        if (observer) {
-          if (request.subject?.kind !== observer.target) return {verdict:"inconclusive",basis:"none",reason:"The observer does not support the selected subject"};
-          await runModelTraces(oracle,{args:points,runs,maxSteps,maxEvents,seed,path,adapter:observer.adapter(request)});
-          return passed;
+        const attempt = (attemptSeed:number,attemptPath:string|undefined,attemptRuns:number):Promise<VerifierResult|undefined> => observer
+          ? runModelTraces(oracle,{args:points,runs:attemptRuns,maxSteps,maxEvents,seed:attemptSeed,path:attemptPath,adapter:observer.adapter(request)}).then(()=>undefined)
+          : withSelectedExecutable(request,async (implementation):Promise<VerifierResult|undefined>=>{
+            if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
+            await runModelTraces(oracle,{args:points,runs:attemptRuns,maxSteps,maxEvents,seed:attemptSeed,path:attemptPath,
+              adapter:(driver as (implementation:Executable)=>ModelTestOptions<T>["adapter"])(implementation)});
+            return undefined;
+          },tracked);
+        if (observer && request.subject?.kind !== observer.target) return {verdict:"inconclusive",basis:"none",reason:"The observer does not support the selected subject"};
+        try {
+          const early = await attempt(seed,path,runs);
+          if (early) return early;
+        } catch (error) {
+          if (!(error instanceof ModelCounterexample)) throw error;
+          let replayed = false;
+          try { await attempt(error.seed,error.path,1); }
+          catch (replay) { replayed = replay instanceof ModelCounterexample && JSON.stringify(replay.trace) === JSON.stringify(error.trace); }
+          if (!replayed) return {verdict:"inconclusive",basis:"none",reason:"Generated counterexample did not replay from fresh state"};
+          return {verdict:"refuted",basis:"empirical",reason:error.message,
+            detail:{provenance:"specification-derived",trace:error.trace,seed:error.seed,path:error.path,shrinks:error.shrinks,replayed:true}};
         }
-        return await withSelectedExecutable(request,async (implementation):Promise<VerifierResult>=>{
-          if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
-          await runModelTraces(oracle,{args:points,runs,maxSteps,maxEvents,seed,path,adapter:(driver as (implementation:Executable)=>ModelTestOptions<T>["adapter"])(implementation)});
-          return passed;
-        },tracked);
+        return path === undefined ? {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",runs,seed,path:null}}
+          : {verdict:"inconclusive",basis:"none",reason:"Replay did not reproduce a violation"};
       } catch(error) {
-        if (error instanceof ModelCounterexample) return {verdict:"refuted",basis:"empirical",reason:error.message,
-          detail:{provenance:"specification-derived",trace:error.trace,seed:error.seed,path:error.path,shrinks:error.shrinks}};
         if (error instanceof OracleError) return {verdict:"inconclusive",basis:"none",reason:error.message};
         throw error;
       }
