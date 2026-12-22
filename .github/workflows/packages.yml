@@ -8,16 +8,17 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: Package to publish from main
+        description: Package release or published-package check on main
         required: true
         type: choice
-        options: [agents, language, verification, cli]
+        options: [agents, language, verification, cli, registry-check]
 
 permissions: {}
 
 jobs:
   verify:
     name: Build and verify npm packages
+    if: github.event_name != 'workflow_dispatch' || inputs.package != 'registry-check'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -101,7 +102,7 @@ jobs:
 
   publish:
     name: Publish to GitHub Packages
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'archeonis/unvibe-agent-kit'
+    if: github.event_name == 'workflow_dispatch' && inputs.package != 'registry-check' && github.ref == 'refs/heads/main' && github.repository == 'archeonis/unvibe-agent-kit'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -162,7 +163,7 @@ jobs:
 
   verify-published-sampling:
     name: Verify published PBT and MBT
-    if: github.event_name == 'workflow_dispatch' && inputs.package == 'cli'
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.package == 'registry-check' || (inputs.package == 'cli' && needs.publish.result == 'success')) }}
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -173,7 +174,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5da9c38 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.15.0'
           registry-url: https://npm.pkg.github.com
