@@ -2,8 +2,8 @@
   "worktreeDigestBefore": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
   "worktreeDigestAfter": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
   "provenance": {
-    "harnessCommit": "3ffdd3f0d56f23bd88e3aec4b01b6d958f19440f",
-    "harnessDirty": true,
+    "harnessCommit": "0039bb8e8999d6952111bd27efe796f2c250c8b1",
+    "harnessDirty": false,
     "node": "v26.15.0",
     "sha256": {
       "binding": "dd4b88bf8132673d62768f7d39f71c5f3b829712b7f20d6cb3b778ea1df2a09d",
@@ -26,6 +26,8 @@
             "kind": "named"
           },
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": []
         }
@@ -48,6 +50,8 @@
             "regressions": 0
           },
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": []
         }
@@ -70,6 +74,8 @@
             "regressions": 0
           },
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": []
         }
@@ -92,6 +98,8 @@
             "regressions": 0
           },
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": []
         }
@@ -114,6 +122,8 @@
             "regressions": 0
           },
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": []
         }
@@ -136,6 +146,8 @@
             "regressions": 0
           },
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": []
         }
@@ -207,6 +219,35 @@
               "assertionStyle": "never"
             }
           },
+          "tool": {
+            "digest": "ecab4e2f1bebaab1a3306620bee562ec16e8cb83dd5fb739b94a5aae3c9e34bd",
+            "mode": 493,
+            "packageDigest": "045832c52645a9f4400a3daecb8ed71dc7b1cb482bc2c1e28d1b55347301e203"
+          },
+          "files": [
+            "packages/cbd/adapters/architecture-observations.ts",
+            "packages/cbd/adapters/cli-fixture.ts",
+            "packages/cbd/adapters/cli-scenario-runner.ts",
+            "packages/cbd/adapters/cli-scenarios.ts",
+            "packages/cbd/adapters/fixture-observer.ts",
+            "packages/cbd/adapters/scaffold-domain.ts",
+            "packages/cbd/adapters/scaffold-inventory.ts",
+            "packages/cbd/adapters/scaffold-regressions.ts",
+            "packages/cbd/adapters/typescript-observations.ts",
+            "packages/cbd/refinements/cbd.refinement.ts",
+            "packages/cbd/src/index.ts",
+            "packages/cbd/src/internal/cbd-attachment-check.ts",
+            "packages/cbd/src/internal/cbd-attachment.ts",
+            "packages/cbd/src/internal/cbd-boundary.ts",
+            "packages/cbd/src/internal/cbd-dependencies.ts",
+            "packages/cbd/src/internal/cbd-discovery.ts",
+            "packages/cbd/src/internal/cbd-project.ts",
+            "packages/cbd/src/internal/cbd-public-surface.ts",
+            "packages/cbd/src/internal/cbd-rules.ts",
+            "packages/cbd/src/internal/cbd-unit.ts",
+            "packages/cbd/src/internal/cbd-workspace.ts",
+            "packages/cbd/tools/cbd.ts"
+          ],
           "plugins": [
             {
               "path": "packages/code-quality/src/oxlint/plugin.ts",
@@ -231,6 +272,8 @@
           "reason": "Named example observed a different point",
           "coverage": null,
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": [
             {
@@ -255,6 +298,8 @@
           "reason": "Named example observed a different point",
           "coverage": null,
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": [
             {
@@ -281,6 +326,8 @@
           "case": "record \"expect\": [3, 5], \"internal\": set[], \"requirement\": \"FT-LET\", \"source\": \"const items: number[] = [3, 1];\\nconst record = { count: 0 };\\nlet counter = 0;\\nvar legacy = 1;\\nfor (let i = 0; i < 2; i++) { console.log(i); }\\nwhile (counter < 1) { console.log(counter); }\\ndo { console.log(counter); } while (counter < 1);\\nfor (const key in record) { console.log(key); }\\nfunction update(value: number) { value = 2; value += 1; return value; }\\nrecord.count = 1;\\nrecord['count']++;\\ndelete (record as { count?: number }).count;\\nitems.push(1);\\nitems.sort();\\n\" end record",
           "reason": "Named example observed a different point",
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": [
             {
@@ -304,6 +351,8 @@
           "case": "record \"expect\": [], \"internal\": set[], \"requirement\": \"FT-DECL-CLASS\", \"source\": \"import { EventEmitter } from 'node:events';\\nimport * as lib from 'ext-lib';\\nimport { Base, type Props } from 'ext-lib';\\nexport class Mine extends Base {}\\nexport class Bus extends EventEmitter {}\\nexport class Qualified extends lib.Base implements lib.Props { a = 'x'; }\\nexport interface Extended extends Props { b: number }\\ndeclare module 'ext-lib' { interface Props { c: boolean } }\\ndeclare global { interface Window { vault: string } }\\ndeclare global { namespace NodeJS { interface ProcessEnv { VAULT?: string } } }\\ndeclare module 'ext-lib' { namespace Inner { type Id = string } }\\n\" end record",
           "reason": "Named example observed a different point",
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": [
             {
@@ -327,6 +376,8 @@
           "case": "record \"expect\": [2], \"internal\": set[], \"requirement\": \"FT-MUTATION\", \"source\": \"const items0 = [];\\nitems0.copyWithin();\\nconst method = 'copyWithin';\\nitems0[method]();\\nitems0.slice();\\n\" end record",
           "reason": "Named example observed a different point",
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": [
             {
@@ -405,6 +456,35 @@
               "assertionStyle": "never"
             }
           },
+          "tool": {
+            "digest": "ecab4e2f1bebaab1a3306620bee562ec16e8cb83dd5fb739b94a5aae3c9e34bd",
+            "mode": 493,
+            "packageDigest": "045832c52645a9f4400a3daecb8ed71dc7b1cb482bc2c1e28d1b55347301e203"
+          },
+          "files": [
+            "packages/cbd/adapters/architecture-observations.ts",
+            "packages/cbd/adapters/cli-fixture.ts",
+            "packages/cbd/adapters/cli-scenario-runner.ts",
+            "packages/cbd/adapters/cli-scenarios.ts",
+            "packages/cbd/adapters/fixture-observer.ts",
+            "packages/cbd/adapters/scaffold-domain.ts",
+            "packages/cbd/adapters/scaffold-inventory.ts",
+            "packages/cbd/adapters/scaffold-regressions.ts",
+            "packages/cbd/adapters/typescript-observations.ts",
+            "packages/cbd/refinements/cbd.refinement.ts",
+            "packages/cbd/src/index.ts",
+            "packages/cbd/src/internal/cbd-attachment-check.ts",
+            "packages/cbd/src/internal/cbd-attachment.ts",
+            "packages/cbd/src/internal/cbd-boundary.ts",
+            "packages/cbd/src/internal/cbd-dependencies.ts",
+            "packages/cbd/src/internal/cbd-discovery.ts",
+            "packages/cbd/src/internal/cbd-project.ts",
+            "packages/cbd/src/internal/cbd-public-surface.ts",
+            "packages/cbd/src/internal/cbd-rules.ts",
+            "packages/cbd/src/internal/cbd-unit.ts",
+            "packages/cbd/src/internal/cbd-workspace.ts",
+            "packages/cbd/tools/cbd.ts"
+          ],
           "plugins": [
             {
               "path": "packages/code-quality/src/oxlint/plugin.ts",
@@ -427,6 +507,8 @@
           "case": null,
           "reason": "Possible inline lint override in packages/cbd/tools/cbd.ts",
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": []
         }
@@ -444,6 +526,8 @@
           "case": null,
           "reason": "Unsupported lint requirement: FT-NOPE",
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": []
         }
@@ -461,6 +545,8 @@
           "case": "plugin and mapping",
           "reason": "Named example observed a different point",
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": [
             {
@@ -484,6 +570,8 @@
           "case": "plugin and mapping",
           "reason": "Named example observed a different point",
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": [
             {
@@ -507,6 +595,8 @@
           "case": "plugin and mapping",
           "reason": "Named example observed a different point",
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": [
             {
@@ -530,6 +620,8 @@
           "case": "record \"expect\": [record \"line\": 1, \"message\": \"throw statement. Use instead: return an error value such as a tagged union, or fail with Effect.fail(error).\" end record], \"internal\": set[], \"requirement\": \"FT-THROW\", \"source\": \"export const fail = () => { throw new Error('no'); };\\n\" end record",
           "reason": "Named example observed a different point",
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": [
             {
@@ -560,6 +652,8 @@
           "case": null,
           "reason": "Oxlint executable is unavailable",
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": []
         }
@@ -577,6 +671,8 @@
           "case": "record \"expect\": [2], \"internal\": set[], \"requirement\": \"BLOCK-SINGLE\", \"source\": \"function process() {\\n  if (ready) { submit(); notify(); }\\n  if (ready) {\\n    submit()\\n    notify()\\n  }\\n}\\n\" end record",
           "reason": "Named example observed a different point",
           "policy": null,
+          "tool": null,
+          "files": null,
           "plugins": null,
           "diffs": [
             {
@@ -603,6 +699,26 @@
     ],
     "freshness": [
       "not-run"
+    ]
+  },
+  "screen": {
+    "files": 22,
+    "layers": {
+      "src": 11,
+      "tools": 1,
+      "adapters": 9,
+      "refinements": 1
+    },
+    "tool": {
+      "digest": "ecab4e2f1bebaab1a3306620bee562ec16e8cb83dd5fb739b94a5aae3c9e34bd",
+      "mode": 493,
+      "packageDigest": "045832c52645a9f4400a3daecb8ed71dc7b1cb482bc2c1e28d1b55347301e203"
+    },
+    "plugins": [
+      {
+        "path": "packages/code-quality/src/oxlint/plugin.ts",
+        "sha256": "0b67c8abee67abe9fc323bf975dda94df333d237c7593ca9fc5ee4629968caee"
+      }
     ]
   },
   "policyEdit": {
