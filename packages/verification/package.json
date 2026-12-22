@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-verification",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "license": "Apache-2.0",
   "description": "Artifact refinement, verification and evidence workflows for Unvibe.",
   "type": "module",
