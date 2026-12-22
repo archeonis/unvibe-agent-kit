@@ -36,18 +36,32 @@ Limits: the red probes show that specific defects are detected, not that every d
 
 ## Task 02 - One observation and case-generation pipeline (open)
 
-Candidate `0ddb9f5` (code in `packages/verification/src/{observation,examples,model}.ts`, `src/property/{property,verifier}.ts`; tests `tests/check/observation-pipeline.test.ts`, updated `verifier-examples.test.ts`).
+### Baseline review (rejected)
 
-| Criterion | Evidence | Limits |
+Independent baseline review `2efa77ba-eded-4006-bad3-ab1fb0372b55` rejected candidate `0ddb9f5` with 11 findings, frozen as T02-F01 to T02-F11. The reviewer could read files but not run commands, so all test results at that candidate were supplied evidence for it.
+
+### Repairs, mapped to the frozen findings (candidate `see below`)
+
+| Finding | Repair | Closure evidence |
 | --- | --- | --- |
-| The same observer works for named, finite and sampled cases | One `cliObserver` instance serves `examples({cases:[...]})`, `examples({cases:{domain}})`, `properties({observe})` and `modelBased(observer)` (test 1 and the model test). `PointObserver` in `observation.ts` is the single interface. | Model-based sharing is through `ModelObserver.adapter(request)`, which calls a `PointObserver` per step; stateful sessions in one workspace are Task 03. |
-| A spec-only change changes the selected cases and the expected results | Test 2 edits only the `.uv` source: widening the domain changes the cases run from 3 to 5; changing the point changes the refutation (expected 3, actual 2). | Domains are finite sets of points. |
-| Four kinds x two flags are enumerated deterministically; an omitted case cannot pass | Test 3 reproduces the CBD `scaffoldCases` fragment (4 kinds x Bool via `collect set`). 8 cases run in structural-key order, identically on two runs. A cap below the domain size, an empty domain, a non-set, a missing declaration, an element outside the parameter domain and an arity mismatch are inconclusive; a domain case colliding with a regression name is invalid. | The test uses a copy of the CBD domain fragment in an independent project, not the HostProject files (Task 07 applies it there). |
-| A sampled failure reports seed, path, input, expected and actual; replay uses fresh state and corroborates it | Test 5: shrunk input 50, expected 100, actual 101, seed, replay path, shrinks, `replayed: true`. Every observation asserts an empty before-tree; replay with `{seed, path}` reproduces the same input. | Replay corroborates by a second run from fresh observer state; it is not an OS sandbox. |
-| Unsupported generation, unadmitted fixtures, empty selection, faults and unavailable observations cannot pass | Tests 4 and 6: `Quote` parameter (no generator), non-point observation, throwing observer (`execution-fault`), wrong subject kind, empty and over-limit domains, unadmitted element. | |
-| Exhaustiveness only for a complete explicit scope | Enumerated runs have basis `empirical` and `coverage.kind = "enumerated-domain"`; no check reports `exhaustive`. | The enumerated domain is the declared scope, not the whole parameter type. |
-| A two-project fixture shows no dependence on either layout | Test 7 runs named, enumerated and sampled cases in a second project with a different directory layout, spec module, argument grammar and arithmetic, using the same pipeline code. | |
+| T02-F01 model path replay and faults | `modelBased` reports a refutation only after rerunning the reported seed and path from fresh state (`replayed: true`); a replay that no longer violates is inconclusive. A throwing adapter and a non-point observation make the trace unavailable (inconclusive); the README states the difference from `examples` and `properties`, where a throwing observer is an execution fault. | `observation-closure.test.ts`: "traces use one point observer per command..." and "trace faults are inconclusive...". |
+| T02-F02 model path did not share `PointObserver` | `traceObserver(observer)` and `modelBased(pointObserver)` derive the trace adapter from a point observer: each command is one observation of `[label, input]`. | The same test uses a two-label model; an observer that ignores the label is refuted (`triple` seen in the trace). |
+| T02-F03 omitted cell | A CLI that is wrong in exactly one of the 8 cells is refuted at that cell (connector with the domain flag). A domain with a completeness contract (`cardinality = 8`) that is shrunk is inconclusive and runs no observation. Parameter-type-derived domains are unsupported and documented; a spec author can shrink an unconstrained domain, which is stated in the README. | "a defect in exactly one of the eight cells..." |
+| T02-F04 bound after materialization | The enumeration cap is limited to 100000, the evaluator's own collection limit; a 10^6-element domain is rejected by the evaluator before any observation. No separate time budget exists beyond the evaluator's budgets and the per-run CLI timeout. | "an evaluator-bounded domain is rejected without running the observer". |
+| T02-F05 executable subjects | Named and enumerated cases now classify a thrown exception as refuted, like short-form and sampled cases. One matrix test runs correct, wrong, throwing and async exports under short-form, named, enumerated and sampled modes, with bigint and `numbers: true`. | "an executable export is classified identically...". |
+| T02-F06 staleness | Observer identity includes the text of its `observe` function and, for `cliObserver`, the text of the projection function; a manual `pipelineVersion` covers the helper modules. A test records state and shows `stale` after editing the domain element, domain name, `maxCases`, a regression, the observer version, settings, projection text, a tracked input or the subject. The manual bump is stated in the README. | "stored evidence goes stale...". |
+| T02-F07 exhaustive basis | Tests show enumerated and sampled results remain `empirical` and leave `requireBasis: exhaustive` open; a domain on a parameterless claim is inconclusive. | "enumerated and sampled evidence stays empirical...". |
+| T02-F08 unavailable and unadmitted cases | All cases are validated before the first observation (the observer is not called when element k is unadmitted); a missing subject file and a mismatched subject kind are inconclusive. | "an unavailable subject, a mismatched subject kind and an unadmitted element...". |
+| T02-F09 weak second project | A second project with specifications in `specs/calc`, a domain declared in an imported module, a two-parameter list domain, a sampled refutation with replay and a model trace. | "a second project with specifications in another directory...". |
+| T02-F10 type export | `PointObserver` is exported from the package root and from `/examples`; `ModelObserver` and `traceObserver` from `/model`. | The declaration-file test reads `dist/*.d.ts`. |
+| T02-F11 overclaims and limits | This record is rewritten; the limits below state what is not covered. | This section. |
 
-Verification run at the candidate: workspace tests 187 Language, 6 CLI, 153 Verification, 6 scenario tests, no failures or skips; `node scripts/check-verifier-boundary.mjs` passes.
+### Limits
 
-Reviewer decision: pending.
+- Enumerated domains are the declared scope, not the whole parameter type. A spec author who edits an unconstrained domain can shrink it.
+- Stateful sessions inside one workspace are Task 03; trace observers here treat commands as independent.
+- Keeping staleness correct depends on a manual `pipelineVersion` bump for helper-module changes and on declaring helper files of an observer as `inputs`.
+- Model-trace faults are inconclusive, while observer faults in `examples` and `properties` are execution faults.
+- Test results come from the author's runs unless an independent reviewer records re-running them.
+
+Reviewer decision on the closure round: pending.

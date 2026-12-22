@@ -1,73 +1,11 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
+import { a, b, doubling, machine, observer, project, scaffoldArgs, scaffoldCli, scaffolds, tripling, type Layout } from "./support/pipeline-project.ts";
 import { type Point } from "@archeonis/unvibe-language";
-import { buildVerificationPlan, refinement, runVerifier, source, specification, type Verifier } from "@archeonis/unvibe-verification";
 import { cliObserver } from "@archeonis/unvibe-verification/cli-observer";
 import { examples } from "@archeonis/unvibe-verification/examples";
 import { modelBased } from "@archeonis/unvibe-verification/model";
 import { properties } from "@archeonis/unvibe-verification/property";
-
-type Layout = Readonly<{ script: string; code: string; spec: string }>;
-
-/** A project whose file layout, names and command-line grammar are chosen by the caller. */
-async function project(t: TestContext, { script, code, spec }: Layout) {
-  const root = await mkdtemp(join(tmpdir(), "uv-pipeline-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "refinements"));
-  await writeFile(join(root, "refinements/main.refinement.ts"), "export default {};");
-  await mkdir(dirname(join(root, script)), { recursive: true });
-  await writeFile(join(root, script), code);
-  await cp(new URL("../../../language/stdlib/", import.meta.url), join(root, "stdlib"), { recursive: true });
-  await writeFile(join(root, "model.uv"), spec);
-  const run = async (claim: string, verifier: Verifier) => {
-    const { obligations: [binding] } = await buildVerificationPlan({ projectRoot: root, loadBindings: async () => ({
-      claim: refinement(specification("../model.uv").claim(claim), source(`../${script}`), { verifiers: { check: verifier } }),
-    }) });
-    return runVerifier(binding, binding.verifiers[0], { projectRoot: root });
-  };
-  return { root, run, edit: (text: string) => writeFile(join(root, "model.uv"), text) };
-}
-
-const integer = (text: string) => BigInt(text.trim());
-
-/** One observer implementation for every mode. `toArgs` is the project's own command-line grammar. */
-function observer(toArgs: (args: readonly Point[]) => readonly string[], seen: string[][] = [], id = "arithmetic") {
-  return cliObserver({ id, version: "1", runtime: "node", async observe({ run }, args) {
-    const result = await run({ args: [...toArgs(args)], tree: "paths" });
-    // Every observation starts from fresh state: nothing written by an earlier run is visible.
-    assert.deepEqual(result.before, []);
-    seen.push([...toArgs(args)]);
-    return integer(result.stdout);
-  } });
-}
-
-const a: Layout = {
-  script: "apps/a/tools/double.mjs",
-  code: `import { writeFileSync } from 'node:fs'; writeFileSync('state.txt', 'written');
-const [operation, ...values] = process.argv.slice(2).map((value, index) => index ? BigInt(value) : value);
-console.log(String(operation === 'double' ? values[0] + values[0] : operation === 'sum' ? values[0] + values[1] : 0n));`,
-  spec: `module Pipeline
-    type Double(n: Int): point Int = n + n end type
-    type doubleInputs: point Set(Int) = set[1, 2, 3] end type
-    type Sum(a: Int, b: Int): point Int = a + b end type
-    type pairs: point Set(List(Int)) = set[[1, 2], [3, 4]] end type
-    type Opaque(q: Quote(Int)): point Int = 0 end type
-  end module`,
-};
-const b: Layout = {
-  script: "lib/arith/triple-cli.mjs",
-  code: `const value = process.argv.find((item) => item.startsWith('value='));
-console.log(String(BigInt(value.slice(6)) * 3n));`,
-  spec: `module Triples
-    type Triple(n: Int): point Int = n + n + n end type
-    type samples: point Set(Int) = set[0, 5, 9] end type
-  end module`,
-};
-const doubling = (args: readonly Point[]) => ["double", String(args[0])];
-const tripling = (args: readonly Point[]) => [`value=${args[0]}`];
 
 test("one observer serves named, enumerated and sampled cases", async (t) => {
   const p = await project(t, a), seen: string[][] = [], observe = observer(doubling, seen);
@@ -107,22 +45,6 @@ test("only the specification selects the cases and the expected values", async (
   assert.match(detail.expected, /"3"/u);
   assert.match(detail.actual, /"2"/u);
 });
-
-const scaffolds = `module Scaffolds
-  type kinds: point Set(String) = set["component", "connector", "composite-component", "composite-connector"] end type
-  type Scaffold = product kind: Restricted(String, kind => kind in kinds), applicationDomain: Bool end product end type
-  type cases: point Set(Scaffold) = collect set kind in kinds, applicationDomain in set[false, true]
-    yield record kind: kind, applicationDomain: applicationDomain end record end collect end type
-  type Directories(scaffold: Scaffold): point Int =
-    (if scaffold.kind in set["composite-component", "composite-connector"] then 7 else 8) + (if scaffold.applicationDomain = true then 2 else 0) end type
-end module`;
-const scaffoldCli: Layout = { script: "tools/scaffold.mjs", spec: scaffolds,
-  code: `const [kind, flag] = process.argv.slice(2);
-console.log(String((kind.startsWith('composite') ? 7 : 8) + (flag === '--application-domain' ? 2 : 0)));` };
-const scaffoldArgs = (args: readonly Point[]) => {
-  const fields = (args[0] as unknown as { fields: Record<string, Point> }).fields;
-  return [String(fields.kind), ...(fields.applicationDomain === true ? ["--application-domain"] : [])];
-};
 
 test("four kinds with two flags are enumerated deterministically and an omitted case cannot pass", async (t) => {
   const p = await project(t, scaffoldCli), first: string[][] = [], second: string[][] = [];
@@ -222,17 +144,6 @@ test("the same pipeline runs a second project with a different layout, names and
   assert.equal(refuted.verdict, "refuted");
   assert.equal((refuted.detail as { case: string }).case, "5");
 });
-
-const machine: Layout = { ...a, spec: `import "stdlib/behavior.uv"
-  module Echo requires Behavior.ValidLTS end requires
-    type Machine: point Behavior.ValidLTS(Quote(Int), Quote(String), Quote(Int), Quote(Int)) = record
-      nodes: set[0], initial: set[0], terminal: set[0], labels: set["double"], inputLabels: set["double"],
-      edges: set[1, 2, 3].map end record end type
-  end module`.replace("set[1, 2, 3].map", `set[
-        record source: 0, target: 0, observation: Variant("Visible", record label: "double", input: 1, output: 2 end record) end record,
-        record source: 0, target: 0, observation: Variant("Visible", record label: "double", input: 2, output: 4 end record) end record,
-        record source: 0, target: 0, observation: Variant("Visible", record label: "double", input: 3, output: 6 end record) end record
-      ]`) };
 
 test("model-based traces use the same observer and the same oracle", async (t) => {
   const p = await project(t, machine);
