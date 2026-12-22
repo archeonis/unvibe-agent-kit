@@ -34,13 +34,13 @@ T01-F06 was closed by substitution: P3 now shows a real accept/reject flip and t
 
 Limits: the red probes show that specific defects are detected, not that every defect is. P3c documents an observer defect that hides an implementation defect (G-O1). Coverage rows marked `covered-interim` are not acceptance of any replacement.
 
-## Task 02 - One observation and case-generation pipeline (open)
+## Task 02 - One observation and case-generation pipeline (accepted)
 
 ### Baseline review (rejected)
 
 Independent baseline review `2efa77ba-eded-4006-bad3-ab1fb0372b55` rejected candidate `0ddb9f5` with 11 findings, frozen as T02-F01 to T02-F11. The reviewer could read files but not run commands, so all test results at that candidate were supplied evidence for it.
 
-### Repairs, mapped to the frozen findings (candidate `see below`)
+### Repairs, mapped to the frozen findings (candidate `ecab17a`)
 
 | Finding | Repair | Closure evidence |
 | --- | --- | --- |
@@ -64,4 +64,6 @@ Independent baseline review `2efa77ba-eded-4006-bad3-ab1fb0372b55` rejected cand
 - Model-trace faults are inconclusive, while observer faults in `examples` and `properties` are execution faults.
 - Test results come from the author's runs unless an independent reviewer records re-running them.
 
-Reviewer decision on the closure round: pending.
+### Closure review (approved)
+
+Closure-only review `ab350236-7f5e-4bc9-8667-01b7d8b557da` closed T02-F01 to T02-F11 on candidate `ecab17a` and approved Task 02 without adding findings. The reviewer could not run commands. The author then ran the executable closures: `npm run build:libraries`, the four test files named in the closure request (`observation-closure`, `observation-pipeline`, `generated-verifiers`, `verifier-examples`) and `node scripts/check-verifier-boundary.mjs` all pass, and the full workspace suite passes (187 Language, 6 CLI, 163 Verification, 6 scenarios, no skips).
