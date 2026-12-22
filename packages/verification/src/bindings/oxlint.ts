@@ -40,9 +40,9 @@ const requireEvidence: (condition: unknown, message: string) => asserts conditio
   if (!condition) throw new Error(message);
 };
 
-function invoke(executable: string, cwd: string, args: string[], admitViolation = false): Promise<{ stdout: string; status: number }> {
+function invoke(executable: string, cwd: string, args: string[], admitViolation = false, timeout = 30_000): Promise<{ stdout: string; status: number }> {
   return new Promise((accept, reject) => {
-    execFile(executable, args, { cwd, timeout: 30_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+    execFile(executable, args, { cwd, timeout, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
       if (error && (!admitViolation || error.code !== 1 || error.killed || error.signal)) return reject(error);
       if (stderr.trim()) return reject(new Error(`Oxlint reported a tool diagnostic on stderr: ${stderr.trim()}`));
       accept({ stdout, status: error ? 1 : 0 });
@@ -79,7 +79,7 @@ type LintDiagnostic = OxlintFixtureDiagnostic & Readonly<{message:string}>;
 type Verification = Readonly<{ status: "passed" | "violation"; evidence: Readonly<Record<string, unknown> & {diagnostics:readonly LintDiagnostic[]}> }>;
 
 /** Use a caller-selected executable already installed by the target project. Anything unconfirmed throws. */
-export function oxlintVerifier(executable: string, beforeInvoke?:()=>Promise<void>): (options: unknown, context: Readonly<{ projectRoot: string; isolated?:boolean }>) => Promise<Verification> {
+export function oxlintVerifier(executable: string, beforeInvoke?:()=>Promise<void>, toolTimeoutMs = 30_000): (options: unknown, context: Readonly<{ projectRoot: string; isolated?:boolean }>) => Promise<Verification> {
   if (typeof executable !== "string" || !isAbsolute(executable)) throw new TypeError("Supply the absolute path to the project's Oxlint executable");
   return async (options, { projectRoot, isolated }) => {
     requireEvidence(record(options) && Object.keys(options).every((key) => ["config", "rule", "rules", "files", "project", "ruleOptions"].includes(key)) &&
@@ -132,7 +132,7 @@ export function oxlintVerifier(executable: string, beforeInvoke?:()=>Promise<voi
     requireEvidence(files.length === requested.length, "Duplicate Oxlint source files");
     async function launch(args:string[], admitViolation=false) {
       await beforeInvoke?.();
-      return invoke(executable,root,args,admitViolation);
+      return invoke(executable,root,args,admitViolation,toolTimeoutMs);
     }
     const version = (await launch(["--version"])).stdout.trim();
     requireEvidence(version === `Version: ${supportedVersion}`, `Unsupported Oxlint version; expected ${supportedVersion}, received ${version}`);

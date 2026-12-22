@@ -22,17 +22,21 @@ const mapping = (internalPackages: OptionTemplate): LintRequirements => {
 };
 const base = { executable, plugins: [plugin] };
 const behavior = lintObserver({ ...base, id: 'ametia-rules', requirements: mapping({ $case: 'internal' }) });
+const messages = lintObserver({ ...base, id: 'ametia-messages', report: 'diagnostics', requirements: mapping({ $case: 'internal' }) });
 const lint = specification('../spec/lint-cases.uv');
 const scaffold = specification('../packages/cbd/spec/cbd-typescript-scaffold.uv');
 const rule = (claim: string, domain: string) => refinement(lint.claim(`AmetiaLint.${claim}`), source(`../${plugin}`), { verifiers: { cases: examples({ observe: behavior, cases: { domain: `AmetiaLint.${domain}` } }) } });
 
 export default defineRefinements({
   inventory: refinement(lint.claim('AmetiaLint.PluginInventory'), source(`../${plugin}`), { verifiers: { inventory: examples({ cases: [{ name: 'plugin and mapping', args: [] }],
-    observe: lintInventory({ ...base, id: 'ametia-inventory', requirements: mapping({ $case: 'internal' }) }) }) } }),
+    observe: lintInventory({ ...base, id: 'ametia-inventory', requirements: mapping({ $case: 'internal' }),
+      caseSets: ['AmetiaLint.declarationCases', 'AmetiaLint.constructCases', 'AmetiaLint.blockCases', 'AmetiaLint.mutationCases'] }) }) } }),
   declarations: rule('DeclarationLines', 'declarationCases'),
   constructs: rule('ConstructLines', 'constructCases'),
   blocks: rule('BlockLines', 'blockCases'),
   mutationScreen: rule('MutationScreenLines', 'mutationCases'),
+  messages: refinement(lint.claim('AmetiaLint.MessageLines'), source(`../${plugin}`), { verifiers: { cases: examples({ observe: messages, cases: { domain: 'AmetiaLint.messageCases' } }) } }),
+  reexportedContract: rule('ReexportedContractLines', 'reexportCases'),
   receiverTypedMutation: rule('ReceiverTypedMutationLines', 'nonArrayReceiverCases'),
   cbdScreen: refinement(scaffold.claim('CbdTypeScriptScaffold.CleanLintScreen'), source('../packages/cbd/{src,tools,adapters,refinements}/**/*.ts'), {
     verifiers: { lint: lintScreen({ ...base, id: 'ametia-screen', selection: 'CbdTypeScriptScaffold.lintRequirements',
