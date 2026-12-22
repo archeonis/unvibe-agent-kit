@@ -4,7 +4,8 @@ import { encodePoint, CollectionPoint, RecordPoint, VariantPoint, describeValue,
 import { createPointOracle, pointOracleFromSpecification, OracleError, type OracleOptions, type PointOracle } from "./specification/point-oracle.ts";
 
 import { withSelectedExecutable, type Executable } from "./bindings/selected-executable.ts";
-import type { Verifier, VerifierResult } from "./refinement/verifier-kernel.ts";
+import type { EvidenceValue, Verifier, VerifierRequest, VerifierResult } from "./refinement/verifier-kernel.ts";
+import { validateObserver } from "./observation.ts";
 
 export type ModelCommand = Readonly<{ label: Point; input: Point }>;
 export type ModelObservation = Readonly<{ output: Point; state?: Point }>;
@@ -210,22 +211,44 @@ async function runModelTraces<T>(oracle:PointOracle, options:Omit<ModelTestOptio
 export type ModelVerifierOptions = Pick<ModelTestOptions<unknown>,"args"|"runs"|"maxSteps"|"maxEvents"|"seed"|"path"> &
   Readonly<{inputs?:readonly string[]}>;
 
-/** Drive the selected executable with a project-supplied driver and a .uv model. */
-export function modelBased<T>(driver:(implementation:Executable)=>ModelTestOptions<T>["adapter"],
+/**
+ * A stateful observer for traces. It builds a per-run adapter from the request for a non-executable subject (for example a tracked
+ * CLI). Commands and observations are the same Unvibe points as in `PointObserver`; the model and the judgment come from the claim.
+ */
+export type ModelObserver<T = unknown> = Readonly<{
+  id: string;
+  version: string;
+  target: "source" | "declaration" | "pinned";
+  inputs?: readonly string[];
+  settings?: EvidenceValue;
+  adapter(request: VerifierRequest): ModelTestOptions<T>["adapter"];
+}>;
+
+/** Drive the selected executable with a project-supplied driver, or a tracked subject with a `ModelObserver`, against a .uv model. */
+export function modelBased<T>(driver:((implementation:Executable)=>ModelTestOptions<T>["adapter"]) | ModelObserver<T>,
     {args=[],runs=100,maxSteps=30,maxEvents=100,seed=0x756e7669,path,inputs=[]}:ModelVerifierOptions = {}):Verifier {
+  const observer = typeof driver === "function" ? undefined : driver;
+  if (observer) validateObserver({...observer,observe:()=>unit});
   const points = Object.freeze([...args]);
-  const tracked = Object.freeze([...inputs]);
+  const tracked = Object.freeze([...new Set([...inputs,...(observer?.inputs ?? [])])]);
   return {
-    descriptor:{id:"unvibe-model-based",version:`2:${fc.__version}:${process.version}`,inputs:tracked,capabilities:[{target:"executable",bases:["empirical"]}],
-      settings:{args:points.map((point)=>encodePoint(point)),runs,maxSteps,maxEvents,seed,path:path ?? null}},
+    descriptor:{id:"unvibe-model-based",version:`3:${fc.__version}:${process.version}`,inputs:tracked,capabilities:[{target:observer?.target ?? "executable",bases:["empirical"]}],
+      settings:{args:points.map((point)=>encodePoint(point)),runs,maxSteps,maxEvents,seed,path:path ?? null,
+        observer:observer ? {id:observer.id,version:observer.version,settings:observer.settings ?? null} : null}},
     async verify(request):Promise<VerifierResult> {
       const {claim} = request;
       try {
         const oracle = pointOracleFromSpecification(claim.model.specification,{entry:claim.entry,declaration:JSON.parse(claim.declarationId) as string[]});
+        const passed = {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",runs,seed,path:path ?? null}} as const;
+        if (observer) {
+          if (request.subject?.kind !== observer.target) return {verdict:"inconclusive",basis:"none",reason:"The observer does not support the selected subject"};
+          await runModelTraces(oracle,{args:points,runs,maxSteps,maxEvents,seed,path,adapter:observer.adapter(request)});
+          return passed;
+        }
         return await withSelectedExecutable(request,async (implementation):Promise<VerifierResult>=>{
           if (!implementation) return {verdict:"invalid",basis:"none",reason:"Selected export is not callable"};
-          await runModelTraces(oracle,{args:points,runs,maxSteps,maxEvents,seed,path,adapter:driver(implementation)});
-          return {verdict:"passed",basis:"empirical",detail:{provenance:"specification-derived",runs,seed,path:path ?? null}};
+          await runModelTraces(oracle,{args:points,runs,maxSteps,maxEvents,seed,path,adapter:(driver as (implementation:Executable)=>ModelTestOptions<T>["adapter"])(implementation)});
+          return passed;
         },tracked);
       } catch(error) {
         if (error instanceof ModelCounterexample) return {verdict:"refuted",basis:"empirical",reason:error.message,

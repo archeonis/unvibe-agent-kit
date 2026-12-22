@@ -48,6 +48,18 @@ Pass `examples({ cases, observe })` to give examples stable names without mainta
 
 A case may specify `expected` as a hand-authored regression expectation. It cannot replace an explicit `.uv` point contract: a disagreement is invalid, and an unavailable canonical judgment cannot be bypassed. With no point contract, a comparison to an explicit expectation supplies only hand-authored empirical evidence. Never supply a precomputed actual value as fixture data.
 
+### Case domains and sampled observations
+
+An observer (`PointObserver`, for example from `cliObserver`) is not tied to one way of choosing inputs. The same observer can be given to:
+
+- `examples({ observe, cases: [{ name, args }] })` for named cases;
+- `examples({ observe, cases: { domain: "Module.declaration", regressions, maxCases } })` to enumerate a finite domain declared in the specification. `domain` names a parameterless point declaration that evaluates to a set. Each element is one case, run in the order of its structural key after any named `regressions`. A claim with several parameters takes list elements with one item per parameter;
+- `properties({ observe, runs, seed })` to sample admitted argument tuples with Fast-check.
+
+The expected point and the judgment always come from the selected claim. Editing only the specification changes the selected cases and the expected values. An empty domain, a set larger than `maxCases` (default 10000), an element outside the claim's parameter domain, an element that does not fit the claim's parameters, a name collision or a missing observation is never recorded as a pass. An observer that throws is an execution fault, not a counterexample. A sampled counterexample reports its input, expected and actual points, seed, replay path and shrink count. It is reported as refuted only after the same counterexample is reproduced by a second observation run from fresh state.
+
+The evidence is empirical. An enumerated domain is the scope that the specification declares, not a proof about the claim's whole parameter type, so an enumerated run is never reported as exhaustive. Model-based checks accept either the executable driver function or a `ModelObserver`, whose `adapter(request)` builds the per-trace adapter for a tracked source subject. It can call a `PointObserver` for each step, so traces and sampled or enumerated cases share one observation and one oracle.
+
 ### Observe a CLI
 
 Use `@archeonis/unvibe-verification/cli-observer` with named examples when the subject is one tracked CLI file. The observer runs it with Node (`runtime: "node"`) or as a directly executable file (`runtime: "direct"`). It supplies a fresh working directory per invocation without invoking a shell. The project supplies arguments and a projection from the actual output into an Unvibe point:

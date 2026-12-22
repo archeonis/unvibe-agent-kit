@@ -59,7 +59,7 @@ test("named examples observe the selected source and cannot bypass its canonical
   assert.equal((await run([{name:"withdrawal",args,expected:11n}])).verdict,"invalid");
   assert.equal(calls,0);
   assert.equal((await run([{name:"withdrawal",args}])).verdict,"passed");
-  assert.deepEqual((await run([{name:"withdrawal",args,expected:5n}])).detail,{provenance:"hand-authored",derived:0,explicit:1});
+  assert.deepEqual((await run([{name:"withdrawal",args,expected:5n}])).detail,{provenance:"hand-authored",derived:0,explicit:1,coverage:{kind:"named",cases:1}});
   await f.put("selected.txt","11");
   const wrong=await run([{name:"withdrawal",args}]);
   assert.equal(wrong.verdict,"refuted");

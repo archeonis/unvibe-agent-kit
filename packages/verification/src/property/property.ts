@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { Arbitrary } from "fast-check";
 import { fastCheck as fc } from "../bindings/fast-check-runtime.ts";
-import { MapPoint, RecordPoint, VariantPoint, describeValue, pointsEqual, listPoint, setPoint, unit, type Point, type PointShape, type ScalarSort, type ScalarPoint } from "@archeonis/unvibe-language";
+import { MapPoint, RecordPoint, VariantPoint, describeValue, isPoint, pointsEqual, listPoint, setPoint, unit, type Point, type PointShape, type ScalarSort, type ScalarPoint } from "@archeonis/unvibe-language";
 import { createPointOracle, OracleError, type OracleOptions, type PointOracle } from "../specification/point-oracle.ts";
 
 import { encode, decode } from "../bindings/host-points.ts";
@@ -57,10 +57,10 @@ function arbitrary(parameter: PointShape, bounds: { min: bigint; max: bigint }):
   const elements = arbitrary(element, bounds);
   return (sort === "Set" ? fc.uniqueArray(elements, { maxLength: 8, comparator: pointsEqual }) : fc.array(elements, { maxLength: 8 })).map<Point>((items) => construct(items));
 }
-class PointViolation extends Error {}
+class PointViolation extends Error { constructor(message:string, readonly observed?:Point) { super(message); } }
 
 export class PropertyCounterexample extends assert.AssertionError {
-  constructor(message:string, readonly args:readonly Point[], readonly seed:number, readonly path:string, readonly shrinks:number) { super({message}); }
+  constructor(message:string, readonly args:readonly Point[], readonly seed:number, readonly path:string, readonly shrinks:number, readonly observed?:Point) { super({message}); }
 }
 
 /** Test an implementation against the independent point oracle, sampling only admitted argument tuples. */
@@ -68,7 +68,11 @@ export async function propertyTest(options: PropertyTestOptions): Promise<void> 
   return runPointProperties(await createPointOracle(options),options);
 }
 
-export async function runPointProperties(oracle:PointOracle, options:Omit<PropertyTestOptions,keyof OracleOptions>): Promise<void> {
+export type PointObservation = (args: readonly Point[]) => Point | Promise<Point>;
+
+/** Sample admitted tuples. The subject is either a callable `implementation` or an `observe` function; exactly one is required. */
+export async function runPointProperties(oracle:PointOracle, options:Omit<PropertyTestOptions,keyof OracleOptions|"implementation"> & Readonly<{implementation?:PropertyTestOptions["implementation"]; observe?:PointObservation}>): Promise<void> {
+  if ((options.implementation === undefined) === (options.observe === undefined)) throw new TypeError("Provide exactly one of implementation and observe");
   const { runs = 200, samples = 20_000, bounds = { min: -1000n, max: 1000n }, numbers = false } = options;
   const configuredSeed = Number(process.env.UNVIBE_PROPERTY_SEED);
   const seed = options.seed ?? (Number.isSafeInteger(configuredSeed) ? configuredSeed : 0x756e7669);
@@ -85,15 +89,23 @@ export async function runPointProperties(oracle:PointOracle, options:Omit<Proper
   const result = await fc.check(fc.asyncProperty(tuples, async (args) => {
     try {
       fc.pre(oracle.admits(args));
-      const inputs = mapping(() => args.map((value, index) => options.input ? options.input(value, index) : encode(value, numbers)));
+      const inputs = options.observe ? [] : mapping(() => args.map((value, index) => options.input ? options.input(value, index) : encode(value, numbers)));
       // Check the reference independently before invoking the implementation.
       oracle.expected(args);
-      let raw: unknown;
-      try { raw = await Reflect.apply(options.implementation, undefined, inputs); }
-      catch { throw new PointViolation("the implementation threw instead of returning the specified point"); }
-      const observed = mapping(() => options.output ? options.output(raw) : decode(raw, numbers));
+      let observed: Point;
+      if (options.observe) {
+        // An observer failure is an operational fault, not a counterexample; it propagates.
+        const value = await options.observe(args);
+        if (!isPoint(value)) throw new OracleError("Observer did not produce an Unvibe point");
+        observed = value;
+      } else {
+        let raw: unknown;
+        try { raw = await Reflect.apply(options.implementation!, undefined, inputs); }
+        catch { throw new PointViolation("the implementation threw instead of returning the specified point"); }
+        observed = mapping(() => options.output ? options.output(raw) : decode(raw, numbers));
+      }
       const verdict = oracle.judge(args, observed);
-      if (!verdict.ok) throw new PointViolation(verdict.reason);
+      if (!verdict.ok) throw new PointViolation(verdict.reason, observed);
     } catch (error) {
       if (!(error instanceof OracleError)) throw error;
       unavailable ??= error;
@@ -111,7 +123,7 @@ export async function runPointProperties(oracle:PointOracle, options:Omit<Proper
     const call = `${oracle.name}(${counterexample.map((value, index) => `${oracle.parameters[index].name} = ${describeValue(value)}`).join(", ")})`;
     if (result.counterexamplePath === null) throw new OracleError(`No replay path for ${oracle.name}`);
     throw new PropertyCounterexample(`${call} does not conform: ${result.errorInstance instanceof Error ? result.errorInstance.message : String(result.errorInstance)} (seed ${seed})`,
-      counterexample,result.seed,result.counterexamplePath,result.numShrinks);
+      counterexample,result.seed,result.counterexamplePath,result.numShrinks,result.errorInstance instanceof PointViolation ? result.errorInstance.observed : undefined);
   }
   if (unavailable) throw unavailable;
 }
