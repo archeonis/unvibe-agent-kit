@@ -173,3 +173,31 @@ Use `createUnvibe` to load a model, register a refinement and configure trusted 
 ## Migration
 
 Move old refinement configuration to explicit TypeScript bindings. Replace listing and status commands with `verify --list` and execution commands with `verify`. There is no separate register, scaffold or review command. JSDoc annotations, legacy configuration and old approvals do not create or close current obligations. The only active state path is `proof-obligations.lock`. A file with the current `unvibe-verification-v1` schema can be moved there from `unvibe-verification.lock.json` if the destination does not exist. Archive a retired lock before rerunning verification; retired schemas are rejected without rewriting them.
+
+### Coverage-guided property and model bindings
+
+Use `properties({ coverage: "report", collectionMaxLength: { list: 64 } })` to run spec-derived boundary cases before sampling. The default maxima are 8 each for lists, sets, and maps. The limits apply to built-in generation, including nested collections, and can be set from 0 to 100,000. Integer probes use the sampling bounds. The report lists each boundary group as exercised, impossible within the generation scope, or open. Use `coverage: "required"` when an open group should make the check inconclusive.
+
+Both bindings can enumerate `domain: { declaration: "Module.cases", maxCases: 100 }` from the linked specification. The declaration supplies a nonempty set of input cases, using the same single-argument and tuple conventions as `examples`. The adapter validates all cases before running the implementation. For a tight or dependent precondition, put important admitted cases in this domain. The type-driven generator checks admission but does not solve general predicates.
+
+For MBT, `modelBased(driver, { coverage: "required", maxTargetedTraces: 100 })` plans bounded paths to reachable controllable transitions in each fixed or domain model. The adapter sends a planned command only while it is still offered by the possible states. It reports confirmed, ambiguous, and unexercised transitions and separately reports passive observations. A stateful driver with variable model arguments implements `resetForArgs(args)`. Trace and event limits still apply. The model comes from evaluating the selected point contract on those arguments.
+
+A project may also supply `arbitrary` for PBT argument tuples, or `argsArbitrary` and `choiceArbitrary` for MBT model arguments and nonnegative choice indices. Each is a descriptor with `id`, `version`, optional tracked `inputs` and JSON `settings`, and `create(fc)`. For example:
+
+```ts
+import { listPoint } from "@archeonis/unvibe-language";
+import { properties } from "@archeonis/unvibe-verification/property";
+
+const verifier = properties({
+  coverage: "report",
+  collectionMaxLength: { list: 64 },
+  arbitrary: {
+    id: "nonempty-lists",
+    version: "1",
+    create: (fc) => fc.tuple(fc.array(fc.bigInt(), { minLength: 1, maxLength: 64 }))
+      .map(([items]) => [listPoint(items)]),
+  },
+});
+```
+
+PBT runs a separate sampling stage for the custom generator. To replay a sampled counterexample, pass its reported `seed` and `path`, including a `custom:` prefix when present. MBT evaluates the selected model for each admitted tuple and shrinks its arguments and choices together. Deterministic counterexamples identify the case and are independently repeated before refutation. Coverage remains empirical and describes the configured scope. Invalid candidates never reach the implementation. Change a generator's version or track its helper files so changes invalidate recorded results.
