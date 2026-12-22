@@ -2,7 +2,7 @@
 
 Records for [SPEC-DRIVEN-VERIFICATION-PLAN.md](SPEC-DRIVEN-VERIFICATION-PLAN.md). Review protocol: one comprehensive independent baseline per gate, one frozen finding list, closure-only follow-ups.
 
-## Task 01 - Freeze the migration and executable coverage inventory (open)
+## Task 01 - Freeze the migration and executable coverage inventory (accepted)
 
 ### Baseline review (rejected)
 
@@ -26,4 +26,10 @@ Independent baseline review `cb9b2d7e-3c2c-4acf-bd9c-f2bd8920ccb2` rejected cand
 
 Probe record SHA-256: `d3097932a32519a802c88d5228cd7d7dd669326549ed9104671dfb565da7a5cd`.
 
-Reviewer decision on the closure round: pending.
+### Closure review (approved)
+
+Closure-only review `11636b0f-e1f0-46cf-a89b-059fc47e9ac2` closed T01-F01 to T01-F11 on candidate `7ed7ccd` and approved Task 01 without adding findings. The reviewer could not run commands. The two executable closures were then run by the author: `node scripts/host-project-inventory-check.mjs <worktree>` exited 0 (38 HEAD, 36 worktree and 13 transient tests, 0 unmapped, digest `9f86c8f4...4553`), and the SHA-256 of `SPEC-DRIVEN-VERIFICATION-PROBES.json` equals `d3097932...a5cd`.
+
+T01-F06 was closed by substitution: P3 now shows a real accept/reject flip and the same-child blind spot is an explicit open gap (G-C5, probe P3d) owned by Task 05. This satisfies the Task 01 criterion ("explicitly open gap") and avoids changing the frozen HostProject baseline. Extending the HostProject fixture is a Task 05 deliverable.
+
+Limits: the red probes show that specific defects are detected, not that every defect is. P3c documents an observer defect that hides an implementation defect (G-O1). Coverage rows marked `covered-interim` are not acceptance of any replacement.
