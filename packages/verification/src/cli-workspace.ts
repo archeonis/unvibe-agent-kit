@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { lstat, mkdir, open, opendir, readlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -74,13 +74,30 @@ export async function snapshot(root:string, contents:boolean, maxEntries:number,
   return entries.sort((a,b)=>a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 }
 
+/**
+ * Run one command without a shell, in its own process group where the platform has one. On timeout, overflow or normal exit the whole group
+ * is killed, so a descendant that outlives the command cannot keep writing into the workspace.
+ */
 export function invoke(file:string,args:readonly string[],cwd:string,timeout:number,maxBuffer:number):Promise<CliStep> {
   return new Promise((accept,reject)=>{
-    execFile(file,args,{cwd,timeout,maxBuffer,encoding:"utf8",shell:false,windowsHide:true,killSignal:"SIGKILL"},(error,stdout,stderr)=>{
-      if (!error) return accept({status:0,stdout,stderr});
-      if (typeof error.code === "number" && !error.signal && !error.killed) return accept({status:error.code,stdout,stderr});
-      reject(new Error("CLI did not exit normally",{cause:error}));
+    const group=process.platform !== "win32";
+    const child=spawn(file,args,{cwd,shell:false,windowsHide:true,detached:group,stdio:["ignore","pipe","pipe"]});
+    const chunks:{out:Buffer[];err:Buffer[]}={out:[],err:[]};
+    let size=0;
+    let failure:Error | undefined;
+    const kill=()=>{ try { if (group && child.pid !== undefined) process.kill(-child.pid,"SIGKILL"); else child.kill("SIGKILL"); } catch { /* already gone */ } };
+    const fail=(message:string,cause?:unknown)=>{ failure ??= new Error(message,{cause}); kill(); };
+    const timer=setTimeout(()=>fail("CLI did not exit normally: timeout"),timeout);
+    for (const [stream,list] of [[child.stdout,chunks.out],[child.stderr,chunks.err]] as const) {
+      stream.on("data",(chunk:Buffer)=>{ size+=chunk.length; if (size > maxBuffer) fail("CLI did not exit normally: output limit"); else list.push(chunk); });
+    }
+    child.on("error",(error)=>{ clearTimeout(timer); reject(new Error("CLI did not exit normally",{cause:error})); });
+    child.on("close",(status,signal)=>{
+      clearTimeout(timer);
+      kill();
+      if (failure) return reject(failure);
+      if (status === null || signal) return reject(new Error("CLI did not exit normally",{cause:signal}));
+      accept({status,stdout:Buffer.concat(chunks.out).toString("utf8"),stderr:Buffer.concat(chunks.err).toString("utf8")});
     });
   });
 }
-
