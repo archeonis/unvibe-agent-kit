@@ -1,5 +1,8 @@
 # Task 01 inventory: Ametia CBD and code-quality verification coverage
 
+> The `ametia-*.mjs` tools named below (inventory check, probes, demonstrations, support) were used only while this work was carried out. They are not part of this repository, its history or any remote.
+
+
 Frozen inputs for [SPEC-DRIVEN-VERIFICATION-PLAN.md](SPEC-DRIVEN-VERIFICATION-PLAN.md). This is a coverage inventory, not an acceptance of any replacement. "Interim" means a local Ametia observer, verifier or test that exists in the worktree today and is expected to disappear under Tasks 02-07.
 
 ## Baseline identity and mechanical check
@@ -13,7 +16,7 @@ Frozen inputs for [SPEC-DRIVEN-VERIFICATION-PLAN.md](SPEC-DRIVEN-VERIFICATION-PL
 | Published tools in worktree | `@archeonis/unvibe-verification@0.13.0`, `@archeonis/unvibe-cli@0.3.3`. |
 | Canonical run | `npm run verify`: accepted, 9 obligations, 21 checks (basis breakdown below). |
 
-`node scripts/ametia-inventory-check.mjs <worktree>` is read-only. It recomputes the digest, file and check counts, the HEAD blob list, the CBD lint screen file count, and extracts every `test(` and `it(` name from the HEAD test files, the worktree test files and the transient evidence sources (`evidence/ametia-transient-cbd-tests`). It fails if any test has no row in the map file, if any map entry has no test, if any row ID has no table row in this document, or if any recorded number differs. Run result at the freeze: 38 HEAD tests, 36 worktree tests, 13 transient tests, 0 unmapped. Several worktree and HEAD tests share a row because they are the same test; the HEAD and worktree rows of one ID are listed separately in the map.
+`node ametia-inventory-check.mjs <worktree>` is read-only. It recomputes the digest, file and check counts, the HEAD blob list, the CBD lint screen file count, and extracts every `test(` and `it(` name from the HEAD test files, the worktree test files and the transient evidence sources (`evidence/ametia-transient-cbd-tests`). It fails if any test has no row in the map file, if any map entry has no test, if any row ID has no table row in this document, or if any recorded number differs. Run result at the freeze: 38 HEAD tests, 36 worktree tests, 13 transient tests, 0 unmapped. Several worktree and HEAD tests share a row because they are the same test; the HEAD and worktree rows of one ID are listed separately in the map.
 
 Counts in this document that the script does not compute (diagnostics per fixture, statements per fixture) were derived by reading the cited test sources.
 
@@ -203,7 +206,7 @@ Each row exists in the code but no baseline or interim check observes it. None i
 
 ## Red probes
 
-[`scripts/ametia-red-probes.mjs`](scripts/ametia-red-probes.mjs) copies the worktree into a temporary directory (sources, bindings and specs; `node_modules` entries are symlinked except `@ametia`), applies one mutation at a time **in the copy**, runs the canonical verifier there and compares it with an unmutated control run. The original worktree is never written; the script records its digest before and after and fails on any difference. Output is kept in [`SPEC-DRIVEN-VERIFICATION-PROBES.json`](SPEC-DRIVEN-VERIFICATION-PROBES.json), with its SHA-256 in the acceptance record. Each probe states the exact differing observation (key, expected, actual) and asserts it.
+`ametia-red-probes.mjs` copies the worktree into a temporary directory (sources, bindings and specs; `node_modules` entries are symlinked except `@ametia`), applies one mutation at a time **in the copy**, runs the canonical verifier there and compares it with an unmutated control run. The original worktree is never written; the script records its digest before and after and fails on any difference. Output is kept in [`SPEC-DRIVEN-VERIFICATION-PROBES.json`](SPEC-DRIVEN-VERIFICATION-PROBES.json), with its SHA-256 in the acceptance record. Each probe states the exact differing observation (key, expected, actual) and asserts it.
 
 | Probe | What it tests | Mutation in the copy | Asserted outcome |
 | --- | --- | --- | --- |

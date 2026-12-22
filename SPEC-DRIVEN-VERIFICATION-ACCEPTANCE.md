@@ -1,5 +1,8 @@
 # Specification-driven verification acceptance record
 
+> The `ametia-*.mjs` tools named below (inventory check, probes, demonstrations, support) were used only while this work was carried out. They are not part of this repository, its history or any remote.
+
+
 Records for [SPEC-DRIVEN-VERIFICATION-PLAN.md](SPEC-DRIVEN-VERIFICATION-PLAN.md). Review protocol: one comprehensive independent baseline per gate, one frozen finding list, closure-only follow-ups.
 
 ## Task 01 - Freeze the migration and executable coverage inventory (accepted)
@@ -12,7 +15,7 @@ Independent baseline review `cb9b2d7e-3c2c-4acf-bd9c-f2bd8920ccb2` rejected cand
 
 | Finding | Repair | Closure evidence |
 | --- | --- | --- |
-| T01-F01 baseline not traceable | `scripts/ametia-inventory-check.mjs` and `SPEC-DRIVEN-VERIFICATION-INVENTORY.map.json` record the HEAD commit and 57 blob IDs, recompute the digest, extract every `test(` and `it(` name from HEAD, the worktree and the transient evidence, and fail on any unmapped test, stale map entry, undocumented row ID or changed count. Transient sources are kept in `evidence/ametia-transient-cbd-tests`. Rows W06 and W07 record the two fake-CLI tests. | `node scripts/ametia-inventory-check.mjs <worktree>` exits 0: 38 HEAD, 36 worktree, 13 transient tests, 0 unmapped. |
+| T01-F01 baseline not traceable | `ametia-inventory-check.mjs` and `SPEC-DRIVEN-VERIFICATION-INVENTORY.map.json` record the HEAD commit and 57 blob IDs, recompute the digest, extract every `test(` and `it(` name from HEAD, the worktree and the transient evidence, and fail on any unmapped test, stale map entry, undocumented row ID or changed count. Transient sources are kept in `evidence/ametia-transient-cbd-tests`. Rows W06 and W07 record the two fake-CLI tests. | `node ametia-inventory-check.mjs <worktree>` exits 0: 38 HEAD, 36 worktree, 13 transient tests, 0 unmapped. |
 | T01-F02 omitted tests | Rows Q29, Q30, Q31 (tests), S01, S02 (fixtures and helpers); Q08 records the omitted `ConformingConstructs` claim (G-Q1). | Script reports 0 unmapped tests. |
 | T01-F03 CI gate steps | Rows CI1-CI5 (validate, test, typecheck, test map, root verify). G-C3 corrected: at HEAD the gate did not typecheck cbd. | Inventory section "CI gate steps and package scripts". |
 | T01-F04 wrong counts | All counts re-derived. Lint screen files are 22 (script-computed and checked against the lock). Q14 6 diagnostics, Q15 6 shapes at HEAD and 8 in the worktree, Q16 includes `Plain`, Q24 recorded as a seeded sample, Q18 states no non-array receiver is observed. | Script checks the 22 and the 21; the rest are stated in the rows. |
@@ -28,7 +31,7 @@ Probe record SHA-256: `d3097932a32519a802c88d5228cd7d7dd669326549ed9104671dfb565
 
 ### Closure review (approved)
 
-Closure-only review `11636b0f-e1f0-46cf-a89b-059fc47e9ac2` closed T01-F01 to T01-F11 on candidate `7ed7ccd` and approved Task 01 without adding findings. The reviewer could not run commands. The two executable closures were then run by the author: `node scripts/ametia-inventory-check.mjs <worktree>` exited 0 (38 HEAD, 36 worktree and 13 transient tests, 0 unmapped, digest `9f86c8f4...4553`), and the SHA-256 of `SPEC-DRIVEN-VERIFICATION-PROBES.json` equals `d3097932...a5cd`.
+Closure-only review `11636b0f-e1f0-46cf-a89b-059fc47e9ac2` closed T01-F01 to T01-F11 on candidate `7ed7ccd` and approved Task 01 without adding findings. The reviewer could not run commands. The two executable closures were then run by the author: `node ametia-inventory-check.mjs <worktree>` exited 0 (38 HEAD, 36 worktree and 13 transient tests, 0 unmapped, digest `9f86c8f4...4553`), and the SHA-256 of `SPEC-DRIVEN-VERIFICATION-PROBES.json` equals `d3097932...a5cd`.
 
 T01-F06 was closed by substitution: P3 now shows a real accept/reject flip and the same-child blind spot is an explicit open gap (G-C5, probe P3d) owned by Task 05. This satisfies the Task 01 criterion ("explicitly open gap") and avoids changing the frozen Ametia baseline. Extending the Ametia fixture is a Task 05 deliverable.
 
@@ -90,7 +93,7 @@ Review 133e51b8 recorded T03-F01..F09 (tracked project inputs, workspace symlink
 
 ## Task 04 - Shared lint execution and rule verification (accepted)
 
-Adapter: `packages/verification/src/oxlint-policy.ts` (`lintScreen`, `lintObserver`, `lintInventory`) on the shared Oxlint core `bindings/oxlint.ts`, `specification/named-point.ts` and `case-template.ts`. Tests: `packages/verification/tests/check/oxlint-policy.test.ts` (independent `acme` plugin; defaults to the repository's Oxlint 1.98.0 and no longer skips). Evidence: `evidence/ametia-lint-cases/`, `scripts/ametia-lint-cases-demo.mjs`, record `SPEC-DRIVEN-VERIFICATION-LINT-CASES.json`.
+Adapter: `packages/verification/src/oxlint-policy.ts` (`lintScreen`, `lintObserver`, `lintInventory`) on the shared Oxlint core `bindings/oxlint.ts`, `specification/named-point.ts` and `case-template.ts`. Tests: `packages/verification/tests/check/oxlint-policy.test.ts` (independent `acme` plugin; defaults to the repository's Oxlint 1.98.0 and no longer skips). Evidence: `evidence/ametia-lint-cases/`, `ametia-lint-cases-demo.mjs`, record `SPEC-DRIVEN-VERIFICATION-LINT-CASES.json`.
 
 ### Baseline review (rejected)
 
@@ -122,7 +125,7 @@ Review 14aa7b93 closed T04-F01..F11 at `00f24c3` (code `0039bb8`). It noted, wit
 
 ## Task 05 - Shared TypeScript and architecture observations (candidate)
 
-Adapter: `packages/verification/src/typescript.ts` (`typescriptFacts`, `callSession`), with `specification/named-point.ts` (evaluates a `point` declaration on the case arguments, so fixtures come from `.uv`) and `case-template.ts`. `ArchUnitTS` stays the edge observer (`archunit.ts`, unchanged). Tests: `packages/verification/tests/check/typescript.test.ts` (an independent `acme` project with its own vocabulary: `wire`, `slot`, `give`; unsupported and incomplete cases; identity). Evidence: `evidence/cbd-ts-cases/` (`cbd-ts.uv`, `cbd-ts.refinement.ts`), `scripts/ametia-ts-cases-demo.mjs`, record `SPEC-DRIVEN-VERIFICATION-TS-CASES.json`.
+Adapter: `packages/verification/src/typescript.ts` (`typescriptFacts`, `callSession`), with `specification/named-point.ts` (evaluates a `point` declaration on the case arguments, so fixtures come from `.uv`) and `case-template.ts`. `ArchUnitTS` stays the edge observer (`archunit.ts`, unchanged). Tests: `packages/verification/tests/check/typescript.test.ts` (an independent `acme` project with its own vocabulary: `wire`, `slot`, `give`; unsupported and incomplete cases; identity). Evidence: `evidence/cbd-ts-cases/` (`cbd-ts.uv`, `cbd-ts.refinement.ts`), `ametia-ts-cases-demo.mjs`, record `SPEC-DRIVEN-VERIFICATION-TS-CASES.json`.
 
 ### How the oracle stays independent of the checker
 
