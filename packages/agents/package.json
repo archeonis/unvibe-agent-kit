@@ -13,6 +13,7 @@
     "skills/",
     "runtime/",
     ".claude-plugin/plugin.json",
+    "plugin.json",
     "compatibility.json",
     "README.md"
   ],

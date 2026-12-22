@@ -9,7 +9,7 @@ const definitions = join(pkg, "agent-definitions");
 const manifest = JSON.parse(await readFile(join(definitions, "manifest.json"), "utf8"));
 const json = value => JSON.stringify(value, null, 2) + "\n";
 const plugin = "unvibe";
-for (const runtime of ["pi", "claude"]) {
+for (const runtime of ["pi", "claude", "codex"]) {
   const target = join(pkg, "runtime", runtime, "agents");
   // Only regenerate the documented agent output directories.
   await rm(target, { recursive: true, force: true });
@@ -19,6 +19,16 @@ for (const runtime of ["pi", "claude"]) {
     const source = await readFile(join(definitions, name + ".md"), "utf8");
     const [, body] = source.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n([\s\S]*)$/) ?? [];
     if (!body) throw new Error("Missing agent body: " + name);
+    if (runtime === "codex") {
+      const instructions = `Use the ${definition.skill} skill.\n\n${body}`;
+      await writeFile(join(target, name + ".toml"), [
+        "name = " + JSON.stringify(name),
+        "description = " + JSON.stringify(definition.description),
+        "developer_instructions = " + JSON.stringify(instructions),
+        "",
+      ].join("\n"));
+      continue;
+    }
     const fields = [
       "---",
       "name: " + name,
@@ -34,6 +44,14 @@ for (const runtime of ["pi", "claude"]) {
     await writeFile(join(target, name + ".md"), fields + "\n" + body);
   }
 }
+await writeFile(join(pkg, "plugin.json"), json({
+  $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  name: plugin,
+  version: metadata.version,
+  description: metadata.description,
+  license: metadata.license,
+  extensions: { "com.openai": { interface: { displayName: "Unvibe" } } },
+}));
 await mkdir(join(pkg, ".claude-plugin"), { recursive: true });
 await writeFile(join(pkg, ".claude-plugin/plugin.json"), json({
   name: plugin, version: metadata.version, description: metadata.description,
@@ -54,4 +72,4 @@ await copyFile(join(root, "packages/language/grammar/Unvibe.g4"), join(pkg, "ski
 for (const [source, target] of [["language.md", "language-reference.md"], ["semantics.md", "semantics.md"]]) {
   await copyFile(join(root, "packages/language/reference", source), join(pkg, "skills/unvibe-specification/references", target));
 }
-console.log("Generated native agent profiles and Claude manifests for " + metadata.name + "@" + metadata.version);
+console.log("Generated native agent profiles and plugin manifests for " + metadata.name + "@" + metadata.version);

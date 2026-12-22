@@ -1,6 +1,6 @@
 # @archeonis/unvibe-agents
 
-Seven skills, eight assessment rubrics, and three specialist roles for specification-first, test-driven development in Pi and Claude Code.
+Seven skills, eight assessment rubrics, and three specialist roles for specification-first, test-driven development in Pi, Claude Code, and Codex.
 
 ## Usage
 
@@ -32,13 +32,39 @@ claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.11.3'
 claude plugin install unvibe@archeonis
 ```
 
-For local use, point `pi install` or `claude --plugin-dir` at this package directory. Invoke the Unvibe skill to coordinate requirements elicitation, specification, independent test derivation, implementation, and assessment. For `.uv` grammar, examples, and parser diagnostics without the development workflow, use [`unvibe-syntax`](skills/unvibe-syntax/SKILL.md): `/skill:unvibe-syntax` in Pi or `/unvibe:unvibe-syntax` with the Claude Code plugin.
+For local Pi or Claude Code use, point `pi install` or `claude --plugin-dir` at this package directory. Invoke the Unvibe skill to coordinate requirements elicitation, specification, independent test derivation, implementation, and assessment. For `.uv` grammar, examples, and parser diagnostics without the development workflow, use [`unvibe-syntax`](skills/unvibe-syntax/SKILL.md): `/skill:unvibe-syntax` in Pi or `/unvibe:unvibe-syntax` with the Claude Code plugin.
 
 If Pi lists the roles from a project-local install (`pi install … -l`) but
 launch fails with `Unknown agent`, use the user-level `pi install` shown above
 (without `-l`), or `pi install /absolute/path/to/packages/agents` for a local
 trial. Restart Pi and verify by launching a role, not just listing it. This
 workaround was verified on Pi 1.10.0 with pi-subagents 0.90.0.
+
+### Codex
+
+From the repository root, run `npm run pack:codex` (requires `zip` and writes
+`packages/agents/dist/unvibe-codex-0.11.3.zip` for this version). Extract the ZIP
+into a directory you will keep, register that directory as a local marketplace,
+and install the plugin:
+
+```sh
+unzip packages/agents/dist/unvibe-codex-0.11.3.zip -d ./unvibe-codex
+codex plugin marketplace add ./unvibe-codex
+codex plugin add unvibe@archeonis-unvibe
+```
+
+This installs all seven skills. Start a new Codex session and select `unvibe`
+from `/skills`. Codex does not install custom agents from plugins. To make the
+three bundled roles available, copy the TOML files into your target project's
+`.codex/agents/` (or your Codex home `agents/` directory for personal use):
+
+```sh
+mkdir -p /path/to/project/.codex/agents
+cp -i ./unvibe-codex/agents/*.toml /path/to/project/.codex/agents/
+```
+
+The assessor is instructed not to edit files; it inherits the parent session's
+permissions rather than running in its own read-only sandbox.
 
 Installing the agent kit does not install project tooling. In the target project,
 with Node.js 26.15.0 or later and GitHub Packages configured as above, add the
