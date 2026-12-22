@@ -198,11 +198,21 @@ test("T05-F13: declared types, existence, a workspace callee, include, and every
 });
 
 test("T05-F14: a reference to the tracked export other than a direct call is unsupported, never an empty answer", async (t) => {
-  const { p } = await acmeProject(t, "Acme.Own", { "tsconfig.json": tsconfig, "app/use.ts": "import { wire } from '@acme/wire';\nconst alias = wire;\nexport const n = alias({ slot: 'a', take: (x: string) => 0 }, { slot: 'b', give: 'c' });\n" },
-    `  type Own(s: Spec): point List(Int) = [] end type`);
-  const result = await p.run("Acme.Own", examples({ observe: typescriptFacts(base(calls, { files: { declaration: "Acme.pieces" } })), cases: { domain: "Acme.specs" } }));
-  assert.equal(result.verdict, "inconclusive");
-  assert.match(result.reason ?? "", /direct call/u);
+  const forms = {
+    "an alias of the same name": "import { wire } from '@acme/wire';\nconst alias = wire;\nexport const n = alias({ slot: 'a', take: (x: string) => 0 }, { slot: 'b', give: 'c' });\n",
+    "a renamed import used as a value": "import { wire as w } from '@acme/wire';\nconst f = w;\nexport const n = f({ slot: 'a', take: (x: string) => 0 }, { slot: 'b', give: 'c' });\n",
+    "a namespace element access": "import * as ns from '@acme/wire';\nexport const n = ns['wire']({ slot: 'a', take: (x: string) => 0 }, { slot: 'b', give: 'c' });\n",
+  };
+  for (const [name, text] of Object.entries(forms)) {
+    const { p } = await acmeProject(t, "Acme.Own", { "tsconfig.json": tsconfig, "app/use.ts": text }, `  type Own(s: Spec): point List(Int) = [] end type`);
+    const result = await p.run("Acme.Own", examples({ observe: typescriptFacts(base(calls, { files: { declaration: "Acme.pieces" } })), cases: { domain: "Acme.specs" } }));
+    assert.equal(result.verdict, "inconclusive", name);
+    assert.match(result.reason ?? "", /direct call/u, name);
+  }
+  const renamedCall = "import { wire as w } from '@acme/wire';\nexport const n = w({ slot: 'a', take: (x: string) => 0 }, { slot: 'b', give: 'c' });\n";
+  const direct = await acmeProject(t, "Acme.Own", { "tsconfig.json": tsconfig, "app/use.ts": renamedCall }, `  type Row = product file: String, line: Int, slot: Union(String, Null), fits: Union(Bool, Null) end product end type
+  type Own(s: Spec): point List(Row) = [record file: "app/use.ts", line: 2, slot: "a", fits: true end record] end type`);
+  assert.equal((await direct.p.run("Acme.Own", examples({ observe: typescriptFacts(base(calls, { files: { declaration: "Acme.pieces" } })), cases: { domain: "Acme.specs" } }))).verdict, "passed", "a renamed import that is called directly is still observed");
 });
 
 test("T05-F06: a staged file whose name starts with external is observed like any other", async (t) => {
@@ -256,6 +266,8 @@ test("T05-F10/F11: linked modules and the callee are tracked, and a staging or m
   assert.match(extended.reason ?? "", /reaches outside/u);
   const include = await project(t, { ...layout, spec: spec.replace('\\"include\\":[\\"app/**/*.ts\\"]', '\\"include\\":[\\"../**/*.ts\\"]') }, { files });
   assert.match((await include.run("Acme.Calls", verifier(base(calls)))).reason ?? "", /reaches outside/u);
+  const referenced = await project(t, { ...layout, spec: spec.replace('\\"include\\":[\\"app/**/*.ts\\"]', '\\"references\\":[{\\"path\\":\\"../other\\"}],\\"include\\":[\\"app/**/*.ts\\"]') }, { files });
+  assert.match((await referenced.run("Acme.Calls", verifier(base(calls)))).reason ?? "", /reaches outside/u, "a project reference outside the workspace");
   const callee = await project(t, layout, { files });
   assert.throws(() => typescriptFacts(base({ calls: { callee: { module: { project: "lib/../../x.ts" }, export: "wire" } } })), /Invalid fixture path/u);
 });
