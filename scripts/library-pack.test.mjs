@@ -27,7 +27,7 @@ test("install the public packages and validate and check canonical entries in a 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
     ...archives.map((name) => join(packs, name)), ...localParser);
   const baseLock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
-  for (const tool of [...consumerTools.map((spec) => spec.slice(0, spec.lastIndexOf("@"))), "@earendil-works/pi-coding-agent", "pure-rand"]) {
+  for (const tool of [...consumerTools.map((spec) => spec.slice(0, spec.lastIndexOf("@"))), "@earendil-works/pi-coding-agent", "pure-rand", "typescript"]) {
     assert.ok(!Object.keys(baseLock.packages).some((path) => path === `node_modules/${tool}` || path.endsWith(`/node_modules/${tool}`)),
       `Core consumer unexpectedly installs ${tool}`);
   }
@@ -61,7 +61,7 @@ test("install the public packages and validate and check canonical entries in a 
   for(const path of readdirSync(skillsDir,{recursive:true}).filter((file)=>file.endsWith(".md"))) {
     assert.doesNotMatch(readFileSync(join(skillsDir,path),"utf8"),/unvibe (?:obligations|refinement) (?:list|status|evaluate|verify|register|review|scaffold)|recorded with `review`|reasoned obligations .* by default/u,path);
   }
-  assert.match(readFileSync(join(skillsDir,"unvibe-verification/references/verification-api.md"),"utf8"),/workspace reference 0\.13\.0/u);
+  assert.match(readFileSync(join(skillsDir,"unvibe-verification/references/verification-api.md"),"utf8"),/workspace reference 0\.14\.0/u);
   assert.match(readFileSync(join(skillsDir,"unvibe-specification/references/tooling.md"),"utf8"),/language package version \(0\.5\.0\)/u);
   const agentGuide = readFileSync(join(consumer, "node_modules/@archeonis/unvibe-agents/README.md"), "utf8");
   assert.match(agentGuide, /^claude plugin marketplace add 'archeonis\/unvibe-agent-kit#v\d+\.\d+\.\d+'$/m);
@@ -463,6 +463,71 @@ test("install the public packages and validate and check canonical entries in a 
   const forbidden=unified(...binding,"--obligation","architecture");
   assert.equal(forbidden.status,1,forbidden.stdout+forbidden.stderr);
   assert.deepEqual(JSON.parse(forbidden.stdout).obligations[0].checks[0].result.detail.violations,[["subject.ts","unselected/amount.ts"]]);
+
+  // The shared observation paths, exercised from the installed packages with only a specification, a binding and an implementation: a CLI session,
+  // the lint policy adapter, compiler facts and a call session. Optional tools (Oxlint, a compiler) are the ones installed explicitly above.
+  const compilerRoot = ["node_modules/typescript", "node_modules/archunit/node_modules/typescript"].map((path) => join(consumer, path))
+    .find((path) => { try { return Number(JSON.parse(readFileSync(join(path, "package.json"), "utf8")).version.split(".")[0]) < 7; } catch { return false; } });
+  assert.ok(compilerRoot, "A compiler with a program API is installed with ArchUnitTS");
+  mkdirSync(join(consumer, "shared"));
+  writeFileSync(join(consumer, "shared/tool.mjs"), "import { mkdirSync, writeFileSync } from 'node:fs';\nconst [command, name] = process.argv.slice(2);\nif (command !== 'make') process.exit(2);\nmkdirSync(name);\nwriteFileSync(name + '/index.txt', 'hello');\n");
+  writeFileSync(join(consumer, "shared/impl.mjs"), "export const check = (value) => { if (value === 'bad') throw new Error('rejected: ' + value); };\n");
+  writeFileSync(join(consumer, "shared/shared.uv"), `module Shared
+    type Made: point product status: Int, paths: Set(String) end product = record status: 0, paths: set["index.txt"] end record end type
+    type LintCase = product requirement: String, source: String, expect: List(Int) end product end type
+    type lintCases: point Set(LintCase) = set[
+      record requirement: "NO-DEBUGGER", source: "debugger;\\nconst a = 1;\\n", expect: [1] end record,
+      record requirement: "NO-DEBUGGER", source: "const a = 1;\\n", expect: [] end record] end type
+    type Diagnosed(c: LintCase): point List(Int) = c.expect end type
+    type Spec = product value: String end product end type
+    type specs: point Set(Spec) = set[record value: "good" end record, record value: "bad" end record] end type
+    type files(s: Spec): point Map(String, String) = map
+      "tsconfig.json" -> "{\\"compilerOptions\\":{\\"module\\":\\"NodeNext\\",\\"moduleResolution\\":\\"NodeNext\\",\\"strict\\":true,\\"noEmit\\":true,\\"types\\":[]},\\"include\\":[\\"app/**/*.ts\\"]}",
+      "app/use.ts" -> "export const v = '" ++ s.value ++ "';\\n" end map end type
+    type Program(s: Spec): point Set(String) = set["app/use.ts"] end type
+    type Outcome(s: Spec): point product outcome: String, classes: Set(String) end product =
+      record outcome: if s.value = "bad" then "threw" else "returned", classes: set[if s.value = "bad" then "rejected" else "accepted"] end record end type
+  end module`);
+  writeFileSync(join(consumer, "refinements/shared.refinement.ts"), `
+    import { resolve } from 'node:path';
+    import { refinement, source, specification } from '@archeonis/unvibe-verification';
+    import { examples } from '@archeonis/unvibe-verification/examples';
+    import { cliSession } from '@archeonis/unvibe-verification/cli-session';
+    import { lintObserver } from '@archeonis/unvibe-verification/oxlint-policy';
+    import { callSession, typescriptFacts } from '@archeonis/unvibe-verification/typescript';
+    const spec = specification('../shared/shared.uv');
+    const tool = source('../shared/tool.mjs'), implementation = source('../shared/impl.mjs');
+    const typescript = ${JSON.stringify(compilerRoot)};
+    const domain = { domain: 'Shared.specs' };
+    export default {
+      cli: refinement(spec.claim('Shared.Made'), tool, { verifiers: { cases: examples({ cases: [{ name: 'make', args: [] }],
+        observe: cliSession({ id: 'tool', version: '1', runtime: 'node', steps: [{ args: ['make', 'out'] }], result: { record: { status: { exit: 0 }, paths: { tree: { under: 'out' } } } } }) }) } }),
+      lint: refinement(spec.claim('Shared.Diagnosed'), implementation, { verifiers: { cases: examples({ cases: { domain: 'Shared.lintCases' },
+        observe: lintObserver({ id: 'lint', executable: resolve('node_modules/.bin/oxlint'), requirements: { 'NO-DEBUGGER': { rule: 'no-debugger' } } }) }) } }),
+      program: refinement(spec.claim('Shared.Program'), implementation, { verifiers: { cases: examples({ cases: domain,
+        observe: typescriptFacts({ id: 'program', version: '1', files: { declaration: 'Shared.files' }, typescript, query: { programFiles: {} } }) }) } }),
+      call: refinement(spec.claim('Shared.Outcome'), implementation, { verifiers: { cases: examples({ cases: domain,
+        observe: callSession({ id: 'call', version: '1', files: { declaration: 'Shared.files' }, typescript, classes: [{ name: 'rejected', pattern: 'rejected' }],
+          steps: [{ call: 'check', args: [{ field: [0, 'value'] }] }] }) }) } }),
+    };
+  `);
+  const shared = ["--binding", "refinements/shared.refinement.ts"];
+  const sharedRun = unified(...shared);
+  assert.equal(sharedRun.status, 0, sharedRun.stdout + sharedRun.stderr);
+  const sharedChecks = JSON.parse(sharedRun.stdout).obligations;
+  assert.deepEqual(sharedChecks.map(({ key }) => key).sort(), ["call", "cli", "lint", "program"]);
+  assert.ok(sharedChecks.every(({ checks }) => checks.every(({ result }) => result.verdict === "passed")), sharedRun.stdout);
+  // A real implementation that deviates is refuted by the specification's expectation, not by a project-local verifier.
+  writeFileSync(join(consumer, "shared/impl.mjs"), "export const check = () => {};\n");
+  const deviating = unified(...shared, "--obligation", "call");
+  assert.equal(deviating.status, 1, deviating.stdout + deviating.stderr);
+  assert.equal(JSON.parse(deviating.stdout).obligations[0].checks[0].result.verdict, "refuted");
+  writeFileSync(join(consumer, "shared/tool.mjs"), "import { mkdirSync, writeFileSync } from 'node:fs';\nconst [command, name] = process.argv.slice(2);\nif (command !== 'make') process.exit(2);\nmkdirSync(name);\nwriteFileSync(name + '/other.txt', 'hello');\n");
+  const deviatingTool = unified(...shared, "--obligation", "cli");
+  assert.equal(deviatingTool.status, 1, deviatingTool.stdout + deviatingTool.stderr);
+  assert.equal(JSON.parse(deviatingTool.stdout).obligations[0].checks[0].result.verdict, "refuted");
+  // Nothing but the three kinds of project files exists for this verification: no verifier modules and no generated tests.
+  assert.deepEqual(readdirSync(join(consumer, "shared")).sort(), ["impl.mjs", "shared.uv", "tool.mjs"]);
 
   // Materialize a second installed copy beneath Verification, as in a wrongly deduplicated install.
   const nestedScopes = join(consumer, "node_modules/@archeonis/unvibe-verification/node_modules/@archeonis");
