@@ -1,0 +1,254 @@
+{
+  "worktreeDigestBefore": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
+  "worktreeDigestAfter": "9f86c8f49931a6abef54059b779c2984466330b51baba4070e05dc4382584553",
+  "probes": [
+    {
+      "probe": "P1",
+      "title": "Wrong scaffold output: the CLI also writes a stray file",
+      "obligation": "paths",
+      "control": "accepted",
+      "blindSpot": false,
+      "exit": 1,
+      "verdict": "refuted",
+      "reason": "Named example observed a different point",
+      "case": "all canonical scaffold inputs",
+      "diffs": [
+        {
+          "path": "[record \"applicationDomain\": false, \"kind\": \"component\" end record].paths",
+          "expected": "set[\"adapters\", \"adapters/driven\", \"adapters/driving\", \"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\"]",
+          "actual": "set[\"adapters\", \"adapters/driven\", \"adapters/driving\", \"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"stray.txt\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": false, \"kind\": \"composite-component\" end record].paths",
+          "expected": "set[\"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/components\", \"internal/connectors\"]",
+          "actual": "set[\"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/components\", \"internal/connectors\", \"stray.txt\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": false, \"kind\": \"composite-connector\" end record].paths",
+          "expected": "set[\"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/components\", \"internal/connectors\"]",
+          "actual": "set[\"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/components\", \"internal/connectors\", \"stray.txt\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": false, \"kind\": \"connector\" end record].paths",
+          "expected": "set[\"adapters\", \"adapters/driven\", \"adapters/driving\", \"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\"]",
+          "actual": "set[\"adapters\", \"adapters/driven\", \"adapters/driving\", \"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"stray.txt\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": true, \"kind\": \"component\" end record].paths",
+          "expected": "set[\"adapters\", \"adapters/driven\", \"adapters/driving\", \"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/application\", \"internal/domain\"]",
+          "actual": "set[\"adapters\", \"adapters/driven\", \"adapters/driving\", \"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/application\", \"internal/domain\", \"stray.txt\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": true, \"kind\": \"composite-component\" end record].paths",
+          "expected": "set[\"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/application\", \"internal/components\", \"internal/connectors\", \"internal/domain\"]",
+          "actual": "set[\"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/application\", \"internal/components\", \"internal/connectors\", \"internal/domain\", \"stray.txt\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": true, \"kind\": \"composite-connector\" end record].paths",
+          "expected": "set[\"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/application\", \"internal/components\", \"internal/connectors\", \"internal/domain\"]",
+          "actual": "set[\"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/application\", \"internal/components\", \"internal/connectors\", \"internal/domain\", \"stray.txt\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": true, \"kind\": \"connector\" end record].paths",
+          "expected": "set[\"adapters\", \"adapters/driven\", \"adapters/driving\", \"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/application\", \"internal/domain\"]",
+          "actual": "set[\"adapters\", \"adapters/driven\", \"adapters/driving\", \"boundary\", \"boundary/provided.ts\", \"boundary/required.ts\", \"index.ts\", \"internal\", \"internal/application\", \"internal/domain\", \"stray.txt\"]"
+        }
+      ],
+      "otherPassed": 0,
+      "otherNotPassed": 0
+    },
+    {
+      "probe": "P1",
+      "title": "Wrong scaffold output: the CLI also writes a stray file",
+      "obligation": "workspacePaths",
+      "control": "accepted",
+      "blindSpot": false,
+      "exit": 1,
+      "verdict": "refuted",
+      "reason": "Named example observed a different point",
+      "case": "all canonical scaffold inputs",
+      "diffs": [
+        {
+          "path": "[record \"applicationDomain\": false, \"kind\": \"component\" end record].paths",
+          "expected": "set[\"package.json\", \"src\", \"src/adapters\", \"src/adapters/driven\", \"src/adapters/driving\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]",
+          "actual": "set[\"package.json\", \"src\", \"src/adapters\", \"src/adapters/driven\", \"src/adapters/driving\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"stray.txt\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": false, \"kind\": \"composite-component\" end record].paths",
+          "expected": "set[\"package.json\", \"src\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/components\", \"src/internal/connectors\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]",
+          "actual": "set[\"package.json\", \"src\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/components\", \"src/internal/connectors\", \"stray.txt\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": false, \"kind\": \"composite-connector\" end record].paths",
+          "expected": "set[\"package.json\", \"src\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/components\", \"src/internal/connectors\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]",
+          "actual": "set[\"package.json\", \"src\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/components\", \"src/internal/connectors\", \"stray.txt\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": false, \"kind\": \"connector\" end record].paths",
+          "expected": "set[\"package.json\", \"src\", \"src/adapters\", \"src/adapters/driven\", \"src/adapters/driving\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]",
+          "actual": "set[\"package.json\", \"src\", \"src/adapters\", \"src/adapters/driven\", \"src/adapters/driving\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"stray.txt\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": true, \"kind\": \"component\" end record].paths",
+          "expected": "set[\"package.json\", \"src\", \"src/adapters\", \"src/adapters/driven\", \"src/adapters/driving\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/application\", \"src/internal/domain\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]",
+          "actual": "set[\"package.json\", \"src\", \"src/adapters\", \"src/adapters/driven\", \"src/adapters/driving\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/application\", \"src/internal/domain\", \"stray.txt\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": true, \"kind\": \"composite-component\" end record].paths",
+          "expected": "set[\"package.json\", \"src\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/application\", \"src/internal/components\", \"src/internal/connectors\", \"src/internal/domain\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]",
+          "actual": "set[\"package.json\", \"src\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/application\", \"src/internal/components\", \"src/internal/connectors\", \"src/internal/domain\", \"stray.txt\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": true, \"kind\": \"composite-connector\" end record].paths",
+          "expected": "set[\"package.json\", \"src\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/application\", \"src/internal/components\", \"src/internal/connectors\", \"src/internal/domain\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]",
+          "actual": "set[\"package.json\", \"src\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/application\", \"src/internal/components\", \"src/internal/connectors\", \"src/internal/domain\", \"stray.txt\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]"
+        },
+        {
+          "path": "[record \"applicationDomain\": true, \"kind\": \"connector\" end record].paths",
+          "expected": "set[\"package.json\", \"src\", \"src/adapters\", \"src/adapters/driven\", \"src/adapters/driving\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/application\", \"src/internal/domain\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]",
+          "actual": "set[\"package.json\", \"src\", \"src/adapters\", \"src/adapters/driven\", \"src/adapters/driving\", \"src/boundary\", \"src/boundary/provided.ts\", \"src/boundary/required.ts\", \"src/index.ts\", \"src/internal\", \"src/internal/application\", \"src/internal/domain\", \"stray.txt\", \"tests\", \"tests/constraints\", \"tests/constraints/structure.test.ts\", \"tsconfig.json\"]"
+        }
+      ],
+      "otherPassed": 0,
+      "otherNotPassed": 0
+    },
+    {
+      "probe": "P2",
+      "title": "Rejected CLI that writes: occupied destination",
+      "obligation": "rejectedScaffold",
+      "control": "accepted",
+      "blindSpot": false,
+      "exit": 1,
+      "verdict": "refuted",
+      "reason": "Named example observed a different point",
+      "case": "occupied-directory",
+      "diffs": [
+        {
+          "path": ".unchanged",
+          "expected": "true",
+          "actual": "false"
+        }
+      ],
+      "otherPassed": 0,
+      "otherNotPassed": 0
+    },
+    {
+      "probe": "P2b",
+      "title": "Rejected CLI that writes: argument rejection",
+      "obligation": "rejectedScaffold",
+      "control": "accepted",
+      "blindSpot": false,
+      "exit": 1,
+      "verdict": "refuted",
+      "reason": "Named example observed a different point",
+      "case": "no-arguments",
+      "diffs": [
+        {
+          "path": ".unchanged",
+          "expected": "true",
+          "actual": "false"
+        }
+      ],
+      "otherPassed": 0,
+      "otherNotPassed": 0
+    },
+    {
+      "probe": "P3",
+      "title": "Bad attachment observation: the assignability check always accepts",
+      "obligation": "fixtureBehavior",
+      "control": "accepted",
+      "blindSpot": false,
+      "exit": 1,
+      "verdict": "refuted",
+      "reason": "Named example observed a different point",
+      "case": "attachment",
+      "diffs": [
+        {
+          "path": "[\"incompatibleContracts\"]",
+          "expected": "[\"incompatible-contracts\"]",
+          "actual": "[\"returned\"]"
+        },
+        {
+          "path": "[\"wrongValueType\"]",
+          "expected": "[\"wrong-value-type\"]",
+          "actual": "[\"returned\"]"
+        }
+      ],
+      "otherPassed": 0,
+      "otherNotPassed": 0
+    },
+    {
+      "probe": "P3b",
+      "title": "Corrupted observer: diagnostics are never classified",
+      "obligation": "fixtureBehavior",
+      "control": "accepted",
+      "blindSpot": false,
+      "exit": 1,
+      "verdict": "refuted",
+      "reason": "Named example observed a different point",
+      "case": "unit-boundary",
+      "diffs": [
+        {
+          "path": "[\"boundaryValueDiagnostic\"]",
+          "expected": "[\"boundary-value\"]",
+          "actual": "[\"unclassified\"]"
+        },
+        {
+          "path": "[\"missingMetadataDiagnostic\"]",
+          "expected": "[\"missing-metadata\"]",
+          "actual": "[\"unclassified\"]"
+        }
+      ],
+      "otherPassed": 0,
+      "otherNotPassed": 0
+    },
+    {
+      "probe": "P3c",
+      "title": "Observer blind spot: P2b defect with the tree comparison disabled",
+      "obligation": "rejectedScaffold",
+      "control": "accepted",
+      "blindSpot": true,
+      "exit": 0,
+      "verdict": "passed",
+      "reason": null,
+      "case": null,
+      "diffs": [],
+      "otherPassed": 0,
+      "otherNotPassed": 0
+    },
+    {
+      "probe": "P3d",
+      "title": "Same-child blind spot: the check is removed and the checker still rejects, with another diagnostic",
+      "obligation": "fixtureBehavior",
+      "control": "accepted",
+      "blindSpot": false,
+      "exit": 1,
+      "verdict": "refuted",
+      "reason": "Named example observed a different point",
+      "case": "attachment",
+      "diffs": [
+        {
+          "path": "[\"sameChild\"]",
+          "expected": "[\"same-child\"]",
+          "actual": "[\"missing-provided-contract\"]"
+        }
+      ],
+      "otherPassed": 0,
+      "otherNotPassed": 0
+    },
+    {
+      "probe": "P4",
+      "title": "Plugin that misses a required diagnostic",
+      "obligation": "FunctionalTypeScript.ConformingNonMutationConstructs",
+      "control": "accepted",
+      "blindSpot": false,
+      "exit": 1,
+      "verdict": "refuted",
+      "reason": "The rule did not diagnose the witness",
+      "case": null,
+      "diffs": [],
+      "otherPassed": 9,
+      "otherNotPassed": 0
+    }
+  ]
+}

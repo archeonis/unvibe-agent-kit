@@ -4,9 +4,26 @@ Records for [SPEC-DRIVEN-VERIFICATION-PLAN.md](SPEC-DRIVEN-VERIFICATION-PLAN.md)
 
 ## Task 01 - Freeze the migration and executable coverage inventory (open)
 
-Candidate evidence:
+### Baseline review (rejected)
 
-- [Inventory](SPEC-DRIVEN-VERIFICATION-INVENTORY.md) of the HostProject worktree at `HEAD` `1d0e531` plus uncommitted changes (content digest recorded there).
-- `node scripts/host-project-red-probes.mjs <worktree>` produced four refuted probes against accepted controls and restored the worktree (state digest unchanged). Output: `/tmp/task01-red-probes.json`.
+Independent baseline review `cb9b2d7e-3c2c-4acf-bd9c-f2bd8920ccb2` rejected candidate `1bc97f6` with 11 findings, frozen as T01-F01 to T01-F11. The reviewer could read files but not run commands, so every HEAD-only claim was supplied evidence for it.
 
-Reviewer decision: pending.
+### Repairs, mapped to the frozen findings
+
+| Finding | Repair | Closure evidence |
+| --- | --- | --- |
+| T01-F01 baseline not traceable | `scripts/host-project-inventory-check.mjs` and `SPEC-DRIVEN-VERIFICATION-INVENTORY.map.json` record the HEAD commit and 57 blob IDs, recompute the digest, extract every `test(` and `it(` name from HEAD, the worktree and the transient evidence, and fail on any unmapped test, stale map entry, undocumented row ID or changed count. Transient sources are kept in `evidence/host-project-transient-cbd-tests`. Rows W06 and W07 record the two fake-CLI tests. | `node scripts/host-project-inventory-check.mjs <worktree>` exits 0: 38 HEAD, 36 worktree, 13 transient tests, 0 unmapped. |
+| T01-F02 omitted tests | Rows Q29, Q30, Q31 (tests), S01, S02 (fixtures and helpers); Q08 records the omitted `ConformingConstructs` claim (G-Q1). | Script reports 0 unmapped tests. |
+| T01-F03 CI gate steps | Rows CI1-CI5 (validate, test, typecheck, test map, root verify). G-C3 corrected: at HEAD the gate did not typecheck cbd. | Inventory section "CI gate steps and package scripts". |
+| T01-F04 wrong counts | All counts re-derived. Lint screen files are 22 (script-computed and checked against the lock). Q14 6 diagnostics, Q15 6 shapes at HEAD and 8 in the worktree, Q16 includes `Plain`, Q24 recorded as a seeded sample, Q18 states no non-array receiver is observed. | Script checks the 22 and the 21; the rest are stated in the rows. |
+| T01-F05 TypeScript information level | Table "TypeScript information level of each observation" with AST, options or resolution, and checker columns, with source citations. Q15, Q16 and Q22 state what the plugin observes (local import specifiers) versus what the claim requires (G-Q6). | Inventory table. |
+| T01-F06 same-child negative and P3 | P3 now mutates the assignability check and shows an accept/reject flip. P3d records the same-child blind spot: with the check removed the checker still rejects, only the diagnostic changes (G-C5). | `SPEC-DRIVEN-VERIFICATION-PROBES.json`, P3 and P3d. |
+| T01-F07 probes did not verify the reason | Every probe decodes the expected and actual points and asserts the exact differing key, expected and actual; the diffs are recorded. | Probe record. |
+| T01-F08 unsafe probe harness | Probes run on a temporary copy; the original worktree is never written; its digest is computed before and after and the script fails on a difference. The output is stored in the repository. | Record shows `worktreeDigestBefore` equals `worktreeDigestAfter` equals the inventory digest. |
+| T01-F09 probe set gaps | P2b (a write during argument rejection), P3b (corrupted observer classification) and P3c (observer blind spot, accepted, recorded as G-O1) added. | Probe record. |
+| T01-F10 unobserved implemented behavior | Table "Implemented behavior with no baseline observation", rows U01-U12 with owner tasks. | Inventory table. |
+| T01-F11 `covered-interim` risk | Every `covered-interim` row states its basis (cli-observed, checker-derived, witness-only, native-alias, static). Basis breakdown of the 21 checks added. SC1-SC3 record spec changes (exit status exactly 1, FT-MUTATION re-bound, diagnostic text). | Inventory sections. |
+
+Probe record SHA-256: `d3097932a32519a802c88d5228cd7d7dd669326549ed9104671dfb565da7a5cd`.
+
+Reviewer decision on the closure round: pending.
