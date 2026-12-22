@@ -100,7 +100,7 @@ import { cliSession } from "@archeonis/unvibe-verification/cli-session";
 
 const observe = cliSession({
   id: "scaffold", version: "1", runtime: "node",
-  fixture: [{ json: "package.json", value: { workspaces: [] } }],            // dir, file, json, link, copy
+  fixture: [{ json: "package.json", value: { workspaces: [] } }],            // dir, file, json, copy
   steps: [{ args: ["add", { field: [0, "kind"] }, "unit",                   // literal, arg, field, workspace, spread, flag
     { flag: "--application-domain", when: { field: [0, "applicationDomain"] }, equals: true }] }],
   result: { record: { status: { exit: 0 }, paths: { tree: { under: "unit" } },
@@ -109,7 +109,14 @@ const observe = cliSession({
 });
 ```
 
-`link` and `copy` take project paths and cannot leave the project. A selector that cannot be read is an inconclusive observation unless an `absent` value is given; start failures, signals, timeouts and exceeded limits are execution faults. The whole protocol is validated before anything runs, is part of the observer identity, and is not evaluated when verification state is listed. The temporary directory is not a sandbox.
+Behaviour that the protocol fixes:
+
+- `copy` copies one regular project file into the workspace; the source is resolved through symbolic links and must stay inside the project, and copied bytes count toward the fixture limits. There is no `link`: the subject never receives write access to the project.
+- Project files read by `copy` or by `json` selectors with `from: "project"` are added to the observer's tracked inputs automatically. `each` reads the workspace only.
+- Workspace paths are resolved through symbolic links before they are read. A selector, `cwd` or `workspace` path that resolves outside the workspace is an inconclusive observation and its content is never reported. Only a missing file counts as `absent`; invalid paths, corrupt JSON and read errors never do.
+- `timeoutMs` is the deadline of the whole session, not of one step. Each command runs in its own process group where the platform supports it, and the group is killed on timeout, output overflow and exit, so descendants that remain in the group do not outlive the command. A descendant that detaches itself, or that the platform places in another group, is not stopped.
+- `stdout` selectors trim surrounding whitespace; `capture` collects the first group of every match as a set. `tree` lists paths relative to `under`; entries outside it appear as `../name`, so a stray sibling is visible.
+- A start failure, signal, timeout or exceeded limit is an execution fault. A selector that cannot be read is inconclusive unless an `absent` value is given for a missing file. The whole protocol is validated before anything runs, is part of the observer identity, and is not evaluated when verification state is listed. The temporary directory is not a sandbox.
 
 ## Artifact refinement
 

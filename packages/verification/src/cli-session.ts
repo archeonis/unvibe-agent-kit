@@ -1,4 +1,5 @@
-import { copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
 import { CollectionPoint, RecordPoint, listPoint, pointsEqual, recordPoint, setPoint, type Point } from "@archeonis/unvibe-language";
@@ -20,7 +21,7 @@ export type Ref = Readonly<{ arg: number } | { field: readonly [number, string] 
 export type ArgTemplate = string | Ref | Readonly<{ workspace: string }> | Readonly<{ spread: Ref }> |
   Readonly<{ flag: string | readonly string[]; when: Ref; equals: Scalar }>;
 export type FixtureItem = Readonly<{ dir: string } | { file: string; text: string } | { json: string; value: JsonValue } |
-  { link: string; project: string } | { copy: string; project: string }>;
+  { copy: string; project: string }>;
 export type SessionStep = Readonly<{ args: readonly ArgTemplate[]; cwd?: string }>;
 export type JsonSelector = Readonly<{ file: string; path: readonly (string | number)[]; from?: "workspace" | "project";
   as?: "value" | "keys" | "strings"; absent?: Scalar }>;
@@ -122,6 +123,7 @@ function checkSelector(value: unknown, what: string, stepCount: number): void {
     case "each": {
       const each = only(value.each, `${what}.each`, ["list", "file", "path"], ["absent"]);
       checkJsonSelector(each.list, `${what}.each.list`);
+      if ((each.list as { from?: unknown }).from === "project") throw new TypeError(`${what}.each.list must read the workspace`);
       checkPath(each.file, `${what}.each.file`);
       checkJsonPath(each.path, `${what}.each.path`);
       if (each.absent !== undefined) scalar(each.absent, `${what}.each.absent`);
@@ -158,7 +160,6 @@ function validate(options: CliSessionOptions): void {
     if ("dir" in item) checkPath(only(item, what, ["dir"]).dir, what);
     else if ("file" in item) { checkPath(only(item, what, ["file", "text"]).file, what); if (typeof item.text !== "string") throw new TypeError(`${what}.text must be text`); }
     else if ("json" in item) { checkPath(only(item, what, ["json", "value"]).json, what); JSON.stringify(item.value); }
-    else if ("link" in item) { checkPath(only(item, what, ["link", "project"]).link, what); checkPath(item.project, `${what}.project`); }
     else { checkPath(only(item, what, ["copy", "project"]).copy, what); checkPath(item.project, `${what}.project`); }
   }
   const result = options.result as unknown;
@@ -228,21 +229,29 @@ function jsonPoint(value: unknown, as: "value" | "keys" | "strings", what: strin
   if (typeof value === "number" && Number.isSafeInteger(value)) return BigInt(value);
   throw new OracleError(`${what} is not a string, an integer, a boolean or null`);
 }
+const missing = (error: unknown) => ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
+const within = (root: string, target: string) => { const local = relative(root, target); return !!local && local !== ".." && !local.startsWith(`..${sep}`) && !isAbsolute(local); };
+/** Resolve a path below `root` through symbolic links. A missing path is `undefined`; one that resolves outside `root` is an observation error. */
+async function resolveInside(root: string, path: string, what: string): Promise<string | undefined> {
+  const parts = fixtureParts(path);
+  let target: string;
+  try { target = await realpath(join(root, ...parts)); }
+  catch (error) { if (missing(error)) return undefined; throw new OracleError(`${what} cannot be resolved`, { cause: error }); }
+  if (!within(root, target)) throw new OracleError(`${what} resolves outside its root: ${path}`);
+  return target;
+}
 async function insideProject(project: string, path: string): Promise<string> {
-  const target = await realpath(join(project, ...fixtureParts(path)));
-  const local = relative(project, target);
-  if (!local || local === ".." || local.startsWith(`..${sep}`) || isAbsolute(local)) throw new OracleError(`Project path escapes the project: ${path}`);
+  const target = await resolveInside(project, path, "Project path");
+  if (target === undefined) throw new OracleError(`Project path does not exist: ${path}`);
   return target;
 }
 async function readJson(context: Context, selector: JsonSelector, file = selector.file): Promise<{ value: unknown } | undefined> {
   const root = selector.from === "project" ? context.project : context.workspace;
-  let path: string;
-  try { path = selector.from === "project" ? await insideProject(root, file) : join(root, ...fixtureParts(file)); }
-  catch (error) { if (error instanceof OracleError) throw error; return undefined; }
+  const path = await resolveInside(root, file, file);
+  if (path === undefined) return undefined;
   try { return { value: JSON.parse(await readFile(path, "utf8")) }; }
   catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    if (missing(error)) return undefined;
     throw new OracleError(`${file} is not readable JSON`, { cause: error });
   }
 }
@@ -273,8 +282,9 @@ async function evaluate(selector: Selector, context: Context): Promise<Point> {
     return within(context.before) === within(context.after);
   }
   if ("file" in selector) {
-    const path = join(context.workspace, ...fixtureParts(selector.file));
-    if (selector.as === "exists") return lstat(path).then(() => true, () => false);
+    if (selector.as === "exists") return lstat(join(context.workspace, ...fixtureParts(selector.file))).then(() => true, (error) => { if (missing(error)) return false; throw error; });
+    const path = await resolveInside(context.workspace, selector.file, selector.file);
+    if (path === undefined) throw new OracleError(`${selector.file} does not exist`);
     try { return await readFile(path, "utf8"); }
     catch (error) { throw new OracleError(`${selector.file} could not be read`, { cause: error }); }
   }
@@ -304,21 +314,24 @@ async function evaluate(selector: Selector, context: Context): Promise<Point> {
 
 async function materialize(workspace: string, project: string, fixture: readonly FixtureItem[], limits: { entries: number; bytes: number }): Promise<void> {
   const files: CliFixtureEntry[] = [];
-  const later: Extract<FixtureItem, { project: string }>[] = [];
+  const copies: Extract<FixtureItem, { copy: string }>[] = [];
   for (const item of fixture) {
     if ("dir" in item) files.push({ path: item.dir, kind: "directory" });
     else if ("file" in item) files.push({ path: item.file, kind: "file", text: item.text });
     else if ("json" in item) files.push({ path: item.json, kind: "file", text: `${JSON.stringify(item.value, null, 2)}\n` });
-    else later.push(item);
+    else copies.push(item);
   }
   await populate(workspace, files, limits.entries, limits.bytes);
-  for (const item of later) {
-    const [name, source] = "link" in item ? [item.link, item.project] : [item.copy, item.project];
-    const target = join(workspace, ...fixtureParts(name));
+  let bytes = files.reduce((sum, entry) => sum + (entry.kind === "file" ? Buffer.byteLength(entry.text) : 0), 0);
+  for (const item of copies) {
+    const from = await insideProject(project, item.project);
+    const info = await stat(from);
+    if (!info.isFile()) throw new Error(`Copied project path is not a regular file: ${item.project}`);
+    bytes += info.size;
+    if (bytes > limits.bytes) throw new RangeError("CLI fixture exceeds its byte limit");
+    const target = join(workspace, ...fixtureParts(item.copy));
     await mkdir(dirname(target), { recursive: true });
-    const from = await insideProject(project, source);
-    if ("link" in item) await symlink(from, target, "dir");
-    else await copyFile(from, target);
+    await copyFile(from, target, constants.COPYFILE_EXCL);
   }
 }
 
@@ -334,9 +347,12 @@ export function cliSession(options: CliSessionOptions): PointObserver {
   const selectors = collectSelectors(result);
   const needsBytes = selectors.some((selector) => "unchanged" in selector);
   const needsTree = needsBytes || selectors.some((selector) => "tree" in selector);
+  const projectPaths = [...fixture.flatMap((item) => "copy" in item ? [item.project] : []),
+    ...selectors.flatMap((selector) => "json" in selector && selector.json.from === "project" ? [selector.json.file] : [])];
+  const trackedInputs = [...new Set([...(inputs ?? []), ...projectPaths])];
   const protocol = JSON.parse(JSON.stringify({ fixture, steps, result, limits: { timeoutMs, maxOutputBytes, maxTreeEntries, maxTreeBytes } }));
   return {
-    id: `unvibe-cli-session/${id}`, version: `1:${runtime === "node" ? process.version : process.platform}:${version}`, target: "source", inputs,
+    id: `unvibe-cli-session/${id}`, version: `1:${runtime === "node" ? process.version : process.platform}:${version}`, target: "source", inputs: trackedInputs.length ? trackedInputs : undefined,
     settings: { runtime, protocol },
     async observe(request: VerifierRequest, args) {
       if (request.subject?.kind !== "source" || request.subject.files.length !== 1) throw new Error("A CLI session needs exactly one tracked source file");
@@ -350,10 +366,14 @@ export function cliSession(options: CliSessionOptions): PointObserver {
         const read = () => snapshot(workspace, needsBytes, maxTreeEntries, maxTreeBytes);
         const before = needsTree ? await read() : undefined;
         const done: CliStep[] = [];
+        const deadline = Date.now() + timeoutMs;
         for (const step of steps) {
           const resolved = resolveArgs(step.args, args, workspace);
-          const cwd = step.cwd === undefined ? workspace : join(workspace, ...fixtureParts(step.cwd));
-          done.push(await invoke(runtime === "node" ? process.execPath : selected, runtime === "node" ? [selected, ...resolved] : resolved, cwd, timeoutMs, maxOutputBytes));
+          const cwd = step.cwd === undefined ? workspace : await resolveInside(workspace, step.cwd, "Step directory");
+          if (cwd === undefined) throw new Error(`Step directory does not exist: ${step.cwd}`);
+          const remaining = deadline - Date.now();
+          if (remaining < 1) throw new Error("CLI session exceeded its time limit");
+          done.push(await invoke(runtime === "node" ? process.execPath : selected, runtime === "node" ? [selected, ...resolved] : resolved, cwd, remaining, maxOutputBytes));
         }
         const after = needsTree ? await read() : undefined;
         const context: Context = { steps: done, before, after, workspace, project };
