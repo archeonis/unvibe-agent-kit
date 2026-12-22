@@ -87,7 +87,7 @@ validation command if available. Otherwise, in the target project, with Node.js
 run it from the project root:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-cli@0.3.5
+npm install --save-dev --save-exact @archeonis/unvibe-cli@0.3.6
 npm exec -- unvibe validate --root .
 ```
 
@@ -96,7 +96,7 @@ direct dependencies too if the project imports their APIs itself:
 
 ```sh
 npm install --save-dev --save-exact @archeonis/unvibe-language@0.5.0
-npm install --save-dev --save-exact @archeonis/unvibe-verification@0.14.1
+npm install --save-dev --save-exact @archeonis/unvibe-verification@0.15.0
 ```
 
 See `compatibility.json` for the reference revisions.

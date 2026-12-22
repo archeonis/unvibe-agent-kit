@@ -64,7 +64,7 @@ unvibe-agent-kit/
 and three specialist roles for Pi and Claude Code. Use
 [`unvibe-syntax`](packages/agents/skills/unvibe-syntax/SKILL.md) for `.uv` syntax
 examples and parser errors without starting the development workflow. The skills
-reference Verification 0.14.1 and Language 0.5.0, as recorded in
+reference Verification 0.15.0 and Language 0.5.0, as recorded in
 [`compatibility.json`](packages/agents/compatibility.json). See the
 [specification layout](packages/agents/skills/unvibe-specification/references/project-layout.md)
 and [test layout](packages/agents/skills/unvibe-verification/references/test-layout.md)
@@ -126,11 +126,11 @@ project, after the corresponding versions have been published:
 
 ```sh
 # For static validation or direct use of the language API
-npm install --save-dev --save-exact @archeonis/unvibe-cli@0.3.5
+npm install --save-dev --save-exact @archeonis/unvibe-cli@0.3.6
 npm exec -- unvibe validate --root .
 
 # For specification-linked Node tests
-npm install --save-dev --save-exact @archeonis/unvibe-verification@0.14.1
+npm install --save-dev --save-exact @archeonis/unvibe-verification@0.15.0
 ```
 
 With npm on Windows, use the same `npm exec` syntax.
