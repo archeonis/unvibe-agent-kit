@@ -95,6 +95,9 @@ test("T03-F04/F09: copies stay inside the project and inside the byte limit", as
   const copy = (project: string, extra: Partial<CliSessionOptions> = {}) => verify(base({ fixture: [{ copy: "c.txt", project }], ...extra }));
   assert.equal((await p.run("Probe.Word", copy("big.txt"))).verdict, "passed");
   assert.equal((await p.run("Probe.Word", copy("big.txt", { maxTreeBytes: 1000 }))).verdict, "execution-fault");
+  const several = verify(base({ maxTreeEntries: 2, fixture: [{ copy: "a/one.txt", project: "big.txt" }, { copy: "a/two.txt", project: "big.txt" }], result: { exit: 0 } }));
+  assert.equal((await p.run("Probe.Flag", several)).verdict, "execution-fault", "copied entries count toward the entry limit even with an exit-only selector");
+  assert.equal((await p.run("Probe.Word", verify(base({ maxTreeEntries: 3, fixture: [{ copy: "a/one.txt", project: "big.txt" }, { copy: "a/two.txt", project: "big.txt" }] })))).verdict, "passed");
   nonpassing(await p.run("Probe.Word", copy("link.txt")));
   nonpassing(await p.run("Probe.Word", copy("missing.txt")));
   nonpassing(await p.run("Probe.Word", verify(base({ fixture: [{ copy: "c.txt", project: "link.txt" }], result: { file: "c.txt", as: "text" } }))));
