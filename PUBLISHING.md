@@ -11,8 +11,9 @@ This workspace publishes its npm packages to [GitHub Packages](https://github.co
 | `@archeonis/unvibe-plugin-api` | `packages/plugin-api/package.json` | `plugin-api` |
 | `@archeonis/unvibe-plugin-typescript` | `packages/plugin-typescript/package.json` | `plugin-typescript` |
 | `@archeonis/unvibe-plugin-pi-judge` | `packages/plugin-pi-judge/package.json` | `plugin-pi-judge` |
+| `@archeonis/unvibe-plugin-fast-check` | `packages/plugin-fast-check/package.json` | `plugin-fast-check` |
 
-Agents can be released independently. Publish Language and Plugin API first. Verification depends on both exact versions. The TypeScript and Pi observation plugins depend on the exact Plugin API version. Publish Verification before CLI. The DSL reference version is separate from the npm package versions.
+Agents can be released independently. Publish Language and Plugin API first. Verification depends on both exact versions. The TypeScript, Pi and fast-check plugins depend on the exact Plugin API version. Publish the fast-check plugin before CLI to enable the clean-registry check. Publish Verification before CLI. The DSL reference version is separate from the npm package versions.
 
 ## Agent runtime checks
 
@@ -24,7 +25,7 @@ launch separately; see the [Pi installation instructions](README.md#pi-nicobailo
 
 ## Optional tools are not peer dependencies
 
-GitHub Packages serves the `peerDependencies` of a package but not its `peerDependenciesMeta`. Verification leaves optional tools to the consuming project. Install `fast-check` for sampling, a TypeScript version with the program API for source observation, and the Pi runtime for Pi assessments. [Verification setup](packages/verification/README.md)
+GitHub Packages serves the `peerDependencies` of a package but not its `peerDependenciesMeta`. Verification leaves optional tools to the consuming project. Install `@archeonis/unvibe-plugin-fast-check` for sampling, a TypeScript version with the program API for source observation, and the Pi runtime for Pi assessments. [Verification setup](packages/verification/README.md)
 
 ## Prepare a release
 
@@ -51,4 +52,4 @@ GitHub Packages serves the `peerDependencies` of a package but not its `peerDepe
 4. Check the workflow result and the package version in GitHub Packages before announcing the release. For Claude marketplace users, optionally tag the published agents run's commit (for example `v0.3.0`) so they can pin the matching generated marketplace manifest. This tag does not trigger a publication. GitHub Packages starts packages as private; manage visibility and access in the package settings. If publication of an existing package fails due to permissions, confirm that it is linked to this repository and that the repository has write access under **Manage Actions access**.
 5. Test clean installation using the [registry setup instructions](README.md#github-packages-authentication). Use a previously published version for rollback; do not move a released tag or try to overwrite a published version.
 
-The CLI publication workflow also runs `scripts/verify-published-sampling.mjs`. Its clean consumer installs the exact CLI and Verification versions from GitHub Packages, adds fast-check explicitly, and exercises the PBT and MBT bindings, the Step and ValidMachine counter replays, the bundled handshake and the concrete operation through the installed packages. It also runs finite counter and handshake safety and simulation, rechecks saved witnesses and counterexample paths, and rejects an invalid simulation witness. Wait for **Verify published packages and model evidence** to pass before reporting clean-install verification. Select `registry-check` to repeat the clean install on `main` for the versions already published.
+The CLI publication workflow also runs `scripts/verify-published-sampling.mjs`. Its clean consumer installs the exact CLI and Verification versions from GitHub Packages, adds the published fast-check plugin explicitly, and exercises the PBT and MBT bindings, the Step and ValidMachine counter replays, the bundled handshake and the concrete operation through the installed packages. It also runs finite counter and handshake safety and simulation, rechecks saved witnesses and counterexample paths, and rejects an invalid simulation witness. Wait for **Verify published packages and model evidence** to pass before reporting clean-install verification. Select `registry-check` to repeat the clean install on `main` for the versions already published.

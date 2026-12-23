@@ -69,11 +69,26 @@ test("install the public packages and validate and check canonical entries in a 
   ], { cwd: neutral, encoding: "utf8" });
   assert.equal(neutralRun.status, 0, neutralRun.stdout + neutralRun.stderr);
   assert.equal(JSON.parse(neutralRun.stdout).obligations[0].checks[0].result.verdict, "passed");
+  writeFileSync(join(neutral, "refinements/sampling.refinement.ts"), `
+    import { refinement, source, specification } from "@archeonis/unvibe-verification";
+    import { properties } from "@archeonis/unvibe-verification/property";
+    export default { sample: refinement(specification("../main.uv").claim("Neutral.Inc"),
+      source("../subject.mjs", { kind: "executable", export: "inc" }), { verifiers: { run: properties() } }) };
+  `);
+  const samplingWithoutPlugin = spawnSync(process.execPath, [
+    join(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs"), "verify", "--root", neutral, "--json", "--obligation", "sample",
+  ], { cwd: neutral, encoding: "utf8" });
+  assert.equal(samplingWithoutPlugin.status, 1, samplingWithoutPlugin.stdout + samplingWithoutPlugin.stderr);
+  const unconfiguredSampler = JSON.parse(samplingWithoutPlugin.stdout).obligations[0].checks[0].result;
+  assert.equal(unconfiguredSampler.verdict, "inconclusive");
+  assert.match(unconfiguredSampler.reason, /No compatible sampling plugin/);
   // Keep the remaining consumer scenarios scoped to their own fixtures.
   rmSync(neutral, { recursive: true, force: true });
 
+  const sampler = archives.find((name) => name.startsWith("archeonis-unvibe-plugin-fast-check-"));
+  assert.ok(sampler, "Expected the optional fast-check plugin tarball");
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
-    ...consumerTools, ...localParser);
+    join(packs, sampler), ...consumerTools.filter((tool) => !tool.startsWith("fast-check@")), ...localParser);
   const lock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
   for (const name of ["@archeonis/unvibe-verification", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli"]) {
     const installed = lock.packages[`node_modules/${name}`];
@@ -517,7 +532,7 @@ test("install the public packages and validate and check canonical entries in a 
   const evidenceRoot = join(consumer, "evidence-plugins");
   mkdirSync(executionRoot);
   mkdirSync(evidenceRoot);
-  for (const name of ["@archeonis/unvibe-plugin-typescript", "@archeonis/unvibe-plugin-pi-judge"]) {
+  for (const name of ["@archeonis/unvibe-plugin-typescript", "@archeonis/unvibe-plugin-pi-judge", "@archeonis/unvibe-plugin-fast-check"]) {
     const metadata = JSON.parse(readFileSync(join(consumer,"node_modules",name,"package.json"),"utf8"));
     const unvibeDependencies = Object.keys(metadata.dependencies).filter((dependency) => dependency.startsWith("@archeonis/unvibe-"));
     assert.deepEqual(unvibeDependencies, ["@archeonis/unvibe-plugin-api"], name);

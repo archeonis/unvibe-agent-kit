@@ -12,6 +12,7 @@ import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs"
 const workspaceManifest = (name) => JSON.parse(readFileSync(new URL(`../packages/${name}/package.json`, import.meta.url), "utf8"));
 const cli = workspaceManifest("cli");
 const verification = workspaceManifest("verification");
+const sampler = workspaceManifest("plugin-fast-check");
 assert.equal(cli.dependencies[verification.name], verification.version);
 
 const scratch = mkdtempSync(join(tmpdir(), "unvibe-published-sampling-"));
@@ -28,11 +29,13 @@ try {
   const neutral = lock();
   assert.ok(!Object.keys(neutral).some((path) => path.endsWith("node_modules/fast-check")), "Neutral install unexpectedly includes fast-check");
 
-  install("fast-check@4.11.0");
+  assert.equal(neutral[`node_modules/${sampler.name}`], undefined);
+  install(`${sampler.name}@${sampler.version}`);
   const installed = lock();
   for (const { name, version } of [
     cli,
     verification,
+    sampler,
     { name: "@archeonis/unvibe-language", version: verification.dependencies["@archeonis/unvibe-language"] },
     { name: "@archeonis/unvibe-plugin-api", version: verification.dependencies["@archeonis/unvibe-plugin-api"] },
   ]) {
@@ -42,7 +45,7 @@ try {
     assert.ok(entry.integrity, `Missing npm integrity for ${name}`);
     console.log(`Installed ${name}@${version} from GitHub Packages (${entry.integrity})`);
   }
-  assert.equal(installed["node_modules/fast-check"].version, "4.11.0");
+  assert.equal(installed["node_modules/fast-check"].version, sampler.dependencies["fast-check"]);
 
   const env = { ...process.env };
   delete env.NODE_AUTH_TOKEN;

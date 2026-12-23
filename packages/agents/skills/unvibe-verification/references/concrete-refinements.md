@@ -43,7 +43,7 @@ Save as `src/next.mjs`.
 export const next = n => n + 1n;
 ```
 
-Install fast-check explicitly for the PBT check. The default Node representation of `Int` is `bigint`. All selected arguments must be admitted by `Next.Expected` before invocation. Changing the implementation to `n + 2n` refutes the claim.
+Install `@archeonis/unvibe-plugin-fast-check` for the PBT check. The default Node representation of `Int` is `bigint`. All selected arguments must be admitted by `Next.Expected` before invocation. Changing the implementation to `n + 2n` refutes the claim.
 
 ## Stateful implementation
 

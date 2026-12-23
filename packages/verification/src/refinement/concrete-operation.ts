@@ -1,3 +1,4 @@
+import { samplingVerifier } from "../bindings/fast-check-runtime.ts";
 import { RecordPoint, encodePoint, type ResolvedModel } from "@archeonis/unvibe-language";
 import { decode } from "../bindings/host-points.ts";
 import { pointOracleFromSpecification } from "../specification/point-oracle.ts";
@@ -27,7 +28,7 @@ export async function concreteOperationVerifier(model: ResolvedModel, entry: str
   const observations = ["return-value"];
   const selection = {...selectRefinementVerifier({kind:"operation"}),scope:scopeIdentity,observations};
   // Delay loading fast-check during inventory so projects without it can still list their checks.
-  const verifier: Verifier = {
+  const verifier: Verifier = samplingVerifier({
     descriptor:{id:"unvibe-concrete-pbt",version:"1",inputs:data.sut.inputs ?? [],capabilities:[{target:"executable",bases:["empirical"]}],
       settings:{strategy:selection.key,reason:selection.reason,scope:scopeIdentity,seed:seed ?? null,path:replay?.path ?? null}},
     async verify(request) {
@@ -46,7 +47,7 @@ export async function concreteOperationVerifier(model: ResolvedModel, entry: str
       if (result.verdict === "passed") return {...result,verdict:"inconclusive",reason:"No counterexample in the observed sample"};
       return result;
     },
-  };
+  }, "pbt");
   const checks = [{selection,verifier}];
   const exampleCases = cases ? cases.map((args,index)=>({name:`carrier example ${index+1}`,args}))
     : "declaration" in data.carrier ? {domain:data.carrier.declaration} : undefined;

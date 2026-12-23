@@ -1,3 +1,4 @@
+import { samplingRuntime, samplingVerifier } from "../bindings/fast-check-runtime.ts";
 import { CollectionPoint, compileDeclaration, encodePoint, findDeclaration, formRefinement, pointKey, RecordPoint, setPoint,
   unit, variantPoint, type AstRefinement, type Point, type ResolvedModel, type VariantPoint } from "@archeonis/unvibe-language";
 import { decode, encode } from "../bindings/host-points.ts";
@@ -188,7 +189,8 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
       capabilities:[{target:"executable",bases:[selection.basis]}],
       settings:{strategy,reason:selection.reason,carrier:carrierPoint,scope:scopePoint,seed,path:replay ?? null,
         ...(complete && authority ? {authority:{id:authority.id,digest:authority.digest,justification:justification!}} : {})}};
-    return {descriptor,verify};
+    const family = strategy === "pbt" ? "pbt" : "mbt";
+    return complete ? { descriptor, verify } : samplingVerifier({ descriptor, verify }, family);
 
     async function verify(request: VerifierRequest): Promise<VerifierResult> {
       if (path?.startsWith("custom:")) return {verdict:"inconclusive",basis:"none",reason:"The replay path belongs to a property generator"};
@@ -288,7 +290,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             }
             return {verdict:"passed",basis:"exhaustive",detail:{strategy:selection.key,scope:scopePoint,traces,prefixes:prefixes.size,attempts}};
           }
-          const {fastCheck:fc} = await import("../bindings/fast-check-runtime.ts");
+          const fc = await samplingRuntime(request.projectRoot, family, request.confirmInputs);
           const targets = strategy === "pbt"
             ? traceTargets(behavior ? passiveReachable(behavior,initial) : initial,commands,cap,(states,command)=>{
               const next = successors(states,command);

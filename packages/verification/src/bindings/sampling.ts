@@ -2,7 +2,7 @@ import type { Arbitrary } from "fast-check";
 import { encodePoint, isPoint, pointKey, type Point } from "@archeonis/unvibe-language";
 import { snapshotEvidenceData, type EvidenceValue } from "../refinement/verifier-kernel.ts";
 import { OracleError } from "../specification/point-oracle.ts";
-import type { fastCheck } from "./fast-check-runtime.ts";
+import type { FastCheckRuntime } from "./fast-check-runtime.ts";
 
 export type CoverageMode = "report" | "required";
 export type SamplingGenerator<T> = Readonly<{
@@ -10,7 +10,7 @@ export type SamplingGenerator<T> = Readonly<{
   version: string;
   inputs?: readonly string[];
   settings?: EvidenceValue;
-  create(fc: typeof fastCheck): Arbitrary<T>;
+  create(fc: FastCheckRuntime): Arbitrary<T>;
 }>;
 
 export function samplingGenerator<T>(generator: SamplingGenerator<T> | undefined) {

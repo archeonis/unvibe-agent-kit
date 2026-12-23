@@ -31,10 +31,10 @@ explicit; retain manual checks where appropriate.
 
 ## Repository layout
 
-The workspace publishes seven packages. Language parses, links, and evaluates
+The workspace publishes eight packages. Language parses, links, and evaluates
 `.uv` and bundles 16 standard library modules. Verification derives and runs
 checks, and CLI exposes `unvibe`. The plugin API defines the observation
-interface used by the TypeScript and Pi judge plugins. Agents distributes the
+interface used by the TypeScript and Pi judge plugins as well as fast-check sampling. Agents distributes the
 skills and roles. [Language](packages/language/README.md) · [Verification](packages/verification/README.md) · [CLI](packages/cli/README.md) · [Package list](PUBLISHING.md)
 
 ```text
@@ -47,6 +47,7 @@ unvibe-agent-kit/
 │   ├── plugin-api/
 │   ├── plugin-typescript/
 │   ├── plugin-pi-judge/
+│   ├── plugin-fast-check/
 │   └── agents/
 │       ├── package.json
 │       ├── .claude-plugin/plugin.json

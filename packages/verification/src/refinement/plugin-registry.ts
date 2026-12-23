@@ -4,7 +4,7 @@ import { readFile, readdir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { modelCheckClaims, pluginApiVersion, type ModelCheckCapability, type ModelCheckClaim,
-  type ObservationCapability, type PluginManifest, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
+  type ObservationCapability, type PluginManifest, type SamplingCapability, type SamplingFamily, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
 import { parseStrictJson } from "../core/strict-json.ts";
 import { isUnavailablePath } from "./file-availability.ts";
 
@@ -47,9 +47,11 @@ type Registered = Readonly<{
 }>;
 export type RegisteredObservation = ObservationCapability & Registered & { basis: NonNullable<ObservationCapability["basis"]> };
 export type RegisteredModelCheck = ModelCheckCapability & Registered;
-type Capability = RegisteredObservation | RegisteredModelCheck;
+export type RegisteredSampling = SamplingCapability & Registered;
+type Capability = RegisteredObservation | RegisteredModelCheck | RegisteredSampling;
+const defaultSampler = "@archeonis/unvibe-plugin-fast-check";
 
-async function readPluginPackage(projectRoot: string, name: string, setupPath?: string) {
+async function readPluginPackage(projectRoot: string, name: string, setupPath?: string, fallback = false) {
   if (name === "@archeonis/unvibe-plugin-cli" || name === "@archeonis/unvibe-plugin-node") {
     throw new TypeError(`Retired observation package ${name}. Use a TypeScript refinement binding with examples or cliSession.`);
   }
@@ -59,7 +61,14 @@ async function readPluginPackage(projectRoot: string, name: string, setupPath?: 
   }
   const require = createRequire(resolve(projectRoot,"package.json"));
   const capabilities = new Map<string,Capability>();
-  const manifestPath = await realpath(require.resolve(`${name}/unvibe-plugin.json`));
+  const manifestModule = `${name}/unvibe-plugin.json`;
+  let resolvedManifest;
+  try { resolvedManifest = require.resolve(manifestModule); }
+  catch (error) {
+    if (!fallback || !missingPlugin(error)) throw error;
+    resolvedManifest = createRequire(import.meta.url).resolve(manifestModule);
+  }
+  const manifestPath = await realpath(resolvedManifest);
   const root = dirname(manifestPath);
   const metadata = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
   const manifest = parseStrictJson(await readFile(manifestPath, "utf8")) as Partial<PluginManifest> | null;
@@ -78,7 +87,8 @@ async function readPluginPackage(projectRoot: string, name: string, setupPath?: 
   }
   const toolIdentities = await Promise.all(tools.map(async (tool: string) => {
     let path: string;
-    try { path = await realpath(require.resolve(`${tool}/package.json`)); }
+    const resolver = Object.hasOwn(metadata.dependencies ?? {}, tool) ? createRequire(manifestPath) : require;
+    try { path = await realpath(resolver.resolve(`${tool}/package.json`)); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === "MODULE_NOT_FOUND") return [tool, null];
       throw error;
@@ -138,9 +148,21 @@ async function readPluginPackage(projectRoot: string, name: string, setupPath?: 
         throw new TypeError(`Invalid model-check capability ${id} in ${name}`);
       }
       capabilities.set(id, { ...registered, kind, id, claims, scopes });
+    } else if (kind === "sampling") {
+      const { protocol, families } = item;
+      if (protocol !== "fast-check" || !Array.isArray(families) || !families.length ||
+          new Set(families).size !== families.length || !families.every((family) => family === "pbt" || family === "mbt")) {
+        throw new TypeError(`Invalid sampling capability ${id} in ${name}`);
+      }
+      capabilities.set(id, { ...registered, kind, id, protocol, families });
     } else throw new TypeError(`Unknown capability kind in ${name}: ${kind}`);
   }
   return capabilities;
+}
+
+function missingPlugin(error: unknown) {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return code === "MODULE_NOT_FOUND" || code === "ERR_PACKAGE_PATH_NOT_EXPORTED";
 }
 
 type PluginRegistration = Readonly<{ package: string; setup?: string }>;
@@ -173,9 +195,9 @@ async function projectPlugins(root: string): Promise<readonly PluginRegistration
 export function pluginRegistry(root: string) {
   const inspected = new Map<string, ReturnType<typeof readPluginPackage>>();
   let registrations: ReturnType<typeof projectPlugins> | undefined;
-  function read(name: string, setup?: string) {
-    const key = JSON.stringify([name, setup]);
-    const pending = inspected.get(key) ?? readPluginPackage(root, name, setup);
+  function read(name: string, setup?: string, fallback = false) {
+    const key = JSON.stringify([name, setup, fallback]);
+    const pending = inspected.get(key) ?? readPluginPackage(root, name, setup, fallback);
     inspected.set(key, pending);
     return pending;
   }
@@ -191,14 +213,22 @@ export function pluginRegistry(root: string) {
           const capability = (await read(name, setup)).get(id);
           return capability?.kind === "observation" ? capability : undefined;
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "MODULE_NOT_FOUND" &&
-              (error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+          if (!missingPlugin(error)) throw error;
           return;
         }
       }
       for await (const capabilities of configured()) for (const capability of capabilities) {
         if (capability.kind === "observation" && capability.id === id) return capability;
       }
+    },
+    async sampling(family: SamplingFamily): Promise<RegisteredSampling | undefined> {
+      const matches = (capability: Capability): capability is RegisteredSampling =>
+        capability.kind === "sampling" && capability.families.includes(family);
+      for await (const capabilities of configured()) for (const capability of capabilities) {
+        if (matches(capability)) return capability;
+      }
+      try { return [...(await read(defaultSampler, undefined, true)).values()].find(matches); }
+      catch (error) { if (!missingPlugin(error)) throw error; }
     },
     async modelCheck(claim: ModelCheckClaim, scope: "finite" | "depth"): Promise<RegisteredModelCheck | undefined> {
       for await (const capabilities of configured()) for (const capability of capabilities) {

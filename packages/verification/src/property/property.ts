@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { Arbitrary } from "fast-check";
-import { fastCheck as fc } from "../bindings/fast-check-runtime.ts";
+import { samplingRuntime, type FastCheckRuntime } from "../bindings/fast-check-runtime.ts";
 import { describeValue, isPoint, type Point } from "@archeonis/unvibe-language";
 import { createPointOracle, OracleError, type OracleOptions, type PointOracle } from "../specification/point-oracle.ts";
 
@@ -36,7 +36,7 @@ export class PropertyCounterexample extends assert.AssertionError {
 
 /** Test an implementation against the independent point oracle, sampling only admitted argument tuples. */
 export async function propertyTest(options: PropertyTestOptions): Promise<void> {
-  await runPointProperties(await createPointOracle(options),options);
+  await runPointProperties(await createPointOracle(options), options, await samplingRuntime(options.projectRoot ?? process.cwd(), "pbt"));
 }
 
 export type PointObservation = (args: readonly Point[]) => Point | Promise<Point>;
@@ -61,7 +61,7 @@ export type PropertyProgress = {
 };
 
 /** Sample only admitted tuples. The subject is a callable implementation or an observer. */
-export async function runPointProperties(oracle: PointOracle, options: RunOptions): Promise<void> {
+export async function runPointProperties(oracle: PointOracle, options: RunOptions, fc: FastCheckRuntime): Promise<void> {
   if ((options.implementation === undefined) === (options.observe === undefined)) throw new TypeError("Provide exactly one of implementation and observe");
   const { runs = 200, samples = 20_000, bounds = { min: -1000n, max: 1000n }, numbers = false } = options;
   const configuredSeed = Number(process.env.UNVIBE_PROPERTY_SEED);
@@ -139,7 +139,7 @@ export async function runPointProperties(oracle: PointOracle, options: RunOption
   const sources: Arbitrary<readonly Point[]>[] = [];
   if (options.sampleDomain?.length) sources.push(fc.constantFrom(...options.sampleDomain.map(({ args }) => args)));
   if (options.deriveArguments !== false) {
-    try { sources.push(fc.tuple(...oracle.parameters.map((shape) => arbitrary(shape, bounds, limits)))); }
+    try { sources.push(fc.tuple(...oracle.parameters.map((shape) => arbitrary(fc, shape, bounds, limits)))); }
     catch (error) {
       if (!(error instanceof OracleError) || !sources.length && !options.arbitrary) throw error;
       progress.groups.push({ id: "automatic-generation", status: "open" });

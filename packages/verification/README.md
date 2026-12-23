@@ -32,12 +32,12 @@ Run `npm exec -- unvibe verify --list` to see the obligations, or `npm exec -- u
 | Adapter subpath | Operation |
 |---|---|
 | `examples` | Compare selected argument points to the canonical contract. |
-| `property` | Sample admitted points and replay a failing point with its seed and path. Install `fast-check` (4.0.0 or later) explicitly to use this adapter. |
-| `model` | Run generated traces through a driver and the selected `.uv` LTS. Install `fast-check` for this adapter too. |
+| `property` | Sample admitted points and replay a failing point with its seed and path. Install `@archeonis/unvibe-plugin-fast-check` to use this adapter. |
+| `model` | Run generated traces through a driver and the selected `.uv` LTS. Uses the same sampling plugin as `property`. |
 
 Derived example, property and model checks use the supported local ESM fragment. Declare project-local runtime helpers not already included in the resolved binding or export chain in the adapter's `inputs`. The verification kernel has no dependency on adapter tool APIs. Finite sampling is empirical, not exhaustive; qualitative evidence does not establish implementation conformance. See the [verification contract](https://github.com/archeonis/unvibe-agent-kit/blob/main/REFINEMENT-VERIFIER-CONTRACT.md) for rule forms, material boundaries and supported evidence.
 
-Install the optional tools your project uses. `fast-check@4` enables property and model checks. The TypeScript plugin uses a project-local TypeScript installation with the compiler API. The core workflow and example checks need neither tool.
+Install the optional tools your project uses. `@archeonis/unvibe-plugin-fast-check` enables property and model checks. The TypeScript plugin uses a project-local TypeScript installation with the compiler API. The core workflow and example checks need neither tool.
 
 ### Named examples and regression observations
 
@@ -253,7 +253,7 @@ for `Int` is `bigint`. Choose `"integers": "number"` to use safe JavaScript
 numbers for an operation's input and output. In an executable SUT, list
 project-local runtime dependencies under `sut.inputs` using project-relative
 paths or globs so modified dependencies reopen recorded results. Install
-`fast-check` in the consumer project for PBT or MBT.
+`@archeonis/unvibe-plugin-fast-check` in the consumer project for PBT or MBT.
 
 `unvibe verify --list --json` reports the verifier choice and its basis without
 running the target. Seeds and paths in generated counterexamples can be used
@@ -336,7 +336,7 @@ All plugins use API v4 from `@archeonis/unvibe-plugin-api`. Each package
 exports `unvibe-plugin.json` with an entry and a `capabilities` array. The
 entry exports a default object with `run(invocation)`, or a named
 `createPlugin(settings)` when the registration supplies setup. A package
-can declare both kinds of capability:
+can declare several kinds of capability:
 
 ```json
 {
@@ -344,7 +344,8 @@ can declare both kinds of capability:
   "entry": "plugin.mjs",
   "capabilities": [
     { "kind": "observation", "id": "source.rules", "type": "Ast.Node" },
-    { "kind": "model-check", "id": "model.safety", "claims": ["invariant"], "scopes": ["finite"] }
+    { "kind": "model-check", "id": "model.safety", "claims": ["invariant"], "scopes": ["finite"] },
+    { "kind": "sampling", "id": "generated-tests", "protocol": "fast-check", "families": ["pbt", "mbt"] }
   ]
 }
 ```
@@ -360,6 +361,15 @@ existing built-in witness and replay files. A selected external plugin
 that returns `unsupported` or `inconclusive` leaves the claim open.
 `unvibe verify --list` shows the chosen plugin and capability without importing
 the entry or running setup. [Plugin API](../plugin-api/index.d.mts)
+
+PBT and MBT resolve the matching `sampling` capability through this same
+registry. Install `@archeonis/unvibe-plugin-fast-check` as a project
+dev dependency. When no registered capability matches, the registry loads
+that package by its default name. An unavailable sampler leaves that check
+open. Sampling supplies fast-check's combinators, seed and shrinking
+behavior. Unvibe admits generated inputs and evaluates observed outcomes
+against the `.uv` claim, including replay. Inventory reads the sampler's
+manifest and identity without invoking the entry.
 
 Observation invocations supply an `ObservationHost` with value factories
 and readers. The kernel admits the returned observation values against the

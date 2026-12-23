@@ -18,10 +18,23 @@ export type ModelCheckCapability = Readonly<{
   scopes: readonly ("finite" | "depth")[];
 }>;
 
+export type SamplingFamily = "pbt" | "mbt";
+export type SamplingCapability = Readonly<{
+  kind: "sampling";
+  id: string;
+  protocol: "fast-check";
+  families: readonly SamplingFamily[];
+}>;
+export const samplingFunctions: readonly ["array", "asyncProperty", "bigInt", "boolean", "check", "constant",
+  "constantFrom", "integer", "nat", "oneof", "pre", "sample", "string", "tuple", "uniqueArray"];
+/** Fast-check's native combinators are opaque to the manifest. The library version binds their protocol. */
+export type SamplingRuntime = Readonly<{ __version: string } &
+  Record<typeof samplingFunctions[number], (...args: never[]) => unknown>>;
+
 export type PluginManifest = Readonly<{
   apiVersion: 4;
   entry: string;
-  capabilities: readonly (ObservationCapability | ModelCheckCapability)[];
+  capabilities: readonly (ObservationCapability | ModelCheckCapability | SamplingCapability)[];
   inputs?: readonly string[];
   tools?: readonly string[];
 }>;
@@ -64,11 +77,13 @@ export interface ObservationHost {
 
 export type PluginInvocation =
   | Readonly<{ kind: "observation"; request: ObservationRequest; host: ObservationHost }>
+  | Readonly<{ kind: "sampling"; capability: string; family: SamplingFamily }>
   | Readonly<{ kind: "model-check"; capability: string; request: ModelCheckRequest; host: ModelCheckHost; signal?: AbortSignal }>;
 
 export type PluginResponse =
   | Readonly<{ kind: "observation"; batch: ObservationBatch }>
-  | Readonly<{ kind: "model-check"; result: ModelCheckResult }>;
+  | Readonly<{ kind: "model-check"; result: ModelCheckResult }>
+  | Readonly<{ kind: "sampling"; protocol: "fast-check"; runtime: SamplingRuntime }>;
 
 export interface VerificationPlugin {
   readonly engine?: Readonly<{ name: string; version: string }>;
