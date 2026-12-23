@@ -13,11 +13,11 @@ for (const [, kind, count] of results) {
   assert.ok(summary && !summary.has(kind), `Duplicate or misplaced test statistic: ${kind}`);
   summary.set(kind, Number(count));
 }
-assert.equal(summaries.length, 4, "Missing or duplicated workspace test suites (Language, CLI, Verification, scenarios)");
+assert.equal(summaries.length, 5, "Missing or duplicated workspace test suites (Language, CLI, Verification, Pi plugin, scenarios)");
 for (const summary of summaries) {
   assert.ok(summary.get("tests") > 0);
   assert.equal(summary.get("pass"), summary.get("tests"));
   for (const kind of ["fail", "skipped", "todo", "cancelled"]) assert.equal(summary.get(kind), 0, `Unexpected or missing ${kind} count`);
 }
 assert.match(log, /^Acceptance inventory passed:/m, "Missing semantic acceptance inventory");
-console.log(`No-skip gate passed: ${summaries.reduce((n, summary) => n + summary.get("tests"), 0)} tests across 4 suites.`);
+console.log(`No-skip gate passed: ${summaries.reduce((n, summary) => n + summary.get("tests"), 0)} tests across ${summaries.length} suites.`);

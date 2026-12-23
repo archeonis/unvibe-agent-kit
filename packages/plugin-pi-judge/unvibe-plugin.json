@@ -3,5 +3,5 @@
   "inputs": ["**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs,json}"],
   "entry": "observe.mjs",
   "modules": { "Judge": "judge.uv" },
-  "observations": [{ "id": "pi.assessment", "type": "Judge.Assessment", "argumentType": "Judge.Rubric", "basis": "qualitative" }]
+  "observations": [{ "id": "pi.assessment", "type": "Judge.Assessment", "argumentType": "Judge.Rubric", "basis": "qualitative", "subjectByteLimit": 262144 }]
 }

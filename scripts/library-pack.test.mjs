@@ -464,9 +464,7 @@ test("install the public packages and validate and check canonical entries in a 
     import {archunit} from '@archeonis/unvibe-verification/archunit';
     import {oxlint} from '@archeonis/unvibe-verification/oxlint';
     import {modelBased} from '@archeonis/unvibe-verification/model';
-    import {llmJudge} from '@archeonis/unvibe-verification/judge';
-    import {piJudge} from '@archeonis/unvibe-verification/pi-judge';
-    if (![modelBased,llmJudge,piJudge].every((adapter)=>typeof adapter === 'function')) throw Error('Missing installed adapter export');
+    if (typeof modelBased !== 'function') throw Error('Missing installed adapter export');
     const spec=specification('../derived.uv');
     export default {
       point:refinement(spec.claim('Derived.Inc'),source('../subject.ts',{kind:'executable',export:'increment'}),{verifiers:{examples:examples({cases:[{name:'increment two',args:[2n]}]}),properties:properties({runs:3})}}),
@@ -518,6 +516,11 @@ test("install the public packages and validate and check canonical entries in a 
   const evidenceRoot = join(consumer, "evidence-plugins");
   mkdirSync(executionRoot);
   mkdirSync(evidenceRoot);
+  const judgePackage = JSON.parse(readFileSync(join(consumer,"node_modules/@archeonis/unvibe-plugin-pi-judge/package.json"),"utf8"));
+  assert.equal(judgePackage.dependencies["@archeonis/unvibe-verification"], undefined);
+  const corePackage = JSON.parse(readFileSync(join(consumer,"node_modules/@archeonis/unvibe-verification/package.json"),"utf8"));
+  assert.equal(corePackage.exports["./judge"],undefined);
+  assert.equal(corePackage.exports["./pi-judge"],undefined);
   const installedCli = join(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs");
   await runExecutionPluginScenario(executionRoot, installedCli);
   await runEvidencePluginScenario(evidenceRoot, installedCli);

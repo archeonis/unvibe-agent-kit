@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
 import { parseSync } from "oxc-parser";
 
-const roots=["index.js","refinement/verifier-kernel.js","refinement/binding-plan.js","refinement/verifier-state.js","judge.js","refinement/semantic-verifier.js"];
+const roots=["index.js","refinement/verifier-kernel.js","refinement/binding-plan.js","refinement/verifier-state.js","refinement/semantic-verifier.js"];
 const tools=new Map([
   ["fast-check",new Set(["bindings/fast-check-runtime.js","model.js","property/property.js","property/verifier.js"])],
   ["archunit",new Set(["archunit.js"])],
-  ["@earendil-works/pi-coding-agent",new Set(["pi-judge.js"])],
+  ["@earendil-works/pi-coding-agent",new Set()],
   ["oxlint",new Set(["bindings/oxlint.js","oxlint-policy.js"])],
 ]);
 

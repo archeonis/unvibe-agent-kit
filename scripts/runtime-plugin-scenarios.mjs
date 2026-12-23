@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export async function runExecutionPluginScenario(root, cli) {
@@ -55,7 +55,7 @@ module StaticChecks
   type Settings: point Lint.Configuration = record file:"lint.json" end record end type
   type Rubric: point Judge.Rubric = record claim:"Review the subject",criteria:[record id:"export",requirement:"Exports the subject" end record] end record end type
   type NoDebugger(row: Lint.Diagnostic) = row.rule != "no-debugger" end type
-  type Accepted(result: Judge.Assessment) = result.status = "accepted" end type
+  type Accepted(result: Judge.Assessment) = result.criteria[0].verdict = "met" end type
   type rules: point Set(StaticRules.Rule) = set[
     record id:"lint", observation:"oxlint.diagnostics", argument:"StaticChecks.Settings", predicate:"StaticChecks.NoDebugger", mode:"each" end record,
     record id:"judge", observation:"pi.assessment", argument:"StaticChecks.Rubric", predicate:"StaticChecks.Accepted", mode:"each" end record
@@ -72,13 +72,20 @@ end module`);
   assert.equal(withoutSetup["static:lint"].result.verdict, "passed");
   assert.match(withoutSetup["static:judge"].result.reason, /explicitly authorized/u);
   await writeFile(join(root, "judge-revision.mjs"), 'export default "fixture";');
+  await writeFile(join(root, "judge-mode.mjs"), 'export default "normal";');
   await writeFile(join(root, "judge-setup.mjs"), `import revision from "./judge-revision.mjs";
+import mode from "./judge-mode.mjs";
+import { appendFileSync } from "node:fs";
 const endpoint = "https://fixture.invalid/";
 const model = { provider:"openai", id:"fixture", api:"openai-responses", baseUrl:endpoint, input:["text"], contextWindow:32000, maxTokens:4000 };
 export default {
   model:{ provider:"openai", id:"fixture", endpoint },
   revision,
-  authorize:({ materials }) => materials.length === 1 && materials[0].id === "subject.ts",
+  authorize:({ materials }) => {
+    appendFileSync("judge.calls","x");
+    if (mode === "fault") throw new Error("offline fixture");
+    return materials.length === 1 && materials[0].id === "subject.ts" && mode !== "denied";
+  },
   runtime:{ getPhysicalModel:() => model, async prepareRequest(model, options) {
     return { model, options, provider:{ streamSimple() {} } };
   }},
@@ -90,8 +97,8 @@ export default {
         model, agent, getActiveToolNames:() => [], dispose() {},
         async prompt() { await agent.streamFunction(model, {}); },
         messages:[{ role:"assistant", stopReason:"stop", content:[{ type:"text", text:JSON.stringify({
-          status:"accepted", criteria:[{ id:"export", verdict:"met", reason:"An export exists",
-            references:[{ material:"subject.ts", quote:"export const subject" }] }]
+          status:mode === "insufficient" ? "insufficient" : "accepted", criteria:[{ id:"export", verdict:"met", reason:"An export exists",
+            references:[{ material:"subject.ts", quote:mode === "fabricated" ? "this quote does not occur" : "export const subject" }] }]
         }) }] }]
       }};
     }
@@ -100,6 +107,34 @@ export default {
   await config({ "@archeonis/unvibe-plugin-pi-judge": "judge-setup.mjs" });
   const good = run(0);
   assert.deepEqual([good["static:judge"].result.verdict, good["static:judge"].result.basis], ["passed", "qualitative"]);
+  const spec = join(root, "spec/static.uv");
+  const originalRule = await readFile(spec,"utf8");
+  const selection = ["subject.ts","judge-setup.mjs","unvibe.plugins.json"];
+  const before = await Promise.all(selection.map((path) => readFile(join(root,path),"utf8")));
+  await writeFile(spec, originalRule.replace('result.criteria[0].verdict = "met"','result.criteria[0].verdict = "unmet"'));
+  assert.equal(run(0, "--list")["static:judge"].freshness, "stale");
+  const rejected = run(1, "--obligation", "static:judge")["static:judge"].result;
+  assert.equal(rejected.verdict, "refuted");
+  assert.deepEqual(rejected.detail.evidence, good["static:judge"].result.detail.evidence);
+  assert.match(rejected.detail.evidence[0], /export const subject/u);
+  assert.deepEqual(await Promise.all(selection.map((path) => readFile(join(root,path),"utf8"))), before);
+  await writeFile(spec, originalRule);
+  for (const [mode, verdict] of [["fabricated","invalid"],["insufficient","inconclusive"],["denied","inconclusive"],["fault","execution-fault"]]) {
+    await writeFile(join(root,"judge-mode.mjs"), `export default "${mode}";`);
+    assert.equal(run(1,"--obligation","static:judge")["static:judge"].result.verdict, verdict);
+  }
+  await writeFile(join(root,"judge-mode.mjs"), 'export default "normal";');
+  run(0,"--obligation","static:judge");
+  await writeFile(join(root,"subject.ts"), "export const subject = 1; // changed");
+  assert.equal(run(0,"--list")["static:judge"].freshness, "stale");
+  await writeFile(join(root,"subject.ts"), before[0]);
+  const calls = await readFile(join(root,"judge.calls"),"utf8");
+  await writeFile(join(root,"subject.ts"), "x".repeat(262145));
+  assert.equal(run(1,"--obligation","static:judge")["static:judge"].result.verdict,"inconclusive");
+  assert.equal(await readFile(join(root,"judge.calls"),"utf8"), calls);
+  await writeFile(join(root,"subject.ts"), before[0]);
+  run(0,"--obligation","static:judge");
+
   await writeFile(join(root, "judge-revision.mjs"), 'export default "fixture-2";');
   assert.equal(run(0, "--list")["static:judge"].freshness, "stale");
   await writeFile(join(root, "subject.ts"), "export const subject = 1; debugger;");

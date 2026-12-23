@@ -9,9 +9,9 @@
   "scripts": {
     "build": "npm run build:agents && npm run build:libraries",
     "build:agents": "node scripts/build.mjs",
-    "build:libraries": "npm run build -w @archeonis/unvibe-language && npm run build -w @archeonis/unvibe-verification",
+    "build:libraries": "npm run build -w @archeonis/unvibe-language && npm run build -w @archeonis/unvibe-verification && npm run build -w @archeonis/unvibe-plugin-pi-judge",
     "validate": "node scripts/validate.mjs",
-    "test": "npm run validate && npm test -w @archeonis/unvibe-language && npm run test:acceptance && node packages/cli/bin/unvibe.mjs validate --root . && npm test -w @archeonis/unvibe-cli && npm test -w @archeonis/unvibe-verification && npm run test:scenarios",
+    "test": "npm run validate && npm test -w @archeonis/unvibe-language && npm run test:acceptance && node packages/cli/bin/unvibe.mjs validate --root . && npm test -w @archeonis/unvibe-cli && npm test -w @archeonis/unvibe-verification && npm test -w @archeonis/unvibe-plugin-pi-judge && npm run test:scenarios",
     "test:acceptance": "node scripts/audit-acceptance.mjs",
     "test:scenarios": "node --test evals/scenarios.test.mjs",
     "pack:check": "node scripts/check-package.mjs",

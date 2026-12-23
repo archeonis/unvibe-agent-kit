@@ -102,18 +102,18 @@ export async function buildStaticObligations(root: string, explicit?: string): P
     const verifier: Verifier = {
       descriptor: { id: "unvibe-static-observation", version: "1", capabilities: [{ target: "source", bases: [capability.basis] }],
         inputs: [...new Set([...tracked, ...capability.inputs])], settings: { identity: capability.identity, config: registry.configDigest, rule: key, observation, mode, argument: input ?? null } },
-      async verify() {
+      async verify({ sourceDigests }) {
         if (!selection.files.length) return { verdict: "inconclusive", basis: "none", reason: "The static source selection is empty" };
         try {
           let pending = observed.get(cacheKey);
           if (!pending) {
             pending = capability.load().then((plugin) => collectObservation(plugin, {
-              capability: observation, root, files: selection.files, run, argument: input,
+              capability: observation, root, files: selection.files, run, argument: input, sourceDigests,
             }));
             observed.set(cacheKey, pending);
           }
           const batch = await pending;
-          if (batch.status === "incomplete") return { verdict: "inconclusive", basis: "none", reason: batch.reason };
+          if (batch.status !== "complete") return { verdict: batch.status === "incomplete" ? "inconclusive" : "invalid", basis: "none", reason: batch.reason };
           const rows = batch.rows.map(({ point, location }) => {
             if (location && !files.has(location.file)) throw new TypeError(`Observation location is outside the selected source set: ${location.file}`);
             const value = decodePoint(point, { models: [model] });
@@ -139,7 +139,8 @@ export async function buildStaticObligations(root: string, explicit?: string): P
             if (accepted === false) findings.push({ rule: id, point: item.point, ...(item.location ? { location: item.location } : {}) });
           }
           return { verdict: findings.length ? "refuted" : "passed", basis: capability.basis,
-            detail: { rule: id, observation, observed: rows.length, checked: cases.length, findings } };
+            detail: { rule: id, observation, observed: rows.length, checked: cases.length, findings,
+              ...(capability.basis === "qualitative" ? { evidence: rows.map(({point}) => point) } : {}) } };
         } catch (error) {
           if (error instanceof OracleError) return { verdict: "inconclusive", basis: "none", reason: error.message };
           throw error;
@@ -147,7 +148,7 @@ export async function buildStaticObligations(root: string, explicit?: string): P
       },
     };
     return { id: obligationId, file: entry, bindingDigest: digest(initial.text), key, kind: "implementation" as const,
-      claim: { model, entry, declarationId, externalSources, sourceOrigins: localSources }, subject,
+      claim: { model, entry, declarationId, externalSources, sourceOrigins: localSources }, subject, subjectByteLimit: capability.subjectByteLimit,
       verifiers: [{ id: JSON.stringify([entry, key, declarationId, "observe"]), key: "observe", required: true, verifier }] };
   }).sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 }
