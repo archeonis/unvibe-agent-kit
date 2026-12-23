@@ -1,5 +1,0 @@
-module Cli
-  provides Invocation Step end provides
-  type Invocation = product file: String, commands: List(List(String)) end product end type
-  type Step = product index: Int, status: Int, stdout: String, stderr: String end product end type
-end module

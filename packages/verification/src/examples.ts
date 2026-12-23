@@ -168,16 +168,16 @@ export function examples(cases: readonly (readonly Point[])[] | NamedExamples, {
 /** Attach existing Node tests as empirical, explicitly hand-authored evidence. */
 export function nativeNodeTests(options: Omit<NodeTestBindingOptions,"id">): Verifier {
   const node = bindNodeTest({...options,id:"unvibe-native-node"});
-  const run = node.run!;
   return {
-    descriptor:{id:"unvibe-native-node",version:`1:${process.version}`,
+    descriptor:{id:"unvibe-native-node",version:`2:${process.version}`,
       capabilities:[{target:"executable",bases:["empirical"]},{target:"source",bases:["empirical"]},{target:"pinned",bases:["empirical"]}],
       inputs:[...new Set([...node.files,...(options.subject ?? [])])],settings:{file:options.file,tests:[...(options.tests ?? [])].sort(),
         patterns:[...(options.patterns ?? [])].sort(),timeoutMs:options.timeoutMs ?? 30_000}},
     async verify({projectRoot}) {
-      const outcome = await run({projectRoot});
+      const {outcome,...observation} = await node.runDetailed({projectRoot});
       const verdict = outcome === "passed" ? "passed" : outcome === "violation" ? "refuted" : "inconclusive";
-      return {verdict,basis:verdict === "inconclusive" ? "none" : "empirical",detail:{provenance:"hand-authored"}};
+      return {verdict:outcome === "execution-fault" ? outcome : verdict,basis:verdict === "inconclusive" ? "none" : "empirical",
+        ...observation,detail:{provenance:"hand-authored"}};
     },
   };
 }
