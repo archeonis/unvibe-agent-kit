@@ -36,11 +36,10 @@ Run `npm exec -- unvibe verify --list` to see the obligations, or `npm exec -- u
 | `model` | Run generated traces through a driver and the selected `.uv` LTS. Install `fast-check` for this adapter too. |
 | `archunit` | Apply a supported `.uv` static dependency claim to a selected source set. Install `archunit@2.5.5` explicitly to use this adapter. |
 | `oxlint` | Translate a supported `.uv` construct claim into an isolated rule; supply a trusted Oxlint 1.98.0 executable. |
-| `judge` / `pi-judge` | Assess a named qualitative rubric over selected material using an explicit provider. The optional Pi SDK is required only for the Pi provider; it requires authorization for the supported transport and endpoint. |
 
 Derived example, property and model checks use the supported local ESM fragment. Declare project-local runtime helpers not already included in the resolved binding or export chain in the adapter's `inputs`. The verification kernel has no dependency on adapter tool APIs. Finite sampling is empirical, not exhaustive; qualitative evidence does not establish implementation conformance. See the [verification contract](https://github.com/archeonis/unvibe-agent-kit/blob/main/REFINEMENT-VERIFIER-CONTRACT.md) for rule forms, material boundaries and supported evidence.
 
-Install only the tools for the adapters your project uses. For example, `npm install -D fast-check@4` enables property and model checks, and `npm install -D archunit@2.5.5` enables architecture checks. These tools are deliberately not declared as peer dependencies: GitHub Packages does not serve `peerDependenciesMeta`, so npm would install every optional peer with the core package. The `pi-judge` adapter likewise needs `@earendil-works/pi-coding-agent@1.10.0` installed explicitly, and the TypeScript adapter a compiler (5.4 to 6.x) and the lint adapter `oxlint@1.98.0`. The core workflow and example checks need none of them; Verification keeps Language and the parser used for TypeScript subject resolution as runtime dependencies.
+Install only the tools for the adapters your project uses. For example, `npm install -D fast-check@4` enables property and model checks, and `npm install -D archunit@2.5.5` enables architecture checks. These tools are deliberately not declared as peer dependencies: GitHub Packages does not serve `peerDependenciesMeta`, so npm would install every optional peer with the core package. The TypeScript adapter uses a compiler (5.4 to 6.x), and the lint adapter uses `oxlint@1.98.0`. The core workflow and example checks need none of them; Verification keeps Language and the parser used for TypeScript subject resolution as runtime dependencies.
 
 ### Named examples and regression observations
 
@@ -258,6 +257,15 @@ For observations with arguments, set the rule's optional `argument` field to
 the qualified name of a parameterless `.uv` point declaration. The kernel
 checks that the value belongs to the argument type before executing the plugin.
 The Oxlint package uses the consuming project's Oxlint 1.98.0. Pi requires a
-project installation of the pinned Pi SDK and a trusted setup module exporting the existing `piJudge` options, including
+project installation of the pinned Pi SDK and a trusted setup module exporting the plugin’s `PiJudgeOptions`, including
 an explicit authorization callback. The optional `setup` object in
 `unvibe.plugins.json` maps the package name to the project-relative module path.
+
+The Pi plugin replaces the former `@archeonis/unvibe-verification/judge` and
+`@archeonis/unvibe-verification/pi-judge` entry points. It owns the transport and
+validates complete, cited findings about the criteria in `Judge.Rubric`. A
+`Judge.Assessment` contains those findings. Put the acceptance policy in a
+`.uv` predicate over them, for example
+`forall finding in result.criteria where finding.verdict = "met" end forall`.
+Recorded qualitative evidence includes the cited findings. Missing evidence
+leaves the check open. Install the plugin only in projects that use Pi.

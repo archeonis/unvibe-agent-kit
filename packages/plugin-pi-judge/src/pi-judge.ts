@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import type { JudgeProvider, JudgeRequest } from "./judge.ts";
+import type { JudgeProvider, JudgeRequest } from "./response.ts";
 
 type Destination = Readonly<{provider:string;model:string;endpoint:string}>;
 type ChatModel = Readonly<{provider:string;id:string;api:string;baseUrl:string;input:readonly string[];contextWindow:number;maxTokens:number}>;

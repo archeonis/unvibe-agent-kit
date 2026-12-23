@@ -1,11 +1,11 @@
 export const observationApiVersion = 1;
 
 export function validateObservationBatch(value) {
-  if (value?.status === "incomplete" && typeof value.reason === "string" && value.reason.trim()) {
-    return { status: "incomplete", reason: value.reason };
+  if ((value?.status === "incomplete" || value?.status === "invalid") && typeof value.reason === "string" && value.reason.trim()) {
+    return { status: value.status, reason: value.reason };
   }
   if (value?.status !== "complete" || !Array.isArray(value.rows)) {
-    throw new TypeError("Expected a complete or incomplete observation batch");
+    throw new TypeError("Expected a complete, incomplete, or invalid observation batch");
   }
   const rows = Array.from(value.rows, (row) => {
     if (typeof row?.point !== "string") throw new TypeError("Expected an encoded Unvibe observation point");

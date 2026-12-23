@@ -6,12 +6,18 @@
   "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/plugin-pi-judge" },
   "license": "Apache-2.0",
   "engines": { "node": ">=26.15.0" },
-  "exports": { "./unvibe-plugin.json": "./unvibe-plugin.json" },
-  "files": ["unvibe-plugin.json", "observe.mjs", "judge.uv"],
+  "exports": { "./unvibe-plugin.json": "./unvibe-plugin.json", "./provider": { "types": "./dist/pi-judge.d.ts", "import": "./dist/pi-judge.js" } },
+  "files": ["unvibe-plugin.json", "observe.mjs", "judge.uv", "dist/"],
   "dependencies": {
     "@archeonis/unvibe-language": "0.6.0",
-    "@archeonis/unvibe-plugin-api": "0.1.0",
-    "@archeonis/unvibe-verification": "0.16.0"
+    "@archeonis/unvibe-plugin-api": "0.1.0"
+  },
+  "devDependencies": { "@earendil-works/pi-coding-agent": "1.10.0", "@types/node": "26.6.12", "typescript": "7.0.2" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "pretest": "npm run build",
+    "test": "node --test tests/*.test.ts",
+    "prepack": "npm run build"
   },
   "publishConfig": { "registry": "https://npm.pkg.github.com" }
 }

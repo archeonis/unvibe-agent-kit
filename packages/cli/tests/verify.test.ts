@@ -116,13 +116,16 @@ module Demo requires Behavior.ValidLTS Refinement.* end requires
 end module`);
   await put("refinements/core.refinement.ts",`import {refinement,source,specification,specificationObligation,semanticVerifier} from ${api()};
 import {examples} from ${api("/examples")}; import {properties} from ${api("/property")}; import {modelBased} from ${api("/model")};
-import {archunit} from ${api("/archunit")}; import {oxlint} from ${api("/oxlint")}; import {llmJudge} from ${api("/judge")};
+import {archunit} from ${api("/archunit")}; import {oxlint} from ${api("/oxlint")};
 const claim=(name)=>specification('../main.uv').claim('Demo.'+name);
 const exec=(name)=>source('../src/ledger.ts',{kind:'executable',export:name});
 const driver=(factory)=>({reset:()=>factory(),execute:(real,{input})=>({output:real(input)})});
 const marker = async(file)=> (await import('node:fs/promises')).appendFile(file,'x');
-const judge=llmJudge({materials:['notes.md'],provider:{identity:{id:'fixture',model:'offline',version:'1'},async judge(){
-  await marker('judge.calls');return {status:'accepted',criteria:[{id:'behavior',verdict:'met',reason:'The report addresses rejection.',references:[{material:'notes.md',quote:'Reports rejection.'}]}]};}}});
+const judge = {
+  descriptor:{id:"qualitative-fixture",version:"1",inputs:[],capabilities:[{target:"specification",bases:["qualitative"]}]},
+  async verify(){ await marker("judge.calls"); return {verdict:"passed",basis:"qualitative"}; },
+  async snapshotInputs(){ return "fixture"; },
+};
 export default {
   inc:refinement(claim('Inc'),exec('inc'),{verifiers:{examples:examples([[2n]],{inputs:['src/domain/value.ts']}),property:properties({runs:3,seed:10,inputs:['src/domain/value.ts']})}}),
   model:refinement(claim('Protocol'),exec('make'),{verifiers:{model:modelBased(driver,{runs:3,seed:10,maxSteps:3,inputs:['src/domain/value.ts']})}}),

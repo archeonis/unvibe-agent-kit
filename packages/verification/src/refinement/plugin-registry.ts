@@ -40,7 +40,7 @@ async function packageDigest(root: string): Promise<string> {
 const loadedPackageIdentities = new Map<string, string>();
 const loadedToolIdentities = new Map<string, string>();
 
-type Capability = Readonly<{ id: string; type: string; argumentType?: string; plugin: string; identity: string; basis: ObservationBasis; inputs: readonly string[]; load(): Promise<ObservationPlugin> }>;
+type Capability = Readonly<{ id: string; type: string; argumentType?: string; subjectByteLimit?: number; plugin: string; identity: string; basis: ObservationBasis; inputs: readonly string[]; load(): Promise<ObservationPlugin> }>;
 
 export async function readPluginRegistry(projectRoot: string) {
   const configPath = await confinedPath(projectRoot, "unvibe.plugins.json");
@@ -116,13 +116,14 @@ export async function readPluginRegistry(projectRoot: string) {
         return plugin;
       });
     }
-    for (const { id, type, argumentType, basis = "static" } of manifest.observations) {
+    for (const { id, type, argumentType, subjectByteLimit, basis = "static" } of manifest.observations) {
       if (typeof id !== "string" || !id || typeof type !== "string" || !qualifiedName.test(type) ||
           argumentType !== undefined && (typeof argumentType !== "string" || !qualifiedName.test(argumentType)) ||
+          subjectByteLimit !== undefined && (!Number.isSafeInteger(subjectByteLimit) || subjectByteLimit < 1 || subjectByteLimit > 16_777_216) ||
           !["static", "empirical", "qualitative"].includes(basis) || capabilities.has(id)) {
         throw new TypeError(`Invalid or duplicate observation in ${name}: ${id}`);
       }
-      capabilities.set(id, { id, type, argumentType, plugin: name, identity, basis, inputs: setupPath ? [...inputs, setupPath] : inputs, load });
+      capabilities.set(id, { id, type, argumentType, subjectByteLimit, plugin: name, identity, basis, inputs: setupPath ? [...inputs, setupPath] : inputs, load });
     }
     for (const [module, path] of Object.entries(manifest.modules ?? {})) {
       if (!symbolName.test(module) || modules.has(module) || !relativePath(path) || !path.endsWith(".uv")) {

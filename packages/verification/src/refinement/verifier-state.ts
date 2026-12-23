@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, open, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { parseStrictJson } from "../core/strict-json.ts";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
@@ -23,7 +23,7 @@ export type VerificationCheckState = Readonly<{
   id:string; obligationId:string; freshness:"not-run"|"current"|"stale";
   result?:VerifierResult;
 }>;
-type Prepared = Readonly<{obligation:PlannedObligation; check:PlannedVerifier; fingerprint:string; descriptor:string; ready:boolean; observations:EvidenceValue}>;
+type Prepared = Readonly<{obligation:PlannedObligation; check:PlannedVerifier; fingerprint:string; descriptor:string; ready:boolean; observations:EvidenceValue; sourceDigests?: Readonly<Record<string, string>>}>;
 
 function checkId(id:string): boolean {
   try {
@@ -75,22 +75,39 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
     }
     return path;
   }
-  function file(path:string) {
-    let pending = cache.get(path);
+  function file(path:string, limit?: number, overBudget = false) {
+    const key = JSON.stringify([path,limit,overBudget]);
+    let pending = cache.get(key);
     if (!pending) {
       pending = (async()=>{
         const absolute = resolve(root,path);
         const name = within(absolute);
         try {
           const canonical = await realpath(absolute), destination = within(canonical);
-          if (!(await stat(canonical)).isFile()) return [name,destination,null] as const;
+          const info = await stat(canonical);
+          if (!info.isFile()) return [name,destination,null] as const;
+          if (limit !== undefined) {
+            if (overBudget || info.size > limit) return [name,destination,`oversized:${info.size}`] as const;
+            const handle = await open(canonical,"r");
+            try {
+              const bytes = Buffer.alloc(info.size + 1);
+              let count = 0;
+              while (count < bytes.length) {
+                const {bytesRead} = await handle.read(bytes,count,bytes.length-count,count);
+                if (!bytesRead) break;
+                count += bytesRead;
+              }
+              const digest = count === info.size ? fingerprint(bytes.subarray(0,count)) : `changed-size:${count}`;
+              return [name,destination,digest] as const;
+            } finally { await handle.close(); }
+          }
           return [name,destination,fingerprint(await readFile(canonical))] as const;
         } catch (error) {
           if (!isUnavailablePath(error)) throw error;
           return [name,null,null] as const;
         }
       })();
-      cache.set(path,pending);
+      cache.set(key,pending);
     }
     return pending;
   }
@@ -98,7 +115,17 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
     const descriptor = describeVerifier(check.verifier);
     const unmatched:string[] = [];
     const inputs = expandTrackedPaths(root,descriptor.inputs,true,output,(pattern)=>unmatched.push(pattern));
-    const files = await Promise.all([...new Set([...(obligation.subject?.files ?? []),...(obligation.bindingInputs ?? []).map(([path])=>path),...inputs])].sort().map(file));
+    const selectedFiles = new Set(obligation.subject?.files ?? []);
+    const limit = obligation.subjectByteLimit;
+    const sizes = limit === undefined ? [] : await Promise.all([...selectedFiles].map(async (path) => {
+      try { return (await stat(resolve(root,path))).size; }
+      catch (error) { if (isUnavailablePath(error)) return 0; throw error; }
+    }));
+    const overBudget = limit !== undefined && sizes.reduce((total,size)=>total+size,0) > limit;
+    const materialFile = (path: string) => selectedFiles.has(path) ? file(path,limit,overBudget) : file(path);
+    const files = await Promise.all([...new Set([...selectedFiles,...(obligation.bindingInputs ?? []).map(([path])=>path),...inputs])].sort().map(materialFile));
+    const sourceDigests = obligation.subjectByteLimit === undefined ? undefined : Object.freeze(Object.fromEntries(
+      files.filter(([path,,digest]) => selectedFiles.has(path) && digest !== null).map(([path,,digest]) => [path,digest as string])));
     const sources = await Promise.all(obligation.claim.model.sources.map(async ({id,text}) => {
       const external = obligation.claim.externalSources?.[id];
       const origin = obligation.claim.sourceOrigins?.[id];
@@ -106,7 +133,7 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
       const sameOrigin = !origin || await realpath(resolve(root,id)).catch(() => undefined) === origin;
       return { actual, expected: fingerprint(text), sameOrigin };
     }));
-    const lookups = await Promise.all([...(obligation.claim.lookups ?? []),...(obligation.bindingLookups ?? []),...(obligation.subject?.lookups ?? [])].map(async ([requested,expected])=>({actual:await file(requested),expected})));
+    const lookups = await Promise.all([...(obligation.claim.lookups ?? []),...(obligation.bindingLookups ?? []),...(obligation.subject?.lookups ?? [])].map(async ([requested,expected])=>({actual:await materialFile(requested),expected})));
     const subject = obligation.subject;
     const currentSubject = !subject ? undefined : await (subject.kind === "source"
       ? expandSubjectFiles(root,subject.path)
@@ -123,7 +150,7 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
       (obligation.bindingInputs ?? []).every(([path,digest])=>files.some(([name,,actual])=>name === path && actual === digest));
     const identity = identifyVerifier(check.verifier);
     const observations = ready ? await snapshotVerifierInputs(obligation,check,root) : null;
-    return {obligation,check,ready,observations,descriptor:identity,fingerprint:fingerprint(JSON.stringify([format,check.id,obligation.kind,
+    return {obligation,check,ready,observations,sourceDigests,descriptor:identity,fingerprint:fingerprint(JSON.stringify([format,check.id,obligation.kind,
       obligation.claim.model.digest,obligation.claim.entry,obligation.claim.declarationId,obligation.subject ?? null,
       check.required,check.requireBasis ?? null,identity,binding,files,sources.map(({actual})=>actual),lookups.map(({actual})=>actual),currentSubject ?? null,unmatched,...(observations === null ? [] : [observations])]))};
   })));
@@ -154,7 +181,7 @@ export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
   if (requested && selected.length !== requested.size) throw new TypeError("Unknown verification check selection");
   if (!selected.length) return view(prepared,before.records);
   if (selected.some(({ready})=>!ready)) throw new Error("Selected verification inputs are unavailable or no longer match their plan");
-  for (const {obligation,check,fingerprint,descriptor,observations} of selected) {
+  for (const {obligation,check,fingerprint,descriptor,observations,sourceDigests} of selected) {
     const assertDescriptor = () => {
       let observed: string | undefined;
       try { observed = identifyVerifier(check.verifier); } catch { /* No valid descriptor remains. */ }
@@ -162,7 +189,7 @@ export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
     };
     assertDescriptor();
     let mismatched = false;
-    const result = await runVerifier(obligation,check,{projectRoot:root,confirmInputs(observed) {
+    const result = await runVerifier(obligation,check,{projectRoot:root,sourceDigests,confirmInputs(observed) {
       if (JSON.stringify(snapshotEvidenceData(observed)) !== JSON.stringify(observations)) {
         mismatched = true;
         throw new Error("Consumed inputs did not match prepared verification inputs");
