@@ -1,7 +1,7 @@
 import type { AstRefinement, RefinementReference } from "../core/ast.ts";
 import type { SemanticDiagnostic } from "../core/diagnostics.ts";
 import type { Specification } from "../core/model.ts";
-import { compileDeclaration, type PointShape } from "./scalar.ts";
+import { compileDeclaration, type EvaluationScope, type PointShape } from "./scalar.ts";
 
 function compatible(left: PointShape, right: PointShape): boolean {
   if (left.sort !== right.sort) return false;
@@ -12,18 +12,29 @@ function compatible(left: PointShape, right: PointShape): boolean {
 }
 
 /** Form a linked refinement without opening the manifest or executing a declaration. */
-export function formRefinement(spec: Specification, declaration: AstRefinement) {
+export function formRefinement(spec: Specification, declaration: AstRefinement, scope?: EvaluationScope) {
   function compile(reference: RefinementReference) {
     const linked = spec.references.find(({span}) =>
       span.file === reference.span.file && span.start.offset === reference.span.start.offset);
     if (!linked) throw new TypeError("Refinement must belong to a linked specification");
-    return compileDeclaration(spec,linked.targetId);
+    return compileDeclaration(spec,linked.targetId,new Map(),scope);
   }
   const invalid = (reason: string, reference: RefinementReference): SemanticDiagnostic =>
     ({kind:"invalid-model",reason,span:reference.span});
   if (declaration.mode !== "traces") {
     const claim = compile(declaration.claim);
     if (claim.kind !== "formed") return claim;
+    if (declaration.mode === "truth") {
+      if (claim.parameters.length || !claim.truthDomain) return invalid("A truth refinement requires a parameterless truth declaration",declaration.claim);
+      return {kind:"formed" as const,mode:"truth" as const,claim};
+    }
+    if (declaration.mode === "behavior") {
+      const gluing = compile(declaration.gluing);
+      if (gluing.kind !== "formed") return gluing;
+      if (claim.parameters.length || !claim.resultShape) return invalid("Behavior must be a parameterless point contract",declaration.claim);
+      if (gluing.parameters.length !== 2 || !gluing.truthDomain) return invalid("Behavior gluing must be a two-argument truth predicate",declaration.gluing);
+      return {kind:"formed" as const,mode:"behavior" as const,claim,gluing};
+    }
     if (declaration.mode === "predicate" && (claim.parameters.length !== 1 || !claim.truthDomain && claim.resultSort !== "Bool")) {
       return invalid("Refinement predicate must take one point and return truth or a point Bool",declaration.claim);
     }

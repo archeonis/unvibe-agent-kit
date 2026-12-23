@@ -104,22 +104,36 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
   const [opening, selected, , closing] = tokens(node);
   expect(opening,"refinement");
   expect(closing,"refinement");
-  const [concreteKeyword, path] = tokens(concrete);
-  expect(concreteKeyword,"concrete");
   function reference(target: RuleNode) {
     const [module, member] = identifiers(target);
     return { kind:"refinement-reference" as const, span:target.span, segments:[module.name,member.name] as const };
   }
-  const binding = {kind:"refinement" as const,id:declarationId([moduleName,selected.text]),name:id(selected),span:node.span,
+  const identity = {kind:"refinement" as const,id:declarationId([moduleName,selected.text]),name:id(selected),span:node.span};
+  if (!concrete && abstract.rule === "refinementClaim") {
+    const [opening,mode,,ending] = tokens(abstract);
+    expect(opening,"abstract");
+    expect(mode,"truth");
+    expect(ending,"abstract");
+    return {...identity,mode:"truth",claim:reference(child(abstract,"qualifiedSymbol"))};
+  }
+  const [concreteKeyword,path] = tokens(concrete);
+  expect(concreteKeyword,"concrete");
+  const binding = {...identity,
     concrete:{kind:"concrete-manifest" as const,path:tokenValue(path),span:path.span}};
   if (abstract.rule === "refinementClaim") {
     const [opening, mode, , closing] = tokens(abstract);
     expect(opening,"abstract");
     expect(closing,"abstract");
-    if (mode.text !== "predicate" && mode.text !== "operation") {
-      throw new SpecificationSyntaxError("Expected «predicate» or «operation» in abstract refinement clause",mode.span);
+    const claim = reference(child(abstract,"qualifiedSymbol"));
+    if (mode.text === "behavior" && gluing) {
+      expect(tokens(gluing)[0],"gluing");
+      return {...binding,mode:"behavior",claim,gluing:reference(child(gluing,"qualifiedSymbol"))};
     }
-    return {...binding,mode:mode.text,claim:reference(child(abstract,"qualifiedSymbol"))};
+    if (gluing) throw new SpecificationSyntaxError("Only a behavioral claim accepts a gluing clause",gluing.span);
+    if (mode.text !== "predicate" && mode.text !== "operation") {
+      throw new SpecificationSyntaxError("Expected «predicate», «operation», or «behavior» with gluing",mode.span);
+    }
+    return {...binding,mode:mode.text,claim};
   }
   const [abstractKeyword, initialKeyword, stepKeyword, , endAbstract] = tokens(abstract);
   expect(abstractKeyword,"abstract");

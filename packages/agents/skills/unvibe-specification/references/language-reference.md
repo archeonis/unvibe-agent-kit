@@ -109,7 +109,7 @@ module Client
 end module
 ```
 
-The example uses a file path relative to the examples directory. `import Collection.*` alternatively loads files through the host's explicit module index. Both forms require symbol authorization by requires. Provides exposes local declaration names only. All user definitions occur inside modules. No external-module or adapter syntax, no source-level check or scope selection. Former term, predicate and refinement keywords are not declaration forms.
+The example uses a file path relative to the examples directory. `import Collection.*` alternatively loads files through the host's explicit module index. Both forms require symbol authorization by requires. Provides exposes local declaration names only. All user definitions occur inside modules. No external-module or adapter syntax, no source-level check or scope selection. Types use the same declaration form for value contracts and propositions.
 
 ## Verification
 
@@ -136,6 +136,14 @@ and a command. Its point contains `next` and `output`, or is a set of such
 successors. The gluing proposition accepts an abstract state and an observed
 concrete state. Verification matches the observed result and the gluing
 relation against the same abstract successor.
+
+A behavior refinement uses `abstract behavior Module.Model end abstract`
+in place of `abstract initial … step … end abstract`. The point declaration
+supplies the abstract model. The same concrete clause and two-argument
+gluing predicate relate its states to observations of the implementation.
+For a parameterless truth declaration, `abstract truth Module.Claim end
+abstract` checks the declaration on the selected specification and has no
+concrete clause.
 
 For an observation predicate, use `abstract predicate Module.Allowed end
 abstract`. The declaration takes one point and returns truth or a point
