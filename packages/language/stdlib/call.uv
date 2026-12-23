@@ -1,5 +1,6 @@
 module Call
-  provides Member end provides
+  provides Member Direct end provides
+  type Direct = product name: String end product end type
   type Member = product
     name: String,
     receiverIsArray: Bool

@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
-import { isAbsolute, relative, resolve, sep } from "node:path";
-import { encodePoint, listPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
+import { isAbsolute, matchesGlob, relative, resolve, sep } from "node:path";
+import { decodePoint, encodePoint, listPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
 
 const programs = new WeakMap();
 const incomplete = (reason) => ({ status: "incomplete", reason });
@@ -120,15 +120,23 @@ function dependency(ts, program, root, file, statement) {
   return { source: projectPath(root, file.fileName), target: external ? specifier : target, specifier, external, typeOnly: !!typeOnly(ts, statement) };
 }
 
+const pathPattern = (value) => typeof value === "string" && !/[\\:\x00-\x1f]/u.test(value) &&
+  value.split("/").every((part) => part && part !== "." && part !== "..");
+
 export default {
   observe(request) {
     const state = programFor(request);
     if (state.status === "incomplete") return state;
     const { ts, program, selected, names } = state;
+    const scope = request.capability === "typescript.projectDependencies" ? decodePoint(request.argument).fields : undefined;
+    if (scope && (!pathPattern(scope.fromPattern) || !pathPattern(scope.targetPattern))) return incomplete("Invalid dependency scope patterns");
+    const selection = new Set(request.files);
+    const files = scope ? selected.filter((file) => matchesGlob(projectPath(request.root, file.fileName), scope.fromPattern)) : selected;
+    if (scope && !files.length) return incomplete("No selected source matches the dependency scope");
     const checker = () => program.getTypeChecker();
     const rows = [];
     let missing;
-    for (const file of selected) {
+    for (const file of files) {
       const name = projectPath(request.root, file.fileName);
       function add(value, node) {
         const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
@@ -160,11 +168,26 @@ export default {
               add({ kind, branch, statementCount: BigInt(ts.isBlock(body) ? body.statements.length : 1) }, body);
             }
             break;
+          case "typescript.identifiers":
+            if (ts.isIdentifier(node)) add({ name: node.text }, node);
+            break;
+          case "typescript.directCalls":
+            if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) add({ name: node.expression.text }, node);
+            break;
+          case "typescript.imports":
+          case "typescript.projectDependencies":
           case "typescript.dependencies":
             if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+              if (request.capability === "typescript.imports") {
+                if (ts.isExportDeclaration(node)) missing = `A re-export in ${name} is outside the static import-literal scope`;
+                else add({ specifier: node.moduleSpecifier.text, typeOnly: !!typeOnly(ts, node) }, node);
+                break;
+              }
               const edge = dependency(ts, program, request.root, file, node);
-              if (edge) add(edge, node);
-              else missing = `Cannot resolve ${node.moduleSpecifier.text} in ${name}`;
+              if (!edge) missing = `Cannot resolve ${node.moduleSpecifier.text} in ${name}`;
+              else if (!scope) add(edge, node);
+              else if (edge.external || !selection.has(edge.target)) missing = `Dependency missing from selected source set: ${name} → ${edge.specifier}`;
+              else add({ ...edge, targetMatches: matchesGlob(edge.target, scope.targetPattern) }, node);
             } else if (ts.isImportEqualsDeclaration(node) || ts.isCallExpression(node) &&
                 (node.expression.kind === ts.SyntaxKind.ImportKeyword || ts.isIdentifier(node.expression) && node.expression.text === "require")) {
               missing = `An import in ${name} is outside the static ESM observation scope`;

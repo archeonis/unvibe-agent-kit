@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { auditVerifierDistribution } from "./check-verifier-boundary.mjs";
 import { consumerTools, consumerWorkspaces, pluginWorkspaces } from "./pack-consumer-inputs.mjs";
 import { runEvidencePluginScenario, runExecutionPluginScenario } from "./runtime-plugin-scenarios.mjs";
+import { runTypeScriptPolicyScenario } from "./typescript-policy-scenario.mjs";
 import { runStaticPluginScenario } from "./static-plugin-scenario.mjs";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
 import { runSharedPaths } from "./shared-paths-scenario.mjs";
@@ -512,6 +513,8 @@ test("install the public packages and validate and check canonical entries in a 
   }
   const staticRoot = join(consumer, "static-observation");
   runStaticPluginScenario({ root: staticRoot, verify: (...args) => unified("--root", staticRoot, ...args) });
+  const policyRoot = join(consumer,"typescript-policy");
+  runTypeScriptPolicyScenario({ root: policyRoot, verify: (...args) => unified("--root",policyRoot,...args) });
   const executionRoot = join(consumer, "runtime-plugins");
   const evidenceRoot = join(consumer, "evidence-plugins");
   mkdirSync(executionRoot);

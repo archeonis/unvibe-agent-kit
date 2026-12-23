@@ -11,7 +11,6 @@ import { test } from "node:test";
 const cli=fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
 const pkg="@archeonis/unvibe-verification";
 const api=(sub="")=>JSON.stringify(import.meta.resolve(pkg+sub));
-const oxlint=fileURLToPath(new URL("../../../node_modules/.bin/oxlint",import.meta.url));
 const sha=(text:string)=>createHash("sha256").update(text).digest("hex");
 
 test("default project validation does not expose retired obligation judgments",async()=>{
@@ -94,7 +93,18 @@ export const make=()=> (value:bigint)=>value;
 `;
   await put("src/ledger.ts",working);
   await put("src/domain/value.ts","export const amount=1n;");
-  await put("notes.md","Reports rejection.");
+  await installTypeScriptPlugin(root);
+  await put("unvibe.plugins.json",'{"plugins":["@archeonis/unvibe-plugin-typescript"]}');
+  await put("spec/static.uv", `import Ast.* import Dependency.* import StaticRules.*
+module StaticChecks requires Ast.* Dependency.* StaticRules.* end requires
+  type sources: point String = "src/**/*.ts" end type
+  type Layer: point Dependency.Scope = record fromPattern:"src/ledger.ts",targetPattern:"src/http/**" end record end type
+  type Allowed(edge: Dependency.ScopedEdge) = edge.targetMatches = false end type
+  type Lint(node: Ast.Node) = node.kind != "DebuggerStatement" end type
+  type rules: point Set(StaticRules.Rule) = set[
+    record id:"architecture",observation:"typescript.projectDependencies",argument:"StaticChecks.Layer",predicate:"StaticChecks.Allowed",mode:"each" end record,
+    record id:"lint",observation:"typescript.ast",predicate:"StaticChecks.Lint",mode:"each" end record
+  ] end type end module`);
   const pinnedSource="export function invoke(x:bigint):bigint {return x;}";
   const pinnedOutput="export function invoke(x){return x;}";
   await put("pinned.ts",pinnedSource); await put("pinned.mjs",pinnedOutput);
@@ -107,16 +117,12 @@ module Demo requires Behavior.ValidLTS Refinement.* end requires
   type Protocol:point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Int),Quote(Int)) = record
     nodes:set[0,1], initial:set[0], terminal:set[1], labels:set["go"],inputLabels:set["go"],
     edges:set[record source:0,target:1,observation:Variant("Visible",record label:"go",input:1,output:1 end record) end record] end record end type
-  type Architecture:point product kind:String,from:String,forbidden:String end product =
-    record kind:"forbid-dependency",from:"src/ledger.ts",forbidden:"src/http/**" end record end type
-  type Lint:point product kind:String,construct:String end product = record kind:"forbid-construct",construct:"debugger" end record end type
   type Criterion = product id:String,requirement:String end product end type
   type Rubric:point List(Criterion) = [record id:"behavior",requirement:"Describe rejection." end record] end type
   type Abstract = Int end type type Concrete = Int end type type Observations = Set(Int) end type
 end module`);
   await put("refinements/core.refinement.ts",`import {refinement,source,specification,specificationObligation,semanticVerifier} from ${api()};
 import {examples} from ${api("/examples")}; import {properties} from ${api("/property")}; import {modelBased} from ${api("/model")};
-import {archunit} from ${api("/archunit")}; import {oxlint} from ${api("/oxlint")};
 const claim=(name)=>specification('../main.uv').claim('Demo.'+name);
 const exec=(name)=>source('../src/ledger.ts',{kind:'executable',export:name});
 const driver=(factory)=>({reset:()=>factory(),execute:(real,{input})=>({output:real(input)})});
@@ -129,8 +135,6 @@ const judge = {
 export default {
   inc:refinement(claim('Inc'),exec('inc'),{verifiers:{examples:examples([[2n]],{inputs:['src/domain/value.ts']}),property:properties({runs:3,seed:10,inputs:['src/domain/value.ts']})}}),
   model:refinement(claim('Protocol'),exec('make'),{verifiers:{model:modelBased(driver,{runs:3,seed:10,maxSteps:3,inputs:['src/domain/value.ts']})}}),
-  architecture:refinement(claim('Architecture'),source('../src/**/*.ts'),{verifiers:{graph:archunit()}}),
-  lint:refinement(claim('Lint'),source('../src/ledger.ts'),{verifiers:{lint:oxlint({executable:${JSON.stringify(oxlint)}})}}),
   logical:specificationObligation(claim('Inc'),{verifiers:{evaluate:semanticVerifier({judgment:'point-contract',args:[2n]})}}),
   qualitative:specificationObligation(claim('Rubric'),{verifiers:{judge:{...judge,async snapshotInputs(request){
     await marker('snapshot.calls');return judge.snapshotInputs(request);}}}}),
@@ -173,7 +177,7 @@ verifiers:{run:pinnedArtifact({runtime,registration,request:{policy,plan:{kind:'
   const snapshotCalls=await readFile(join(root,"snapshot.calls"),"utf8");
   assert.ok(snapshotCalls.length>0);
   const listedAfterRun=json(0,"--list");
-  const needsSnapshot=new Set(["architecture","lint","pinned","qualitative"]);
+  const needsSnapshot=new Set(["pinned","qualitative"]);
   assert.deepEqual(listedAfterRun,{...all,status:"unmet",obligations:all.obligations.map((obligation)=>needsSnapshot.has(obligation.key) ? {
     ...obligation,assessment:"open",checks:obligation.checks.map((check)=>({...check,freshness:"stale"})),
   } : obligation)});
@@ -181,7 +185,7 @@ verifiers:{run:pinnedArtifact({runtime,registration,request:{policy,plan:{kind:'
   assert.equal(await readFile(join(root,"judge.calls"),"utf8"),"x");
   assert.equal(await readFile(join(root,"snapshot.calls"),"utf8"),snapshotCalls);
   const explicit=json(0,"--binding","refinements/core.refinement.ts","--list");
-  assert.equal(explicit.obligations.length,6);
+  assert.equal(explicit.obligations.length,4);
   assert.equal(json(1,"--obligation","missing").status,"error");
   assert.deepEqual(await readFile(lock),saved);
   await put("src/ledger.ts",working.replace("n+amount","n+amount+1n"));
@@ -298,15 +302,20 @@ test("coverage evidence and generator freshness round-trip through the public CL
 test("installed TypeScript observation plugin applies a new .uv-only AST rule", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "uv-cli-static-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const { createRequire } = await import("node:module");
-  const { symlink } = await import("node:fs/promises");
   const { runStaticPluginScenario } = await import("../../../scripts/static-plugin-scenario.mjs");
-  const req = createRequire(import.meta.resolve("archunit/package.json"));
-  await mkdir(join(root, "node_modules/@archeonis"), { recursive: true });
-  await symlink(fileURLToPath(new URL("../../plugin-typescript", import.meta.url)), join(root, "node_modules/@archeonis/unvibe-plugin-typescript"), "dir");
-  await symlink(dirname(req.resolve("typescript/package.json")), join(root, "node_modules/typescript"), "dir");
+  await installTypeScriptPlugin(root);
   runStaticPluginScenario({ root, verify: (...args: string[]) => spawnSync(process.execPath, [cli, "verify", "--json", ...args], {
     cwd: root, encoding: "utf8", timeout: 30_000,
+  }) });
+});
+
+test("TypeScript replaces lint rules, architecture scopes, and exact rule fixtures", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "uv-cli-typescript-policy-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const { runTypeScriptPolicyScenario } = await import("../../../scripts/typescript-policy-scenario.mjs");
+  await installTypeScriptPlugin(root);
+  runTypeScriptPolicyScenario({ root, verify: (...args: string[]) => spawnSync(process.execPath, [cli, "verify", "--json", ...args], {
+    cwd: root, encoding:"utf8", timeout:30_000,
   }) });
 });
 
@@ -376,6 +385,14 @@ async function installWorkspacePlugins(root: string, plugins: readonly string[])
   }
 }
 
+async function installTypeScriptPlugin(root: string) {
+  const { createRequire } = await import("node:module");
+  const { symlink } = await import("node:fs/promises");
+  const require = createRequire(new URL("../../plugin-typescript/package.json", import.meta.url));
+  await installWorkspacePlugins(root, ["typescript"]);
+  await symlink(dirname(require.resolve("typescript/package.json")), join(root, "node_modules/typescript"), "dir");
+}
+
 test("installed CLI and Node plugins provide execution observations to .uv rules", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "uv-cli-runtime-plugins-"));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -383,11 +400,10 @@ test("installed CLI and Node plugins provide execution observations to .uv rules
   await runExecutionPluginScenario(root, cli);
 });
 
-test("installed Oxlint and Pi plugins expose typed diagnostics and cited qualitative evidence", async (t) => {
+test("installed TypeScript and Pi plugins expose typed diagnostics and cited qualitative evidence", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "uv-cli-evidence-plugins-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await installWorkspacePlugins(root, ["oxlint", "pi-judge"]);
-  const { symlink } = await import("node:fs/promises");
-  await symlink(fileURLToPath(new URL("../../../node_modules/oxlint", import.meta.url)), join(root, "node_modules/oxlint"), "dir");
+  await installTypeScriptPlugin(root);
+  await installWorkspacePlugins(root, ["pi-judge"]);
   await runEvidencePluginScenario(root, cli);
 });

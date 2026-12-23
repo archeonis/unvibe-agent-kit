@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification } from "@archeonis/unvibe-verification";
 import { examples } from "@archeonis/unvibe-verification/examples";
 import { recordPoint } from "@archeonis/unvibe-language";
@@ -12,7 +12,7 @@ import { project, type Layout } from "./support/pipeline-project.ts";
 
 // A second project with its own vocabulary: nothing here names components, boundaries or attachments.
 // The compiler is TypeScript 5.9 from the repository's own tooling; the repository's TypeScript 7 has no compiler API.
-const compiler = fileURLToPath(new URL("../../../../node_modules/archunit/node_modules/typescript", import.meta.url));
+const compiler = dirname(createRequire(new URL("../../../plugin-typescript/package.json", import.meta.url)).resolve("typescript/package.json"));
 const library = { "lib/package.json": '{"name":"@acme/wire","type":"module","exports":{".":"./index.ts"}}',
   "lib/index.ts": "export function wire<T>(left: { slot: string; take: (x: T) => number }, right: { slot: string; give: NoInfer<T> }): number { return left.take(right.give); }\n" };
 const spec = `module Acme

@@ -1,5 +1,6 @@
 module StaticRules
-  provides Rule end provides
+  provides Rule ExpectedFinding end provides
+  type ExpectedFinding = product file: String, line: Int, column: Int, message: String end product end type
   type Rule = product
     id: String,
     observation: String,
