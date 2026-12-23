@@ -6,7 +6,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { auditVerifierDistribution } from "./check-verifier-boundary.mjs";
-import { consumerTools, consumerWorkspaces } from "./pack-consumer-inputs.mjs";
+import { consumerTools, consumerWorkspaces, pluginWorkspaces } from "./pack-consumer-inputs.mjs";
+import { runStaticPluginScenario } from "./static-plugin-scenario.mjs";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
 import { runSharedPaths } from "./shared-paths-scenario.mjs";
 
@@ -18,18 +19,19 @@ test("install the public packages and validate and check canonical entries in a 
   const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd });
   mkdirSync(packs);
   npm(new URL("..", import.meta.url), "pack", "--offline", "--ignore-scripts", "--pack-destination", packs,
-    ...consumerWorkspaces);
+    ...consumerWorkspaces, ...pluginWorkspaces);
 
   const archives = readdirSync(packs);
-  assert.equal(archives.length, 4);
+  assert.equal(archives.length, (consumerWorkspaces.length + pluginWorkspaces.length) / 2);
+  const baseArchives = archives.filter((name) => !name.startsWith("archeonis-unvibe-plugin-") || name.startsWith("archeonis-unvibe-plugin-api-"));
   mkdirSync(consumer);
   writeFileSync(join(consumer, "package.json"), '{"name":"unvibe-pack-consumer","private":true,"type":"module"}');
   const parser = process.env.PACK_CHECK_ANTLR_TARBALL;
   const localParser = parser ? [resolve(process.env.INIT_CWD ?? process.cwd(), parser), "--cache", join(scratch, "empty-cache")] : [];
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
-    ...archives.map((name) => join(packs, name)), ...localParser);
+    ...baseArchives.map((name) => join(packs, name)), ...localParser);
   const baseLock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
-  for (const tool of [...consumerTools.map((spec) => spec.slice(0, spec.lastIndexOf("@"))), "@earendil-works/pi-coding-agent", "pure-rand", "typescript"]) {
+  for (const tool of ["@archeonis/unvibe-plugin-typescript", ...consumerTools.map((spec) => spec.slice(0, spec.lastIndexOf("@"))), "@earendil-works/pi-coding-agent", "pure-rand", "typescript"]) {
     assert.ok(!Object.keys(baseLock.packages).some((path) => path === `node_modules/${tool}` || path.endsWith(`/node_modules/${tool}`)),
       `Core consumer unexpectedly installs ${tool}`);
   }
@@ -498,6 +500,11 @@ test("install the public packages and validate and check canonical entries in a 
   assert.ok(compilerRoot, "A compiler with a program API is installed with ArchUnitTS");
   runSharedPaths({ consumer, unified, compiler: compilerRoot });
   runSamplingScenario({ root: consumer, verify: unified, stdlib: join(consumer, "node_modules/@archeonis/unvibe-language/stdlib") });
+
+  npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
+    ...archives.filter((name) => !baseArchives.includes(name)).map((name) => join(packs, name)), ...localParser);
+  const staticRoot = join(consumer, "static-observation");
+  runStaticPluginScenario({ root: staticRoot, verify: (...args) => unified("--root", staticRoot, ...args) });
 
   // Materialize a second installed copy beneath Verification, as in a wrongly deduplicated install.
   const nestedScopes = join(consumer, "node_modules/@archeonis/unvibe-verification/node_modules/@archeonis");

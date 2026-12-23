@@ -99,7 +99,13 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
     const unmatched:string[] = [];
     const inputs = expandTrackedPaths(root,descriptor.inputs,true,output,(pattern)=>unmatched.push(pattern));
     const files = await Promise.all([...new Set([...(obligation.subject?.files ?? []),...(obligation.bindingInputs ?? []).map(([path])=>path),...inputs])].sort().map(file));
-    const sources = await Promise.all(obligation.claim.model.sources.map(async ({id,text})=>({actual:await file(id),expected:fingerprint(text)})));
+    const sources = await Promise.all(obligation.claim.model.sources.map(async ({id,text}) => {
+      const external = obligation.claim.externalSources?.[id];
+      const origin = obligation.claim.sourceOrigins?.[id];
+      const actual = external ? [id,id,fingerprint(await readFile(external))] as const : await file(id);
+      const sameOrigin = !origin || await realpath(resolve(root,id)).catch(() => undefined) === origin;
+      return { actual, expected: fingerprint(text), sameOrigin };
+    }));
     const lookups = await Promise.all([...(obligation.claim.lookups ?? []),...(obligation.bindingLookups ?? []),...(obligation.subject?.lookups ?? [])].map(async ([requested,expected])=>({actual:await file(requested),expected})));
     const subject = obligation.subject;
     const currentSubject = !subject ? undefined : await (subject.kind === "source"
@@ -113,7 +119,7 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
     const ready = !omittedSnapshot && !subject?.unavailable && !!binding[2] && (!obligation.bindingDigest || binding[2] === obligation.bindingDigest) &&
       currentSubject?.file === subject?.path && JSON.stringify(currentSubject?.files) === JSON.stringify(subject?.files) && (!subject?.lookups || JSON.stringify(currentSubject?.lookups) === JSON.stringify(subject.lookups)) &&
       lookups.every(({actual,expected})=>actual[1] === expected && actual[2] !== null) &&
-      sources.every(({actual,expected})=>actual[2] === expected) && !unmatched.length && files.every(([, ,digest])=>digest !== null) &&
+      sources.every(({actual,expected,sameOrigin})=>actual[2] === expected && sameOrigin) && !unmatched.length && files.every(([, ,digest])=>digest !== null) &&
       (obligation.bindingInputs ?? []).every(([path,digest])=>files.some(([name,,actual])=>name === path && actual === digest));
     const identity = identifyVerifier(check.verifier);
     const observations = ready ? await snapshotVerifierInputs(obligation,check,root) : null;

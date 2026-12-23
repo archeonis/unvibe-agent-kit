@@ -7,7 +7,7 @@ export async function verify(args) {
     root: { type: "string" }, entry: { type: "string" }, request: { type: "string" },
     "module-source": { type: "string", multiple: true },
     list: { type: "boolean" }, json: { type: "boolean" },
-    binding: { type: "string", multiple: true }, obligation: { type: "string", multiple: true },
+    static: { type: "string" }, binding: { type: "string", multiple: true }, obligation: { type: "string", multiple: true },
   } });
   if (values.entry === undefined && values.request === undefined) {
     const write = process.stdout.write;
@@ -23,7 +23,7 @@ export async function verify(args) {
     } finally { if (values.json) process.stdout.write = write; }
     return;
   }
-  if (values.list || values.binding || values.obligation) throw new Error("Binding workflow options cannot be combined with --entry or --request");
+  if (values.list || values.binding || values.static || values.obligation) throw new Error("Binding workflow options cannot be combined with --entry or --request");
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
   const request = JSON.parse(await readFile(values.request, "utf8"));
   if (!request || typeof request.target !== "string" || !["truth", "inhabitation", "point-contract", "inclusion-contract"].includes(request.judgment)) {
@@ -58,7 +58,8 @@ export async function verify(args) {
 
 async function verifyBindings(values,output) {
   const { assessObligation, buildVerificationPlan, executeVerificationPlan, readVerificationState } = await import("@archeonis/unvibe-verification");
-  const options = {projectRoot:values.root,bindingFiles:values.binding};
+  if (values.static !== undefined && values.binding) throw new Error("--static cannot be combined with --binding");
+  const options = {projectRoot:values.root,bindingFiles:values.static === undefined ? values.binding : [],staticEntry:values.static};
   function select(plan) {
     if (!values.obligation) return plan.obligations;
     const selected = new Set();
