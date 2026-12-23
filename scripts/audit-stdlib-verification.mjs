@@ -22,8 +22,7 @@ const contractChecks = {
   "relation-contracts": ["selected-specification","stdlib/semantic-models"],
   "collection-contracts": ["selected-specification","stdlib/semantic-models"],
   "string-contracts": ["selected-specification","stdlib/semantic-models"],
-  "cli-sut": ["empirical","CLI SUT and Node examples use the same canonical application contracts"],
-  "node-examples": ["empirical","CLI SUT and Node examples use the same canonical application contracts"],
+  "cli-sut": ["empirical","CLI SUT and derived examples use the same canonical application contracts"],
 };
 
 function audit(exports, inventory, results) {

@@ -9,6 +9,7 @@ import type { loadConcreteModel } from "./concrete-model.ts";
 import { resolveConcreteValue } from "./concrete-traces.ts";
 import { isUnavailablePath } from "./file-availability.ts";
 import { confinedPath, qualifiedName, readObservationPackage, relativePath } from "./plugin-registry.ts";
+import { observationHost } from "./observation-host.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import type { Verifier } from "./verifier-kernel.ts";
 
@@ -118,7 +119,7 @@ export async function planConcreteObservation(root: string, refinement: Extract<
         if (!pending) {
           pending = capability.load().then((plugin)=>collectObservation(plugin,{
             capability:observation,root,files:sourceSelection.files,run,argument:input,sourceDigests,
-          }));
+          }, observationHost(model)));
           batches.set(batchKey,pending);
         }
         const batch = await pending;

@@ -31,7 +31,7 @@ Run `npm exec -- unvibe verify --list` to see the obligations, or `npm exec -- u
 
 | Adapter subpath | Operation |
 |---|---|
-| `examples` | Compare selected argument points to the canonical contract, or use `nativeNodeTests` to attach existing named tests explicitly. |
+| `examples` | Compare selected argument points to the canonical contract. |
 | `property` | Sample admitted points and replay a failing point with its seed and path. Install `fast-check` (4.0.0 or later) explicitly to use this adapter. |
 | `model` | Run generated traces through a driver and the selected `.uv` LTS. Install `fast-check` for this adapter too. |
 
@@ -145,7 +145,7 @@ Use `createUnvibe` to load a model, register a refinement and configure trusted 
 
 ## Standalone verification utilities
 
-`check` and `challenge` support manually derived checks and alternate-specification comparisons. `readSpecificationFingerprint` lets a manual test pin its source snapshot and reject stale specification inputs. `propertyTest` and `modelBasedTest` remain available from their adapter subpaths for standalone tests. `bindNodeTest` runs named Node tests. None of these standalone utilities discovers obligations or writes workflow state.
+`check` and `challenge` support manually derived checks and alternate-specification comparisons. `readSpecificationFingerprint` lets a manual test pin its source snapshot and reject stale specification inputs. `propertyTest` and `modelBasedTest` remain available from their adapter subpaths for standalone tests. None of these standalone utilities discovers obligations or writes workflow state.
 
 ## Migrate verification state
 
@@ -317,9 +317,16 @@ rows. Incomplete source selection or evidence keeps the check open.
 For observations that take an argument, set the carrier to
 `{ "declaration": "Module.Arguments" }` and define that point in the model.
 The kernel checks membership in the observer's declared argument type before
-running it. Use TypeScript refinement bindings with `examples` and
-`nativeNodeTests` for named Node tests, and `cliObserver` or `cliSession`
+running it. Use TypeScript refinement bindings with `examples` for selected model cases, and `cliObserver` or `cliSession`
 for process observations of a CLI SUT. Define the application's expected behavior in its own .uv types.
+
+An observation plugin uses the API v2 contract from
+`@archeonis/unvibe-plugin-api`. It receives an `ObservationHost` as the second
+argument of `observe` or `open`. The verification host implements the point
+codec, factories, and record and list readers. Structured point handles
+belong to the host that created them. Plugins send encoded point rows back
+to the kernel, which checks their canonical types and evaluates the predicate.
+[Plugin API](../plugin-api/index.d.mts)
 
 Pi requires the pinned Pi SDK in the consumer project and explicit
 authorization from a setup module that exports `PiJudgeOptions`. Set

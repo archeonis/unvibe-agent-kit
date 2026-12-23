@@ -1,4 +1,4 @@
-export const observationApiVersion = 1;
+export const observationApiVersion = 2;
 
 export function validateObservationBatch(value) {
   if ((value?.status === "incomplete" || value?.status === "invalid" || value?.status === "input-drift") && typeof value.reason === "string" && value.reason.trim()) {
@@ -22,9 +22,9 @@ export function validateObservationBatch(value) {
   return { status: "complete", rows };
 }
 
-export async function collectObservation(plugin, request) {
-  if (plugin.observe) return validateObservationBatch(await plugin.observe(request));
-  const session = await plugin.open(request);
+export async function collectObservation(plugin, request, host) {
+  if (plugin.observe) return validateObservationBatch(await plugin.observe(request, host));
+  const session = await plugin.open(request, host);
   try { return validateObservationBatch(await session.observe(request)); }
   finally { await session.close(); }
 }

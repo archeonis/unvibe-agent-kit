@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import { isAbsolute, matchesGlob, relative, resolve, sep } from "node:path";
-import { decodePoint, encodePoint, listPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
 
 const programs = new WeakMap();
 const incomplete = (reason) => ({ status: "incomplete", reason });
@@ -97,7 +96,7 @@ function statementSymbols(ts, checker, root, statement) {
   return reads;
 }
 
-function functionMetrics(ts, checker, root, node) {
+function functionMetrics(ts, checker, root, node, { listPoint, setPoint }) {
   const sets = ts.isBlock(node.body) ? node.body.statements.map((statement) => statementSymbols(ts, checker, root, statement))
     : [statementSymbols(ts, checker, root, node.body)];
   let shared = 0n;
@@ -145,12 +144,16 @@ const pathPattern = (value) => typeof value === "string" && !/[\\:\x00-\x1f]/u.t
   value.split("/").every((part) => part && part !== "." && part !== "..");
 
 export default {
-  observe(request) {
+  observe(request, host) {
+    const { decodePoint, encodePoint, readRecord, recordPoint, setPoint } = host;
     const state = programFor(request);
     if (state.status) return state;
     const { ts, program, selected, names } = state;
-    const scope = request.capability === "typescript.projectDependencies" ? decodePoint(request.argument).fields : undefined;
-    if (scope && (!pathPattern(scope.fromPattern) || !pathPattern(scope.targetPattern))) return incomplete("Invalid dependency scope patterns");
+    const scoped = request.capability === "typescript.projectDependencies";
+    const scope = scoped ? readRecord(decodePoint(request.argument)) : undefined;
+    if (scoped && (!scope || !pathPattern(scope.fromPattern) || !pathPattern(scope.targetPattern))) {
+      return incomplete("Invalid dependency scope patterns");
+    }
     const selection = new Set(request.files);
     const files = scope ? selected.filter((file) => matchesGlob(projectPath(request.root, file.fileName), scope.fromPattern)) : selected;
     if (scope && !files.length) return incomplete("No selected source matches the dependency scope");
@@ -215,7 +218,7 @@ export default {
             }
             break;
           case "typescript.functions":
-            if (ts.isFunctionLike(node) && node.body) add(functionMetrics(ts, checker(), request.root, node), node);
+            if (ts.isFunctionLike(node) && node.body) add(functionMetrics(ts, checker(), request.root, node, host), node);
             break;
           case "typescript.memberCalls":
             if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {

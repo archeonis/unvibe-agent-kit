@@ -353,11 +353,11 @@ export default { observe() { return ${JSON.stringify(result)}; } };`);
     return JSON.parse(child.stdout);
   };
   const result = () => run(1).obligations[0].checks[0].result;
-  await manifest(9);
+  await manifest(1);
   await body({ status: "complete", rows: [] });
   assert.match(run(1, "--list").reason, /Incompatible observation API/u);
   await assert.rejects(stat(marker), { code: "ENOENT" });
-  await manifest(1);
+  await manifest(2);
   assert.equal(run(0, "--list").obligations[0].checks[0].freshness, "not-run");
   await assert.rejects(stat(marker), { code: "ENOENT" });
   assert.equal(run(0).obligations[0].checks[0].result.detail.observed, 0);
@@ -393,7 +393,7 @@ async function installTypeScriptPlugin(root: string) {
   await symlink(dirname(require.resolve("typescript/package.json")), join(root, "node_modules/typescript"), "dir");
 }
 
-test("CLI SUT and Node examples use the same canonical application contracts", async (t) => {
+test("CLI SUT and derived examples use the same canonical application contracts", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "uv-cli-runtime-plugins-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await runExecutionBindingScenario(root,cli,(suffix = "")=>import.meta.resolve("@archeonis/unvibe-verification"+suffix));

@@ -12,7 +12,7 @@ This workspace publishes its npm packages to [GitHub Packages](https://github.co
 | `@archeonis/unvibe-plugin-typescript` | `packages/plugin-typescript/package.json` | `plugin-typescript` |
 | `@archeonis/unvibe-plugin-pi-judge` | `packages/plugin-pi-judge/package.json` | `plugin-pi-judge` |
 
-Agents can be released independently. Publish Language and Plugin API first. Verification, the TypeScript plugin and the Pi plugin depend on their exact versions. Publish Verification before CLI. The DSL reference version is separate from the npm package versions.
+Agents can be released independently. Publish Language and Plugin API first. Verification depends on both exact versions. The TypeScript and Pi observation plugins depend on the exact Plugin API version. Publish Verification before CLI. The DSL reference version is separate from the npm package versions.
 
 ## Agent runtime checks
 
@@ -29,7 +29,7 @@ GitHub Packages serves the `peerDependencies` of a package but not its `peerDepe
 ## Prepare a release
 
 1. Confirm that the `archeonis` scope and repository are authorized to distribute the included references. Review applicable licenses. For agents, also run the [runtime smoke tests](README.md#smoke-test-after-installing) and behavioral evals separately from CI.
-2. Set the intended stable version in the relevant manifest. If the language version changes, update the exact language dependency in Verification, CLI, and both observation plugins. If a library dependency changes, bump the dependent package's version before releasing it. Keep the installation examples and skill API reference versions current; when the Verification version changes, update `verificationApiReferenceVersion` in `packages/agents/compatibility.json` to match and verify the referenced API. Refresh `package-lock.json` with `npm install --package-lock-only`, then verify with Node.js 26.15.0 or later:
+2. Set the intended stable version in the relevant manifest. If the language version changes, update the exact language dependency in Verification and CLI. If a library dependency changes, bump the dependent package's version before releasing it. Keep the installation examples and skill API reference versions current; when the Verification version changes, update `verificationApiReferenceVersion` in `packages/agents/compatibility.json` to match and verify the referenced API. Refresh `package-lock.json` with `npm install --package-lock-only`, then verify with Node.js 26.15.0 or later:
 
    ```sh
    npm ci

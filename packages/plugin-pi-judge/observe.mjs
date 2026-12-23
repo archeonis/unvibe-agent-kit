@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { open, realpath } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
-import { CollectionPoint, decodePoint, encodePoint, listPoint, RecordPoint, recordPoint } from "@archeonis/unvibe-language";
 import { assessJudgeResponse } from "./dist/response.js";
 import { piJudge } from "./dist/pi-judge.js";
 
@@ -11,13 +10,15 @@ export default { observe: () => unavailable("Pi requires an explicitly authorize
 export function createObservationPlugin(settings) {
   const provider = piJudge(settings);
   return {
-    async observe({ root, files, argument, sourceDigests }) {
-      const input = argument && decodePoint(argument);
-      if (!(input instanceof RecordPoint)) return unavailable("Pi observation requires a Judge.Rubric");
-      const { claim, criteria } = input.fields;
-      if (typeof claim !== "string" || !claim.trim() || claim.length > 3000 || !(criteria instanceof CollectionPoint) || criteria.sort !== "List" || !criteria.items.length ||
-          criteria.items.length > 32 || !files.length || files.length > 32) return unavailable("Pi rubric or material exceeds its scope");
-      const requirements = criteria.items.map((item) => item instanceof RecordPoint ? item.fields : {});
+    async observe({ root, files, argument, sourceDigests }, host) {
+      const { decodePoint, encodePoint, listPoint, readList, readRecord, recordPoint } = host;
+      const input = argument && readRecord(decodePoint(argument));
+      if (!input) return unavailable("Pi observation requires a Judge.Rubric");
+      const { claim, criteria } = input;
+      const items = criteria === undefined ? undefined : readList(criteria);
+      if (typeof claim !== "string" || !claim.trim() || claim.length > 3000 || !items?.length ||
+          items.length > 32 || !files.length || files.length > 32) return unavailable("Pi rubric or material exceeds its scope");
+      const requirements = items.map((item) => readRecord(item) ?? {});
       if (new Set(requirements.map(({ id }) => id)).size !== requirements.length ||
           requirements.some(({ id, requirement }) => typeof id !== "string" || !id.trim() || id.length > 120 ||
             typeof requirement !== "string" || !requirement.trim() || requirement.length > 3000)) return unavailable("Invalid Pi rubric");

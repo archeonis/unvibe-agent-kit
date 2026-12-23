@@ -37,18 +37,8 @@ if (process.argv[2] === "check") process.stdout.write(existsSync("sample") && mo
 if (mode === "status") process.exitCode = 3;`;
   await put("subject.mjs",processSource);
   await put("mode.txt","normal");
-  const nodeCase = (code) => put("subject.test.mjs",`import { test } from "node:test";
-import { appendFileSync } from "node:fs";
-import assert from "node:assert/strict";
-import { createPointOracle } from ${api()};
-import { inc } from "./increment.mjs";
-const oracle = await createPointOracle({projectRoot:process.cwd(),specification:"spec/execution.uv",declaration:"App.Increment"});
-test("other", () => appendFileSync("test.calls","other"));
-${code}`);
-  const assertion = 'test("selected", () => { appendFileSync("test.calls","selected"); assert.equal(inc(1n),oracle.expected([1n])); });';
-  await nodeCase(assertion);
   await put("refinements/execution.refinement.ts",`import { refinement, source, specification } from ${api()};
-import { examples, nativeNodeTests } from ${api("/examples")};
+import { examples } from ${api("/examples")};
 import { cliSession } from ${api("/cli-session")};
 const app = specification("../spec/execution.uv");
 const subject = source("../increment.mjs",{kind:"executable",export:"inc"});
@@ -60,7 +50,6 @@ export default {
   probe:refinement(app.claim("App.Probe"),source("../subject.mjs"),
     {verifiers:{examples:examples({observe:probe,cases:[{name:"empty working directory",args:[]}]})}}),
   normal:refinement(app.claim("App.Increment"),subject,{verifiers:{examples:examples([[1n]])}}),
-  node:refinement(app.claim("App.Increment"),subject,{verifiers:{examples:nativeNodeTests({file:"subject.test.mjs",tests:["selected"]})}}),
   cli:refinement(app.claim("App.Session"),source("../subject.mjs"),
     {verifiers:{examples:examples({observe,cases:[{name:"store and read",args:[]}]})}}),
 };`);
@@ -72,26 +61,12 @@ export default {
     return Object.fromEntries(report.obligations.map((obligation)=>[obligation.key,obligation.checks[0].result]));
   };
   run(0,"--list");
-  await assert.rejects(readFile(join(root,"test.calls")),{code:"ENOENT"});
   const good = run(0);
-  for (const key of ["normal","node","cli","probe"]) assert.deepEqual([good[key].verdict,good[key].basis],["passed","empirical"]);
-  assert.equal(await readFile(join(root,"test.calls"),"utf8"),"selected");
+  for (const key of ["normal","cli","probe"]) assert.deepEqual([good[key].verdict,good[key].basis],["passed","empirical"]);
   await put("increment.mjs","export const inc = (n) => n + 2n;");
   const bad = run(1);
   assert.equal(bad.normal.verdict,"refuted");
-  assert.equal(bad.node.verdict,"refuted");
   await put("increment.mjs","export const inc = (n) => n + 1n;");
-  for (const [body,verdict,reason] of [
-    ['test.skip("selected", () => {});',"inconclusive",/skipped/u],
-    ['', "inconclusive",/missing/u],
-    ['test("selected", () => {}); test("selected", () => {});',"inconclusive",/exactly once/u],
-    ['test("selected", () => { process.exit(1); });',"execution-fault"],
-  ]) {
-    await nodeCase(body);
-    const result = run(1,"--obligation","node").node;
-    assert.equal(result.verdict,verdict);
-    if (reason) assert.match(result.reason,reason);
-  }
   for (const mode of ["output","status","file","hang"]) {
     await put("mode.txt",mode);
     assert.equal(run(1,"--obligation","cli").cli.verdict,mode === "hang" ? "execution-fault" : "refuted");

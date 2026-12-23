@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { buildVerificationPlan, refinement, runVerifier, source, specification, type Verifier } from "@archeonis/unvibe-verification";
-import { examples, nativeNodeTests } from "@archeonis/unvibe-verification/examples";
+import { examples } from "@archeonis/unvibe-verification/examples";
 
 async function fixture(t:TestContext) {
   const root = await mkdtemp(join(tmpdir(),"uv-examples-"));
@@ -65,18 +65,4 @@ test("named examples observe the selected source and cannot bypass its canonical
   assert.equal(wrong.verdict,"refuted");
   assert.equal((wrong.detail as {case:string}).case,"withdrawal");
   assert.throws(()=>examples({cases:[{name:"duplicate",args},{name:"duplicate",args}]}),/unique/);
-});
-
-test("native Node adapter only counts named executed tests and does not claim derivation",async(t)=>{
-  const f = await fixture(t);
-  await f.put("wallet.test.mjs",`import {test} from 'node:test';
-    import assert from 'node:assert/strict';
-    test('good',()=>{}); test('bad',()=>assert.equal(1,2));
-    test('bad harness',()=>{throw new Error('harness');});
-    test.skip('skipped',()=>{}); test('duplicate',()=>{}); test('duplicate',()=>{});`);
-  for (const [name,verdict] of [["good","passed"],["bad","refuted"],["bad harness","execution-fault"],["missing","inconclusive"],["skipped","inconclusive"],["duplicate","inconclusive"]] as const) {
-    const result = await f.run("sync",nativeNodeTests({file:"wallet.test.mjs",tests:[name]}));
-    assert.equal(result.verdict,verdict,name);
-    assert.deepEqual(result.detail,{provenance:"hand-authored"});
-  }
 });

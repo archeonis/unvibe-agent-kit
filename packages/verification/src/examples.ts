@@ -1,5 +1,4 @@
 import { compileDeclaration, describeValue, encodePoint, findAstDeclaration, isPoint, pointsEqual, selectDeclaration, type Point } from "@archeonis/unvibe-language";
-import { bindNodeTest, type NodeTestBindingOptions } from "./bindings/node/node-test-binding.ts";
 import { decode, encode } from "./bindings/host-points.ts";
 import { withSelectedExecutable, type Executable } from "./bindings/selected-executable.ts";
 import { argumentsFor, caseLimit, defaultMaxCases, domainPoints } from "./specification/case-domain.ts";
@@ -161,23 +160,6 @@ export function examples(cases: readonly (readonly Point[])[] | NamedExamples, {
         if (error instanceof OracleError) return {verdict:"inconclusive",basis:"none",reason:error.message};
         throw error;
       }
-    },
-  };
-}
-
-/** Attach existing Node tests as empirical, explicitly hand-authored evidence. */
-export function nativeNodeTests(options: Omit<NodeTestBindingOptions,"id">): Verifier {
-  const node = bindNodeTest({...options,id:"unvibe-native-node"});
-  return {
-    descriptor:{id:"unvibe-native-node",version:`2:${process.version}`,
-      capabilities:[{target:"executable",bases:["empirical"]},{target:"source",bases:["empirical"]},{target:"pinned",bases:["empirical"]}],
-      inputs:[...new Set([...node.files,...(options.subject ?? [])])],settings:{file:options.file,tests:[...(options.tests ?? [])].sort(),
-        patterns:[...(options.patterns ?? [])].sort(),timeoutMs:options.timeoutMs ?? 30_000}},
-    async verify({projectRoot}) {
-      const {outcome,...observation} = await node.runDetailed({projectRoot});
-      const verdict = outcome === "passed" ? "passed" : outcome === "violation" ? "refuted" : "inconclusive";
-      return {verdict:outcome === "execution-fault" ? outcome : verdict,basis:verdict === "inconclusive" ? "none" : "empirical",
-        ...observation,detail:{provenance:"hand-authored"}};
     },
   };
 }
