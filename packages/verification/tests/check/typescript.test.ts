@@ -83,7 +83,7 @@ test("unsupported and incomplete cases are never a pass", async (t) => {
   assert.match(await nonpassing("the files argument is not a map", base(calls, { files: { arg: 0 } })), /: inconclusive:/u);
   assert.match(await nonpassing("the module directory does not exist", base(calls, { modules: { "@acme/wire": "nowhere" } })), /: inconclusive:/u);
   assert.match(await nonpassing("the tracked export's module does not exist", base({ calls: { callee: { module: { project: "lib/none.ts" }, export: "wire" } } })), /: inconclusive:/u);
-  assert.match(await nonpassing("a compiler without an API (TypeScript 7)", base(calls, { typescript: fileURLToPath(new URL("../../../../node_modules/typescript", import.meta.url)) })), /: inconclusive:/u);
+  assert.match(await nonpassing("a compiler without an API (TypeScript 7)", base(calls, { typescript: dirname(createRequire(import.meta.url).resolve("typescript/package.json")) })), /: inconclusive:/u);
   assert.match(await nonpassing("no compiler package", base(calls, { typescript: "/nonexistent/typescript" })), /: inconclusive:/u);
   assert.match(await nonpassing("too many files", base(calls, { maxFiles: 2 })), /: inconclusive:/u);
   assert.match(await nonpassing("too many bytes", base(calls, { maxBytes: 10 })), /: inconclusive:/u);

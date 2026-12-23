@@ -20,7 +20,7 @@ module Obligations
         scopedVerification=true and independentlyComplete=true and currentInputs=true
     end type
 
-    describe "A Node test binding requires each selected exact test name to execute once. Assertion failures challenge the obligation; selection gaps, skips, setup failures and process errors do not corroborate it. An Oxlint binding passes only when the effective configuration, the exact processed files and rule counts, and every diagnostic agree with the selection, with no inline override or tool error. A rule contract passes only when each selected fixture has exactly its expected file and rule diagnostics."
+    describe "A Node test binding requires each selected exact test name to execute once. Assertion failures challenge the obligation; selection gaps, skips, setup failures and process errors do not corroborate it. The TypeScript observer requires complete selected source and typed facts. Unresolved dependency coverage cannot corroborate an architecture rule. A rule fixture passes only when the findings match the selected .uv expectation with exact source positions, messages and multiplicity."
     type AdmitsSelectedObservation(validRun : Bool, expectedObservation : Bool) =
         validRun = true and expectedObservation = true
     end type

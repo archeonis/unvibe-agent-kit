@@ -19,8 +19,5 @@
     "test:pack:codex": "npm run pack:codex && node --test scripts/codex-pack.test.mjs",
     "prepare:pack-cache": "node scripts/prepare-pack-cache.mjs",
     "test:pack": "npm run build && node --test scripts/library-pack.test.mjs"
-  },
-  "devDependencies": {
-    "oxlint": "1.98.0"
   }
 }

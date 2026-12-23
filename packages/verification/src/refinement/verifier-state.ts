@@ -124,7 +124,7 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
     const overBudget = limit !== undefined && sizes.reduce((total,size)=>total+size,0) > limit;
     const materialFile = (path: string) => selectedFiles.has(path) ? file(path,limit,overBudget) : file(path);
     const files = await Promise.all([...new Set([...selectedFiles,...(obligation.bindingInputs ?? []).map(([path])=>path),...inputs])].sort().map(materialFile));
-    const sourceDigests = obligation.subjectByteLimit === undefined ? undefined : Object.freeze(Object.fromEntries(
+    const sourceDigests = !obligation.trackObservedSources && obligation.subjectByteLimit === undefined ? undefined : Object.freeze(Object.fromEntries(
       files.filter(([path,,digest]) => selectedFiles.has(path) && digest !== null).map(([path,,digest]) => [path,digest as string])));
     const sources = await Promise.all(obligation.claim.model.sources.map(async ({id,text}) => {
       const external = obligation.claim.externalSources?.[id];
@@ -189,11 +189,12 @@ export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
     };
     assertDescriptor();
     let mismatched = false;
-    const result = await runVerifier(obligation,check,{projectRoot:root,sourceDigests,confirmInputs(observed) {
-      if (JSON.stringify(snapshotEvidenceData(observed)) !== JSON.stringify(observations)) {
-        mismatched = true;
-        throw new Error("Consumed inputs did not match prepared verification inputs");
-      }
+    function reportInputDrift(): never {
+      mismatched = true;
+      throw new Error("Consumed inputs did not match prepared verification inputs");
+    }
+    const result = await runVerifier(obligation,check,{projectRoot:root,sourceDigests,reportInputDrift,confirmInputs(observed) {
+      if (JSON.stringify(snapshotEvidenceData(observed)) !== JSON.stringify(observations)) reportInputDrift();
     }});
     if (mismatched) throw new Error("Tracked inputs changed during verification; state not updated");
     assertDescriptor();

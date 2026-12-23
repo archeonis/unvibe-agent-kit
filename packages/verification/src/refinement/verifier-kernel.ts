@@ -22,6 +22,7 @@ export type VerifierDescriptor = Readonly<{
 }>;
 export type VerifierRequest = Readonly<Omit<PlannedObligation,"verifiers"> & { verifierId: string; projectRoot: string;
   sourceDigests?: Readonly<Record<string, string>>;
+  reportInputDrift?: () => never;
   /** Confirm that the input consumed by this run matches the prepared state observation. */
   confirmInputs?: (observation: EvidenceValue) => void }>;
 export interface Verifier {
@@ -128,8 +129,8 @@ function normalizeDescriptor(raw: unknown): VerifierDescriptor {
 }
 
 function verifierRequest({id,file,key,kind,claim,subject,bindingLookups}:PlannedObligation, check:PlannedVerifier, projectRoot:string,
-    confirmInputs?:VerifierRequest["confirmInputs"], sourceDigests?: VerifierRequest["sourceDigests"]): VerifierRequest {
-  return Object.freeze({id,file,key,kind,claim,subject,bindingLookups,verifierId:check.id,projectRoot,...(confirmInputs ? {confirmInputs} : {}),...(sourceDigests ? {sourceDigests} : {})});
+    confirmInputs?:VerifierRequest["confirmInputs"], sourceDigests?: VerifierRequest["sourceDigests"], reportInputDrift?: VerifierRequest["reportInputDrift"]): VerifierRequest {
+  return Object.freeze({id,file,key,kind,claim,subject,bindingLookups,verifierId:check.id,projectRoot,...(confirmInputs ? {confirmInputs} : {}),...(sourceDigests ? {sourceDigests} : {}),...(reportInputDrift ? {reportInputDrift} : {})});
 }
 
 function capabilityFor(obligation:PlannedObligation, descriptor:VerifierDescriptor) {
@@ -149,7 +150,7 @@ export async function snapshotVerifierInputs(obligation:PlannedObligation, check
 }
 
 export async function runVerifier(obligation: PlannedObligation, check: PlannedVerifier,
-    {projectRoot = process.cwd(),confirmInputs,sourceDigests}: Readonly<{projectRoot?: string;confirmInputs?:VerifierRequest["confirmInputs"]; sourceDigests?: VerifierRequest["sourceDigests"]}> = {}): Promise<VerifierResult> {
+    {projectRoot = process.cwd(),confirmInputs,sourceDigests,reportInputDrift}: Readonly<{projectRoot?: string;confirmInputs?:VerifierRequest["confirmInputs"]; sourceDigests?: VerifierRequest["sourceDigests"];reportInputDrift?: VerifierRequest["reportInputDrift"]}> = {}): Promise<VerifierResult> {
   let descriptor: VerifierDescriptor, invoke: Verifier["verify"];
   try {
     ({descriptor,verify:invoke} = readVerifier(check.verifier));
@@ -157,7 +158,7 @@ export async function runVerifier(obligation: PlannedObligation, check: PlannedV
   if (obligation.subject?.unavailable) return failure("inconclusive","Selected subject is unavailable");
   const capability = capabilityFor(obligation,descriptor);
   if (!capability) return failure("inconclusive","Verifier does not support this obligation target");
-  const request = verifierRequest(obligation,check,projectRoot,confirmInputs,sourceDigests);
+  const request = verifierRequest(obligation,check,projectRoot,confirmInputs,sourceDigests,reportInputDrift);
   let response: unknown;
   try { response = await Reflect.apply(invoke,check.verifier,[request]); }
   catch { return failure("execution-fault","Verifier execution failed"); }

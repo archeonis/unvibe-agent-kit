@@ -34,12 +34,10 @@ Run `npm exec -- unvibe verify --list` to see the obligations, or `npm exec -- u
 | `examples` | Compare selected argument points to the canonical contract, or use `nativeNodeTests` to attach existing named tests explicitly. |
 | `property` | Sample admitted points and replay a failing point with its seed and path. Install `fast-check` (4.0.0 or later) explicitly to use this adapter. |
 | `model` | Run generated traces through a driver and the selected `.uv` LTS. Install `fast-check` for this adapter too. |
-| `archunit` | Apply a supported `.uv` static dependency claim to a selected source set. Install `archunit@2.5.5` explicitly to use this adapter. |
-| `oxlint` | Translate a supported `.uv` construct claim into an isolated rule; supply a trusted Oxlint 1.98.0 executable. |
 
 Derived example, property and model checks use the supported local ESM fragment. Declare project-local runtime helpers not already included in the resolved binding or export chain in the adapter's `inputs`. The verification kernel has no dependency on adapter tool APIs. Finite sampling is empirical, not exhaustive; qualitative evidence does not establish implementation conformance. See the [verification contract](https://github.com/archeonis/unvibe-agent-kit/blob/main/REFINEMENT-VERIFIER-CONTRACT.md) for rule forms, material boundaries and supported evidence.
 
-Install only the tools for the adapters your project uses. For example, `npm install -D fast-check@4` enables property and model checks, and `npm install -D archunit@2.5.5` enables architecture checks. These tools are deliberately not declared as peer dependencies: GitHub Packages does not serve `peerDependenciesMeta`, so npm would install every optional peer with the core package. The TypeScript adapter uses a compiler (5.4 to 6.x), and the lint adapter uses `oxlint@1.98.0`. The core workflow and example checks need none of them; Verification keeps Language and the parser used for TypeScript subject resolution as runtime dependencies.
+Install the optional tools your project uses. `fast-check@4` enables property and model checks. The TypeScript plugin uses a project-local TypeScript installation with the compiler API. The core workflow and example checks need neither tool.
 
 ### Named examples and regression observations
 
@@ -117,26 +115,6 @@ Behaviour that the protocol fixes:
 - `stdout` selectors trim surrounding whitespace; `capture` collects the first group of every match as a set. `tree` lists paths relative to `under`; entries outside it appear as `../name`, so a stray sibling is visible.
 - A start failure, signal, timeout or exceeded limit is an execution fault. A selector that cannot be read is inconclusive unless an `absent` value is given for a missing file. The whole protocol is validated before anything runs, is part of the observer identity, and is not evaluated when verification state is listed. The temporary directory is not a sandbox.
 
-### Lint rules and plugins from the specification
-
-`@archeonis/unvibe-verification/oxlint-policy` lints with Oxlint and project-supplied JS plugins without a project lint configuration, tool wrapper or fixture files. The consuming project opts in by installing Oxlint (version 1.98.0) and the plugin; nothing else in the package needs either. The specification supplies stable requirement identifiers, policy values and every expected diagnostic. One data mapping says which rule and options each identifier means:
-
-```ts
-import { lintObserver, lintScreen, lintInventory } from "@archeonis/unvibe-verification/oxlint-policy";
-
-const requirements = {
-  "FT-DECL-CLASS": { rule: "host-project/no-classes", options: { internalPackages: { $point: "Policy.internalPrefixes" } } },
-  "FT-ASSERTION": { rule: "typescript/consistent-type-assertions", options: { assertionStyle: "never" } },
-};
-const tool = { id: "lint", executable: "/abs/path/to/node_modules/.bin/oxlint", plugins: ["tools/lint/plugin.ts"], requirements };
-```
-
-- `lintScreen({ ...tool, selection: "Policy.requirements" })` is a source screen. `selection` names a parameterless `point Set(String)` of requirement identifiers; `{ $point: "Module.name" }` options take their value from a `point` declaration, so a policy value is edited in the `.uv` file only. The screen lints exactly the bound files with exactly the selected rules and passes only when nothing is diagnosed.
-- `lintObserver({ ...tool })` observes rule behavior with named examples, an enumerated domain or `properties`. A case is a record with `requirement`, `source` and optionally `file`; other fields feed `{ $case: "field" }` options. The observation is the sorted list of diagnosed lines (`report: "diagnostics"` adds messages). Expected lines come from the claim, so a spurious diagnostic on a clean case and a missed or misplaced one on a violating case are refutations. `case: { requirement, source: [...pieces] }` builds the source from the claim's arguments with literal text, `{ arg }`, `{ field }` and conditional pieces, so a claim with several parameters can be enumerated or sampled with Fast-check.
-- `lintInventory({ ...tool })` observes `{ requirements, unmapped, missing }`: the mapped identifiers, the plugin rules no requirement maps and the mapped rules the plugin does not provide. With `caseSets: ["Module.cases", ...]`, which name `point Set` declarations of cases with `requirement` and `expect` fields, it also observes `cleanCovered` and `violatingCovered`, the requirements that have a case without and a case with expected diagnostics, so a requirement that nothing challenges is a refutation. Pair it with a claim that lists the specified requirements.
-
-One implementation stages the sources, generates a configuration that enables exactly the selected rules at error level with exactly the stated options and loads the stated plugins, and confirms the tool version, the effective rules and options, the exact file selection and every diagnostic. Inline overrides, parse errors, unsupported files, unknown or ambiguous requirements, a missing plugin and an unavailable, changed or mismatched tool are never a pass. The identity of the tool at binding load (its launcher, mode and digest, and a digest of the package it lies in together with the sibling `@oxlint` bindings, with no machine-specific path) and the directory of each plugin are part of the verifier's identity, so a stored result stays current when the tree is moved and becomes stale when the tool or a plugin file changes. Plugin paths may contain spaces, `#` and Unicode but no glob or control characters. `timeoutMs` limits each Oxlint invocation (default 30000). A clean screen is static evidence for the selected rules; it does not show that a plugin observes every construct. The plugin is trusted code, and `lintInventory` imports it in the verifying process.
-
 ### TypeScript facts and calls from the specification
 
 `@archeonis/unvibe-verification/typescript` observes TypeScript projects with the project's own compiler, for architecture and structure claims that a dependency graph cannot decide. It contains no rule about any architecture. The specification builds a fixture project from a small description (a `point` declaration that returns a `Map(String, String)` of path to text, written with ordinary `.uv` string and collection expressions), states the facts that the description entails and states what the checker under verification must answer. The adapter only reports what the compiler sees.
@@ -159,7 +137,7 @@ const verdict = callSession({ id: "check", version: "1", files: { declaration: "
 - **Queries** (`typescriptFacts`): `statements` (each top-level statement's line, syntax kind and whether it is type-only: a type alias, an interface, `import type`, a clause of only inline `type` specifiers unless `verbatimModuleSyntax` keeps the import, `export type`, a local export of only type specifiers and `import type x = require()`; `export {}` is never a value), `exports` (each visible name with the file and name of its declaration after resolving aliases, so a shadowed re-export differs), `forwards` (re-exports with resolved target, type-only, star and named), `imports`, `programFiles`, `diagnostics` (compiler errors in the staged files, with code and line, independent of any checker), `calls` (every call of a tracked export: string-literal fields of its arguments and relations that the compiler decides between selected types: `assignable`, which is the compiler's own answer, `any` included, `exists` and `isAny`) and `memberCalls` (every call of a named method, with the same relations about the type of its receiver through the `receiver` selector). A field or relation that cannot be read statically is `null`; it is never guessed. A reference to a tracked export other than a direct call (an alias, a renamed value, an element access) and a call through a computed member name are inconclusive, never an empty answer. `record` combines several queries.
 - **Calls** (`callSession`) runs exports of the tracked module in order, in a fresh child process per observation with a deadline (`timeoutMs`, default 15 s) and its own process group, so no module state survives and a hang or an exit cannot reach the verifier. Arguments come from the case, the staged workspace, earlier results, JSON data and `{ stub: { returns } }` or `{ stub: { echo: n } }` functions. The observation is `{ outcome: "returned" | "threw", classes }`; `classes` is the set of the names of every pattern that matches what was thrown (its message and the `actual` of an assertion error), `{unclassified}` when none does and `{accepted}` when nothing was thrown. With `result: true` the observation also holds `result`, the JSON text of what the last call returned. The child runs the project's code with the verifier's access and environment: trusted subjects only. A missing export or method, an unloadable module, a pattern with nested quantifiers and an exceeded deadline are inconclusive, never a verdict.
 - The compiler is the project's: `typescript` names a project-relative directory (default `node_modules/typescript`, its manifest is a tracked input) or an absolute one (its manifest and entry module are digested into the identity; a project one is a tracked input). It must offer the program API; TypeScript 7 does not, and that is inconclusive. A missing compiler, file, module directory, export, an unreadable project or a limit (`maxFiles`, `maxBytes`) is inconclusive. Staging never reads outside the project: module specifiers are package names, `include` patterns and a supplied `tsconfig.json` (`extends`, `references`, `paths` and the like) may not leave the workspace, and the `modules` links and the tracked callee are the only way a fixture sees project files; the linked directories are tracked inputs.
-- The identity covers the whole protocol and the compiler. Listing state neither stages a workspace nor loads the compiler. `ArchUnitTS` remains the observer for supported edge claims.
+- The identity covers the whole protocol and the compiler. Listing state neither stages a workspace nor loads the compiler.
 
 ## Artifact refinement
 
@@ -167,7 +145,7 @@ Use `createUnvibe` to load a model, register a refinement and configure trusted 
 
 ## Standalone verification utilities
 
-`check` and `challenge` support manually derived checks and alternate-specification comparisons. `readSpecificationFingerprint` lets a manual test pin its source snapshot and reject stale specification inputs. `propertyTest` and `modelBasedTest` remain available from their adapter subpaths for standalone tests. `bindNodeTest` and `bindOxlint` are standalone runners; the latter can use the project's own lint configuration. None of these standalone utilities discovers obligations or writes workflow state.
+`check` and `challenge` support manually derived checks and alternate-specification comparisons. `readSpecificationFingerprint` lets a manual test pin its source snapshot and reject stale specification inputs. `propertyTest` and `modelBasedTest` remain available from their adapter subpaths for standalone tests. `bindNodeTest` runs named Node tests. None of these standalone utilities discovers obligations or writes workflow state.
 
 ## Migration
 
@@ -202,6 +180,11 @@ const verifier = properties({
 PBT runs a separate sampling stage for the custom generator. To replay a sampled counterexample, pass its reported `seed` and `path`, including a `custom:` prefix when present. MBT evaluates the selected model for each admitted tuple and shrinks its arguments and choices together. Deterministic counterexamples identify the case and are independently repeated before refutation. Coverage remains empirical and describes the configured scope. Invalid candidates never reach the implementation. Change a generator's version or track its helper files so changes invalidate recorded results.
 
 ## Static observations from installed plugins
+
+The TypeScript observation plugin replaces `archunit`, `oxlint`,
+`oxlint-policy`, and the former Oxlint plugin package. Declare static rules
+and their fixtures in `.uv`. Existing Oxlint JavaScript rules and configuration
+files require translation to predicates over the TypeScript observations.
 
 Install `@archeonis/unvibe-plugin-typescript` and a TypeScript version with the
 compiler API in the consuming project. Register the installed package in
@@ -250,13 +233,12 @@ leaves the check open in either mode.
 | `@archeonis/unvibe-plugin-typescript` | `typescript.ast`, `typescript.keywords`, `typescript.controlBodies`, `typescript.dependencies`, `typescript.functions`, `typescript.memberCalls` | |
 | `@archeonis/unvibe-plugin-cli` | `cli.steps` | `Cli.Invocation` |
 | `@archeonis/unvibe-plugin-node` | `node.tests` | `NodeTest.Selection` |
-| `@archeonis/unvibe-plugin-oxlint` | `oxlint.diagnostics` | `Lint.Configuration` |
 | `@archeonis/unvibe-plugin-pi-judge` | `pi.assessment` | `Judge.Rubric` |
 
 For observations with arguments, set the rule's optional `argument` field to
 the qualified name of a parameterless `.uv` point declaration. The kernel
 checks that the value belongs to the argument type before executing the plugin.
-The Oxlint package uses the consuming project's Oxlint 1.98.0. Pi requires a
+Pi requires a
 project installation of the pinned Pi SDK and a trusted setup module exporting the plugin’s `PiJudgeOptions`, including
 an explicit authorization callback. The optional `setup` object in
 `unvibe.plugins.json` maps the package name to the project-relative module path.
@@ -269,3 +251,23 @@ validates complete, cited findings about the criteria in `Judge.Rubric`. A
 `forall finding in result.criteria where finding.verdict = "met" end forall`.
 Recorded qualitative evidence includes the cited findings. Missing evidence
 leaves the check open. Install the plugin only in projects that use Pi.
+
+### Dependency rules, source policies and fixture findings
+
+Use `typescript.imports` for exact import-specifier rules, including names
+that the compiler cannot resolve. Use `typescript.projectDependencies` with
+a `Dependency.Scope` point for a closed local dependency graph. Its
+`fromPattern` chooses the source layer and its `targetPattern` classifies
+resolved targets. A predicate such as `edge.targetMatches = false` forbids
+those edges. Local aliases may resolve within the graph. The selected files
+must include all resolved targets for that layer.
+
+`typescript.identifiers`, `typescript.keywords`,
+`typescript.directCalls`, `typescript.ast`, and `typescript.functions`
+support source policies such as identifier and keyword restrictions, direct
+call bans, and configurable parameter counts. A rule's `sources` may
+override the default glob. For a rule fixture, set `expect` to a qualified
+parameterless `.uv` declaration returning `List(StaticRules.ExpectedFinding)`.
+Use an empty list for a clean fixture and give the exact file, line, column
+and message for each expected finding in a violating fixture. The rule's
+`message` supplies the text. Reuse the production predicate in both.

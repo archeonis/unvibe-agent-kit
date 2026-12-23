@@ -1,6 +1,6 @@
 // A consumer scenario for the shared observation paths, written for an installed set of packages (tarballs or the registry). The project holds
 // only a specification, a binding and implementation files; the adapters come from the installed Verification package and the explicitly
-// installed tools (Oxlint and a TypeScript compiler with a program API). Every path is run with an accepting and a refuting case.
+// installed TypeScript compiler with a program API. Every path is run with an accepting and a refuting case.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,29 +16,11 @@ const implementation = `export const check = (value) => { if (value === 'bad') t
 export const apply = (fn, value) => fn(value);
 export const make = () => ({ run: (value) => { if (value === 'bad') throw new Error('ran: ' + value); return 'ok'; } });
 `;
-const plugin = `export default { meta: { name: 'shared' }, rules: { 'no-todo': { create(context) { return { CallExpression(node) {
-  if (node.callee.type === 'Identifier' && node.callee.name === 'todo') context.report({ node, message: 'todo call' });
-} }; } } } };
-`;
 const specification = String.raw`module Shared
   type Made: point product status: Int, paths: Set(String) end product = record status: 0, paths: set["index.txt"] end record end type
   type commands: point Set(List(String)) = set[["show"]] end type
   type Shown(command: List(String)): point product status: Int, stdout: String, note: String, k: Int, unchanged: Bool end product =
     record status: 0, stdout: "hello", note: "x", k: 1, unchanged: true end record end type
-  type LintCase = product requirement: String, source: String, expect: List(Int) end product end type
-  type lintCases: point Set(LintCase) = set[
-    record requirement: "NO-DEBUGGER", source: "debugger;\nconst a = 1;\n", expect: [1] end record,
-    record requirement: "NO-DEBUGGER", source: "const a = 1;\n", expect: [] end record,
-    record requirement: "SHARED-TODO", source: "todo();\nconst a = 1;\n", expect: [1] end record,
-    record requirement: "SHARED-TODO", source: "const a = 1;\n", expect: [] end record] end type
-  type Diagnosed(c: LintCase): point List(Int) = c.expect end type
-  type MessageCase = product requirement: String, source: String, expect: List(product line: Int, message: String end product) end product end type
-  type messageCases: point Set(MessageCase) = set[record requirement: "SHARED-TODO", source: "todo();\n", expect: [record line: 1, message: "todo call" end record] end record] end type
-  type Messages(c: MessageCase): point List(product line: Int, message: String end product) = c.expect end type
-  type requirements: point Set(String) = set["NO-DEBUGGER", "SHARED-TODO"] end type
-  type Screen(selected: Set(String)): point Int = 0 end type
-  type Inventory: point product requirements: Set(String), cleanCovered: Set(String), violatingCovered: Set(String), unmapped: Set(String), missing: Set(String) end product =
-    record requirements: requirements, cleanCovered: requirements, violatingCovered: requirements, unmapped: set[], missing: set[] end record end type
   type Spec = product value: String end product end type
   type specs: point Set(Spec) = set[record value: "good" end record, record value: "bad" end record] end type
   type files(s: Spec): point Map(String, String) = map
@@ -65,18 +47,13 @@ const specification = String.raw`module Shared
     record outcome: if s.value = "bad" then "threw" else "returned", classes: set[if s.value = "bad" then "ran" else "accepted"], result: if s.value = "bad" then "" else "\"ok\"" end record end type
 end module
 `;
-const binding = (compiler) => `import { resolve } from 'node:path';
-import { refinement, source, specification } from '@archeonis/unvibe-verification';
+const binding = (compiler) => `import { refinement, source, specification } from '@archeonis/unvibe-verification';
 import { examples } from '@archeonis/unvibe-verification/examples';
 import { cliSession } from '@archeonis/unvibe-verification/cli-session';
-import { lintInventory, lintObserver, lintScreen } from '@archeonis/unvibe-verification/oxlint-policy';
 import { callSession, typescriptFacts } from '@archeonis/unvibe-verification/typescript';
 const spec = specification('../shared/shared.uv');
-const cliTool = source('../shared/tool.mjs'), implementation = source('../shared/impl.mjs'), pluginSource = source('../shared/plugin.mjs');
+const cliTool = source('../shared/tool.mjs'), implementation = source('../shared/impl.mjs');
 const typescript = ${JSON.stringify(compiler)};
-const executable = resolve('node_modules/.bin/oxlint');
-const requirements = { 'NO-DEBUGGER': { rule: 'no-debugger' }, 'SHARED-TODO': { rule: 'shared/no-todo' } };
-const plugins = ['shared/plugin.mjs'];
 const domain = { domain: 'Shared.specs' };
 const workspace = { id: 'ts', version: '1', files: { declaration: 'Shared.files' }, typescript };
 export default {
@@ -86,13 +63,6 @@ export default {
     observe: cliSession({ id: 'show', version: '1', runtime: 'node', fixture: [{ dir: 'in' }, { file: 'in/a.txt', text: 'x' }, { json: 'in/data.json', value: { k: 1 } }],
       steps: [{ args: [{ spread: { arg: 0 } }] }],
       result: { record: { status: { exit: 0 }, stdout: { stdout: 0 }, note: { file: 'in/a.txt', as: 'text' }, k: { json: { file: 'in/data.json', path: ['k'] } }, unchanged: { unchanged: { under: 'in' } } } } }) }) } }),
-  lint: refinement(spec.claim('Shared.Diagnosed'), pluginSource, { verifiers: { cases: examples({ cases: { domain: 'Shared.lintCases' },
-    observe: lintObserver({ id: 'lint', executable, plugins, requirements }) }) } }),
-  messages: refinement(spec.claim('Shared.Messages'), pluginSource, { verifiers: { cases: examples({ cases: { domain: 'Shared.messageCases' },
-    observe: lintObserver({ id: 'messages', executable, plugins, requirements, report: 'diagnostics' }) }) } }),
-  screen: refinement(spec.claim('Shared.Screen'), implementation, { verifiers: { lint: lintScreen({ id: 'screen', executable, plugins, requirements, selection: 'Shared.requirements' }) } }),
-  inventory: refinement(spec.claim('Shared.Inventory'), pluginSource, { verifiers: { inventory: examples({ cases: [{ name: 'plugin and mapping', args: [] }],
-    observe: lintInventory({ id: 'inventory', executable, plugins, requirements, caseSets: ['Shared.lintCases'] }) }) } }),
   facts: refinement(spec.claim('Shared.Facts'), implementation, { verifiers: { cases: examples({ cases: domain,
     observe: typescriptFacts({ ...workspace, id: 'facts', query: { record: { statements: { statements: { file: 'app/use.ts' } }, exports: { exports: { file: 'app/use.ts' } },
       forwards: { forwards: { file: 'app/index.ts' } }, imports: { imports: { file: 'app/use.ts' } },
@@ -118,12 +88,11 @@ export function runSharedPaths({ consumer, unified, compiler }) {
   const write = (path, text) => { mkdirSync(join(consumer, path, ".."), { recursive: true }); writeFileSync(join(consumer, path), text); };
   write("shared/tool.mjs", tool);
   write("shared/impl.mjs", implementation);
-  write("shared/plugin.mjs", plugin);
   write("shared/shared.uv", specification);
   write("refinements/shared.refinement.ts", binding(compiler));
   const run = (...args) => { const result = unified("--binding", "refinements/shared.refinement.ts", ...args); return { status: result.status, report: JSON.parse(result.stdout), raw: result }; };
   const verdicts = (report) => Object.fromEntries(report.obligations.map(({ key, checks }) => [key, checks.map(({ result }) => result.verdict)]));
-  const keys = ["applied", "call", "chained", "cli", "facts", "inventory", "lint", "messages", "screen", "show"];
+  const keys = ["applied", "call", "chained", "cli", "facts", "show"];
   const all = run();
   const brief = (report) => report.obligations.map(({ key, checks }) => `${key}: ${checks.map(({ result }) => `${result?.verdict} ${result?.reason ?? ""} ${JSON.stringify(result?.detail ?? "").slice(0, 700)}`).join("; ")}`).join("\n");
   assert.equal(all.status, 0, brief(all.report));
@@ -131,7 +100,7 @@ export function runSharedPaths({ consumer, unified, compiler }) {
   for (const [key, list] of Object.entries(verdicts(all.report))) assert.ok(list.length && list.every((verdict) => verdict === "passed"), `${key}: ${list}`);
 
   // Each path refutes a deviating real implementation or a deviating expectation, by the specification alone.
-  const original = { tool, implementation, plugin, specification };
+  const original = { tool, implementation, specification };
   const refutes = (key, files, restore) => {
     for (const [path, text] of Object.entries(files)) assert.notEqual(text, readFileSync(join(consumer, path), "utf8"), `${key}: the deviation changes nothing`);
     for (const [path, text] of Object.entries(files)) write(path, text);
@@ -140,24 +109,18 @@ export function runSharedPaths({ consumer, unified, compiler }) {
     assert.equal(result.status, 1, `${key}: ${result.raw.stdout}${result.raw.stderr}`);
     assert.ok(verdicts(result.report)[key].includes("refuted"), `${key}: ${JSON.stringify(verdicts(result.report))}`);
   };
-  const impl = { "shared/impl.mjs": original.implementation }, toolFile = { "shared/tool.mjs": original.tool }, pluginFile = { "shared/plugin.mjs": original.plugin }, spec = { "shared/shared.uv": original.specification };
+  const impl = { "shared/impl.mjs": original.implementation }, toolFile = { "shared/tool.mjs": original.tool }, spec = { "shared/shared.uv": original.specification };
   refutes("cli", { "shared/tool.mjs": original.tool.replace("index.txt", "other.txt") }, toolFile);
   refutes("show", { "shared/tool.mjs": original.tool.replace("console.log('hello')", "console.log('goodbye')") }, toolFile);
   refutes("call", { "shared/impl.mjs": original.implementation.replace("throw new Error('rejected: ' + value)", "undefined") }, impl);
   refutes("applied", { "shared/impl.mjs": original.implementation.replace("fn(value)", "0") }, impl);
   refutes("chained", { "shared/impl.mjs": original.implementation.replace("return 'ok'", "return 'no'") }, impl);
-  refutes("lint", { "shared/plugin.mjs": original.plugin.replace("context.report", "void") }, pluginFile);
-  refutes("messages", { "shared/plugin.mjs": original.plugin.replace("'todo call'", "'a todo'") }, pluginFile);
-  refutes("screen", { "shared/impl.mjs": `debugger;\n${original.implementation}` }, impl);
-  const withoutCleanTodo = original.specification.replace(`end record,\n    record requirement: "SHARED-TODO", source: "const a = 1;\\n", expect: [] end record]`, "end record]");
-  assert.notEqual(withoutCleanTodo, original.specification);
-  refutes("inventory", { "shared/shared.uv": withoutCleanTodo }, spec);
   refutes("facts", { "shared/shared.uv": original.specification.replace('kind: "ExpressionStatement"', 'kind: "EmptyStatement"') }, spec);
 
   const final = run();
   assert.equal(final.status, 0, final.raw.stdout + final.raw.stderr);
   // The project holds no verifier modules and no generated tests: the shared directory and the binding are all that this verification added.
-  assert.deepEqual(readdirSync(join(consumer, "shared")).sort(), ["impl.mjs", "plugin.mjs", "shared.uv", "tool.mjs"]);
+  assert.deepEqual(readdirSync(join(consumer, "shared")).sort(), ["impl.mjs", "shared.uv", "tool.mjs"]);
   assert.deepEqual(testFiles(), testsBefore, "verification generated no test files");
   return { obligations: keys, binding: readFileSync(join(consumer, "refinements/shared.refinement.ts"), "utf8") };
 }

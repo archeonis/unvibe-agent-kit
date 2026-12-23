@@ -16,7 +16,7 @@ export type PlannedVerifier = Readonly<{ id: string; key: string; required: bool
 export type PlannedObligation = Readonly<{
   id: string; file: string; bindingDigest?: string; bindingInputs?: readonly ProjectModuleInput[]; bindingLookups?: readonly ProjectModuleLookup[]; key: string; kind: RefinementBinding["kind"];
   claim: Readonly<{ model: ResolvedModel; entry: string; declarationId: string; lookups?: readonly (readonly [string,string])[]; externalSources?: Readonly<Record<string,string>>; sourceOrigins?: Readonly<Record<string,string>> }>;
-  subject?: PlannedSubject; subjectByteLimit?: number; verifiers: readonly PlannedVerifier[];
+  subject?: PlannedSubject; subjectByteLimit?: number; trackObservedSources?: true; verifiers: readonly PlannedVerifier[];
 }>;
 export type VerificationPlanInventory = Readonly<{ projectRoot: string; obligations: readonly PlannedObligation[] }>;
 export type BindingPlanOptions = Readonly<{

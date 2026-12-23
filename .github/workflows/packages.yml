@@ -20,7 +20,6 @@ on:
           - plugin-typescript
           - plugin-cli
           - plugin-node
-          - plugin-oxlint
           - plugin-pi-judge
           - registry-check
 
@@ -56,7 +55,7 @@ jobs:
             exit 1
           fi
           case "$WORKSPACE" in
-            agents|language|verification|cli|plugin-api|plugin-typescript|plugin-cli|plugin-node|plugin-oxlint|plugin-pi-judge) ;;
+            agents|language|verification|cli|plugin-api|plugin-typescript|plugin-cli|plugin-node|plugin-pi-judge) ;;
             *) echo 'Unknown workspace.' >&2; exit 1 ;;
           esac
           version=$(node -p 'require(process.argv[1]).version' "./packages/$WORKSPACE/package.json")
@@ -70,11 +69,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Build and validate
         shell: bash
-        env:
-          UNVIBE_TEST_OXLINT: ${{ github.workspace }}/node_modules/.bin/oxlint
         run: |
           set -o pipefail
-          test -x "$UNVIBE_TEST_OXLINT"
           npm run check:unvibe-parser -w @archeonis/unvibe-language
           npm run build
           git diff --exit-code HEAD

@@ -133,7 +133,7 @@ export async function buildStaticObligations(root: string, explicit?: string): P
     const verifier: Verifier = {
       descriptor: { id: "unvibe-static-observation", version: "1", capabilities: [{ target: "source", bases: [capability.basis] }],
         inputs: [...new Set([...tracked, ...capability.inputs])], settings: { identity: capability.identity, config: registry.configDigest, rule: key, observation, mode, argument: input ?? null } },
-      async verify({ sourceDigests }) {
+      async verify({ sourceDigests, reportInputDrift }) {
         if (!selection.files.length) return { verdict: "inconclusive", basis: "none", reason: "The static source selection is empty" };
         try {
           let pending = observed.get(cacheKey);
@@ -144,6 +144,7 @@ export async function buildStaticObligations(root: string, explicit?: string): P
             observed.set(cacheKey, pending);
           }
           const batch = await pending;
+          if (batch.status === "input-drift") reportInputDrift?.();
           if (batch.status !== "complete") return { verdict: batch.status === "incomplete" ? "inconclusive" : "invalid", basis: "none", reason: batch.reason };
           const rows = batch.rows.map(({ point, location }) => {
             if (location && !files.has(location.file)) throw new TypeError(`Observation location is outside the selected source set: ${location.file}`);
@@ -186,7 +187,7 @@ export async function buildStaticObligations(root: string, explicit?: string): P
       },
     };
     return { id: obligationId, file: entry, bindingDigest: digest(initial.text), key, kind: "implementation" as const,
-      claim: { model, entry, declarationId, externalSources, sourceOrigins: localSources }, subject, subjectByteLimit: capability.subjectByteLimit,
+      claim: { model, entry, declarationId, externalSources, sourceOrigins: localSources }, subject, trackObservedSources: true as const, subjectByteLimit: capability.subjectByteLimit,
       verifiers: [{ id: JSON.stringify([entry, key, declarationId, "observe"]), key: "observe", required: true, verifier }] };
   }));
   return obligations.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);

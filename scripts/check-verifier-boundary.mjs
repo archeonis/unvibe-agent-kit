@@ -7,9 +7,9 @@ import { parseSync } from "oxc-parser";
 const roots=["index.js","refinement/verifier-kernel.js","refinement/binding-plan.js","refinement/verifier-state.js","refinement/semantic-verifier.js"];
 const tools=new Map([
   ["fast-check",new Set(["bindings/fast-check-runtime.js","model.js","property/property.js","property/verifier.js"])],
-  ["archunit",new Set(["archunit.js"])],
+  ["archunit",new Set()],
   ["@earendil-works/pi-coding-agent",new Set()],
-  ["oxlint",new Set(["bindings/oxlint.js","oxlint-policy.js"])],
+  ["oxlint",new Set()],
 ]);
 
 export function auditVerifierDistribution(directory, read=(file)=>readFileSync(resolve(directory,file),"utf8"), entries=roots, files) {
@@ -59,7 +59,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   assert.throws(()=>fixture({"entry.js":'import "archunit/package.json";'},["entry.js"]),/adapter tool/);
   assert.throws(()=>fixture({"entry.js":'export * from "./nested.js";',"nested.js":'const sdk="@earendil-works/pi-coding-agent"; import(sdk);'},["entry.js"]),/adapter tool/);
   assert.throws(()=>fixture({"entry.js":'import "./archunit.js";',"archunit.js":'import "archunit";'},["entry.js"]),/adapter tool/);
-  assert.equal(fixture({"entry.js":'import "./neutral.js";',"neutral.js":"export {};","archunit.js":'import "archunit";'},["entry.js"],["archunit.js"]).size,2);
+  assert.equal(fixture({"entry.js":'import "./neutral.js";',"neutral.js":"export {};"},["entry.js"]).size,2);
   auditVerifierDistribution(fileURLToPath(new URL("../packages/verification/dist/",import.meta.url)));
   console.log("Neutral emitted dependency graph and adapter tool boundaries verified.");
 }
