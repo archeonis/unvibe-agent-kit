@@ -7,6 +7,7 @@ export type AstModule = AstNode<"module", {
   name: Identifier;
   description?: string;
   declarations: readonly AstDeclaration[];
+  refinements?: readonly AstRefinement[];
   clauses: readonly ModuleClause[];
 }>;
 export type ModuleClause =
@@ -19,6 +20,15 @@ export type AstDeclaration = AstNode<"type", {
   parameters: readonly AstNode<"parameter", { name: Identifier; domain: Expression }>[];
   result?: AstNode<"point" | "inclusion", { domain: Expression }>;
   body: Expression;
+}>;
+export type RefinementReference = AstNode<"refinement-reference", { segments: readonly [string, string] }>;
+export type AstRefinement = AstNode<"refinement", {
+  id: string;
+  name: Identifier;
+  initial: RefinementReference;
+  step: RefinementReference;
+  concrete: AstNode<"concrete-manifest", { path: string }>;
+  gluing: RefinementReference;
 }>;
 export type SourceAst = AstNode<"source", { imports: readonly Import[]; modules: readonly AstModule[] }>;
 

@@ -169,6 +169,22 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
     });
   }
 
+  for (const module of modules.values()) {
+    const names = new Set(module.declarations.map(({id})=>id));
+    const required = contracts.get(module.id)!.requires;
+    for (const refinement of module.refinements ?? []) {
+      if (names.has(refinement.id)) throw new SpecificationError(`Duplicate declaration ${refinement.id}`,refinement.name.span);
+      names.add(refinement.id);
+      for (const {segments,span} of [refinement.initial,refinement.step,refinement.gluing]) {
+        const target = member(segments,span);
+        if (target.ownerId !== module.id && !required.has(target.id)) {
+          throw new SpecificationError(`Missing explicit requires for ${target.id}`,span);
+        }
+        record(span,segments,target.id);
+      }
+    }
+  }
+
   const linkedContracts: ModuleContract[] = [...contracts].map(([moduleId, { requires, provides }]) => ({
     moduleId, requires: [...requires.values()], provides: [...provides.values()],
   }));

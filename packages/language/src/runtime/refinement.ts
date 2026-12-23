@@ -1,0 +1,44 @@
+import type { AstRefinement, RefinementReference } from "../core/ast.ts";
+import type { SemanticDiagnostic } from "../core/diagnostics.ts";
+import type { Specification } from "../core/model.ts";
+import { compileDeclaration, type PointShape } from "./scalar.ts";
+
+function compatible(left: PointShape, right: PointShape): boolean {
+  if (left.sort !== right.sort) return false;
+  return (left.fields ?? []).every(({name,shape}) => {
+    const field = right.fields?.find((other) => other.name === name);
+    return !field || compatible(shape,field.shape);
+  });
+}
+
+/** Form a linked refinement without opening the manifest or executing a declaration. */
+export function formRefinement(spec: Specification, declaration: AstRefinement) {
+  function compile(reference: RefinementReference) {
+    const linked = spec.references.find(({span}) =>
+      span.file === reference.span.file && span.start.offset === reference.span.start.offset);
+    if (!linked) throw new TypeError("Refinement must belong to a linked specification");
+    return compileDeclaration(spec,linked.targetId);
+  }
+  const initial = compile(declaration.initial);
+  const step = compile(declaration.step);
+  const gluing = compile(declaration.gluing);
+  const invalid = (reason: string, reference: RefinementReference): SemanticDiagnostic =>
+    ({kind:"invalid-model",reason,span:reference.span});
+  if (initial.kind !== "formed") return initial;
+  if (step.kind !== "formed") return step;
+  if (gluing.kind !== "formed") return gluing;
+  if (initial.parameters.length || !initial.resultShape) {
+    return invalid("Refinement initial state must be a parameterless point declaration",declaration.initial);
+  }
+  const next = step.resultShape?.fields?.find(({name})=>name === "next")?.shape;
+  if (step.parameters.length !== 2 || !next || !step.resultShape?.fields?.some(({name})=>name === "output")) {
+    return invalid("Refinement step must take a state and command and return a point with next and output",declaration.step);
+  }
+  if (gluing.parameters.length !== 2 || !gluing.truthDomain) {
+    return invalid("Refinement gluing must be a two-argument truth predicate",declaration.gluing);
+  }
+  if (![step.parameters[0],next,gluing.parameters[0]].every((shape)=>compatible(initial.resultShape!,shape))) {
+    return invalid("Refinement has incompatible state sorts",declaration.gluing);
+  }
+  return {kind:"formed" as const,initial,step,gluing};
+}
