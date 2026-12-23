@@ -4,7 +4,18 @@ import { decode, encode } from "../bindings/host-points.ts";
 import { withSelectedExecutable } from "../bindings/selected-executable.ts";
 import { OracleError } from "../specification/point-oracle.ts";
 import type { ConcreteManifest } from "./concrete-manifest.ts";
+import { selectRefinementVerifier } from "./select-verifier.ts";
 import type { Verifier, VerifierResult } from "./verifier-kernel.ts";
+
+export type TraceSampling = Readonly<{ seed: number; path?: string }>;
+/** Configured by a trusted embedding host. Project manifests cannot designate a coverage authority. */
+export type TraceCoverageAuthority = Readonly<{
+  id: string;
+  digest: string;
+  justifyDeterminism(binding: Readonly<{ claim: string; sourceDigests: Readonly<Record<string,string>>;
+    carrier: string; scope: string; symbol: string; artifact: string }>): string | undefined;
+}>;
+type TraceAuthorization = Readonly<{ authority: TraceCoverageAuthority; sourceDigests: Readonly<Record<string,string>> }>;
 
 function resolveValue(model: ResolvedModel, file: string, value: ConcreteManifest["carrier"] | ConcreteManifest["scope"]) {
   if (!("declaration" in value)) return decode(value,true);
@@ -36,7 +47,8 @@ class TraceMismatch extends Error {}
 const different = (failure: Failure["failure"], index: number, expected: Point, observed: Point): Failure =>
   ({failure,index,expected:encodePoint(expected),observed:encodePoint(observed)});
 
-export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefinement, data: ConcreteManifest): Verifier {
+export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefinement, data: ConcreteManifest,
+  sampling: TraceSampling = {seed:41}, authorization?: TraceAuthorization) {
   const formed = formRefinement(model.specification,refinement);
   if (formed.kind !== "formed") throw new TypeError(`Invalid refinement ${refinement.id}: ${formed.reason}`);
   const { initial: abstractInitial, step, gluing } = formed;
@@ -75,62 +87,103 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
     if (result.kind !== "truth") throw new OracleError("The gluing relation is unavailable for observed state");
     if (!result.value) return different("gluing",index,expected,observed);
   }
-  function expectedTrace(trace: readonly VariantPoint[]) {
-    let state = initial;
-    return trace.map((command)=>{
+  function successors(states: readonly Point[], command: VariantPoint) {
+    return states.flatMap((state)=>{
+      const admission = step.admits([state,command]);
+      if (admission.kind !== "admission") throw new OracleError(admission.reason);
+      if (!admission.admitted) return [];
       const result = point(step,[state,command]);
-      if (!(result instanceof RecordPoint) || result.fields.next === undefined || result.fields.output === undefined) {
-        throw new OracleError("The abstract step must return next and output points");
-      }
-      state = result.fields.next;
-      if (!abstractStates.has(pointKey(state))) throw new OracleError("Abstract trace leaves the selected carrier");
-      return { next:state, output:result.fields.output };
+      const entries = result instanceof CollectionPoint && result.sort === "Set" ? result.items : [result];
+      return entries.map((entry)=>{
+        if (!(entry instanceof RecordPoint) || entry.fields.next === undefined || entry.fields.output === undefined) {
+          throw new OracleError("The abstract step must return next and output points");
+        }
+        if (!abstractStates.has(pointKey(entry.fields.next))) throw new OracleError("Abstract trace leaves the selected carrier");
+        return { next:entry.fields.next, output:entry.fields.output };
+      });
     });
   }
-  const seed = 41;
-  return { descriptor:{id:"unvibe-concrete-mbt",version:"1",inputs:[],capabilities:[{target:"executable",bases:["empirical"]}],
-      settings:{strategy:"mbt",reason:"The concrete binding supplies traces without complete outcome coverage",
-        carrier:encodePoint(carrier),scope:encodePoint(scope),seed}},
+  const carrierPoint = encodePoint(carrier), scopePoint = encodePoint(scope);
+  const authority = authorization?.authority;
+  if (authority && (!authority.id.trim() || !authority.digest.trim())) throw new TypeError("Expected a pinned coverage authority");
+  const justification = authorization && authority?.justifyDeterminism({claim:refinement.id,carrier:carrierPoint,scope:scopePoint,
+    sourceDigests:Object.freeze(authorization.sourceDigests),symbol:data.sut.symbol,artifact:data.sut.artifact});
+  const canEnumerate = maximum <= 128n && BigInt(commands.length) ** maximum <= 10_000n;
+  const complete = canEnumerate && !!justification?.trim() && sampling.path === undefined;
+  const selection = selectRefinementVerifier({kind:"traces",completeOutcomes:complete});
+  const {seed,path} = sampling;
+  const verifier: Verifier = { descriptor:{id:`unvibe-concrete-${selection.key}`,version:"2",inputs:[],
+      capabilities:[{target:"executable",bases:[selection.basis]}],
+      settings:{strategy:selection.key,reason:selection.reason,carrier:carrierPoint,scope:scopePoint,seed,path:path ?? null,
+        ...(complete && authority ? {authority:{id:authority.id,digest:authority.digest,justification:justification!}} : {})}},
     async verify(request): Promise<VerifierResult> {
       if (maximum > 128n) return {verdict:"inconclusive",basis:"none",reason:"The trace scope exceeds the MBT step budget"};
-      const {fastCheck:fc} = await import("../bindings/fast-check-runtime.ts");
+      if (complete && Object.entries(authorization!.sourceDigests).some(([file,digest])=>request.sourceDigests?.[file] !== digest)) {
+        request.reportInputDrift?.();
+        return {verdict:"inconclusive",basis:"none",reason:"The trace coverage authority considered different source bytes"};
+      }
       try {
         return await withSelectedExecutable(request,async (factory):Promise<VerifierResult> => {
           if (!factory) return {verdict:"inconclusive",basis:"none",reason:"Selected SUT is not callable"};
           const create = factory as () => unknown;
           let attempts = 0;
           async function check(trace: readonly VariantPoint[]) {
-            const expected = expectedTrace(trace);
             const instance = await create();
             attempts++;
             const snapshot = method(instance,data.sut.readState.method);
             const first = glued(initial,decode(await snapshot(),false),-1);
-            if (first) return first;
+            if (first) return {failure:first};
+            let states = [initial];
             for (const [index, command] of trace.entries()) {
+              const expected = successors(states,command);
+              if (!expected.length) return {omitted:true};
               const binding = data.sut.commands[command.tag];
               const invoke = method(instance,binding.method);
               const output = decode(await (binding.args === "none" ? invoke() : invoke(encode(command.payload,false))),false);
-              if (pointKey(output) !== pointKey(expected[index].output)) return different("output",index,expected[index].output,output);
-              const failed = glued(expected[index].next,decode(await snapshot(),false),index);
-              if (failed) return failed;
+              const compatible = expected.filter((item)=>pointKey(output) === pointKey(item.output));
+              if (!compatible.length) return {failure:different("output",index,expected[0].output,output)};
+              const observed = decode(await snapshot(),false);
+              const results = compatible.map(({next})=>({next,failed:glued(next,observed,index)}));
+              states = [...new Map(results.filter(({failed})=>!failed).map(({next})=>[pointKey(next),next])).values()];
+              if (!states.length) return {failure:results[0].failed!};
             }
+            return {};
           }
           const cap = Number(maximum);
+          if (complete) {
+            const prefixes = new Set<string>();
+            let traces = 0;
+            const range = commands.map((_,index)=>index);
+            function* words(prefix: number[]): Generator<number[]> {
+              if (prefix.length === cap) yield prefix;
+              else for (const index of range) yield* words([...prefix,index]);
+            }
+            for (const word of words([])) {
+              const trace = word.map((index)=>commands[index]);
+              const {failure,omitted} = await check(trace);
+              if (failure) return {verdict:"refuted",basis:"exhaustive",detail:{strategy:selection.key,trace:trace.map(encodePoint),...failure}};
+              if (omitted) return {verdict:"inconclusive",basis:"none",reason:"The selected scope includes a trace without a required abstract outcome"};
+              traces++;
+              for (let length=0; length<=word.length; length++) prefixes.add(word.slice(0,length).join(","));
+            }
+            return {verdict:"passed",basis:"exhaustive",detail:{strategy:selection.key,scope:scopePoint,traces,prefixes:prefixes.size,attempts}};
+          }
+          const {fastCheck:fc} = await import("../bindings/fast-check-runtime.ts");
           const arbitrary = fc.array(fc.integer({min:0,max:commands.length-1}),{maxLength:cap});
           const examples = [[], ...(cap > 0 ? commands.map((_,index)=>[index]) : []), ...(cap > 1 && commands.length > 1 ? [[0,1]] : [])];
           const traceFor = (indices: readonly number[]) => indices.map((index)=>commands[index]);
           const property = fc.asyncProperty(arbitrary,async (indices)=>{
-            if (await check(traceFor(indices))) throw new TraceMismatch("Observed trace violates the refinement");
+            if ((await check(traceFor(indices))).failure) throw new TraceMismatch("Observed trace violates the refinement");
           });
-          const sample = await fc.check(property,{seed,numRuns:100,examples:examples.map((indices):[number[]]=>[indices])});
+          const sample = await fc.check(property,{seed,path,numRuns:100,examples:examples.map((indices):[number[]]=>[indices])});
           if (!sample.failed) {
-            return {verdict:"inconclusive",basis:"empirical",reason:"No counterexample in the observed sample",detail:{strategy:"mbt",seed,attempts}};
+            return {verdict:"inconclusive",basis:"empirical",reason:"No counterexample in the observed sample",detail:{strategy:"mbt",seed,scope:scopePoint,attempts}};
           }
           if (!(sample.errorInstance instanceof TraceMismatch)) throw sample.errorInstance;
           const [indices] = sample.counterexample ?? [];
           if (!indices || sample.counterexamplePath === null) return {verdict:"inconclusive",basis:"none",reason:"MBT did not supply a reproducible trace"};
           const trace = traceFor(indices);
-          const failure = await check(trace);
+          const {failure} = await check(trace);
           if (!failure) return {verdict:"inconclusive",basis:"none",reason:"The counterexample did not repeat on a fresh instance"};
           return {verdict:"refuted",basis:"empirical",detail:{strategy:"mbt",seed,path:sample.counterexamplePath,replayed:true,
             trace:trace.map(encodePoint),...failure}};
@@ -141,5 +194,6 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
       }
     },
   };
+  return {selection,verifier};
 }
 

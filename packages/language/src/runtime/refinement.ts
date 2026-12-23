@@ -30,9 +30,10 @@ export function formRefinement(spec: Specification, declaration: AstRefinement) 
   if (initial.parameters.length || !initial.resultShape) {
     return invalid("Refinement initial state must be a parameterless point declaration",declaration.initial);
   }
-  const next = step.resultShape?.fields?.find(({name})=>name === "next")?.shape;
-  if (step.parameters.length !== 2 || !next || !step.resultShape?.fields?.some(({name})=>name === "output")) {
-    return invalid("Refinement step must take a state and command and return a point with next and output",declaration.step);
+  const successor = step.resultShape?.sort === "Set" ? step.resultShape.element : step.resultShape;
+  const next = successor?.fields?.find(({name})=>name === "next")?.shape;
+  if (step.parameters.length !== 2 || !next || !successor?.fields?.some(({name})=>name === "output")) {
+    return invalid("Refinement step must take a state and command and return a successor or set of successors with next and output",declaration.step);
   }
   if (gluing.parameters.length !== 2 || !gluing.truthDomain) {
     return invalid("Refinement gluing must be a two-argument truth predicate",declaration.gluing);

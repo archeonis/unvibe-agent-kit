@@ -3,12 +3,12 @@ import { globSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { loadModel, parseSpecification } from "@archeonis/unvibe-language";
-import { resolveSubjectExport, type PlannedObligation } from "./binding-plan.ts";
+import { resolveSubjectExport, type BindingPlanOptions, type PlannedObligation } from "./binding-plan.ts";
 import { isUnavailablePath, FileUnavailable } from "./file-availability.ts";
 import { readConcreteManifest } from "./concrete-manifest.ts";
 import { concreteTraceVerifier } from "./concrete-traces.ts";
 
-export async function buildConcreteObligations(root: string): Promise<readonly PlannedObligation[]> {
+export async function buildConcreteObligations(root: string, options: BindingPlanOptions): Promise<readonly PlannedObligation[]> {
   const obligations: PlannedObligation[] = [];
   const seen = new Set<string>();
   for (const entry of globSync("spec/**/*.uv",{cwd:root}).sort()) {
@@ -28,12 +28,16 @@ export async function buildConcreteObligations(root: string): Promise<readonly P
       });
       const subject = {kind:"executable" as const,path:selected.file,requested:manifest.artifactRequested,
         export:manifest.data.sut.symbol,files:selected.files,lookups:selected.lookups,substitutedExport:selected.substitutedExport};
-      const verifier = concreteTraceVerifier(loaded.model,refinement,manifest.data);
+      const authority = options.traceCoverage;
+      const sourceDigests = authority && Object.fromEntries(await Promise.all(selected.files.map(async (source) =>
+        [source,createHash("sha256").update(await readFile(resolve(root,source))).digest("hex")])));
+      const { selection, verifier } = concreteTraceVerifier(loaded.model,refinement,manifest.data,options.traceSampling,
+        authority && sourceDigests ? {authority,sourceDigests} : undefined);
       const bindingDigest = file.sourceDigest ?? createHash("sha256").update(await readFile(resolve(root,file.path))).digest("hex");
       obligations.push({id:identity,file:file.path,key,kind:"implementation",bindingDigest,subject,trackObservedSources:true,
         bindingLookups:[[manifest.requested,manifest.file]],bindingInputs:[[manifest.file,manifest.digest]],
         claim:{model:loaded.model,entry,declarationId:refinement.id},
-        verifiers:[{id:JSON.stringify([file.path,key,refinement.id,"mbt"]),key:"mbt",required:true,verifier}]});
+        verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
     }
   }
   return obligations;

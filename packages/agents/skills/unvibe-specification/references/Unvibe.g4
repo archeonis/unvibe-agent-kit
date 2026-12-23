@@ -2,13 +2,19 @@ grammar Unvibe;
 
 // Unvibe candidate: one semantic declaration category.
 // All expressions denote descriptors; formation checks point, domain,
-// universe and truth-domain requirements. No term/predicate/refinement rule.
+// universe and truth-domain requirements. Refinement declarations bind checked descriptors.
 program : topLevel* EOF ;
 topLevel : importDecl | metadata? moduleDecl ;
 metadata : 'describe' STRING ;
 importDecl : 'import' (STRING | wildcard) ;
 moduleDecl : 'module' IDENT moduleMember* 'end' 'module' ;
-moduleMember : metadata? typeDecl | requiresBlock | providesBlock ;
+moduleMember : metadata? typeDecl | metadata? refinementDecl | requiresBlock | providesBlock ;
+// Contextual clause names are checked by the AST projection so existing
+// descriptor names and record labels keep their meaning.
+refinementDecl : IDENT IDENT refinementAbstract refinementConcrete refinementGluing 'end' IDENT ;
+refinementAbstract : IDENT IDENT qualifiedSymbol IDENT qualifiedSymbol 'end' IDENT ;
+refinementConcrete : IDENT STRING ;
+refinementGluing : IDENT qualifiedSymbol ;
 requiresBlock : 'requires' (qualifiedSymbol | wildcard)+ 'end' 'requires' ;
 providesBlock : 'provides' IDENT+ 'end' 'provides' ;
 qualifiedSymbol : IDENT '.' IDENT ;
