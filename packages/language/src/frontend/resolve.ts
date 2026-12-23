@@ -176,6 +176,7 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
       if (names.has(refinement.id)) throw new SpecificationError(`Duplicate declaration ${refinement.id}`,refinement.name.span);
       names.add(refinement.id);
       const roles = refinement.mode === "traces" ? [refinement.initial,refinement.step,refinement.gluing]
+        : refinement.mode === "leadsTo" ? [refinement.claim,refinement.trigger,refinement.response]
         : refinement.mode === "behavior" ? [refinement.claim,refinement.gluing] : [refinement.claim];
       for (const {segments,span} of roles) {
         const target = member(segments,span);

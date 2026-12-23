@@ -290,7 +290,8 @@
       "role": "support",
       "category": "value",
       "basis": "selected-specification",
-      "check": "collection-contracts"
+      "check": "collection-contracts",
+      "directScope": "two exact finite instances and an indeterminate control"
     },
     "Indices": {
       "role": "model",
@@ -394,7 +395,8 @@
       "role": "claim",
       "category": "model",
       "basis": "selected-specification",
-      "check": "relation-contracts"
+      "check": "relation-contracts",
+      "directScope": "two exact finite instances and an indeterminate control"
     },
     "FunctionOn": {
       "role": "support",
@@ -536,7 +538,8 @@
       "role": "claim",
       "category": "model",
       "basis": "selected-specification",
-      "check": "refinement-contracts"
+      "check": "refinement-contracts",
+      "directScope": "two exact finite instances and an indeterminate control"
     },
     "CoversActual": {
       "role": "claim",
@@ -598,7 +601,8 @@
       "role": "support",
       "category": "model",
       "basis": "selected-specification",
-      "check": "graph-contracts"
+      "check": "graph-contracts",
+      "directScope": "two exact finite instances and an indeterminate control"
     },
     "Induced": {
       "role": "model",
@@ -1122,7 +1126,8 @@
       "role": "claim",
       "category": "value",
       "basis": "selected-specification",
-      "check": "string-contracts"
+      "check": "string-contracts",
+      "directScope": "two exact finite instances and an indeterminate control"
     },
     "NonEmpty": {
       "role": "support",

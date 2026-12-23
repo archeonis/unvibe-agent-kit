@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { constructionResult, translateConstruction } from "./construction.mjs";
+import { simulationResult, translateSimulation } from "./simulation.mjs";
 import { translate, Unsupported } from "./translate.mjs";
 
 const exec = promisify(execFile);
@@ -26,8 +28,35 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
     engine: { name: "Alloy", version: version + "+sha256." + sha256 },
     async run({ kind, capability, request, host, signal }) {
       if (kind !== "model-check" || capability !== "alloy") throw new TypeError("Expected the Alloy model-check capability");
+      if (request.claim.kind !== "simulation" && (request.witness !== undefined || request.replay !== undefined)) {
+        return response({status:"unsupported",reason:"Saved witnesses currently apply to Alloy simulation queries"});
+      }
       let translated;
-      try { translated = translate(request, host); }
+      let simulation;
+      if (request.claim.kind === "simulation") {
+        if (request.scope.kind !== "finite" || request.scope.bounds?.length) {
+          return response({status:"unsupported",reason:"Simulation requires a finite carrier"});
+        }
+        if (request.replay && request.replay.kind !== "relation") {
+          return response({status:"invalid",reason:"Expected a simulation relation for replay"});
+        }
+        const projection = host.readSimulation(request.claim.declaration, request.witness ?? request.replay?.pairs);
+        if (projection.status !== "available") return response(projection);
+        simulation = projection.value;
+      }
+      let construction;
+      if (request.claim.kind === "constructive") {
+        if (request.scope.kind !== "finite" || request.scope.bounds?.length) {
+          return response({status:"unsupported",reason:"Construction requires an explicit finite argument carrier"});
+        }
+        const projection = host.readConstruction(request.claim.declaration,request.claim.cases.values);
+        if (projection.status !== "available") return response(projection);
+        construction = projection.value;
+      }
+      try {
+        translated = simulation ? {source:translateSimulation(simulation)}
+          : construction ? translateConstruction(construction) : translate(request,host);
+      }
       catch (error) {
         if (error instanceof Unsupported) return response({ status: "unsupported", reason: error.message });
         throw error;
@@ -53,6 +82,11 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
           throw new TypeError("Alloy produced an unrecognized solver receipt");
         }
         const inhabitation = request.claim.kind === "inhabitation";
+        if (simulation || construction) {
+          const instances = command.solution?.length
+            ? JSON.parse(await readFile(join(output, "Search-solution-0.json"), "utf8")).instances : undefined;
+          return response(simulation ? simulationResult(simulation,instances,host) : constructionResult(construction,instances));
+        }
         if (!command.solution?.length) {
           const evidence = "Alloy found no instance in the selected finite scope";
           return response(inhabitation ? { status: "refuted", counterexample: { kind: "absence", evidence } }

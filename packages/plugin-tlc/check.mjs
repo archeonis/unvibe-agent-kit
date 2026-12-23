@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { checkSafetyWitness, InvalidWitness, readReachableDump, readWitness, recheckTrace } from "./witness.mjs";
 import { evidence, translate, Unavailable, Unsupported } from "./translate.mjs";
 
 const exec = promisify(execFile);
@@ -42,17 +43,36 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
         if (!info?.isFile() || info.size > 128 * 1024 * 1024) return unavailable("The configured TLC JAR is unavailable or too large");
         const bytes = await readFile(artifact);
         if (createHash("sha256").update(bytes).digest("hex") !== sha256) return unavailable("The TLC JAR does not match the configured SHA-256");
+        const {graph,accepted,conditions,charge,safety} = translated;
+        const proof = request.replay ?? (request.witness === undefined ? undefined : readWitness(graph,request.witness,host));
+        if (proof) {
+          if (proof.kind === "trace") {
+            return response({status:"refuted",counterexample:recheckTrace(graph,request.scope,request.claim,proof,accepted,conditions,charge)});
+          }
+          if (!safety || proof.kind !== "closed" && proof.kind !== "reachable") {
+            return response({status:"invalid",reason:"The supplied witness does not apply to this model check"});
+          }
+          return response({status:"verified",witness:checkSafetyWitness(graph,request.scope,proof,accepted,charge)});
+        }
         await writeFile(join(root, "engine.jar"), bytes);
         await writeFile(join(root, "UnvibeModel.tla"), translated.module);
         await writeFile(join(root, "UnvibeModel.cfg"), translated.config);
         const result = await exec(java, ["-Xmx512m", "-XX:+UseParallelGC", "-cp", "engine.jar", "tlc2.TLC",
-          "-workers", "1", "-noGenerateSpecTE", "UnvibeModel"], {
+          "-workers", "1", "-noGenerateSpecTE", ...(safety ? ["-dump", "reachable"] : []), "UnvibeModel"], {
           cwd: root, timeout: timeoutMs, signal, maxBuffer: 2 * 1024 * 1024,
         }).then(({ stdout }) => ({ status: 0, stdout }), (error) => {
           if (typeof error.code === "number") return { status: error.code, stdout: error.stdout, stderr: error.stderr };
           throw error;
         });
         if (result.status === 0 && /^Model checking completed\. No error has been found\./m.test(result.stdout)) {
+          if (safety) {
+            const dump = await readFile(join(root,"reachable.dump"),"utf8");
+            const origins = new Map(graph.transitions.map(({id,from}) => [id,from]));
+            const states = readReachableDump(dump).map(({state,depth,edge}) =>
+              ({state,depth,...(depth === 0 ? {} : {parent:origins.get(edge)})}));
+            const witness = checkSafetyWitness(graph,request.scope,{kind:"reachable",states},accepted,charge);
+            return response({status:"verified",witness});
+          }
           return response({ status: "verified", evidence: "TLC completed the selected state-space check" });
         }
         const violated = translated.temporal ? /^Error: Temporal property Claim was violated\./m : /^Error: Invariant Claim is violated(?:\.| by the initial state)/m;
@@ -62,6 +82,10 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
         const summary = String(result.stderr?.trim() || result.stdout).trim().split("\n").filter((line) => /error|exception/iu.test(line)).join(" ");
         return response({ status: "execution-fault", reason: "TLC did not complete the selected check: " + (summary.slice(0, 1200) || result.status) });
       } catch (error) {
+        if (error instanceof InvalidWitness && (request.witness !== undefined || request.replay !== undefined)) {
+          return response({status:"invalid",reason:error.message});
+        }
+        if (error instanceof Unavailable) return unavailable(error.message);
         if (signal?.aborted || error.killed || error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
           return unavailable("TLC exceeded its execution limit or was cancelled");
         }

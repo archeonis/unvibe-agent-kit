@@ -13,7 +13,7 @@ moduleMember : metadata? typeDecl | metadata? refinementDecl | requiresBlock | p
 // descriptor names and record labels keep their meaning.
 refinementDecl : IDENT IDENT (refinementAbstract refinementConcrete refinementGluing | refinementClaim (refinementConcrete refinementGluing?)?) 'end' IDENT ;
 refinementAbstract : IDENT IDENT qualifiedSymbol IDENT qualifiedSymbol 'end' IDENT ;
-refinementClaim : IDENT IDENT qualifiedSymbol 'end' IDENT ;
+refinementClaim : IDENT IDENT qualifiedSymbol (qualifiedSymbol qualifiedSymbol)? 'end' IDENT ;
 refinementConcrete : IDENT STRING ;
 refinementGluing : IDENT qualifiedSymbol ;
 requiresBlock : 'requires' (qualifiedSymbol | wildcard)+ 'end' 'requires' ;

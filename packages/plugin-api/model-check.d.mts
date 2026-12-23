@@ -1,4 +1,4 @@
-import type { EncodedObservationValue, ObservationHost } from "./index.mjs";
+import type { EncodedObservationValue, ObservationHost, ObservationValue } from "./index.mjs";
 
 type Position = Readonly<{ offset: number; line: number; column: number }>;
 type Span = Readonly<{ file: string; start: Position; end: Position }>;
@@ -66,21 +66,27 @@ export type ModelCheckScope = Readonly<{
 } & ({ kind: "finite" } | { kind: "depth"; maxSteps: number })>;
 
 export type ModelSystem =
-  | Readonly<{ kind: "behavior"; declaration: DeclarationId }>
+  | Readonly<{ kind: "behavior" | "simulation-concrete"; declaration: DeclarationId }>
   /** The initial and terminal predicates take a state. The next predicate takes two states. */
   | Readonly<{ kind: "symbolic"; state: DeclarationId; initial: DeclarationId; next: DeclarationId; terminal?: DeclarationId }>;
 export type ModelProperty =
   | Readonly<{ kind: "invariant"; predicate: DeclarationId }>
   /** Every reachable nonterminal state has at least one outgoing model transition. */
-  | Readonly<{ kind: "deadlock-free" }>
+  | Readonly<{ kind: "deadlock-free" | "no-silent-divergence" | "no-preterminal-cycles" }>
   /** Whenever trigger holds, response holds at that or a later state on each admitted execution. */
   | Readonly<{ kind: "leads-to"; trigger: DeclarationId; response: DeclarationId }>;
 export type ModelFairness = Readonly<{ kind: "weak" | "strong"; action: DeclarationId }>;
 
 export type ModelCheckQuery = Readonly<{
   scope: ModelCheckScope;
+  /** Optional candidate supplied for backend validation. */
+  witness?: EncodedObservationValue;
+  replay?: ModelWitness;
   claim: Readonly<{ kind: "truth" | "inhabitation"; declaration: DeclarationId; arguments?: readonly EncodedObservationValue[] }>
-    | Readonly<{ kind: "simulation"; declaration: DeclarationId; requireProgress?: boolean }>
+    | Readonly<{ kind:"constructive"; declaration:DeclarationId;
+        cases:Readonly<{values:readonly EncodedObservationValue[]; provenance:string}> }>
+    /** Relation existence. Check progress independently on the concrete graph. */
+    | Readonly<{ kind: "simulation"; declaration: DeclarationId }>
     | Readonly<{ kind: "behavior"; system: ModelSystem; property: ModelProperty;
         /** Each action is a two-state predicate on a transition of the system. */
         fairness?: readonly ModelFairness[];
@@ -111,18 +117,34 @@ export type ModelEvaluation<T> =
   | Readonly<{ status: "available"; value: T }>
   | Readonly<{ status: "inconclusive" | "invalid"; reason: string }>;
 
+export type ModelSimulation = Readonly<{
+  concrete: readonly EncodedObservationValue[];
+  abstract: readonly EncodedObservationValue[];
+  pairs: readonly Readonly<{concrete:number; abstract:number; admitted:boolean; matches:readonly (readonly number[])[]}>[];
+  coverage: readonly (readonly number[])[];
+  proposed?: readonly number[];
+}>;
+
 export interface ModelCheckHost extends ObservationHost {
-  readonly readBehavior: (declaration: DeclarationId) => ModelEvaluation<ModelTransitionGraph>;
+  readonly readBehavior: (declaration: DeclarationId, side?: "simulation-concrete") => ModelEvaluation<ModelTransitionGraph>;
+  readonly readConstruction: (declaration:DeclarationId,
+    cases:readonly EncodedObservationValue[]) => ModelEvaluation<readonly ConstructionCase[]>;
+  readonly readSet: (value: ObservationValue) => readonly ObservationValue[] | undefined;
+  readonly readSimulation: (declaration: DeclarationId, witness?: EncodedObservationValue) => ModelEvaluation<ModelSimulation>;
   readonly evaluateTruth: (declaration: DeclarationId, args: readonly EncodedObservationValue[]) => ModelEvaluation<boolean>;
 }
 
+export type ConstructionCase = Readonly<{args:readonly EncodedObservationValue[]; outcome?:EncodedObservationValue; failure?:"undefined-result" | "inadmissible-result"}>;
+
 export type ModelWitness =
+  | Readonly<{ kind:"reachable"; states:readonly Readonly<{ state:number; depth:number; parent?:number }>[] }>
+  | Readonly<{ kind:"closed"; states:readonly number[] }>
   | Readonly<{ kind: "assignment"; values: Readonly<Record<string, EncodedObservationValue>> }>
   | Readonly<{ kind: "relation"; pairs: EncodedObservationValue }>
   | Readonly<{ kind: "trace"; states: readonly EncodedObservationValue[];
-      /** Edge IDs for a projected graph. For a lasso, the last edge leads back to loopStart. */
-      transitions?: readonly number[]; loopStart?: number }>;
-/** A refuted inhabitation claim can carry scoped absence evidence when there is no value to return. */
+      /** Projected edge IDs. Null denotes a stutter. A lasso closes at loopStart. */
+      transitions?: readonly (number | null)[]; loopStart?: number }>;
+/** Refuted inhabitation and relation existence can report scoped absence. */
 export type ModelCounterexample = ModelWitness | Readonly<{ kind: "absence"; evidence?: string }>;
 export type ModelCheckResult = Readonly<{ diagnostic?: string } & (
   | { status: "verified"; witness?: ModelWitness; evidence?: string }

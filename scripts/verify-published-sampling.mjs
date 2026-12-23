@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runFiniteCounter, runFiniteHandshake, runFiniteSimulation } from "./finite-model-scenario.mjs";
+import { fileURLToPath } from "node:url";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
 import { runConcreteCounterScenario, verifyTrustedCounter } from "./concrete-counter-scenario.mjs";
 import { runCommunicationScenario } from "./communication-scenario.mjs";
@@ -64,16 +64,27 @@ try {
   runConcreteCounterScenario({root:machine,behavior:"machine",verify:verifyFrom(machine)});
   const handshake = join(consumer, "handshake");
   runCommunicationScenario(handshake, (cwd)=>verifyFrom(cwd)(), join(stdlib,"../examples/handshake.uv"));
-  const verifyFinite = (cwd, ...args) => verifyFrom(cwd)(...args);
-  runFiniteCounter(join(consumer, "finite-counter"), verifyFinite);
-  runFiniteHandshake(join(consumer, "finite-handshake"), verifyFinite, join(stdlib, "../examples/handshake.uv"));
-  runFiniteSimulation(join(consumer, "finite-simulation"), verifyFinite);
+  if (env.UNVIBE_ALLOY_JAR && env.UNVIBE_TLC_JAR) {
+    const backends = ["plugin-alloy","plugin-tlc"].map(workspaceManifest);
+    install(...backends.map(({name,version})=>`${name}@${version}`));
+    for (const {name,version} of backends) {
+      const entry = lock()[`node_modules/${name}`];
+      assert.equal(entry.version,version);
+      assert.equal(new URL(entry.resolved).origin,"https://npm.pkg.github.com");
+      assert.ok(entry.integrity);
+    }
+    const engines = spawnSync(process.execPath,["--test",fileURLToPath(new URL("model-check-engines.test.mjs",import.meta.url))],{
+      cwd:consumer,encoding:"utf8",env:{...env,UNVIBE_MODEL_PLUGIN_CONSUMER:consumer},timeout:720_000,
+    });
+    assert.ifError(engines.error);
+    assert.equal(engines.status,0,engines.stdout+engines.stderr);
+    console.log("Published model plugins passed counter, handshake, simulation and replay checks.");
+  }
   const operation = join(consumer, "operation");
   await runConcreteOperationScenario({root:operation,verify:verifyFrom(operation)});
   console.log("Published PBT and MBT passed the coverage, replay, spec-change and lock-freshness checks.");
   console.log("Published concrete manifests passed the counter and operation scenarios, including independent trace coverage.");
   console.log("Published ValidMachine counter replays and the bundled handshake passed.");
-  console.log("Published finite counter, handshake and simulation passed, including saved witness and counterexample rechecks.");
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

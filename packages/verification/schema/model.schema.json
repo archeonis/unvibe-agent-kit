@@ -27,7 +27,14 @@
     "invariant": {"$ref": "#/$defs/name"},
     "witness": {"$ref": "#/$defs/name"},
     "replay": {"type": "string", "minLength": 1},
-    "requireProgress": {"type": "boolean"}
+    "requireProgress": {"type": "boolean"},
+    "argumentCases": {"type":"object","additionalProperties":false,"required":["declaration","provenance"],
+      "properties":{"declaration":{"$ref":"#/$defs/name"},"provenance":{"type":"string","pattern":"\\S"}}},
+    "fairness": {"type":"array","items":{
+      "type":"object","additionalProperties":false,"required":["kind","action"],
+      "properties":{"kind":{"enum":["weak","strong"]},"action":{"$ref":"#/$defs/name"}}
+    }},
+    "stuttering": {"enum":["terminal","all"]}
   },
   "not": {"required": ["witness", "replay"]},
   "$defs": {"name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"}}

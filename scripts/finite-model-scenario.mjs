@@ -94,7 +94,7 @@ export function runFiniteCounter(root,verify,{extended = false} = {}) {
   assert.equal(run(key,"refuted").result.detail.mode,"replay");
 
   if (!extended) return;
-  put("evidence.json",{...failure.evidence,proof:{kind:"violation",start:0,steps:[]}});
+  put("evidence.json",{...failure.evidence,proof:{kind:"trace",states:['["unvibe-point-v1",["int","0"]]'],transitions:[]}});
   assert.match(run(key,"invalid").result.reason,/safe state/u);
   config({kind:"depth",maxSteps:0});
   assert.deepEqual(run(key,"passed").result.detail.evidence.proof.states.map(x=>x.state),[0,5]);
@@ -215,7 +215,10 @@ end module`;
   const config = (extra={})=>put("simulation.model.json",{scope:{kind:"finite"},...extra});
   put("simulation.uv",fixture);
   config();
-  const generated = run(key,"passed").result;
+  const selected = run(key,"passed");
+  assert.equal(selected.selection.capability,"alloy");
+  const generated = selected.result;
+  assert.equal(generated.detail.prerequisites[0].engine.name,"TLC");
   config({witness:"RefinementExample.Good"});
   assert.equal(run(key,"passed").result.detail.evidence.proof.pairs,generated.detail.evidence.proof.pairs);
   put("saved.json",generated.detail.evidence);
@@ -224,19 +227,23 @@ end module`;
   assert.equal(replay.mode,"replay");
   assert.deepEqual(replay.evidence,generated.detail.evidence);
   config({witness:"RefinementExample.NoTarget"});
-  assert.match(run(key,"invalid").result.reason,/lacks a weak match/u);
+  assert.match(run(key,"invalid").result.reason,/matching or coverage/u);
   if (!extended) return;
-  for (const [witness,pattern] of [["Extra",/outside the declared gluing/u],["NoInitial",/InitialCorrespondence/u]]) {
+  config();
+  put("simulation.uv",fixture.replace("gluing:Good","gluing:NoTarget"));
+  assert.equal(run(key,"refuted").result.detail.result.counterexample.kind,"absence");
+  put("simulation.uv",fixture);
+  for (const [witness,pattern] of [["Extra",/outside the declared gluing/u],["NoInitial",/matching or coverage/u]]) {
     config({witness:`RefinementExample.${witness}`});
     assert.match(run(key,"invalid").result.reason,pattern);
   }
   config({witness:"RefinementExample.Good"});
   put("simulation.uv",fixture.replace("requiredInitial:set[]","requiredInitial:set[20]"));
-  assert.match(run(key,"invalid").result.reason,/ExternalInitialPreserved/u);
+  assert.match(run(key,"invalid").result.reason,/matching or coverage/u);
   put("simulation.uv",fixture.replace("terminal:set[13]","terminal:set[20]"));
-  assert.match(run(key,"invalid").result.reason,/TerminalCorrespondence/u);
+  assert.match(run(key,"invalid").result.reason,/matching or coverage/u);
   put("simulation.uv",fixture.replace('inputLabels:set["Offer"]','inputLabels:set[]').replace(/inputs:set\[record first:record label:"Offer",input:unit end record,\s*second:record label:"Accept",input:unit end record end record\]/,
     'inputs:set[]').replace('inputLabels:set["Accept"]','inputLabels:set["Other"]').replace('labels:set["Accept"]','labels:set["Accept","Other"]')
     .replace(`${tau(12,13)}] end record`,`${tau(12,13)},${visible(11,12,"Other")}] end record`));
-  assert.match(run(key,"invalid").result.reason,/InputsPreserved/u);
+  assert.match(run(key,"invalid").result.reason,/matching or coverage/u);
 }

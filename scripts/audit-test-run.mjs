@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { stripVTControlCharacters } from "node:util";
 
 const path = process.argv[2];
-assert.ok(path && !process.argv[3], "Expected one workspace test log path");
+const reportJson = process.argv[3];
+assert.ok(path && (reportJson === undefined || reportJson === "--stdlib-json") && !process.argv[4], "Expected a workspace test log path and optional --stdlib-json");
 const log = stripVTControlCharacters(await readFile(path, "utf8"));
 const results = [...log.matchAll(/^ℹ (tests|pass|fail|skipped|todo|cancelled) (\d+)\s*$/gm)];
 const summaries = [];
@@ -22,4 +23,5 @@ for (const summary of summaries) {
 assert.match(log, /^Acceptance inventory passed:/m, "Missing semantic acceptance inventory");
 console.log(`No-skip gate passed: ${summaries.reduce((n, summary) => n + summary.get("tests"), 0)} tests across ${summaries.length} suites.`);
 const { auditStdlibVerification } = await import("./audit-stdlib-verification.mjs");
-await auditStdlibVerification(log);
+const report = await auditStdlibVerification(log);
+if (reportJson) console.log(JSON.stringify(report,null,2));

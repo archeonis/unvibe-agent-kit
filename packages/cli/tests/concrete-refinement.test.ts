@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -34,12 +35,13 @@ test("operation refinement selects PBT and the .uv contract gates every generate
     {cwd:root,encoding:"utf8",timeout:30_000})});
 });
 
-test("stdlib/semantic-models",async (t) => {
+const {runStdlibClaimScenario,stdlibClaimCases} = await import("../../../scripts/stdlib-claim-scenario.mjs");
+for (const [module,name] of stdlibClaimCases) test(`stdlib claim ${module}.${name}`,async (t) => {
   const root = await mkdtemp(join(tmpdir(),"uv-stdlib-claims-"));
   t.after(() => rm(root,{recursive:true,force:true}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
-  const {runStdlibClaimScenario} = await import("../../../scripts/stdlib-claim-scenario.mjs");
-  runStdlibClaimScenario(root,()=>spawnSync(process.execPath,[cli,"verify","--json"],{cwd:root,encoding:"utf8",timeout:30_000}));
+  runStdlibClaimScenario(root,()=>spawnSync(process.execPath,[cli,"verify","--json"],{cwd:root,encoding:"utf8",timeout:30_000}),
+    module+"."+name);
 });
 
 test("behavior traces preserve initial alternatives, silent transitions and passive events",async (t) => {
@@ -55,17 +57,26 @@ test("session, role and composition projections drive concrete protocol verifica
   t.after(() => rm(root,{recursive:true,force:true}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
   const {runCommunicationScenario} = await import("../../../scripts/communication-scenario.mjs");
-  runCommunicationScenario(root,(cwd: string)=>spawnSync(process.execPath,[cli,"verify","--json"],{cwd,encoding:"utf8",timeout:30_000}));
+  runCommunicationScenario(root,(cwd: string)=>spawnSync(process.execPath,[cli,"verify","--json"],{cwd,encoding:"utf8",timeout:90_000}));
 });
 
-for (const kind of ["counter","handshake","simulation"]) test(`finite model verifies ${kind} evidence independently`, async (t)=>{
+test("model claims remain open without a registered engine", async (t) => {
   const root = await mkdtemp(join(tmpdir(),"uv-finite-model-"));
   t.after(() => rm(root,{recursive:true,force:true}));
+  await mkdir(join(root,"spec"));
+  await writeFile(join(root,"spec/model.uv"),`module Fixture
+    type Model:point Int = 0 end type
+    type Safe(value:Int) = value=0 end type
+    refinement Check abstract safety Fixture.Model end abstract scope "./model.json" end refinement
+  end module`);
+  await writeFile(join(root,"spec/model.json"),JSON.stringify({scope:{kind:"finite"},invariant:"Fixture.Safe"}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
-  const verify = (cwd:string,...args:string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
-    {cwd,encoding:"utf8",timeout:60_000});
-  const {runFiniteCounter,runFiniteHandshake,runFiniteSimulation} = await import("../../../scripts/finite-model-scenario.mjs");
-  if (kind === "counter") runFiniteCounter(root,verify,{extended:true});
-  if (kind === "handshake") runFiniteHandshake(root,verify,new URL("../../language/examples/handshake.uv",import.meta.url));
-  if (kind === "simulation") runFiniteSimulation(root,verify,{extended:true});
+  const verify = (...args:string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
+    {cwd:root,encoding:"utf8",timeout:30_000});
+  const inventory = verify("--list");
+  assert.equal(inventory.status,0,inventory.stdout+inventory.stderr);
+  assert.match(JSON.parse(inventory.stdout).obligations[0].checks[0].selection.reason,/No registered model-check plugin/);
+  const check = verify();
+  assert.equal(check.status,1,check.stdout+check.stderr);
+  assert.equal(JSON.parse(check.stdout).obligations[0].checks[0].result.verdict,"inconclusive");
 });

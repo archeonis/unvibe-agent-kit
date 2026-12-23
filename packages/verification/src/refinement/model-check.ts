@@ -1,8 +1,9 @@
-import { compileDeclaration, decodePoint, encodePoint, setPoint,
+import { pointKey, recordPoint, compileDeclaration, decodePoint, encodePoint, setPoint,
   type EvaluationScope, type ResolvedModel } from "@archeonis/unvibe-language";
-import { type ModelCheckHost, type ModelCheckQuery, type ModelCheckRequest, type ModelCheckResult,
+import { type ConstructionCase, type ModelCheckHost, type ModelCheckQuery, type ModelCheckRequest, type ModelCheckResult,
   type ModelWitness, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
-import { ModelGraphBudgetError } from "../model/lts.ts";
+import { projectSimulation, contracted, fields, items, ModelUnavailable } from "../model/simulation-projection.ts";
+import { graph as projectGraph, ModelGraphBudgetError } from "../model/lts.ts";
 import { loadConcreteModel } from "./concrete-model.ts";
 import { resolveBehavior } from "./concrete-behavior.ts";
 import { observationHost } from "./observation-host.ts";
@@ -52,6 +53,9 @@ export async function runModelCheck(
   if (request.scope.kind === "depth" && (!Number.isSafeInteger(request.scope.maxSteps) || request.scope.maxSteps < 0)) {
     return invalid("Expected a nonnegative model trace depth");
   }
+  if (request.witness !== undefined && request.replay !== undefined) {
+    return invalid("Specify either an authored witness or saved model evidence");
+  }
   const bounded = new Set<string>();
   const decimal = /^(0|-?[1-9][0-9]*)$/u;
   for (const { binding, minimum, maximum } of request.scope.bounds ?? []) {
@@ -65,7 +69,7 @@ export async function runModelCheck(
   if (selected.kind !== "behavior") required.push(selected.declaration);
   else {
     const { system, property } = selected;
-    if (system.kind === "behavior") required.push(system.declaration);
+    if (system.kind !== "symbolic") required.push(system.declaration);
     else {
       required.push(system.state, system.initial, system.next);
       if (system.terminal !== undefined) required.push(system.terminal);
@@ -85,18 +89,24 @@ export async function runModelCheck(
       scope = { carrier: setPoint(carrier.values.map(decode)), provenance: carrier.provenance, completeness: "complete" };
     }
     if (selected.kind === "truth" || selected.kind === "inhabitation") selected.arguments?.forEach(decode);
+    if (request.witness !== undefined) decode(request.witness);
+    if (selected.kind === "constructive") {
+      if (!selected.cases.provenance.trim()) return invalid("An argument carrier requires provenance");
+      selected.cases.values.forEach(decode);
+    }
   } catch {
-    return invalid("Invalid encoded value in the selected model scope or arguments");
+    return invalid("Invalid encoded value in the selected model scope, arguments or witness");
   }
 
   const host: ModelCheckHost = Object.freeze<ModelCheckHost>({
     ...observationHost(model),
-    readBehavior(id) {
+    readBehavior(id, side) {
       const formed = compileDeclaration(specification, id, undefined, scope);
       if (formed.kind !== "formed") return { status: "inconclusive", reason: formed.reason };
       try {
-        const graph = resolveBehavior(model, formed, scope);
-        if (graph.kind === "open") return { status: "inconclusive", reason: graph.reason };
+        const graph = side === "simulation-concrete"
+          ? projectGraph(fields(contracted(formed)).concrete) : resolveBehavior(model, formed, scope);
+        if ("reason" in graph) return { status: "inconclusive", reason: graph.reason };
         let nextId = 0;
         return { status: "available", value: freezeSnapshot({
           states: graph.nodes.map(encodePoint),
@@ -114,6 +124,61 @@ export async function runModelCheck(
           reason: error instanceof Error ? error.message : String(error) };
       }
     },
+    readConstruction(id, cases) {
+      const formed = compileDeclaration(specification,id,undefined,scope);
+      const target = declarations.find(({id:declaration})=>declaration === id);
+      if (formed.kind !== "formed") return {status:"inconclusive",reason:formed.reason};
+      if (!target || formed.annotationKind !== "point") return {status:"invalid",reason:"Expected a point contract"};
+      if (cases.length > (request.scope.workLimit ?? 1024) || cases.length > 1024) {
+        return {status:"inconclusive",reason:"Argument carrier exceeds the construction projection limit"};
+      }
+      const names = target.parameters.map(({name})=>name.name);
+      const results: ConstructionCase[] = [];
+      for (const wire of cases) {
+        let args;
+        try {
+          const values = fields(decode(wire));
+          if (Object.keys(values).length !== names.length || names.some(name=>!Object.hasOwn(values,name))) {
+            return {status:"invalid",reason:"Argument carrier records must name every parameter exactly once"};
+          }
+          args = names.map(name=>values[name]);
+        } catch { return {status:"invalid",reason:"Argument carrier values must be records"}; }
+        const admission = formed.admits(args);
+        if (admission.kind !== "admission") return {status:"inconclusive",reason:admission.reason};
+        if (!admission.admitted) continue;
+        const outcome = formed.verifyAnnotation(args);
+        const encoded = args.map(encodePoint);
+        if (outcome.kind === "evaluation-error" || outcome.kind === "undefined") results.push({args:encoded,failure:"undefined-result"});
+        else if (outcome.kind !== "contract") return {status:"inconclusive",reason:outcome.reason};
+        else if (outcome.observation === undefined) results.push({args:encoded,failure:"undefined-result"});
+        else results.push({args:encoded,...(outcome.satisfied ? {} : {failure:"inadmissible-result" as const,outcome:encodePoint(outcome.observation)})});
+      }
+      return {status:"available",value:freezeSnapshot(results)};
+    },
+    readSimulation(id, witness) {
+      const formed = compileDeclaration(specification, id, undefined, scope);
+      if (formed.kind !== "formed") return { status:"inconclusive",reason:formed.reason };
+      let work = 0;
+      const charge = () => {
+        if (++work > (request.scope.workLimit ?? 500_000)) throw new ModelUnavailable("Simulation projection exceeded its work limit");
+      };
+      try {
+        const {concrete,abstract,pairs,coverage} = projectSimulation(model,formed,scope,charge);
+        const indices = new Map(pairs.map(({concrete:c,abstract:a},index) =>
+          [pointKey(recordPoint({first:concrete.nodes[c],second:abstract.nodes[a]})),index]));
+        const proposed = witness === undefined ? undefined : items(decode(witness)).map(value => {
+          const index = indices.get(pointKey(value));
+          if (index === undefined) throw new TypeError("Simulation pair is outside the declared gluing or reachable states");
+          return index;
+        });
+        return { status:"available",value:freezeSnapshot({
+          concrete:concrete.nodes.map(encodePoint),abstract:abstract.nodes.map(encodePoint),pairs,coverage,proposed,
+        }) };
+      } catch (error) {
+        return { status:error instanceof ModelUnavailable || error instanceof ModelGraphBudgetError ? "inconclusive" : "invalid",
+          reason:error instanceof Error ? error.message : String(error) };
+      }
+    },
     evaluateTruth(id, args) {
       const formed = compileDeclaration(specification, id, undefined, scope);
       if (formed.kind !== "formed") return { status: "inconclusive", reason: formed.reason };
@@ -124,6 +189,13 @@ export async function runModelCheck(
   });
 
   function validateWitness(evidence: ModelWitness) {
+    if (evidence.kind === "closed" || evidence.kind === "reachable") {
+      const natural = (id: number) => Number.isSafeInteger(id) && id >= 0;
+      if (!Array.isArray(evidence.states) || (evidence.kind === "closed" ? !evidence.states.every(natural)
+        : !evidence.states.every(({state,depth,parent}) => natural(state) && natural(depth) &&
+          (parent === undefined || natural(parent))))) throw new TypeError("Invalid reachable-state evidence");
+      return;
+    }
     if (evidence.kind === "assignment") {
       Object.values(evidence.values).forEach(decode);
       return;
@@ -136,7 +208,7 @@ export async function runModelCheck(
         (evidence.loopStart !== undefined && (!Number.isSafeInteger(evidence.loopStart) ||
           evidence.loopStart < 0 || evidence.loopStart >= evidence.states.length)) ||
         (evidence.transitions !== undefined && (evidence.transitions.length !== evidence.states.length - Number(evidence.loopStart === undefined) ||
-          evidence.transitions.some((id) => !Number.isSafeInteger(id) || id < 0)))) {
+          evidence.transitions.some((id) => id !== null && (!Number.isSafeInteger(id) || id < 0))))) {
       throw new TypeError("Invalid model trace evidence");
     }
     evidence.states.forEach(decode);
@@ -150,7 +222,7 @@ export async function runModelCheck(
     const { result } = response;
     if (result?.status === "refuted") {
       if (result.counterexample.kind === "absence") {
-        if (selected.kind !== "inhabitation") throw new TypeError("Absence evidence requires an inhabitation claim");
+        if (selected.kind !== "inhabitation" && selected.kind !== "simulation" && selected.kind !== "constructive") throw new TypeError("Absence evidence does not apply to the selected claim");
       } else validateWitness(result.counterexample);
     } else if (result?.status === "verified") {
       if (result.witness) validateWitness(result.witness);
