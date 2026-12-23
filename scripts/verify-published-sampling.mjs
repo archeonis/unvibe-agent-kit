@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runFiniteCounter, runFiniteHandshake, runFiniteSimulation } from "./finite-model-scenario.mjs";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
 import { runConcreteCounterScenario, verifyTrustedCounter } from "./concrete-counter-scenario.mjs";
 import { runCommunicationScenario } from "./communication-scenario.mjs";
@@ -60,11 +61,16 @@ try {
   runConcreteCounterScenario({root:machine,behavior:"machine",verify:verifyFrom(machine)});
   const handshake = join(consumer, "handshake");
   runCommunicationScenario(handshake, (cwd)=>verifyFrom(cwd)(), join(stdlib,"../examples/handshake.uv"));
+  const verifyFinite = (cwd, ...args) => verifyFrom(cwd)(...args);
+  runFiniteCounter(join(consumer, "finite-counter"), verifyFinite);
+  runFiniteHandshake(join(consumer, "finite-handshake"), verifyFinite, join(stdlib, "../examples/handshake.uv"));
+  runFiniteSimulation(join(consumer, "finite-simulation"), verifyFinite);
   const operation = join(consumer, "operation");
   await runConcreteOperationScenario({root:operation,verify:verifyFrom(operation)});
   console.log("Published PBT and MBT passed the coverage, replay, spec-change and lock-freshness checks.");
   console.log("Published concrete manifests passed the counter and operation scenarios, including independent trace coverage.");
   console.log("Published ValidMachine counter replays and the bundled handshake passed.");
+  console.log("Published finite counter, handshake and simulation passed, including saved witness and counterexample rechecks.");
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
