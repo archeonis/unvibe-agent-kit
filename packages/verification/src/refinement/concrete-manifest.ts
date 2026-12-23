@@ -77,7 +77,7 @@ function relativeFile(root: string, absolute: string, label: string): string {
   }
   return name.split(sep).join("/");
 }
-async function resolveFile(root: string, base: string, path: string, label: string) {
+export async function resolveFile(root: string, base: string, path: string, label: string) {
   if (isAbsolute(path) || /[\\:\x00-\x1f]/u.test(path)) throw new TypeError(`Invalid ${label} path`);
   const absolute = resolve(base,path);
   const requested = relativeFile(root,absolute,label);

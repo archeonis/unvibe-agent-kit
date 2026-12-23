@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["scope"],
+  "properties": {
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {"enum": ["finite", "depth"]},
+        "maxSteps": {"type": "integer", "minimum": 0, "maximum": 2000},
+        "workLimit": {"type": "integer", "minimum": 1, "maximum": 1000000},
+        "evaluationCarrier": {
+          "type": "object", "additionalProperties": false, "required": ["declaration", "provenance"],
+          "properties": {
+            "declaration": {"$ref": "#/$defs/name"},
+            "provenance": {"type": "string", "pattern": "\\S"}
+          }
+        }
+      },
+      "if": {"properties": {"kind": {"const": "depth"}}},
+      "then": {"required": ["maxSteps"]},
+      "else": {"not": {"required": ["maxSteps"]}}
+    },
+    "invariant": {"$ref": "#/$defs/name"},
+    "witness": {"$ref": "#/$defs/name"},
+    "replay": {"type": "string", "minLength": 1},
+    "requireProgress": {"type": "boolean"}
+  },
+  "not": {"required": ["witness", "replay"]},
+  "$defs": {"name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"}}
+}

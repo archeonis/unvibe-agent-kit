@@ -14,6 +14,7 @@
     "./examples": { "types": "./dist/examples.d.ts", "import": "./dist/examples.js" },
     "./cli-observer": { "types": "./dist/cli-observer.d.ts", "import": "./dist/cli-observer.js" },
     "./cli-session": { "types": "./dist/cli-session.d.ts", "import": "./dist/cli-session.js" },
+    "./schema/model.schema.json": "./schema/model.schema.json",
     "./schema/concrete.schema.json": "./schema/concrete.schema.json",
     "./Unvibe.g4": "./dist/Unvibe.g4"
   },

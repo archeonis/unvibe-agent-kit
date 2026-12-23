@@ -13,6 +13,7 @@ import { loadConcreteModel } from "./concrete-model.ts";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import { confinedPath } from "./plugin-registry.ts";
 import { semanticVerifier } from "./semantic-verifier.ts";
+import { planFiniteModel } from "./finite-model-plan.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 
 export async function buildConcreteObligations(root: string, options: BindingPlanOptions): Promise<readonly PlannedObligation[]> {
@@ -39,6 +40,17 @@ export async function buildConcreteObligations(root: string, options: BindingPla
         obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,
           claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
           verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
+        continue;
+      }
+      if ("scope" in refinement) {
+        try {
+          const {selection,verifier,tracked} = await planFiniteModel(root,model,refinement);
+          obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,...tracked,
+            claim:{model,entry:file.path,declarationId:refinement.id,externalSources,sourceOrigins:localSources},
+            verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
+        } catch (error) {
+          throw new TypeError(`${file.path}:${refinement.span.start.line}: ${error instanceof Error ? error.message : String(error)}`,{cause:error});
+        }
         continue;
       }
       const manifest = await readConcreteManifest(root,file.path,refinement.concrete.path);

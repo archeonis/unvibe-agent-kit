@@ -57,3 +57,15 @@ test("session, role and composition projections drive concrete protocol verifica
   const {runCommunicationScenario} = await import("../../../scripts/communication-scenario.mjs");
   runCommunicationScenario(root,(cwd: string)=>spawnSync(process.execPath,[cli,"verify","--json"],{cwd,encoding:"utf8",timeout:30_000}));
 });
+
+for (const kind of ["counter","handshake","simulation"]) test(`finite model verifies ${kind} evidence independently`, async (t)=>{
+  const root = await mkdtemp(join(tmpdir(),"uv-finite-model-"));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
+  const verify = (cwd:string,...args:string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
+    {cwd,encoding:"utf8",timeout:60_000});
+  const {runFiniteCounter,runFiniteHandshake,runFiniteSimulation} = await import("../../../scripts/finite-model-scenario.mjs");
+  if (kind === "counter") runFiniteCounter(root,verify,{extended:true});
+  if (kind === "handshake") runFiniteHandshake(root,verify,new URL("../../language/examples/handshake.uv",import.meta.url));
+  if (kind === "simulation") runFiniteSimulation(root,verify,{extended:true});
+});
