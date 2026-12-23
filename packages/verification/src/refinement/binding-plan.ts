@@ -25,6 +25,7 @@ export type BindingPlanOptions = Readonly<{
   projectRoot?: string;
   bindingFiles?: readonly string[];
   traceCoverage?: TraceCoverageAuthority;
+  requireTraceCoverage?: boolean;
   traceSampling?: TraceSampling;
   /** Optional host module loader; returns the module's default export. */
   loadBindings?: (absolute: string, projectRelative: string) => Promise<unknown>;

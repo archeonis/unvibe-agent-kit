@@ -11,7 +11,7 @@ import { runEvidencePluginScenario, runExecutionBindingScenario } from "./runtim
 import { runTypeScriptPolicyScenario } from "./typescript-policy-scenario.mjs";
 import { runStaticPluginScenario } from "./static-plugin-scenario.mjs";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
-import { runConcreteCounterScenario } from "./concrete-counter-scenario.mjs";
+import { runConcreteCounterScenario, runExhaustiveTraceScenario } from "./concrete-counter-scenario.mjs";
 import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs";
 import { runSharedPaths } from "./shared-paths-scenario.mjs";
 
@@ -501,6 +501,10 @@ test("install the public packages and validate and check canonical entries in a 
       counterCli,"verify","--json",...args,
     ],{cwd:root,encoding:"utf8",timeout:30_000})});
   }
+  const traceCoverageRoot = join(consumer,"exhaustive-counter");
+  mkdirSync(traceCoverageRoot);
+  runExhaustiveTraceScenario(traceCoverageRoot,(...args)=>spawnSync(process.execPath,[counterCli,"verify","--json",...args],
+    {cwd:traceCoverageRoot,encoding:"utf8",timeout:60_000}));
   const operationRoot = join(consumer,"concrete-operation");
   await runConcreteOperationScenario({root:operationRoot,verify:(...args)=>spawnSync(process.execPath,[
     counterCli,"verify","--json",...args,

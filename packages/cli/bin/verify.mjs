@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { readTraceCoverage } from "./trace-coverage.mjs";
 import { decodePoint, loadModel, setPoint, verifySelection } from "@archeonis/unvibe-language";
 
 export async function verify(args) {
@@ -8,7 +9,7 @@ export async function verify(args) {
     "module-source": { type: "string", multiple: true },
     list: { type: "boolean" }, json: { type: "boolean" },
     binding: { type: "string", multiple: true }, obligation: { type: "string", multiple: true },
-    seed: { type: "string" }, path: { type: "string" },
+    seed: { type: "string" }, path: { type: "string" }, "trace-coverage": { type: "string" },
   } });
   if (values.entry === undefined && values.request === undefined) {
     const write = process.stdout.write;
@@ -24,7 +25,7 @@ export async function verify(args) {
     } finally { if (values.json) process.stdout.write = write; }
     return;
   }
-  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined) {
+  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values["trace-coverage"] !== undefined) {
     throw new Error("Binding workflow options cannot be combined with --entry or --request");
   }
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
@@ -66,6 +67,8 @@ async function verifyBindings(values,output) {
       values.path !== undefined && (seed === undefined || !/^(?:custom:|pbt:)?\d+(?::\d+)*$/u.test(values.path))) {
     throw new Error("Sampling replay needs a signed 32-bit --seed and optionally a fast-check --path");
   }
+  const coverage = values["trace-coverage"];
+  if (coverage !== undefined && seed !== undefined) throw new Error("Exhaustive trace checking does not use a sampling seed or replay path");
   const options = {projectRoot:values.root,bindingFiles:values.binding,
     ...(seed === undefined ? {} : {traceSampling:{seed,path:values.path}})};
   function select(plan) {
@@ -79,7 +82,10 @@ async function verifyBindings(values,output) {
     }
     return plan.obligations.filter(({id})=>selected.has(id));
   }
-  const initial = await buildVerificationPlan(options);
+  const planVerification = async () => buildVerificationPlan(coverage === undefined ? options : {
+    ...options,requireTraceCoverage:true,traceCoverage:await readTraceCoverage(values.root,coverage),
+  });
+  const initial = await planVerification();
   const selection = select(initial);
   const ids = (obligations) => JSON.stringify(obligations.map(({id,verifiers})=>[id,verifiers.map(({id,required,requireBasis})=>[id,required,requireBasis])]));
   const selectedIds = ids(selection);
@@ -87,7 +93,7 @@ async function verifyBindings(values,output) {
   const rows = values.list ? await readVerificationState({...initial,obligations:selection},{snapshots:false}) : await executeVerificationPlan({
     checkIds:selection.flatMap(({verifiers})=>verifiers.map(({id})=>id)),
     async plan() {
-      const next = preparedPlan ?? await buildVerificationPlan(options);
+      const next = preparedPlan ?? await planVerification();
       preparedPlan = undefined;
       const selected = select(next);
       if (ids(selected) !== selectedIds) throw new Error("Obligation selection changed during verification");
@@ -99,7 +105,7 @@ async function verifyBindings(values,output) {
   const current = new Map(rows.filter(({freshness,result})=>freshness === "current" && result).map(({id,result})=>[id,result]));
   const obligations = reportPlan.map((obligation)=>{
     const {id,key,file,kind,claim,subject,verifiers} = obligation;
-    return {id,key,file,kind,claim:{entry:claim.entry,declarationId:claim.declarationId},...(subject ? {subject} : {}),
+    return {id,key,file,kind,claim:{entry:claim.entry,declarationId:claim.declarationId,modelDigest:claim.model.digest},...(subject ? {subject} : {}),
       assessment:assessObligation(obligation,current),checks:verifiers.map(({id,key,required,requireBasis,selection})=>({
         key,required,requireBasis,...(selection ? {selection} : {}),...byId.get(id)}))};
   });
