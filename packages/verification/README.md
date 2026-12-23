@@ -341,3 +341,48 @@ metric policies. To compare exact diagnostics, set `scope.expect` to
 
 To migrate the previous registry, move each observation selector to a concrete
 manifest and each rule to a `refinement` using its existing predicate. `Judge` is bundled in Language.
+
+
+## Finite model checks
+
+Choose a parameterless `Behavior.ValidLTS` or `Behavior.ValidMachine` point
+in a model refinement. The model scope manifest is validated using
+[model.schema.json](schema/model.schema.json).
+
+```uv
+refinement SafeSwitch
+  abstract safety Switch.Model end abstract
+  scope "./switch.model.json"
+end refinement
+```
+
+```json
+{
+  "scope": { "kind": "depth", "maxSteps": 1 },
+  "invariant": "Switch.Safe"
+}
+```
+
+`Switch.Safe` takes one state and returns truth. A finite scope covers all
+reachable states. A depth scope checks paths through the selected depth,
+including initial states at depth zero and one step per silent transition.
+An optional `workLimit` sets the traversal and checking budgets. An optional
+`evaluationCarrier` gives a `.uv` set declaration and provenance for model
+expressions that enumerate a scoped domain.
+
+Use `witness` to check an authored closed set in finite scope. An authored
+exact witness has a `states` set of records with `state`, `depth`, and, for
+noninitial states, `parent`. Otherwise the verifier derives a witness or a
+counterexample. Save `result.detail.evidence` from the JSON report and refer
+to that JSON file with `replay` to check the saved proof directly. A supplied
+witness and a replay file are mutually exclusive.
+
+Use `abstract simulation Module.Mapping end abstract` with a finite scope
+and a point of type `Behavior.MappedRefinement`. The witness is a set of
+concrete-to-abstract pairs. The checked relation follows the stdlib's weak
+transition matching and checks initial coverage, inputs, terminal states and
+silent divergence. Optional `requireProgress` checks deadlock freedom.
+`Behavior.GreatestSimulation` supplies the automatic candidate, which must
+pass the same checks as a supplied relation. Rejection of a relation is
+reported as invalid evidence. Model results carry the selected-specification
+basis.

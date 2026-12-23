@@ -11,6 +11,7 @@ import { runEvidencePluginScenario, runExecutionBindingScenario } from "./runtim
 import { runTypeScriptPolicyScenario } from "./typescript-policy-scenario.mjs";
 import { runStaticPluginScenario } from "./static-plugin-scenario.mjs";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
+import { runFiniteCounter, runFiniteHandshake, runFiniteSimulation } from "./finite-model-scenario.mjs";
 import { runConcreteCounterScenario } from "./concrete-counter-scenario.mjs";
 import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs";
 import { runSharedPaths } from "./shared-paths-scenario.mjs";
@@ -482,6 +483,12 @@ test("install the public packages and validate and check canonical entries in a 
       counterCli,"verify","--json",...args,
     ],{cwd:root,encoding:"utf8",timeout:30_000})});
   }
+  const verifyFinite = (cwd,...args)=>spawnSync(process.execPath,[counterCli,"verify","--json",...args],
+    {cwd,encoding:"utf8",timeout:60_000});
+  runFiniteCounter(join(consumer,"finite-counter"),verifyFinite);
+  runFiniteHandshake(join(consumer,"finite-handshake"),verifyFinite,
+    join(consumer,"node_modules/@archeonis/unvibe-language/examples/handshake.uv"));
+  runFiniteSimulation(join(consumer,"finite-simulation"),verifyFinite);
   const operationRoot = join(consumer,"concrete-operation");
   await runConcreteOperationScenario({root:operationRoot,verify:(...args)=>spawnSync(process.execPath,[
     counterCli,"verify","--json",...args,

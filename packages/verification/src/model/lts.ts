@@ -13,13 +13,16 @@ function requireSet(value: Point | undefined): readonly Point[] {
 }
 export const sameCommand = (a: ModelCommand, b: ModelCommand) => pointsEqual(a.label, b.label) && pointsEqual(a.input, b.input);
 
+export class ModelGraphBudgetError extends OracleError {}
+
 export function graph(value: Point) {
   const model = requireRecord(value);
   const nodes = requireSet(model.nodes), inputLabels = requireSet(model.inputLabels), labels = requireSet(model.labels), edges = requireSet(model.edges);
-  if (nodes.length > 2000 || edges.length > 10_000) throw new OracleError("LTS size exceeds the model testing budget");
+  if (nodes.length > 2000 || edges.length > 10_000) throw new ModelGraphBudgetError("LTS size exceeds the model testing budget");
+  const nodeKeys = new Map(nodes.map((node,index)=>[pointKey(node),index]));
   const nodeId = (point: Point) => {
-    const index = nodes.findIndex((node) => pointsEqual(node, point));
-    if (index < 0) throw new OracleError("LTS edge or state set references an undeclared node");
+    const index = nodeKeys.get(pointKey(point));
+    if (index === undefined) throw new OracleError("LTS edge or state set references an undeclared node");
     return index;
   };
   const initial = requireSet(model.initial).map(nodeId);
