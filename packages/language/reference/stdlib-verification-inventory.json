@@ -1,0 +1,1148 @@
+{
+  "Ast": {
+    "Node": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "static-observations"
+    },
+    "ControlBody": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "static-observations"
+    },
+    "Keyword": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "static-observations"
+    },
+    "Identifier": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "static-observations"
+    },
+    "isKind": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "static-observations"
+    },
+    "hasAncestorInFunction": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "static-observations"
+    }
+  },
+  "Behavior": {
+    "Visible": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Observation": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Edge": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "LTS": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "ValidLTS": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Integrity": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Underlying": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "SilentGraph": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "ReachableStates": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "PreterminalGraph": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "PreterminalReachable": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "DeadlockFree": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "NoSilentDivergence": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Progress": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "NoPreterminalCycles": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Terminates": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Context": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Next": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Action": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Machine": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "ValidMachine": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "MachineIntegrity": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "EffectiveNext": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Project": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Offer": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "ActionTarget": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "RefinementRecord": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "MappedRefinement": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "ValidMaps": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "WeakVisible": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Match": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "GreatestSimulation": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "OfferedInputs": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "InputsPreserved": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "InitialCorrespondence": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "ExternalInitialPreserved": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "TerminalCorrespondence": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "Refines": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    },
+    "ValidRefinement": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "behavior-contracts"
+    }
+  },
+  "Collection": {
+    "NonEmptyList": {
+      "role": "support",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "collection-contracts"
+    },
+    "NonEmptySet": {
+      "role": "support",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "collection-contracts"
+    },
+    "UniqueList": {
+      "role": "support",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "collection-contracts"
+    },
+    "Indices": {
+      "role": "model",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "collection-contracts"
+    },
+    "ToSet": {
+      "role": "model",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "collection-contracts"
+    },
+    "Count": {
+      "role": "model",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "collection-contracts"
+    },
+    "ContainsAll": {
+      "role": "support",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "collection-contracts"
+    },
+    "Disjoint": {
+      "role": "claim",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "collection-contracts"
+    },
+    "Subset": {
+      "role": "claim",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "collection-contracts"
+    },
+    "FieldSet": {
+      "role": "support",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "collection-contracts"
+    }
+  },
+  "Relation": {
+    "Pair": {
+      "role": "support",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "relation-contracts"
+    },
+    "Value": {
+      "role": "support",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "relation-contracts"
+    },
+    "MakePair": {
+      "role": "model",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "relation-contracts"
+    },
+    "Domain": {
+      "role": "model",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "relation-contracts"
+    },
+    "Range": {
+      "role": "model",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "relation-contracts"
+    },
+    "Converse": {
+      "role": "model",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "relation-contracts"
+    },
+    "Compose": {
+      "role": "model",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "relation-contracts"
+    },
+    "Image": {
+      "role": "model",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "relation-contracts"
+    },
+    "Functional": {
+      "role": "claim",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "relation-contracts"
+    },
+    "Total": {
+      "role": "claim",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "relation-contracts"
+    },
+    "FunctionOn": {
+      "role": "support",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "relation-contracts"
+    }
+  },
+  "Operation": {
+    "Arguments": {
+      "role": "support",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "Results": {
+      "role": "support",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "Step": {
+      "role": "support",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "Contract": {
+      "role": "support",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "Admissible": {
+      "role": "claim",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "NonVacuous": {
+      "role": "support",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "Deterministic": {
+      "role": "claim",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "FromSteps": {
+      "role": "model",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "ToSteps": {
+      "role": "model",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "Applies": {
+      "role": "support",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "Outcomes": {
+      "role": "model",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "Integrity": {
+      "role": "claim",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "Total": {
+      "role": "claim",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "RefinementRecord": {
+      "role": "support",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "Refines": {
+      "role": "claim",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    },
+    "ValidRefinement": {
+      "role": "claim",
+      "category": "operation",
+      "basis": "selected-specification",
+      "check": "operation-contracts"
+    }
+  },
+  "Refinement": {
+    "Pair": {
+      "role": "support",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "refinement-contracts"
+    },
+    "FieldSet": {
+      "role": "support",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "refinement-contracts"
+    },
+    "Included": {
+      "role": "claim",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "refinement-contracts"
+    },
+    "Covers": {
+      "role": "claim",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "refinement-contracts"
+    },
+    "ActualIncluded": {
+      "role": "support",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "refinement-contracts"
+    },
+    "Witnesses": {
+      "role": "claim",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "refinement-contracts"
+    },
+    "CoversActual": {
+      "role": "claim",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "refinement-contracts"
+    }
+  },
+  "Graph": {
+    "Value": {
+      "role": "support",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "graph-contracts"
+    },
+    "Valid": {
+      "role": "claim",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "graph-contracts"
+    },
+    "Integrity": {
+      "role": "claim",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "graph-contracts"
+    },
+    "PositiveClosure": {
+      "role": "model",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "graph-contracts"
+    },
+    "Closure": {
+      "role": "model",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "graph-contracts"
+    },
+    "Reach": {
+      "role": "model",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "graph-contracts"
+    },
+    "PositiveReachable": {
+      "role": "support",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "graph-contracts"
+    },
+    "Reachable": {
+      "role": "support",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "graph-contracts"
+    },
+    "Acyclic": {
+      "role": "support",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "graph-contracts"
+    },
+    "Induced": {
+      "role": "model",
+      "category": "model",
+      "basis": "selected-specification",
+      "check": "graph-contracts"
+    }
+  },
+  "Call": {
+    "Member": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "typescript-policy"
+    },
+    "Direct": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "typescript-policy"
+    }
+  },
+  "Cli": {
+    "Invocation": {
+      "role": "support",
+      "category": "retired",
+      "basis": "empirical",
+      "check": "cli-sut"
+    },
+    "Step": {
+      "role": "support",
+      "category": "retired",
+      "basis": "empirical",
+      "check": "cli-sut"
+    }
+  },
+  "Composition": {
+    "ParticipantAssignment": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "Plan": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "AssignmentsOK": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "AssignedPlan": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "Endpoint": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "State": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "AdmittedState": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "Initial": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "Outgoing": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "Reachable": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "ToLTS": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "WireSafe": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "Receptive": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "Aligned": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "Compatible": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    },
+    "ValidComposition": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "composition-contracts"
+    }
+  },
+  "Session": {
+    "Message": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Protocol": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Wire": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "WireTable": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Spec": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "ValidSpec": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "WellFormed": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "InputWire": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Segment": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Path": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Choice": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Decision": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Event": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Edge": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "BranchSite": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "ControlGraph": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Control": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Underlying": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "Payloads": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    },
+    "ToLTS": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "session-contracts"
+    }
+  },
+  "Role": {
+    "Local": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Label": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Belief": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "ViewEvent": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "ViewEdge": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "View": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "RoleId": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Model": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "ProjectionResult": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "ExplicitResult": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Erase": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Conjugate": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Classify": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "BuildView": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "ValidView": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Close": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Advance": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Initial": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "States": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Events": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "CanHalt": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "WireValues": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Projectable": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "SessionProjectable": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Project": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Projected": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Explicit": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "ToLTS": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "RefinementRecord": {
+      "role": "support",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "ValidRefinement": {
+      "role": "claim",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    },
+    "Simulation": {
+      "role": "model",
+      "category": "behavior",
+      "basis": "selected-specification",
+      "check": "role-contracts"
+    }
+  },
+  "Dependency": {
+    "Edge": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "typescript-policy"
+    },
+    "Scope": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "typescript-policy"
+    },
+    "ScopedEdge": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "typescript-policy"
+    },
+    "Specifier": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "typescript-policy"
+    }
+  },
+  "Judge": {
+    "Rubric": {
+      "role": "support",
+      "category": "observation",
+      "basis": "qualitative",
+      "check": "pi-evidence"
+    },
+    "Assessment": {
+      "role": "support",
+      "category": "observation",
+      "basis": "qualitative",
+      "check": "pi-evidence"
+    }
+  },
+  "Metrics": {
+    "Function": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "static-observations"
+    }
+  },
+  "NodeTest": {
+    "Selection": {
+      "role": "support",
+      "category": "retired",
+      "basis": "empirical",
+      "check": "node-examples"
+    },
+    "Result": {
+      "role": "support",
+      "category": "retired",
+      "basis": "empirical",
+      "check": "node-examples"
+    }
+  },
+  "StaticRules": {
+    "ExpectedFinding": {
+      "role": "support",
+      "category": "observation",
+      "basis": "static",
+      "check": "typescript-policy"
+    }
+  },
+  "Strings": {
+    "CodeUnit": {
+      "role": "support",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "string-contracts"
+    },
+    "Units": {
+      "role": "model",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "string-contracts"
+    },
+    "FromUnits": {
+      "role": "model",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "string-contracts"
+    },
+    "Prefix": {
+      "role": "claim",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "string-contracts"
+    },
+    "NonEmpty": {
+      "role": "support",
+      "category": "value",
+      "basis": "selected-specification",
+      "check": "string-contracts"
+    }
+  }
+}
