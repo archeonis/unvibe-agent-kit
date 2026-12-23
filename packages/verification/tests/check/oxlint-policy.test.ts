@@ -4,11 +4,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import fc from "fast-check";
 import { createPointOracle } from "@archeonis/unvibe-verification";
-import { debuggerRule, directCallRule, policyProject } from "./support/typescript-policy.ts";
+import { debuggerRule, directCallRule, policyProject, ruleDeclaration } from "./support/typescript-policy.ts";
 
 // The fixture and policy are both .uv declarations; the actual evidence comes from the TypeScript compiler API.
-const caseRule = directCallRule.replace('mode:"each" end record',
-  'mode:"each", message:"todo call",expect:"StaticChecks.Diagnosed" end record');
+const caseRule = {...directCallRule,message:"todo call",expect:"StaticChecks.Diagnosed"};
 const expected = (list: string) => `type Diagnosed: point List(StaticRules.ExpectedFinding) = ${list} end type`;
 const finding = (line: number, column: number, message = "todo call") =>
   `record file:"src/main.js",line:${line},column:${column},message:${JSON.stringify(message)} end record`;
@@ -52,7 +51,7 @@ test("generated .uv source samples exercise the same direct-call rule", async (t
 test("editing only the .uv threshold changes the same TypeScript function finding", async (t) => {
   const p=await policyProject(t);
   await p.put("src/main.js","export const many = (a,b,c) => a;");
-  const rule='record id:"params",observation:"typescript.functions",predicate:"StaticChecks.Params",mode:"each" end record';
+  const rule={id:"params",observation:"typescript.functions",predicate:"StaticChecks.Params"};
   const spec = (limit: number) => p.spec(rule,{extra:`type Limit:point Int = ${limit} end type
     type Params(fn:Metrics.Function) = fn.parameterCount <= Limit end type`});
   await spec(2);
@@ -67,16 +66,16 @@ test("editing only the .uv threshold changes the same TypeScript function findin
 test("a .uv rule list can require an exact inventory of named checks", async (t) => {
   const p=await policyProject(t);
   await p.put("src/main.js","export {};");
-  await p.spec(`${directCallRule}, ${debuggerRule}`);
+  await p.spec([directCallRule,debuggerRule]);
   const file=join(p.root,"spec/static.uv");
   const original=await readFile(file,"utf8");
-  const checked=original.replace("type rules: point Set(StaticRules.Rule)","type rules: point Restricted(Set(StaticRules.Rule), rules => (collect set rule in rules yield rule.id end collect) = set[\"todo\",\"debugger\"])");
-  await p.put("spec/static.uv",checked);
-  assert.equal((await p.plan()).obligations.length,2);
-  await p.put("spec/static.uv",checked.replace(`, ${debuggerRule}`,""));
-  await assert.rejects(p.plan(),/contract|belong|membership|Point/u);
-  await p.put("spec/static.uv",original.replace(debuggerRule,directCallRule.replace("typescript.directCalls","typescript.ast")));
-  await assert.rejects(p.plan(),/duplicate static rule/);
+  const required = ["StaticChecks.debugger","StaticChecks.todo"];
+  const inventory = async () => assert.deepEqual((await p.plan()).obligations.map(({key})=>key).sort(),required);
+  await inventory();
+  await p.put("spec/static.uv",original.replace(ruleDeclaration(debuggerRule),""));
+  await assert.rejects(inventory,{code:"ERR_ASSERTION"});
+  await p.put("spec/static.uv",original.replace(ruleDeclaration(debuggerRule),ruleDeclaration(directCallRule)));
+  await assert.rejects(p.plan(),/Duplicate declaration/);
 });
 
 test("listing is read-only and tracked configuration changes reopen a rule fixture", async (t) => {
@@ -98,7 +97,7 @@ test("a fixture using spaces, hash and Unicode keeps the exact source identity",
   const p=await policyProject(t);
   const file="fixtures/ä # demo.mjs";
   await p.put(file,"todo();");
-  const rule=caseRule.replace('mode:"each"',`sources:${JSON.stringify(file)},mode:"each"`);
+  const rule={...caseRule,sources:file};
   await p.put("src/main.ts","export {};");
   await p.spec(rule,{extra:expected(`[record file:${JSON.stringify(file)},line:1,column:1,message:"todo call" end record]`)});
   assert.equal((await p.run()).verdict,"passed");

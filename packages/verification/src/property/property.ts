@@ -48,6 +48,7 @@ type RunOptions = Omit<PropertyTestOptions,keyof OracleOptions|"implementation">
   arbitrary?: Arbitrary<readonly Point[]>;
   domain?: readonly { args: readonly Point[]; expected: Point }[];
   sampleDomain?: RunOptions["domain"];
+  deriveArguments?: boolean;
   replay?: { caseId: string; args: readonly Point[] };
   boundaries?: readonly BoundaryCandidates[];
   onProgress?: (progress: PropertyProgress) => void;
@@ -137,11 +138,14 @@ export async function runPointProperties(oracle: PointOracle, options: RunOption
   }
   const sources: Arbitrary<readonly Point[]>[] = [];
   if (options.sampleDomain?.length) sources.push(fc.constantFrom(...options.sampleDomain.map(({ args }) => args)));
-  try { sources.push(fc.tuple(...oracle.parameters.map((shape) => arbitrary(shape, bounds, limits)))); }
-  catch (error) {
-    if (!(error instanceof OracleError) || !sources.length && !options.arbitrary) throw error;
-    progress.groups.push({ id: "automatic-generation", status: "open" });
+  if (options.deriveArguments !== false) {
+    try { sources.push(fc.tuple(...oracle.parameters.map((shape) => arbitrary(shape, bounds, limits)))); }
+    catch (error) {
+      if (!(error instanceof OracleError) || !sources.length && !options.arbitrary) throw error;
+      progress.groups.push({ id: "automatic-generation", status: "open" });
+    }
   }
+  if (!sources.length && !options.arbitrary) throw new OracleError("No property sampling source is available");
   const customPath = options.path?.startsWith("custom:");
   if (customPath && !options.arbitrary) throw new OracleError("Custom generator is unavailable for replay");
   if (sources.length && !customPath) {

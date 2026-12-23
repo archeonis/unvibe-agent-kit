@@ -92,6 +92,7 @@ export function createCounter() {
   assert.equal(negative.detail.index,0);
   assert.match(negative.detail.observed,/"-10"/u);
   assert.match(negative.detail.expected,/"1"/u);
+  assert.equal(negative.detail.actualOutput,'["unvibe-point-v1",["int","1"]]');
   const replay = run(1,"--seed",String(negative.detail.seed),"--path",negative.detail.path).obligations[0].checks[0].result;
   assert.equal(replay.verdict,"refuted");
   assert.deepEqual([replay.detail.failure,replay.detail.expected,replay.detail.observed,replay.detail.trace],
@@ -109,11 +110,14 @@ export function createCounter() {
     assert.equal(complete.result.basis,"exhaustive");
     assert.equal(complete.result.detail.traces,8);
     assert.equal(complete.result.detail.prefixes,15);
-    const partial = specification.replace("point product next:AbstractState, output:Int end product =",
+    const branching = specification.replace("point product next:AbstractState, output:Int end product =",
       "point Set(product next:AbstractState, output:Int end product) =")
       .replace("record next:record value:a.value+n end record,output:a.value+n end record end case",
-        "set[record next:record value:a.value+n end record,output:a.value+n end record] end case")
-      .replace("record next:a,output:a.value end record end case","set[] end case");
+        "set[record next:a,output:a.value+n end record,record next:record value:a.value+n end record,output:a.value+n end record] end case")
+      .replace("record next:a,output:a.value end record end case","set[record next:a,output:a.value end record] end case");
+    write("spec/counter.uv",branching);
+    assert.equal(verifyWithAuthority(correct).result.verdict,"passed");
+    const partial = branching.replace("set[record next:a,output:a.value end record] end case","set[] end case");
     write("spec/counter.uv",partial);
     const missing = verifyWithAuthority(correct);
     assert.equal(missing.result.verdict,"inconclusive");

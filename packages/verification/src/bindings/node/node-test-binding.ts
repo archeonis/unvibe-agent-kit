@@ -31,13 +31,16 @@ export function bindNodeTest({ id, file, tests = [], patterns = [], subject, inp
   const matchers = generated.map((source) => { try { return new RegExp(`^(?:${source})$`); } catch (cause) { throw new TypeError(`Invalid test name pattern: ${source}`, { cause }); } });
   const selected = (name: string) => expected.has(name) || matchers.some((matcher) => matcher.test(name));
   const pattern = [...[...expected].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), ...generated].map((source) => `^(?:${source})$`).join("|");
-  return { id, files: [...new Set([file, ...inputs])], ...(subject ? { subject } : {}),
-    selection: { method: "node:test", file, tests: [...expected].sort(), patterns: generated, timeoutMs }, async run({ projectRoot }:Readonly<{projectRoot:string}>): Promise<NodeTestOutcome> {
+  async function runDetailed({projectRoot}: Readonly<{projectRoot:string}>): Promise<
+    {outcome:"passed" | "violation"} | {outcome:"inconclusive" | "execution-fault";reason:string}
+  > {
+    const incomplete = (reason: string) => ({outcome:"inconclusive" as const,reason});
+    const fault = (reason: string) => ({outcome:"execution-fault" as const,reason});
     try {
       const root = await realpath(projectRoot);
       const path = await realpath(resolve(root, file));
       const rel = relative(root, path);
-      if (!rel || isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || rel.split(sep).join("/") !== file || !(await stat(path)).isFile()) return "inconclusive";
+      if (!rel || isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || rel.split(sep).join("/") !== file || !(await stat(path)).isFile()) return incomplete("The selected Node test file is unavailable");
       const env = { ...process.env, NODE_OPTIONS: "" };
       // A parent node:test process marks its own worker with a private reporter protocol.
       delete (env as NodeJS.ProcessEnv).NODE_TEST_CONTEXT;
@@ -50,23 +53,35 @@ export function bindNodeTest({ id, file, tests = [], patterns = [], subject, inp
           });
       });
       const events: Event[] = result.text.trim().split(/\r?\n/).map((entry) => JSON.parse(entry));
-      if (events.at(-1)?.type !== "test:summary" || events.filter(({ type }) => type === "test:summary").length !== 1) return "inconclusive";
+      if (events.at(-1)?.type !== "test:summary" || events.filter(({ type }) => type === "test:summary").length !== 1) return fault("The Node test runner did not produce one terminal report");
       const seen = new Set<string>();
       let failures = 0;
       for (const event of events.slice(0, -1)) {
-        if (event.type !== "test:pass" && event.type !== "test:fail") return "inconclusive";
+        if (event.type !== "test:pass" && event.type !== "test:fail") return fault("Unsupported event in the Node test report");
         if (event.kind === "test" && event.name !== undefined && selected(event.name)) {
-          if (event.skipped || event.file !== path || seen.has(event.name)) return "inconclusive";
+          if (event.skipped) return incomplete(`Selected Node test is skipped: ${event.name}`);
+          if (event.file !== path || seen.has(event.name)) return incomplete(`Selected Node test did not run exactly once: ${event.name}`);
           seen.add(event.name);
           if (event.type === "test:fail") {
-            if (event.failure !== "testCodeFailure" || event.code !== "ERR_ASSERTION") return "inconclusive";
+            if (event.failure !== "testCodeFailure" || event.code !== "ERR_ASSERTION") return fault(`Selected Node test failed outside an assertion: ${event.name}`);
             failures++;
           }
-        } else if (event.type === "test:fail" && event.failure !== "subtestsFailed") return "inconclusive";
+        } else if (event.type === "test:fail" && event.failure !== "subtestsFailed") return fault("The Node test process reported a failure outside the selected assertions");
       }
-      if (![...expected].every((name) => seen.has(name)) || !matchers.every((matcher) => [...seen].some((name) => matcher.test(name))) ||
-          result.status !== (failures ? 1 : 0)) return "inconclusive";
-      return failures ? "violation" : "passed";
-    } catch { return "inconclusive"; }
-  } };
+      if (![...expected].every((name) => seen.has(name)) || !matchers.every((matcher) => [...seen].some((name) => matcher.test(name)))) {
+        return incomplete("At least one selected Node test was missing");
+      }
+      if (result.status !== (failures ? 1 : 0)) return fault("The Node exit status disagrees with its assertion report");
+      return {outcome:failures ? "violation" : "passed"};
+    } catch (error) {
+      return fault(error instanceof Error ? error.message : "The Node test runner failed");
+    }
+  }
+  return { id, files: [...new Set([file, ...inputs])], ...(subject ? { subject } : {}),
+    selection: { method: "node:test", file, tests: [...expected].sort(), patterns: generated, timeoutMs }, runDetailed,
+    async run(request: Readonly<{projectRoot:string}>): Promise<NodeTestOutcome> {
+      const result = await runDetailed(request);
+      return result.outcome === "execution-fault" ? "inconclusive" : result.outcome;
+    },
+  };
 }

@@ -17,11 +17,11 @@ test("source observation distinguishes violations, invalid source, unsupported f
   }
 });
 
-test("the plan rejects an uninstalled observation and a non-predicate rule before loading a tool", async (t) => {
+test("unavailable observations stay open and invalid predicates fail formation", async (t) => {
   const p=await policyProject(t);
   await p.put("src/main.ts","export {};");
-  await p.spec(debuggerRule.replace("typescript.ast","unknown.ast"));
-  await assert.rejects(p.plan(),/Unknown observation unknown.ast/);
-  await p.spec(debuggerRule.replace("StaticChecks.NoDebugger","StaticChecks.sources"));
-  await assert.rejects(p.plan(),/one-argument proposition or point Bool/);
+  await p.spec({...debuggerRule,observation:"unknown.ast"});
+  assert.equal((await p.run()).verdict,"inconclusive");
+  await p.spec({...debuggerRule,predicate:"StaticChecks.sources"});
+  await assert.rejects(p.plan(),/take one point and return truth or a point Bool/);
 });

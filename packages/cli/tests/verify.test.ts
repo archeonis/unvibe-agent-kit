@@ -94,17 +94,20 @@ export const make=()=> (value:bigint)=>value;
   await put("src/ledger.ts",working);
   await put("src/domain/value.ts","export const amount=1n;");
   await installTypeScriptPlugin(root);
-  await put("unvibe.plugins.json",'{"plugins":["@archeonis/unvibe-plugin-typescript"]}');
-  await put("spec/static.uv", `import Ast.* import Dependency.* import StaticRules.*
-module StaticChecks requires Ast.* Dependency.* StaticRules.* end requires
-  type sources: point String = "src/**/*.ts" end type
+  for (const [id,observation,argument] of [["architecture","typescript.projectDependencies","StaticChecks.Layer"],["lint","typescript.ast"]]) {
+    await put(`spec/${id}.concrete.json`,JSON.stringify({
+      sut:{kind:"observer",package:"@archeonis/unvibe-plugin-typescript",observation},
+      carrier:argument ? {declaration:argument} : {},scope:{kind:"each",sources:"src/**/*.ts"},
+    }));
+  }
+  await put("spec/static.uv", `import Ast.* import Dependency.*
+module StaticChecks requires Ast.* Dependency.* end requires
   type Layer: point Dependency.Scope = record fromPattern:"src/ledger.ts",targetPattern:"src/http/**" end record end type
   type Allowed(edge: Dependency.ScopedEdge) = edge.targetMatches = false end type
   type Lint(node: Ast.Node) = node.kind != "DebuggerStatement" end type
-  type rules: point Set(StaticRules.Rule) = set[
-    record id:"architecture",observation:"typescript.projectDependencies",argument:"StaticChecks.Layer",predicate:"StaticChecks.Allowed",mode:"each" end record,
-    record id:"lint",observation:"typescript.ast",predicate:"StaticChecks.Lint",mode:"each" end record
-  ] end type end module`);
+  refinement architecture abstract predicate StaticChecks.Allowed end abstract concrete "./architecture.concrete.json" end refinement
+  refinement lint abstract predicate StaticChecks.Lint end abstract concrete "./lint.concrete.json" end refinement
+end module`);
   const pinnedSource="export function invoke(x:bigint):bigint {return x;}";
   const pinnedOutput="export function invoke(x){return x;}";
   await put("pinned.ts",pinnedSource); await put("pinned.mjs",pinnedOutput);
@@ -326,21 +329,18 @@ test("observation manifests are listed without import and incomplete or wrong-ty
   await mkdir(plugin, { recursive: true });
   await mkdir(join(root, "spec"));
   await writeFile(join(root, "subject.ts"), "const value = 1;");
-  await writeFile(join(root, "unvibe.plugins.json"), '{"plugins":["fixture-observer"]}');
+  await writeFile(join(root,"spec/facts.concrete.json"),JSON.stringify({
+    sut:{kind:"observer",package:"fixture-observer",observation:"fixture.values"},carrier:{},scope:{kind:"each",sources:"subject.ts"},
+  }));
   await writeFile(join(plugin, "package.json"), '{"name":"fixture-observer","version":"1.0.0","exports":{"./unvibe-plugin.json":"./unvibe-plugin.json"}}');
   const manifest = (apiVersion: number) => writeFile(join(plugin, "unvibe-plugin.json"), JSON.stringify({
-    apiVersion, entry: "plugin.mjs", observations: [{ id: "fixture.values", type: "Facts.Value" }], modules: { Facts: "facts.uv" },
+    apiVersion, entry: "plugin.mjs", observations: [{ id: "fixture.values", type: "Facts.Value" }],
   }));
-  await writeFile(join(plugin, "facts.uv"), "module Facts type Value = Int end type provides Value end provides end module");
-  await writeFile(join(root, "spec/static.uv"), `import Facts.*
-import StaticRules.*
-module StaticChecks
-  requires Facts.* StaticRules.* end requires
-  type sources: point String = "subject.ts" end type
+  await writeFile(join(root,"spec/facts.uv"),"module Facts type Value = Int end type provides Value end provides end module");
+  await writeFile(join(root,"spec/static.uv"),`import "./facts.uv"
+module StaticChecks requires Facts.* end requires
   type Accept(n: Facts.Value) = n = 1 end type
-  type rules: point Set(StaticRules.Rule) = set[
-    record id:"facts", observation:"fixture.values", predicate:"StaticChecks.Accept", mode:"each" end record
-  ] end type
+  refinement facts abstract predicate StaticChecks.Accept end abstract concrete "./facts.concrete.json" end refinement
 end module`);
   const marker = join(root, "loaded");
   const body = (result: unknown) => writeFile(join(plugin, "plugin.mjs"), `import { appendFileSync } from "node:fs";

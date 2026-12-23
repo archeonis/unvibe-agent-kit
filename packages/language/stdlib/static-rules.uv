@@ -1,10 +1,4 @@
 module StaticRules
-  provides Rule ExpectedFinding end provides
+  provides ExpectedFinding end provides
   type ExpectedFinding = product file: String, line: Int, column: Int, message: String end product end type
-  type Rule = product
-    id: String,
-    observation: String,
-    predicate: String,
-    mode: Restricted(String, mode => mode in set["each", "dataset"])
-  end product end type
 end module

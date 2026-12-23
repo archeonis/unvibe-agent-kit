@@ -92,8 +92,9 @@ Syötteet ovat spec/counter.uv, siihen linkitetty spec/counter.concrete.json ja 
 ## Toteutusankkurit
 
 - Nykyinen refinement-kernel ja hankintakuittien tarkistus ovat tiedostoissa packages/verification/src/refinement/verification.ts ja node-acquisition.ts.
-- Korvattava erillinen staattinen polku on packages/verification/src/refinement/static-plan.ts ja plugin-registry.ts.
+- Havaintojen yhteinen polku on packages/verification/src/refinement/concrete-observation.ts. Asennettujen havaintopakettien dynaaminen lataus on tiedostossa plugin-registry.ts.
 - Migraation lähtötestit ovat scripts/typescript-policy-scenario.mjs, scripts/runtime-plugin-scenarios.mjs, scripts/sampling-scenario.mjs ja scripts/library-pack.test.mjs.
+- Laskurin koe on tiedostossa scripts/concrete-counter-scenario.mjs. CLI-testi käyttää myös erikseen valtuutettua hostia, joka kiinnittää laskuriartefaktin sisällön ennen kattavuusperusteen myöntämistä.
 
 ### Lähtötilan regressiokartta
 

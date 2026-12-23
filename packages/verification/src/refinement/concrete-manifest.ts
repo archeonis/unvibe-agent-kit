@@ -5,16 +5,30 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { parseStrictJson } from "../core/strict-json.ts";
 
-type DeclarationValue = Readonly<{ declaration: string }>;
+export type DeclarationValue = Readonly<{ declaration: string }>;
 type Carrier = Readonly<{ abstractStates: readonly unknown[]; concreteStates: readonly unknown[];
   commands: readonly Readonly<{ tag: string; payload?: unknown }>[] }>;
 type TraceScope = Readonly<{ kind: "traces"; maxSteps: number }>;
-export type ConcreteManifest = Readonly<{
-  sut: Readonly<{ kind: "node"; artifact: string; symbol: string; readState: Readonly<{ method: string }>;
+export type TraceManifest = Readonly<{
+  sut: Readonly<{ kind: "node"; artifact: string; symbol: string; inputs?: readonly string[]; readState: Readonly<{ method: string }>;
     commands: Readonly<Record<string, Readonly<{ method: string; args: "none" | "payload" }>>> }>;
   carrier: Carrier | DeclarationValue;
   scope: TraceScope | DeclarationValue;
 }>;
+export type ObservationManifest = Readonly<{
+  sut: Readonly<{ kind: "observer"; package: string; observation: string; setup?: string }>;
+  carrier: Readonly<Record<string,never>> | DeclarationValue;
+  scope: Readonly<{kind:"each" | "dataset"; sources:string | DeclarationValue; expect?:DeclarationValue; message?:string}> | DeclarationValue;
+}>;
+export type OperationManifest = Readonly<{
+  sut: Readonly<{kind:"function"; artifact:string; symbol:string; inputs?:readonly string[]; integers?:"bigint" | "number"}>;
+  carrier: Readonly<{cases?:readonly (readonly unknown[])[]}> | DeclarationValue;
+  scope: Readonly<{kind:"inputs"; runs?:number; seed?:number; maxLength?:number}> | DeclarationValue;
+}>;
+export type ConcreteManifest = TraceManifest | ObservationManifest | OperationManifest;
+export function isTraceManifest(data: ConcreteManifest): data is TraceManifest { return data.sut.kind === "node"; }
+export function isOperationManifest(data: ConcreteManifest): data is OperationManifest { return data.sut.kind === "function"; }
+export function isObservationManifest(data: ConcreteManifest): data is ObservationManifest { return data.sut.kind === "observer"; }
 
 function compileValidator() {
   const schema = JSON.parse(readFileSync(new URL("../../schema/concrete.schema.json",import.meta.url),"utf8"));
@@ -24,7 +38,15 @@ let validate: ReturnType<typeof compileValidator> | undefined;
 const escapePointer = (name: string) => name.replaceAll("~","~0").replaceAll("/","~1");
 
 export function parseConcreteManifest(text: string): ConcreteManifest {
-  const data = parseStrictJson(text);
+  const nonIntegerTokens = new WeakMap<object,Set<string>>();
+  const data = parseStrictJson(text,function(key,value,context) {
+    if (typeof value === "number" && (!context || !/^-?\d+$/u.test(context.source))) {
+      const keys = nonIntegerTokens.get(this) ?? new Set<string>();
+      keys.add(key);
+      nonIntegerTokens.set(this,keys);
+    }
+    return value;
+  });
   const check = validate ??= compileValidator();
   if (!check(data)) {
     const error = check.errors![0];
@@ -36,7 +58,11 @@ export function parseConcreteManifest(text: string): ConcreteManifest {
   function exactNumbers(value: unknown, path: string): void {
     if (typeof value === "number" && !Number.isSafeInteger(value)) throw new TypeError(`Unsafe JSON number at ${path}`);
     if (value !== null && typeof value === "object") {
-      for (const [key,entry] of Object.entries(value)) exactNumbers(entry,`${path}/${escapePointer(key)}`);
+      for (const [key,entry] of Object.entries(value)) {
+        const pointer = `${path}/${escapePointer(key)}`;
+        if (nonIntegerTokens.get(value)?.has(key)) throw new TypeError(`Unsafe JSON number at ${pointer}: use a plain integer or a .uv declaration`);
+        exactNumbers(entry,pointer);
+      }
     }
   }
   exactNumbers(data,"");
@@ -66,6 +92,8 @@ export async function readConcreteManifest(root: string, entry: string, path: st
   let data: ConcreteManifest;
   try { data = parseConcreteManifest(bytes.toString("utf8")); }
   catch (error) { throw new TypeError(`${manifest.file}: ${error instanceof Error ? error.message : String(error)}`,{cause:error}); }
-  const artifact = await resolveFile(root,dirname(resolve(root,manifest.requested)),data.sut.artifact,"concrete artifact");
-  return { ...manifest,data,artifact:artifact.file,artifactRequested:artifact.requested,digest:createHash("sha256").update(bytes).digest("hex") };
+  const base = dirname(resolve(root,manifest.requested));
+  const artifact = isObservationManifest(data) ? undefined : await resolveFile(root,base,data.sut.artifact,"concrete artifact");
+  const setup = isObservationManifest(data) && data.sut.setup ? await resolveFile(root,base,data.sut.setup,"observer setup") : undefined;
+  return { ...manifest,data,artifact:artifact?.file,artifactRequested:artifact?.requested,setup,digest:createHash("sha256").update(bytes).digest("hex") };
 }

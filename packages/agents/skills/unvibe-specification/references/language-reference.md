@@ -114,3 +114,32 @@ The example uses a file path relative to the examples directory. `import Collect
 ## Verification
 
 A result annotation `: T` asserts inclusion in T for admitted argument assignments (actual membership when the result is a canonical point). `: point T` adds a defined canonical point guarantee. Neither narrows or casts the result. A scoped inclusion cannot be reported as an unbounded proof; a canonical point must be checked even outside the carrier. An unannotated type is not automatically inhabited, true, or verified. Select truth, inclusion, membership or inhabitation separately through the host. A pure library expression does not observe an external artifact; extraction and trust require independent host evidence. See semantics.md §§7–9, typescript-api.md and verification-selections.json.
+
+### Refinement declarations
+
+A module can declare how an external concrete implementation relates to
+named model declarations. The concrete path points to a manifest relative to
+the declaring file. Linking resolves the model declarations under the normal
+module visibility rules. Formation checks their signatures and leaves
+resolution of the manifest to the verification host.
+
+~~~unvibe
+refinement ImplementationRefines
+  abstract initial Counter.Initial step Counter.Step end abstract
+  concrete "./counter.concrete.json"
+  gluing Counter.Gluing
+end refinement
+~~~
+
+The initial declaration is a parameterless point. The step accepts a state
+and a command. Its point contains `next` and `output`, or is a set of such
+successors. The gluing proposition accepts an abstract state and an observed
+concrete state. Verification matches the observed result and the gluing
+relation against the same abstract successor.
+
+For an observation predicate, use `abstract predicate Module.Allowed end
+abstract`. The declaration takes one point and returns truth or a point
+`Bool`. For a point contract on a single call, use `abstract operation
+Module.Contract end abstract`. Both declarations use the same `concrete`
+clause. The host chooses how to obtain evidence from the bound concrete
+implementation.

@@ -5,9 +5,6 @@
     "**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs,json}"
   ],
   "tools": [],
-  "modules": {
-    "NodeTest": "node-test.uv"
-  },
   "observations": [
     {
       "id": "node.tests",

@@ -179,95 +179,131 @@ const verifier = properties({
 
 PBT runs a separate sampling stage for the custom generator. To replay a sampled counterexample, pass its reported `seed` and `path`, including a `custom:` prefix when present. MBT evaluates the selected model for each admitted tuple and shrinks its arguments and choices together. Deterministic counterexamples identify the case and are independently repeated before refutation. Coverage remains empirical and describes the configured scope. Invalid candidates never reach the implementation. Change a generator's version or track its helper files so changes invalidate recorded results.
 
-## Static observations from installed plugins
+## Refinements declared in Unvibe
 
-The TypeScript observation plugin replaces `archunit`, `oxlint`,
-`oxlint-policy`, and the former Oxlint plugin package. Declare static rules
-and their fixtures in `.uv`. Existing Oxlint JavaScript rules and configuration
-files require translation to predicates over the TypeScript observations.
+Put a refinement declaration in a project specification under `spec/`. The
+`concrete` clause names a JSON file relative to the declaring `.uv` file.
+The manifest contains the SUT selector, carrier and scope. The kernel validates
+the whole manifest using the packaged Draft 2020-12
+[concrete.schema.json](schema/concrete.schema.json) before resolving any field.
+Use plain safe integer literals in JSON. A parameterless `.uv` point
+declaration can supply exact larger integers or typed collections.
 
-Install `@archeonis/unvibe-plugin-typescript` and a TypeScript version with the
-compiler API in the consuming project. Register the installed package in
-`unvibe.plugins.json`:
+A trace refinement links an initial point, a step and a gluing predicate.
 
-```json
-{ "plugins": ["@archeonis/unvibe-plugin-typescript"] }
+```unvibe
+refinement ImplementationRefines
+  abstract initial Counter.Initial step Counter.Step end abstract
+  concrete "./counter.concrete.json"
+  gluing Counter.Gluing
+end refinement
 ```
 
-Define the rule and its source selection in `spec/static.uv`. The plugin
-observes the AST. The predicate is an ordinary Unvibe proposition.
+`Step(state, command)` returns a record with `next` and `output`, or a set of
+such records. `Gluing(abstract, concrete)` relates the states. A trace manifest
+selects a Node factory export, a method to read its state and a method for each
+command tag. It also supplies admitted states and commands in the carrier and a
+`traces` scope with a maximum step count. The artifact and any observer setup
+files are resolved relative to the manifest, inside the project. Each trace opens
+a fresh instance. The kernel keeps possible successors that match both the
+observed output and the observed state.
+
+`abstract operation Module.Contract end abstract` binds a point contract to a
+function export and selects property-based testing. Use `{ "kind": "function",
+"artifact": "../src/fn.mjs", "symbol": "fn" }` as `sut`. An empty carrier draws
+from the declared types, an explicit `cases` array supplies candidate argument
+tuples, and `{ "declaration": "Module.Cases" }` supplies a set of admitted input
+cases. An `inputs` scope accepts `runs`, `seed` and `maxLength`. The latter
+sets the generated list, set and map maxima. The default Node representation
+for `Int` is `bigint`. Choose `"integers": "number"` to use safe JavaScript
+numbers for an operation's input and output. In an executable SUT, list
+project-local runtime dependencies under `sut.inputs` using project-relative
+paths or globs so modified dependencies reopen recorded results. Install
+`fast-check` in the consumer project for PBT or MBT.
+
+`unvibe verify --list --json` reports the verifier choice and its basis without
+running the target. Seeds and paths in generated counterexamples can be used
+with `verify --obligation Module.Name --seed N --path PATH`. Passing samples
+remain empirical and leave the new refinement obligation open. A trusted
+embedding host can supply `traceCoverage` to `buildVerificationPlan` and
+justify complete outcomes for the pinned artifact and exact scope. The public
+CLI uses MBT for traces. Complete evidence applies to the reported bound.
+
+## Observation refinements
+
+The TypeScript observer projects the TypeScript compiler API into the ordinary
+`.uv` types in the `Ast`, `Call`, `Dependency` and `Metrics` modules.
+Write the predicate against those types.
 
 ```unvibe
 import Ast.*
-import StaticRules.*
-module StaticChecks
-  requires Ast.* StaticRules.* end requires
-  type sources: point String = "src/**/*.ts" end type
+module SourcePolicy
+  requires Ast.ControlBody end requires
   type OneStatement(body: Ast.ControlBody) = body.statementCount = 1 end type
-  type rules: point Set(StaticRules.Rule) = set[
-    record id:"one-statement", observation:"typescript.controlBodies",
-      predicate:"StaticChecks.OneStatement", mode:"each" end record
-  ] end type
+  refinement ControlBodies
+    abstract predicate SourcePolicy.OneStatement end abstract
+    concrete "./control-bodies.concrete.json"
+  end refinement
 end module
 ```
 
-Run `unvibe verify --json` or select a different policy with
-`unvibe verify --static <file>`. A logical statement may span physical lines
-and use automatic semicolon insertion. Observations also include AST kinds,
-resolved imports, function metrics and typed member calls. Syntax and incomplete
-resolution diagnostics prevent acceptance of the affected analysis.
+```json
+{
+  "sut": {
+    "kind": "observer",
+    "package": "@archeonis/unvibe-plugin-typescript",
+    "observation": "typescript.controlBodies"
+  },
+  "carrier": {},
+  "scope": { "kind": "each", "sources": "src/**/*.ts" }
+}
+```
 
-`--list` inspects plugin manifests and rules without importing the plugin entry
-module. Packages are trusted local code. The loader resolves a package's
-`./unvibe-plugin.json` export from the project and imports its declared ESM entry
-only when required by a selected check. Restart a long-running host after changing
-the files of an already loaded plugin package.
+Install the named observer and its required tool in the consuming project. The
+kernel resolves the package's `./unvibe-plugin.json` export, checks the declared
+observation type and loads the package entry only when a selected check runs.
+The scope's source glob is relative to the project root and may reference a
+parameterless `.uv` String through `{ "declaration": "Module.Sources" }`.
 
-Use `mode:"each"` for a predicate over individual rows, including a complete
-empty dataset. Use `mode:"dataset"` for a predicate over a set of rows, for
-example when the policy requires a minimum count. An incomplete observation
-leaves the check open in either mode.
+A logical statement can span physical lines and use automatic semicolon
+insertion. To add another policy over control bodies, add a predicate and a
+refinement pointing at the same manifest. A per-row predicate uses
+`scope.kind: "each"`. Use `"dataset"` for a predicate over the complete set of
+rows. Incomplete source selection or evidence keeps the check open.
 
-| Installed package | Observation | Argument |
+| Installed package | Observation | Carrier declaration type |
 | --- | --- | --- |
 | `@archeonis/unvibe-plugin-typescript` | `typescript.ast`, `typescript.keywords`, `typescript.controlBodies`, `typescript.dependencies`, `typescript.functions`, `typescript.memberCalls` | |
+| `@archeonis/unvibe-plugin-typescript` | `typescript.projectDependencies` | `Dependency.Scope` |
 | `@archeonis/unvibe-plugin-cli` | `cli.steps` | `Cli.Invocation` |
 | `@archeonis/unvibe-plugin-node` | `node.tests` | `NodeTest.Selection` |
 | `@archeonis/unvibe-plugin-pi-judge` | `pi.assessment` | `Judge.Rubric` |
 
-For observations with arguments, set the rule's optional `argument` field to
-the qualified name of a parameterless `.uv` point declaration. The kernel
-checks that the value belongs to the argument type before executing the plugin.
-Pi requires a
-project installation of the pinned Pi SDK and a trusted setup module exporting the plugin’s `PiJudgeOptions`, including
-an explicit authorization callback. The optional `setup` object in
-`unvibe.plugins.json` maps the package name to the project-relative module path.
+For observations that take an argument, set the carrier to
+`{ "declaration": "Module.Arguments" }` and define that point in the model.
+The kernel checks membership in the observer's declared argument type before
+running it. A CLI invocation can supply several commands in one isolated
+session. Node test selections name exact tests and distinguish assertion
+violations, missing or skipped tests, and runner failures.
 
-The Pi plugin replaces the former `@archeonis/unvibe-verification/judge` and
-`@archeonis/unvibe-verification/pi-judge` entry points. It owns the transport and
-validates complete, cited findings about the criteria in `Judge.Rubric`. A
-`Judge.Assessment` contains those findings. Put the acceptance policy in a
-`.uv` predicate over them, for example
+Pi requires the pinned Pi SDK in the consumer project and explicit
+authorization from a setup module that exports `PiJudgeOptions`. Set
+`sut.setup` to its manifest-relative path. Write acceptance policy over
+`Judge.Assessment`, for example
 `forall finding in result.criteria where finding.verdict = "met" end forall`.
-Recorded qualitative evidence includes the cited findings. Missing evidence
-leaves the check open. Install the plugin only in projects that use Pi.
+The report identifies this as qualitative evidence and retains validated citations.
 
-### Dependency rules, source policies and fixture findings
+Use `typescript.imports` for exact import-specifier policies. Use
+`typescript.projectDependencies` for rules over resolved local edges. Give it
+a `Dependency.Scope` with `fromPattern` and `targetPattern`, select all
+required source and target files, and use a predicate such as
+`edge.targetMatches = false`. Use `typescript.identifiers`,
+`typescript.directCalls` and `typescript.functions` for naming, call and
+metric policies. To compare exact diagnostics, set `scope.expect` to
+`{ "declaration": "Module.Expected" }`, a point of type
+`List(StaticRules.ExpectedFinding)`, and set the finding text with
+`scope.message`. Use an empty list for a clean fixture.
 
-Use `typescript.imports` for exact import-specifier rules, including names
-that the compiler cannot resolve. Use `typescript.projectDependencies` with
-a `Dependency.Scope` point for a closed local dependency graph. Its
-`fromPattern` chooses the source layer and its `targetPattern` classifies
-resolved targets. A predicate such as `edge.targetMatches = false` forbids
-those edges. Local aliases may resolve within the graph. The selected files
-must include all resolved targets for that layer.
-
-`typescript.identifiers`, `typescript.keywords`,
-`typescript.directCalls`, `typescript.ast`, and `typescript.functions`
-support source policies such as identifier and keyword restrictions, direct
-call bans, and configurable parameter counts. A rule's `sources` may
-override the default glob. For a rule fixture, set `expect` to a qualified
-parameterless `.uv` declaration returning `List(StaticRules.ExpectedFinding)`.
-Use an empty list for a clean fixture and give the exact file, line, column
-and message for each expected finding in a violating fixture. The rule's
-`message` supplies the text. Reuse the production predicate in both.
+To migrate the previous registry, move each observation selector to a concrete
+manifest and each rule to a `refinement` using its existing predicate. The
+`Cli`, `NodeTest` and `Judge` types are bundled in Language.

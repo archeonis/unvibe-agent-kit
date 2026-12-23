@@ -7,7 +7,7 @@ export async function verify(args) {
     root: { type: "string" }, entry: { type: "string" }, request: { type: "string" },
     "module-source": { type: "string", multiple: true },
     list: { type: "boolean" }, json: { type: "boolean" },
-    static: { type: "string" }, binding: { type: "string", multiple: true }, obligation: { type: "string", multiple: true },
+    binding: { type: "string", multiple: true }, obligation: { type: "string", multiple: true },
     seed: { type: "string" }, path: { type: "string" },
   } });
   if (values.entry === undefined && values.request === undefined) {
@@ -24,7 +24,7 @@ export async function verify(args) {
     } finally { if (values.json) process.stdout.write = write; }
     return;
   }
-  if (values.list || values.binding || values.static || values.obligation || values.seed !== undefined || values.path !== undefined) {
+  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined) {
     throw new Error("Binding workflow options cannot be combined with --entry or --request");
   }
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
@@ -61,13 +61,12 @@ export async function verify(args) {
 
 async function verifyBindings(values,output) {
   const { assessObligation, buildVerificationPlan, executeVerificationPlan, readVerificationState } = await import("@archeonis/unvibe-verification");
-  if (values.static !== undefined && values.binding) throw new Error("--static cannot be combined with --binding");
   const seed = values.seed === undefined ? undefined : Number(values.seed);
   if (values.seed !== undefined && (!/^-?\d+$/u.test(values.seed) || !Number.isSafeInteger(seed) || (seed | 0) !== seed) ||
-      values.path !== undefined && (seed === undefined || !/^\d+(?::\d+)*$/u.test(values.path))) {
-    throw new Error("Trace replay needs a signed 32-bit --seed and optionally a fast-check --path");
+      values.path !== undefined && (seed === undefined || !/^(?:custom:)?\d+(?::\d+)*$/u.test(values.path))) {
+    throw new Error("Sampling replay needs a signed 32-bit --seed and optionally a fast-check --path");
   }
-  const options = {projectRoot:values.root,bindingFiles:values.static === undefined ? values.binding : [],staticEntry:values.static,
+  const options = {projectRoot:values.root,bindingFiles:values.binding,
     ...(seed === undefined ? {} : {traceSampling:{seed,path:values.path}})};
   function select(plan) {
     if (!values.obligation) return plan.obligations;

@@ -104,21 +104,31 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
   const [opening, selected, , closing] = tokens(node);
   expect(opening,"refinement");
   expect(closing,"refinement");
+  const [concreteKeyword, path] = tokens(concrete);
+  expect(concreteKeyword,"concrete");
+  function reference(target: RuleNode) {
+    const [module, member] = identifiers(target);
+    return { kind:"refinement-reference" as const, span:target.span, segments:[module.name,member.name] as const };
+  }
+  const binding = {kind:"refinement" as const,id:declarationId([moduleName,selected.text]),name:id(selected),span:node.span,
+    concrete:{kind:"concrete-manifest" as const,path:tokenValue(path),span:path.span}};
+  if (abstract.rule === "refinementClaim") {
+    const [opening, mode, , closing] = tokens(abstract);
+    expect(opening,"abstract");
+    expect(closing,"abstract");
+    if (mode.text !== "predicate" && mode.text !== "operation") {
+      throw new SpecificationSyntaxError("Expected «predicate» or «operation» in abstract refinement clause",mode.span);
+    }
+    return {...binding,mode:mode.text,claim:reference(child(abstract,"qualifiedSymbol"))};
+  }
   const [abstractKeyword, initialKeyword, stepKeyword, , endAbstract] = tokens(abstract);
   expect(abstractKeyword,"abstract");
   expect(initialKeyword,"initial");
   expect(stepKeyword,"step");
   expect(endAbstract,"abstract");
-  const [concreteKeyword, path] = tokens(concrete);
-  expect(concreteKeyword,"concrete");
   expect(tokens(gluing)[0],"gluing");
-  function reference(target: RuleNode) {
-    const [module, member] = identifiers(target);
-    return { kind:"refinement-reference" as const, span:target.span, segments:[module.name,member.name] as const };
-  }
   const [initial,step] = rules(abstract,"qualifiedSymbol");
-  return { kind:"refinement",id:declarationId([moduleName,selected.text]),name:id(selected),span:node.span,
-    initial:reference(initial),step:reference(step),concrete:{kind:"concrete-manifest",path:tokenValue(path),span:path.span},
+  return { ...binding,mode:"traces",initial:reference(initial),step:reference(step),
     gluing:reference(child(gluing,"qualifiedSymbol")) };
 }
 

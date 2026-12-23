@@ -2,43 +2,67 @@ import { createHash } from "node:crypto";
 import { globSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { loadModel, parseSpecification } from "@archeonis/unvibe-language";
+import { formRefinement, parseSpecification, selectDeclaration } from "@archeonis/unvibe-language";
 import { resolveSubjectExport, type BindingPlanOptions, type PlannedObligation } from "./binding-plan.ts";
 import { isUnavailablePath, FileUnavailable } from "./file-availability.ts";
-import { readConcreteManifest } from "./concrete-manifest.ts";
+import { isObservationManifest, isOperationManifest, isTraceManifest, readConcreteManifest } from "./concrete-manifest.ts";
+import { planConcreteObservation, type ObservationPlanCache } from "./concrete-observation.ts";
 import { concreteTraceVerifier } from "./concrete-traces.ts";
+import { concreteOperationVerifier } from "./concrete-operation.ts";
+import { loadConcreteModel } from "./concrete-model.ts";
+import { expandTrackedPaths } from "../core/tracked-paths.ts";
+import { confinedPath } from "./plugin-registry.ts";
 
 export async function buildConcreteObligations(root: string, options: BindingPlanOptions): Promise<readonly PlannedObligation[]> {
   const obligations: PlannedObligation[] = [];
   const seen = new Set<string>();
+  const cache: ObservationPlanCache = {providers:new Map(),batches:new Map(),runs:new Map()};
   for (const entry of globSync("spec/**/*.uv",{cwd:root}).sort()) {
     const source = await readFile(resolve(root,entry),"utf8");
     if (!parseSpecification(source,entry).ast.modules.some(({refinements})=>refinements?.length)) continue;
-    const loaded = await loadModel({projectRoot:root,specification:entry});
-    if (loaded.status !== "loaded") throw new TypeError(loaded.diagnostics.map(({span,reason})=>`${span.file}:${span.start.line}: ${reason}`).join("; "));
-    for (const file of loaded.model.specification.files) for (const module of file.ast.modules) for (const refinement of module.refinements ?? []) {
+    const context = await loadConcreteModel(root,entry);
+    const {model,localSources,externalSources} = context;
+    for (const file of model.specification.files) for (const module of file.ast.modules) for (const refinement of module.refinements ?? []) {
       const key = `${module.name.name}.${refinement.name.name}`;
       const identity = JSON.stringify([file.path,key,refinement.id]);
       if (seen.has(identity)) continue;
       seen.add(identity);
+      const formed = formRefinement(model.specification,refinement);
+      if (formed.kind !== "formed") throw new TypeError(`${file.path}:${formed.span.start.line}: ${formed.reason}`);
       const manifest = await readConcreteManifest(root,file.path,refinement.concrete.path);
-      const selected = await resolveSubjectExport(root,manifest.artifactRequested,manifest.data.sut.symbol,true).catch((error: unknown) => {
-        if (error instanceof FileUnavailable || isUnavailablePath(error)) throw new TypeError(`Cannot resolve bound SUT export ${manifest.data.sut.symbol}`,{cause:error});
+      const data = manifest.data;
+      if (refinement.mode === "predicate" && isObservationManifest(data)) {
+        obligations.push(await planConcreteObservation(root,refinement,context,{...manifest,data},key,cache));
+        continue;
+      }
+      if (isObservationManifest(data) || !manifest.artifactRequested ||
+          refinement.mode === "traces" && !isTraceManifest(data) || refinement.mode === "operation" && !isOperationManifest(data) ||
+          refinement.mode === "predicate") {
+        throw new TypeError(`Concrete kind ${data.sut.kind} cannot supply ${refinement.mode} for ${key}`);
+      }
+      const selected = await resolveSubjectExport(root,manifest.artifactRequested,data.sut.symbol,true).catch((error: unknown) => {
+        if (error instanceof FileUnavailable || isUnavailablePath(error)) throw new TypeError(`Cannot resolve bound SUT export ${data.sut.symbol}`,{cause:error});
         throw error;
       });
       const subject = {kind:"executable" as const,path:selected.file,requested:manifest.artifactRequested,
-        export:manifest.data.sut.symbol,files:selected.files,lookups:selected.lookups,substitutedExport:selected.substitutedExport};
-      const authority = options.traceCoverage;
-      const sourceDigests = authority && Object.fromEntries(await Promise.all(selected.files.map(async (source) =>
-        [source,createHash("sha256").update(await readFile(resolve(root,source))).digest("hex")])));
-      const { selection, verifier } = concreteTraceVerifier(loaded.model,refinement,manifest.data,options.traceSampling,
-        authority && sourceDigests ? {authority,sourceDigests} : undefined);
+        export:data.sut.symbol,files:selected.files,lookups:selected.lookups,substitutedExport:selected.substitutedExport};
+      const authority = isTraceManifest(data) && options.traceCoverage;
+      const sourceDigests = authority && Object.fromEntries(await Promise.all([...new Set([
+        ...selected.files,...expandTrackedPaths(root,data.sut.inputs ?? [],true),
+      ])].map(async (source)=>[source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
+      const { selection, verifier } = isTraceManifest(data)
+        ? concreteTraceVerifier(model,refinement,data,options.traceSampling,authority && sourceDigests ? {authority,sourceDigests,manifestDigest:manifest.digest} : undefined)
+        : await concreteOperationVerifier(model,file.path,refinement.mode === "operation" ? refinement.claim.segments : neverOperation(),
+          data,options.traceSampling);
+      const declarationId = refinement.mode === "operation"
+        ? selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id : refinement.id;
       const bindingDigest = file.sourceDigest ?? createHash("sha256").update(await readFile(resolve(root,file.path))).digest("hex");
       obligations.push({id:identity,file:file.path,key,kind:"implementation",bindingDigest,subject,trackObservedSources:true,
         bindingLookups:[[manifest.requested,manifest.file]],bindingInputs:[[manifest.file,manifest.digest]],
-        claim:{model:loaded.model,entry,declarationId:refinement.id},
+        claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
         verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
     }
   }
   return obligations;
 }
+function neverOperation(): never { throw new TypeError("Expected an operation claim"); }

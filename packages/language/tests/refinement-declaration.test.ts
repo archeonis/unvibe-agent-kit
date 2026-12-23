@@ -24,6 +24,7 @@ test("refinement has located linked roles and forms without consulting its concr
   const spec = await load(source);
   const [refinement] = spec.files[0].ast.modules[0].refinements ?? [];
   assert.equal(refinement.kind,"refinement");
+  assert.equal(refinement.mode,"traces");
   assert.equal(refinement.id,'["Counter","Implements"]');
   assert.equal(refinement.concrete.path,"./counter.concrete.json");
   assert.equal(source.slice(refinement.concrete.span.start.offset,refinement.concrete.span.end.offset), '"./counter.concrete.json"');

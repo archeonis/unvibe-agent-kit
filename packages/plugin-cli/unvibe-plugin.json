@@ -5,9 +5,6 @@
     "**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs,json}"
   ],
   "tools": [],
-  "modules": {
-    "Cli": "cli.uv"
-  },
   "observations": [
     {
       "id": "cli.steps",

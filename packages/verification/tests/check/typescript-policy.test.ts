@@ -18,14 +18,15 @@ test("TypeScript cannot record a transient clean source in place of the prepared
   const require = createRequire(new URL("package.json",plugin));
   await symlink(dirname(require.resolve("typescript/package.json")),join(root,"node_modules/typescript"),"dir");
   await mkdir(join(root,"spec"));
-  await writeFile(join(root,"unvibe.plugins.json"),'{"plugins":["@archeonis/unvibe-plugin-typescript"]}');
-  await writeFile(join(root,"spec/static.uv"), `import Ast.* import StaticRules.*
-module StaticChecks requires Ast.* StaticRules.* end requires
-  type sources: point String = "value.ts" end type
+  await writeFile(join(root,"spec/debugger.concrete.json"),JSON.stringify({
+    sut:{kind:"observer",package:"@archeonis/unvibe-plugin-typescript",observation:"typescript.ast"},
+    carrier:{},scope:{kind:"each",sources:"value.ts"},
+  }));
+  await writeFile(join(root,"spec/static.uv"), `import Ast.*
+module StaticChecks requires Ast.* end requires
   type Check(node: Ast.Node) = node.kind != "DebuggerStatement" end type
-  type rules: point Set(StaticRules.Rule) = set[
-    record id:"debugger",observation:"typescript.ast",predicate:"StaticChecks.Check",mode:"each" end record
-  ] end type end module`);
+  refinement debugger abstract predicate StaticChecks.Check end abstract concrete "./debugger.concrete.json" end refinement
+end module`);
   const source = join(root,"value.ts");
   await writeFile(source,"debugger; export {};");
   const plan = () => buildVerificationPlan({projectRoot:root});

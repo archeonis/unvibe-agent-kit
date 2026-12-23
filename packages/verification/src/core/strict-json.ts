@@ -1,6 +1,6 @@
 /** Parse JSON while refusing ambiguous duplicate decoded object keys. */
-export function parseStrictJson(text:string):unknown {
-  const parsed:unknown=JSON.parse(text);
+export function parseStrictJson(text:string, reviver?: (this:object,key:string,value:unknown,context?:{source:string})=>unknown):unknown {
+  const parsed:unknown=JSON.parse(text,reviver);
   const objects:(Set<string>|null)[]=[];
   for (const token of text.matchAll(/"(?:[^"\\]|\\[\s\S])*"(\s*:)?|[{}\[\]]/gu)) {
     switch (token[0]) {

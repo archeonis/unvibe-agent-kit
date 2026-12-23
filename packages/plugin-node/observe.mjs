@@ -10,8 +10,9 @@ export default {
       return { status: "incomplete", reason: "Node observation needs a selected test file and exact test names" };
     }
     const binding = bindNodeTest({ id: "node.tests", file, tests: names.items });
-    const outcome = await binding.run({ projectRoot: root });
-    return outcome === "inconclusive" ? { status: "incomplete", reason: "The selected tests did not produce complete assertion evidence" }
-      : { status: "complete", rows: [{ point: encodePoint(recordPoint({ outcome })) }] };
+    const result = await binding.runDetailed({ projectRoot: root });
+    if (result.outcome === "execution-fault") throw new Error(result.reason);
+    if (result.outcome === "inconclusive") return { status:"incomplete",reason:result.reason };
+    return { status:"complete",rows:[{point:encodePoint(recordPoint({outcome:result.outcome}))}] };
   },
 };

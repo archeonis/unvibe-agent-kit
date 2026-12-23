@@ -19,11 +19,22 @@ export function formRefinement(spec: Specification, declaration: AstRefinement) 
     if (!linked) throw new TypeError("Refinement must belong to a linked specification");
     return compileDeclaration(spec,linked.targetId);
   }
+  const invalid = (reason: string, reference: RefinementReference): SemanticDiagnostic =>
+    ({kind:"invalid-model",reason,span:reference.span});
+  if (declaration.mode !== "traces") {
+    const claim = compile(declaration.claim);
+    if (claim.kind !== "formed") return claim;
+    if (declaration.mode === "predicate" && (claim.parameters.length !== 1 || !claim.truthDomain && claim.resultSort !== "Bool")) {
+      return invalid("Refinement predicate must take one point and return truth or a point Bool",declaration.claim);
+    }
+    if (declaration.mode === "operation" && !claim.resultShape) {
+      return invalid("Refinement operation must define a point contract",declaration.claim);
+    }
+    return {kind:"formed" as const,mode:declaration.mode,claim};
+  }
   const initial = compile(declaration.initial);
   const step = compile(declaration.step);
   const gluing = compile(declaration.gluing);
-  const invalid = (reason: string, reference: RefinementReference): SemanticDiagnostic =>
-    ({kind:"invalid-model",reason,span:reference.span});
   if (initial.kind !== "formed") return initial;
   if (step.kind !== "formed") return step;
   if (gluing.kind !== "formed") return gluing;
@@ -41,5 +52,5 @@ export function formRefinement(spec: Specification, declaration: AstRefinement) 
   if (![step.parameters[0],next,gluing.parameters[0]].every((shape)=>compatible(initial.resultShape!,shape))) {
     return invalid("Refinement has incompatible state sorts",declaration.gluing);
   }
-  return {kind:"formed" as const,initial,step,gluing};
+  return {kind:"formed" as const,mode:declaration.mode,initial,step,gluing};
 }

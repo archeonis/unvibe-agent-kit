@@ -24,7 +24,6 @@ export type VerificationPlanInventory = Readonly<{ projectRoot: string; obligati
 export type BindingPlanOptions = Readonly<{
   projectRoot?: string;
   bindingFiles?: readonly string[];
-  staticEntry?: string;
   traceCoverage?: TraceCoverageAuthority;
   traceSampling?: TraceSampling;
   /** Optional host module loader; returns the module's default export. */
@@ -193,13 +192,9 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
         claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id,lookups:Object.freeze([Object.freeze([path,entry] as const),...lookups])}),subject,verifiers:Object.freeze(verifiers)}));
     }
   }
-  if (options.bindingFiles === undefined && options.staticEntry === undefined) {
+  if (options.bindingFiles === undefined) {
     const { buildConcreteObligations } = await import("./concrete-plan.ts");
     obligations.push(...await buildConcreteObligations(projectRoot,options));
-  }
-  if (options.bindingFiles === undefined || options.staticEntry !== undefined) {
-    const { buildStaticObligations } = await import("./static-plan.ts");
-    obligations.push(...await buildStaticObligations(projectRoot, options.staticEntry));
   }
   return Object.freeze({projectRoot,obligations:Object.freeze(obligations)});
 }

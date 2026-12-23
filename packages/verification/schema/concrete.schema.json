@@ -3,64 +3,154 @@
   "$id": "https://archeonis.github.io/unvibe-agent-kit/schema/concrete/v1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["sut", "carrier", "scope"],
+  "required": [
+    "sut",
+    "carrier",
+    "scope"
+  ],
   "properties": {
-    "sut": { "$ref": "#/$defs/nodeSut" },
-    "carrier": { "oneOf": [{ "$ref": "#/$defs/carrier" }, { "$ref": "#/$defs/declaration" }] },
-    "scope": { "oneOf": [{ "$ref": "#/$defs/scope" }, { "$ref": "#/$defs/declaration" }] }
+    "sut": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "node",
+            "observer",
+            "function"
+          ]
+        }
+      }
+    },
+    "carrier": {
+      "type": "object"
+    },
+    "scope": {
+      "type": "object"
+    }
   },
   "$defs": {
-    "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    },
     "declaration": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["declaration"],
-      "properties": { "declaration": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$" } }
+      "required": [
+        "declaration"
+      ],
+      "properties": {
+        "declaration": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"
+        }
+      }
     },
     "method": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["method"],
-      "properties": { "method": { "$ref": "#/$defs/name" } }
+      "required": [
+        "method"
+      ],
+      "properties": {
+        "method": {
+          "$ref": "#/$defs/name"
+        }
+      }
     },
     "command": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["method", "args"],
-      "properties": { "method": { "$ref": "#/$defs/name" }, "args": { "enum": ["none", "payload"] } }
+      "required": [
+        "method",
+        "args"
+      ],
+      "properties": {
+        "method": {
+          "$ref": "#/$defs/name"
+        },
+        "args": {
+          "enum": [
+            "none",
+            "payload"
+          ]
+        }
+      }
     },
     "nodeSut": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "artifact", "symbol", "readState", "commands"],
+      "required": [
+        "kind",
+        "artifact",
+        "symbol",
+        "readState",
+        "commands"
+      ],
       "properties": {
-        "kind": { "const": "node" },
-        "artifact": { "type": "string", "minLength": 1 },
-        "symbol": { "$ref": "#/$defs/name" },
-        "readState": { "$ref": "#/$defs/method" },
+        "kind": {
+          "const": "node"
+        },
+        "artifact": {
+          "type": "string",
+          "minLength": 1
+        },
+        "symbol": {
+          "$ref": "#/$defs/name"
+        },
+        "readState": {
+          "$ref": "#/$defs/method"
+        },
         "commands": {
           "type": "object",
           "minProperties": 1,
-          "propertyNames": { "$ref": "#/$defs/name" },
-          "additionalProperties": { "$ref": "#/$defs/command" }
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/command"
+          }
+        },
+        "inputs": {
+          "$ref": "#/$defs/trackedInputs"
         }
       }
     },
     "carrier": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["abstractStates", "concreteStates", "commands"],
+      "required": [
+        "abstractStates",
+        "concreteStates",
+        "commands"
+      ],
       "properties": {
-        "abstractStates": { "type": "array", "minItems": 1 },
-        "concreteStates": { "type": "array", "minItems": 1 },
+        "abstractStates": {
+          "type": "array",
+          "minItems": 1
+        },
+        "concreteStates": {
+          "type": "array",
+          "minItems": 1
+        },
         "commands": {
           "type": "array",
           "minItems": 1,
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["tag"],
-            "properties": { "tag": { "$ref": "#/$defs/name" }, "payload": {} }
+            "required": [
+              "tag"
+            ],
+            "properties": {
+              "tag": {
+                "$ref": "#/$defs/name"
+              },
+              "payload": {}
+            }
           }
         }
       }
@@ -68,8 +158,292 @@
     "scope": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "maxSteps"],
-      "properties": { "kind": { "const": "traces" }, "maxSteps": { "type": "integer", "minimum": 0 } }
+      "required": [
+        "kind",
+        "maxSteps"
+      ],
+      "properties": {
+        "kind": {
+          "const": "traces"
+        },
+        "maxSteps": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "observerSut": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "package",
+        "observation"
+      ],
+      "properties": {
+        "kind": {
+          "const": "observer"
+        },
+        "package": {
+          "type": "string",
+          "pattern": "^(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$"
+        },
+        "observation": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.-]+$"
+        },
+        "setup": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "observationScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "sources"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "each",
+            "dataset"
+          ]
+        },
+        "sources": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "$ref": "#/$defs/declaration"
+            }
+          ]
+        },
+        "expect": {
+          "$ref": "#/$defs/declaration"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "emptyCarrier": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "functionSut": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "artifact",
+        "symbol"
+      ],
+      "properties": {
+        "kind": {
+          "const": "function"
+        },
+        "artifact": {
+          "type": "string",
+          "minLength": 1
+        },
+        "symbol": {
+          "$ref": "#/$defs/name"
+        },
+        "integers": {
+          "enum": [
+            "bigint",
+            "number"
+          ]
+        },
+        "inputs": {
+          "$ref": "#/$defs/trackedInputs"
+        }
+      }
+    },
+    "functionCarrier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cases"
+      ],
+      "properties": {
+        "cases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    "functionScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "inputs"
+        },
+        "runs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        }
+      }
+    },
+    "trackedInputs": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(/|$))[^\\\\:\\u0000-\\u001f]+$"
+      }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "sut": {
+            "properties": {
+              "kind": {
+                "const": "node"
+              }
+            },
+            "type": "object"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sut": {
+            "$ref": "#/$defs/nodeSut"
+          },
+          "carrier": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/declaration"
+              },
+              {
+                "$ref": "#/$defs/carrier"
+              }
+            ]
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/declaration"
+              },
+              {
+                "$ref": "#/$defs/scope"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "sut": {
+            "properties": {
+              "kind": {
+                "const": "observer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sut": {
+            "$ref": "#/$defs/observerSut"
+          },
+          "carrier": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/declaration"
+              },
+              {
+                "$ref": "#/$defs/emptyCarrier"
+              }
+            ]
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/declaration"
+              },
+              {
+                "$ref": "#/$defs/observationScope"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "sut": {
+            "properties": {
+              "kind": {
+                "const": "function"
+              }
+            },
+            "type": "object"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sut": {
+            "$ref": "#/$defs/functionSut"
+          },
+          "carrier": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/declaration"
+              },
+              {
+                "$ref": "#/$defs/functionCarrier"
+              },
+              {
+                "$ref": "#/$defs/emptyCarrier"
+              }
+            ]
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/declaration"
+              },
+              {
+                "$ref": "#/$defs/functionScope"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
 }

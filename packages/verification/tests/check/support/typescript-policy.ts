@@ -7,10 +7,14 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildVerificationPlan, executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-verification";
 
-export const debuggerRule = 'record id:"debugger",observation:"typescript.ast",predicate:"StaticChecks.NoDebugger",mode:"each" end record';
-export const literalRule = 'record id:"literal",observation:"typescript.imports",predicate:"StaticChecks.Import",mode:"each" end record';
-export const graphRule = 'record id:"layer",observation:"typescript.projectDependencies",argument:"StaticChecks.Layer",predicate:"StaticChecks.Allowed",mode:"each" end record';
-export const directCallRule = 'record id:"todo",observation:"typescript.directCalls",predicate:"StaticChecks.NoTodo",mode:"each" end record';
+type Rule = Readonly<{id:string;observation:string;predicate:string;argument?:string;message?:string;expect?:string;sources?:string}>;
+export const debuggerRule = {id:"debugger",observation:"typescript.ast",predicate:"StaticChecks.NoDebugger"};
+export const literalRule = {id:"literal",observation:"typescript.imports",predicate:"StaticChecks.Import"};
+export const graphRule = {id:"layer",observation:"typescript.projectDependencies",argument:"StaticChecks.Layer",predicate:"StaticChecks.Allowed"};
+export const directCallRule = {id:"todo",observation:"typescript.directCalls",predicate:"StaticChecks.NoTodo"};
+
+export const ruleDeclaration = ({id,predicate}: Rule) =>
+  `refinement ${id} abstract predicate ${predicate} end abstract concrete "./${id}.concrete.json" end refinement`;
 
 export async function policyProject(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(),"uv-ts-policy-"));
@@ -26,10 +30,17 @@ export async function policyProject(t: TestContext) {
     await mkdir(dirname(file),{recursive:true});
     await writeFile(file,value);
   };
-  await put("unvibe.plugins.json",'{"plugins":["@archeonis/unvibe-plugin-typescript"]}');
   await put("tsconfig.json",'{"compilerOptions":{"module":"ESNext","moduleResolution":"Bundler","allowJs":true},"include":["src/**/*","fixtures/**/*"]}');
-  const spec = (rules: string, { sources = "src/**/*", from = "src/domain/**", forbidden = "src/http/**", literal = "blocked", extra = "" } = {}) =>
-    put("spec/static.uv", `import Ast.* import Call.* import Dependency.* import Metrics.* import StaticRules.*
+  const spec = async (rules: Rule | readonly Rule[], { sources = "src/**/*", from = "src/domain/**", forbidden = "src/http/**", literal = "blocked", extra = "" } = {}) => {
+    const declarations = Array.isArray(rules) ? rules as readonly Rule[] : [rules as Rule];
+    for (const {id,observation,argument,expect,message,sources} of declarations) {
+      await put(`spec/${id}.concrete.json`,JSON.stringify({
+        sut:{kind:"observer",package:"@archeonis/unvibe-plugin-typescript",observation},
+        carrier:argument ? {declaration:argument} : {},
+        scope:{kind:"each",sources:sources ?? {declaration:"StaticChecks.sources"},...(expect ? {expect:{declaration:expect},message} : {})},
+      }));
+    }
+    await put("spec/static.uv", `import Ast.* import Call.* import Dependency.* import Metrics.* import StaticRules.*
 module StaticChecks
   requires Ast.* Call.* Dependency.* Metrics.* StaticRules.* end requires
   type sources: point String = ${JSON.stringify(sources)} end type
@@ -39,12 +50,13 @@ module StaticChecks
   type NoDebugger(node: Ast.Node) = node.kind != "DebuggerStatement" end type
   type NoTodo(call: Call.Direct) = call.name != "todo" end type
   ${extra}
-  type rules: point Set(StaticRules.Rule) = set[${rules}] end type
+  ${declarations.map(ruleDeclaration).join("\n  ")}
 end module`);
+  };
   const plan = () => buildVerificationPlan({projectRoot:root});
   async function run(key?: string) {
     const inventory = await plan();
-    const check = key ? inventory.obligations.find((obligation) => obligation.key === `static:${key}`)?.verifiers[0] : inventory.obligations[0]?.verifiers[0];
+    const check = key ? inventory.obligations.find((obligation) => obligation.key === `StaticChecks.${key}`)?.verifiers[0] : inventory.obligations[0]?.verifiers[0];
     assert.ok(check);
     const results = await executeVerificationPlan({plan,checkIds:[check.id]});
     const result = results.find((entry) => entry.id === check.id)?.result;

@@ -274,3 +274,17 @@ Requires: `Collection.FieldSet Relation.* Graph.* Behavior.* Session.* Role.*`
 | `Aligned` | `(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:AssignedPlan(S,E,L,V,O))` |
 | `Compatible` | `(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:AssignedPlan(S,E,L,V,O))` |
 | `ValidComposition` | `(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀)` |
+
+## Observation models
+
+`Ast` describes source nodes, identifiers, keywords and control bodies.
+`Call` describes direct and member calls. `Dependency` describes literal
+specifiers and resolved edges, including selections between source layers.
+`Metrics` describes function metrics. `Ast.ControlBody.statementCount`
+counts direct logical statements irrespective of line breaks.
+
+`Cli` describes invocations and observed steps. `NodeTest` describes exact
+test selections and assertion results. `Judge` describes rubrics and
+criterion-level assessments with citations. `StaticRules.ExpectedFinding`
+describes an exact source location and message. These are ordinary types
+usable in domain-specific predicates and model declarations.
