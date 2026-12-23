@@ -320,11 +320,11 @@ The kernel checks membership in the observer's declared argument type before
 running it. Use TypeScript refinement bindings with `examples` for selected model cases, and `cliObserver` or `cliSession`
 for process observations of a CLI SUT. Define the application's expected behavior in its own .uv types.
 
-An observation plugin uses the API v2 contract from
+An observation plugin uses the API v3 contract from
 `@archeonis/unvibe-plugin-api`. It receives an `ObservationHost` as the second
 argument of `observe` or `open`. The verification host implements the point
-codec, factories, and record and list readers. Structured point handles
-belong to the host that created them. Plugins send encoded point rows back
+codec, factories, and record and list readers. Structured observation value handles
+belong to the host that created them. Plugins send encoded observation value rows back
 to the kernel, which checks their canonical types and evaluates the predicate.
 [Plugin API](../plugin-api/index.d.mts)
 
@@ -349,6 +349,30 @@ metric policies. To compare exact diagnostics, set `scope.expect` to
 To migrate the previous registry, move each observation selector to a concrete
 manifest and each rule to a `refinement` using its existing predicate. `Judge` is bundled in Language.
 
+
+## External model checker contract
+
+A trusted Node host can call `runModelCheck({ projectRoot, entry }, query, plugin)`.
+Load the plugin through its own package and implement `ModelCheckPlugin` from
+`@archeonis/unvibe-plugin-api`. Model check API v1 receives an immutable formed,
+linked model, the selected claim and the requested scope. The input retains
+declarations, lexical bindings and resolved references. A plugin uses the
+scope and preserves the meaning of the translated declarations, or returns
+`unsupported` with its reason. [Plugin contract](../plugin-api/model-check.d.mts)
+
+- Alloy can translate a linked truth or inhabitation claim, including quantified
+  domains and exact decimal bounds for selected bindings. Bounds restrict search
+  values. Arithmetic keeps its Unvibe meaning.
+- TLC can translate a symbolic transition system or use `host.readBehavior`
+  to obtain a finite LTS from a `Behavior.ValidLTS` or `Behavior.ValidMachine`
+  declaration. A query selects an invariant, deadlock freedom, or a leads-to
+  property and can explicitly name weak or strong fairness actions. Temporal
+  checks allow implicit stuttering at terminal states by default. Choose
+  `stuttering: "all"` to admit it at every state.
+- The plugin returns a result for the whole requested claim and scope. A
+  backend that runs out of time or reaches a work limit returns `inconclusive`.
+  Counterexamples use encoded observation values for assignments or traces.
+  A trace can carry a loop start and edge IDs from a projected graph.
 
 ## Finite model checks
 

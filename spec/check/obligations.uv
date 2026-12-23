@@ -25,9 +25,14 @@ module Obligations
         validRun = true and expectedObservation = true
     end type
 
-    describe "An observation plugin depends on Unvibe only through the versioned plugin API. The verification host supplies canonical point services and admits observations against their declared types."
+    describe "An observation plugin depends on Unvibe only through the versioned plugin API. The verification host supplies canonical observation value services and admits observations against their declared types."
     type UsesObservationContract(onlyApiDependency:Bool, hostPointServices:Bool, typedObservation:Bool) =
         onlyApiDependency=true and hostPointServices=true and typedObservation=true
+    end type
+
+    describe "A model checker receives the formed linked model, the selected claim and its scope. The external result is evidence for that selection. Unsupported or incomplete checks never verify the claim."
+    type AdmitsModelCheck(formedModel:Bool, preservesClaimAndScope:Bool, completed:Bool) =
+        formedModel=true and preservesClaimAndScope=true and completed=true
     end type
 
     describe "An oracle describes a term from the specification alone and needs no verification library. It admits only arguments that belong to the parameter types, accepts only results in the declared result type, and supplies the specification's own value when the term's body is within the interpreter's subset. What it cannot judge is an error, never a verdict, and its candidates are deterministic for a seed."

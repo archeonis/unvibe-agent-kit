@@ -96,7 +96,7 @@ function statementSymbols(ts, checker, root, statement) {
   return reads;
 }
 
-function functionMetrics(ts, checker, root, node, { listPoint, setPoint }) {
+function functionMetrics(ts, checker, root, node, { listValue, setValue }) {
   const sets = ts.isBlock(node.body) ? node.body.statements.map((statement) => statementSymbols(ts, checker, root, statement))
     : [statementSymbols(ts, checker, root, node.body)];
   let shared = 0n;
@@ -116,7 +116,7 @@ function functionMetrics(ts, checker, root, node, { listPoint, setPoint }) {
   const count = BigInt(sets.length);
   return {
     parameterCount: BigInt(node.parameters.filter(({ name }) => name.getText() !== "this").length),
-    statementReads: listPoint(sets.map((uses) => setPoint(uses))), sharedPairs: shared, totalPairs: count * (count - 1n) / 2n,
+    statementReads: listValue(sets.map((uses) => setValue(uses))), sharedPairs: shared, totalPairs: count * (count - 1n) / 2n,
   };
 }
 
@@ -145,12 +145,12 @@ const pathPattern = (value) => typeof value === "string" && !/[\\:\x00-\x1f]/u.t
 
 export default {
   observe(request, host) {
-    const { decodePoint, encodePoint, readRecord, recordPoint, setPoint } = host;
+    const { decodeValue, encodeValue, readRecord, recordValue, setValue } = host;
     const state = programFor(request);
     if (state.status) return state;
     const { ts, program, selected, names } = state;
     const scoped = request.capability === "typescript.projectDependencies";
-    const scope = scoped ? readRecord(decodePoint(request.argument)) : undefined;
+    const scope = scoped ? readRecord(decodeValue(request.argument)) : undefined;
     if (scoped && (!scope || !pathPattern(scope.fromPattern) || !pathPattern(scope.targetPattern))) {
       return incomplete("Invalid dependency scope patterns");
     }
@@ -164,7 +164,7 @@ export default {
       const name = projectPath(request.root, file.fileName);
       function add(value, node) {
         const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
-        rows.push({ point: encodePoint(recordPoint(value)), location: { file: name, line: line + 1, column: character + 1 } });
+        rows.push({ value: encodeValue(recordValue(value)), location: { file: name, line: line + 1, column: character + 1 } });
       }
       if (request.capability === "typescript.keywords") {
         function tokens(node) {
@@ -184,7 +184,7 @@ export default {
             if (ts.isVariableDeclarationList(node)) {
               declaration = node.flags & ts.NodeFlags.Const ? "ConstDeclaration" : node.flags & ts.NodeFlags.Let ? "LetDeclaration" : "VarDeclaration";
             }
-            add({ kind: declaration, ancestorsInFunction: setPoint(ancestors) }, node);
+            add({ kind: declaration, ancestorsInFunction: setValue(ancestors) }, node);
             break;
           }
           case "typescript.controlBodies":

@@ -23,3 +23,5 @@ export type { TraceCoverageAuthority, TraceSampling } from "./refinement/concret
 export * from "./refinement/semantic-verifier.ts";
 export * from "./refinement/verifier-state.ts";
 export type { PointObserver } from "./observation.ts";
+
+export { runModelCheck } from "./refinement/model-check.ts";
