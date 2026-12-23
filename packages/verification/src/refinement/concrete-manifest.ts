@@ -8,11 +8,12 @@ import { parseStrictJson } from "../core/strict-json.ts";
 export type DeclarationValue = Readonly<{ declaration: string }>;
 type Carrier = Readonly<{ abstractStates: readonly unknown[]; concreteStates: readonly unknown[];
   commands: readonly Readonly<{ tag: string; payload?: unknown }>[] }>;
-type TraceScope = Readonly<{ kind: "traces"; maxSteps: number }>;
+type TraceScope = Readonly<{ kind: "traces"; maxSteps: number; evaluationCarrier?: readonly unknown[] }>;
 export type TraceManifest = Readonly<{
   sut: Readonly<{ kind: "node"; artifact: string; symbol: string; inputs?: readonly string[]; readState: Readonly<{ method: string }>;
-    commands: Readonly<Record<string, Readonly<{ method: string; args: "none" | "payload" }>>> }>;
-  carrier: Carrier | DeclarationValue;
+    poll?: Readonly<{method: string}>;
+    commands: Readonly<Record<string, Readonly<{ method: string; args: "none" | "payload"; label?: DeclarationValue }>>> }>;
+  carrier: Carrier | Pick<Carrier,"concreteStates"> | DeclarationValue;
   scope: TraceScope | DeclarationValue;
 }>;
 export type ObservationManifest = Readonly<{

@@ -59,7 +59,8 @@ export async function planConcreteObservation(root: string, refinement: Extract<
   }
   const provider = await pendingProvider;
   const capability = provider?.get(observation);
-  const selection = selectRefinementVerifier({kind:"predicate",observationBasis:capability?.basis});
+  const selection = {...selectRefinementVerifier({kind:"predicate",observationBasis:capability?.basis}),
+    scope:encodePoint(value),observations:capability ? [capability.id] : []};
   const sourceSelection = await expandSubjectFiles(root,pattern);
   const files = new Set(sourceSelection.files);
   const argument = "declaration" in data.carrier ? data.carrier.declaration : undefined;

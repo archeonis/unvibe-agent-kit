@@ -1,6 +1,7 @@
 import { RecordPoint, encodePoint, type ResolvedModel } from "@archeonis/unvibe-language";
 import { decode } from "../bindings/host-points.ts";
 import { pointOracleFromSpecification } from "../specification/point-oracle.ts";
+import { examples } from "../examples.ts";
 import type { OperationManifest } from "./concrete-manifest.ts";
 import { resolveConcreteValue, type TraceSampling } from "./concrete-traces.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
@@ -22,11 +23,13 @@ export async function concreteOperationVerifier(model: ResolvedModel, entry: str
   const maxLength = numericSetting(scope.fields.maxLength,0,128,"maxLength");
   const cases = "cases" in data.carrier ? data.carrier.cases?.map((row)=>row.map((value)=>decode(value,true))) : undefined;
   if (cases?.some((args)=>!oracle.admits(args))) throw new TypeError("Operation carrier contains arguments outside the .uv contract");
-  const selection = selectRefinementVerifier({kind:"operation"});
+  const scopeIdentity = encodePoint(scope);
+  const observations = ["return-value"];
+  const selection = {...selectRefinementVerifier({kind:"operation"}),scope:scopeIdentity,observations};
   // Delay loading fast-check during inventory so projects without it can still list their checks.
   const verifier: Verifier = {
     descriptor:{id:"unvibe-concrete-pbt",version:"1",inputs:data.sut.inputs ?? [],capabilities:[{target:"executable",bases:["empirical"]}],
-      settings:{strategy:selection.key,reason:selection.reason,scope:encodePoint(scope),seed:seed ?? null,path:replay?.path ?? null}},
+      settings:{strategy:selection.key,reason:selection.reason,scope:scopeIdentity,seed:seed ?? null,path:replay?.path ?? null}},
     async verify(request) {
       if (replay?.path?.startsWith("pbt:")) {
         return {verdict:"inconclusive",basis:"none",reason:"The replay path belongs to a stateful property generator"};
@@ -44,5 +47,14 @@ export async function concreteOperationVerifier(model: ResolvedModel, entry: str
       return result;
     },
   };
-  return {selection,verifier};
+  const checks = [{selection,verifier}];
+  const exampleCases = cases ? cases.map((args,index)=>({name:`carrier example ${index+1}`,args}))
+    : "declaration" in data.carrier ? {domain:data.carrier.declaration} : undefined;
+  if (replay?.path === undefined && exampleCases) {
+    checks.push({selection:{...selectRefinementVerifier({kind:"examples"}),scope:scopeIdentity,observations},verifier:examples({
+      cases:exampleCases,
+      numbers:data.sut.integers === "number",inputs:data.sut.inputs,
+    })});
+  }
+  return checks;
 }

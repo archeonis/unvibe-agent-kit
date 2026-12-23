@@ -5,31 +5,44 @@ import { loadModel } from "@archeonis/unvibe-language";
 import { confinedPath } from "./plugin-registry.ts";
 
 const standardModules = new Map(Object.entries({
-  StaticRules: "static-rules", Ast: "ast", Dependency: "dependency", Metrics: "metrics", Call: "call", Cli: "cli", NodeTest: "node-test", Judge: "judge",
+  StaticRules: "static-rules", Ast: "ast", Dependency: "dependency", Metrics: "metrics", Call: "call", Judge: "judge",
+  Behavior:"behavior", Collection:"collection", Composition:"composition", Graph:"graph", Operation:"operation",
+  Refinement:"refinement", Relation:"relation", Role:"role", Session:"session", Strings:"strings",
 }).map(([name, file]) => [name, {
-  id: `.unvibe-observation-modules/${name}.uv`,
+  id: `.unvibe-stdlib/${file}.uv`,
   path: fileURLToPath(import.meta.resolve(`@archeonis/unvibe-language/stdlib/${file}.uv`)),
 }]));
+const standardPaths = new Map([...standardModules.values()].map(({id,path})=>[id,path]));
+export const behaviorSource = standardModules.get("Behavior")!.id;
 
 export async function loadConcreteModel(root: string, entry: string) {
   const externalSources: Record<string, string> = Object.create(null);
   const localSources: Record<string, string> = Object.create(null);
   async function snapshot(id: string) {
-    if (id.startsWith(".unvibe-observation-modules/")) throw new TypeError("Reserved observation module namespace");
+    if (id.startsWith(".unvibe-stdlib/")) throw new TypeError("Reserved standard library namespace");
     const path = await confinedPath(root, id);
     localSources[id] = path;
     return { id, text: await readFile(path, "utf8") };
   }
   const initial = await snapshot(entry);
+  async function standard(id: string) {
+    const path = standardPaths.get(id);
+    if (!path) return undefined;
+    externalSources[id] = path;
+    return {id,text:await readFile(path,"utf8")};
+  }
   const loaded = await loadModel({
     roots: [initial],
     resolver: {
-      byPath: (from, path) => snapshot(posix.normalize(posix.join(dirname(from).split("\\").join("/"), path))),
+      byPath(from, path) {
+        const id = posix.normalize(posix.join(dirname(from).split("\\").join("/"),path));
+        return standardPaths.has(from) ? standard(id) : snapshot(id);
+      },
       async byModule(name) {
         const selected = standardModules.get(name);
         if (!selected) return [];
-        externalSources[selected.id] = selected.path;
-        return [{ id: selected.id, text: await readFile(selected.path, "utf8") }];
+        const source = await standard(selected.id);
+        return source ? [source] : [];
       },
     },
   });

@@ -3,12 +3,37 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-export function runConcreteCounterScenario({root, verify, verifyWithAuthority}) {
+export function runConcreteCounterScenario({root, verify, verifyWithAuthority, behavior}) {
   const write = (file,text) => {
     mkdirSync(dirname(join(root,file)),{recursive:true});
     writeFileSync(join(root,file),text);
   };
-  const specification = `module Counter
+  const specification = behavior ? `import Behavior.*
+module Counter
+  requires Behavior.ValidMachine Behavior.ValidLTS Behavior.Project end requires
+  type CounterModel = Behavior.ValidMachine(Quote(Int),Quote(Unit),Quote(String),Quote(Union(Int,Unit)),Quote(Int)) end type
+  type Machine: point CounterModel =
+    let additions = collect set s in set[0,1,2] yield record context:record state:s, environment:unit end record,input:1 end record end collect in
+    let reads = collect set s in set[0,1,2,3] yield record context:record state:s, environment:unit end record,input:unit end record end collect in
+    record states:set[0,1,2,3],initial:set[0],terminal:set[],inputLabels:set["Add","Read"],
+      actions:map "Add"->record silent:false,contract:record domain:additions,
+        outcomes:collect set a in additions yield record first:a,second:record
+          next:Variant("Replace",a.context.state+1),output:a.context.state+1 end record end record end collect end record end record,
+      "Read"->record silent:false,contract:record domain:reads,
+        outcomes:collect set a in reads yield record first:a,second:record
+          next:Variant("Keep",unit),output:a.context.state end record end record end collect end record end record end map
+    end record
+  end type
+  ${behavior === "lts" ? `type Model: point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Union(Int,Unit)),Quote(Int)) =
+    Behavior.Project(Quote(Int),Quote(Unit),Quote(String),Quote(Union(Int,Unit)),Quote(Int),Machine)
+  end type` : ""}
+  type Gluing(a:Int, c:product base:Int,delta:Int end product) = a=c.base+c.delta end type
+  refinement ImplementationRefines
+    abstract behavior Counter.${behavior === "lts" ? "Model" : "Machine"} end abstract
+    concrete "../bindings/counter.concrete.json"
+    gluing Counter.Gluing
+  end refinement
+end module` : `module Counter
   type AbstractState = product value:Int end product end type
   type ConcreteState = product base:Int, delta:Int end product end type
   type Command = sum Add:Int, Read:Unit end sum end type
@@ -43,8 +68,8 @@ export function createCounter() {
   const manifest = {
     sut:{kind:"node",artifact:"../src/counter.mjs",symbol:"createCounter",readState:{method:"snapshot"},
       commands:{Add:{method:"add",args:"payload"},Read:{method:"read",args:"none"}}},
-    carrier:{abstractStates:[0,1,2,3].map((value)=>({value})),
-      concreteStates:[-10,-9,-8,-7].map((delta)=>({base:10,delta})),commands:[{tag:"Add",payload:1},{tag:"Read"}]},
+    carrier:{concreteStates:[-10,-9,-8,-7].map((delta)=>({base:10,delta})),
+      ...(behavior ? {} : {abstractStates:[0,1,2,3].map((value)=>({value})),commands:[{tag:"Add",payload:1},{tag:"Read"}]})},
     scope:{kind:"traces",maxSteps:3},
   };
   const manifestPath = "bindings/counter.concrete.json";
@@ -60,6 +85,8 @@ export function createCounter() {
   assert.equal(listed.obligations[0].key,"Counter.ImplementationRefines");
   assert.deepEqual(listed.obligations[0].checks.map(({key})=>key),["mbt","pbt"]);
   assert.equal(listed.obligations[0].checks[0].selection.basis,"empirical");
+  assert.match(listed.obligations[0].checks[0].selection.scope,/maxSteps/u);
+  assert.deepEqual(listed.obligations[0].checks[0].selection.observations,["commands","state"]);
   assert.equal(listed.obligations[0].checks[0].freshness,"not-run");
   assert.ok(!existsSync(join(root,"counter.calls")));
   assert.ok(!existsSync(join(root,"proof-obligations.lock")));
@@ -75,7 +102,7 @@ export function createCounter() {
   const initialEvidence = readFileSync(lock,"utf8");
   for (const change of [
     { ...manifest, scope:{ ...manifest.scope,maxSteps:2 } },
-    { ...manifest, carrier:{ ...manifest.carrier,abstractStates:[...manifest.carrier.abstractStates,{value:4}] } },
+    { ...manifest, carrier:{ ...manifest.carrier,concreteStates:[...manifest.carrier.concreteStates,{base:10,delta:-6}] } },
     { ...manifest, sut:{ ...manifest.sut,commands:{ ...manifest.sut.commands,Read:{method:"missing",args:"none"} } } },
   ]) {
     write(manifestPath,JSON.stringify(change));
@@ -118,7 +145,7 @@ export function createCounter() {
     assert.match(detail.path,index === 0 ? /^\d/u : /^pbt:\d/u);
     if (strategy === "pbt") {
       assert.equal(detail.target.index,1);
-      assert.equal(detail.target.abstractState,'["unvibe-point-v1",["record",[["value",["int","1"]]]]]');
+      assert.equal(detail.target.abstractState,behavior ? '["unvibe-point-v1",["int","1"]]' : '["unvibe-point-v1",["record",[["value",["int","1"]]]]]');
     }
     const repeated = run(1,"--obligation","Counter.ImplementationRefines","--seed",String(detail.seed),"--path",detail.path).obligations[0];
     assert.deepEqual(repeated.checks.map(({key})=>key),[strategy]);
@@ -131,6 +158,16 @@ export function createCounter() {
   assert.equal(readFileSync(join(root,"counter.calls"),"utf8"),before);
   write(manifestPath,JSON.stringify(manifest));
   write("src/counter.mjs",correct);
+  if (behavior === "machine") {
+    const calls = readFileSync(join(root,"counter.calls"),"utf8");
+    const lookalike = specification
+      .replace("requires Behavior.ValidMachine","requires Behavior.Machine Behavior.ValidMachine")
+      .replace("type CounterModel = Behavior.ValidMachine","type CounterModel = Behavior.Machine");
+    write("spec/counter.uv",lookalike);
+    assert.match(run(1,"--list").reason,/bundled Behavior.ValidMachine or Behavior.ValidLTS/u);
+    assert.equal(readFileSync(join(root,"counter.calls"),"utf8"),calls);
+    write("spec/counter.uv",specification);
+  }
   if (verifyWithAuthority) {
     const beforeCoverage = readFileSync(join(root,"counter.calls"),"utf8");
     const complete = verifyWithAuthority(correct);
