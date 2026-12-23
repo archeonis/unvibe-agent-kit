@@ -1,9 +1,27 @@
 export type ObservationBasis = "static" | "empirical" | "qualitative";
-export type ObservationManifest = Readonly<{
-  apiVersion: 3;
+import type { ModelCheckHost, ModelCheckRequest, ModelCheckResult } from "./model-check.mjs";
+
+export type ObservationCapability = Readonly<{
+  kind: "observation";
+  id: string;
+  type: string;
+  argumentType?: string;
+  subjectByteLimit?: number;
+  basis?: ObservationBasis;
+}>;
+export const modelCheckClaims: readonly ["truth", "inhabitation", "invariant", "deadlock-free", "leads-to", "simulation"];
+export type ModelCheckClaim = typeof modelCheckClaims[number];
+export type ModelCheckCapability = Readonly<{
+  kind: "model-check";
+  id: string;
+  claims: readonly ModelCheckClaim[];
+  scopes: readonly ("finite" | "depth")[];
+}>;
+
+export type PluginManifest = Readonly<{
+  apiVersion: 4;
   entry: string;
-  observations: readonly Readonly<{ id: string; type: string; argumentType?: string; subjectByteLimit?: number; basis?: ObservationBasis }>[];
-  modules?: Readonly<Record<string, string>>;
+  capabilities: readonly (ObservationCapability | ModelCheckCapability)[];
   inputs?: readonly string[];
   tools?: readonly string[];
 }>;
@@ -44,18 +62,22 @@ export interface ObservationHost {
   readonly readList: (value: ObservationValue) => readonly ObservationValue[] | undefined;
 }
 
-export interface ObservationSession {
-  observe(request: ObservationRequest): ObservationBatch | Promise<ObservationBatch>;
-  close(): void | Promise<void>;
+export type PluginInvocation =
+  | Readonly<{ kind: "observation"; request: ObservationRequest; host: ObservationHost }>
+  | Readonly<{ kind: "model-check"; capability: string; request: ModelCheckRequest; host: ModelCheckHost; signal?: AbortSignal }>;
+
+export type PluginResponse =
+  | Readonly<{ kind: "observation"; batch: ObservationBatch }>
+  | Readonly<{ kind: "model-check"; result: ModelCheckResult }>;
+
+export interface VerificationPlugin {
+  readonly engine?: Readonly<{ name: string; version: string }>;
+  run(invocation: PluginInvocation): PluginResponse | Promise<PluginResponse>;
 }
-export type ObservationPlugin = Readonly<{
-  observe?(request: ObservationRequest, host: ObservationHost): ObservationBatch | Promise<ObservationBatch>;
-  open?(request: ObservationRequest, host: ObservationHost): ObservationSession | Promise<ObservationSession>;
-}>;
-export const observationApiVersion: 3;
+
+export const pluginApiVersion: 4;
 export function validateObservationBatch(value: unknown): ObservationBatch;
-export function collectObservation(plugin: ObservationPlugin, request: ObservationRequest, host: ObservationHost): Promise<ObservationBatch>;
+export function collectObservation(plugin: VerificationPlugin, request: ObservationRequest, host: ObservationHost): Promise<ObservationBatch>;
 export function observeValue<Request, Value>(source: ObservationSource<Request, Value>, request: Request): Promise<Value>;
 
 export type * from "./model-check.mjs";
-export const modelCheckApiVersion: 1;

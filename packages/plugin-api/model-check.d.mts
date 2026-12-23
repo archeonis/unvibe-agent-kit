@@ -60,6 +60,7 @@ export type ModelCarrier = Readonly<{ values: readonly EncodedObservationValue[]
 export type ModelCheckScope = Readonly<{
   /** Exact carrier used by scoped Unvibe evaluation. */
   carrier?: ModelCarrier;
+  workLimit?: number;
   /** Backend search restrictions. Integer limits are inclusive decimal bounds, with mathematical arithmetic. */
   bounds?: readonly Readonly<{ binding: string; minimum: string; maximum: string }>[];
 } & ({ kind: "finite" } | { kind: "depth"; maxSteps: number })>;
@@ -79,6 +80,7 @@ export type ModelFairness = Readonly<{ kind: "weak" | "strong"; action: Declarat
 export type ModelCheckQuery = Readonly<{
   scope: ModelCheckScope;
   claim: Readonly<{ kind: "truth" | "inhabitation"; declaration: DeclarationId; arguments?: readonly EncodedObservationValue[] }>
+    | Readonly<{ kind: "simulation"; declaration: DeclarationId; requireProgress?: boolean }>
     | Readonly<{ kind: "behavior"; system: ModelSystem; property: ModelProperty;
         /** Each action is a two-state predicate on a transition of the system. */
         fairness?: readonly ModelFairness[];
@@ -87,7 +89,6 @@ export type ModelCheckQuery = Readonly<{
         stuttering?: "terminal" | "all" }>;
 }>;
 export type ModelCheckRequest = ModelCheckQuery & Readonly<{
-  apiVersion: 1;
   model: LinkedModel;
 }>;
 
@@ -117,6 +118,7 @@ export interface ModelCheckHost extends ObservationHost {
 
 export type ModelWitness =
   | Readonly<{ kind: "assignment"; values: Readonly<Record<string, EncodedObservationValue>> }>
+  | Readonly<{ kind: "relation"; pairs: EncodedObservationValue }>
   | Readonly<{ kind: "trace"; states: readonly EncodedObservationValue[];
       /** Edge IDs for a projected graph. For a lasso, the last edge leads back to loopStart. */
       transitions?: readonly number[]; loopStart?: number }>;
@@ -127,9 +129,3 @@ export type ModelCheckResult = Readonly<{ diagnostic?: string } & (
   | { status: "refuted"; counterexample: ModelCounterexample }
   | { status: "unsupported" | "inconclusive" | "invalid" | "execution-fault"; reason: string }
 )>;
-
-export interface ModelCheckPlugin {
-  readonly apiVersion: 1;
-  readonly engine: Readonly<{ name: string; version: string }>;
-  check(request: ModelCheckRequest, host: ModelCheckHost, signal?: AbortSignal): ModelCheckResult | Promise<ModelCheckResult>;
-}

@@ -320,13 +320,50 @@ The kernel checks membership in the observer's declared argument type before
 running it. Use TypeScript refinement bindings with `examples` for selected model cases, and `cliObserver` or `cliSession`
 for process observations of a CLI SUT. Define the application's expected behavior in its own .uv types.
 
-An observation plugin uses the API v3 contract from
-`@archeonis/unvibe-plugin-api`. It receives an `ObservationHost` as the second
-argument of `observe` or `open`. The verification host implements the point
-codec, factories, and record and list readers. Structured observation value handles
-belong to the host that created them. Plugins send encoded observation value rows back
-to the kernel, which checks their canonical types and evaluates the predicate.
-[Plugin API](../plugin-api/index.d.mts)
+## Plugin registration and selection
+
+Register installed packages in the project's `package.json`:
+
+```json
+{
+  "unvibe": {
+    "plugins": ["@example/model-checker", { "package": "@example/source-observer", "setup": "observer-setup.mjs" }]
+  }
+}
+```
+
+All plugins use API v4 from `@archeonis/unvibe-plugin-api`. Each package
+exports `unvibe-plugin.json` with an entry and a `capabilities` array. The
+entry exports a default object with `run(invocation)`, or a named
+`createPlugin(settings)` when the registration supplies setup. A package
+can declare both kinds of capability:
+
+```json
+{
+  "apiVersion": 4,
+  "entry": "plugin.mjs",
+  "capabilities": [
+    { "kind": "observation", "id": "source.rules", "type": "Ast.Node" },
+    { "kind": "model-check", "id": "model.safety", "claims": ["invariant"], "scopes": ["finite"] }
+  ]
+}
+```
+
+The kernel chooses the kind from the `.uv` refinement. A concrete predicate
+uses the declared observation ID. It searches registered packages in order
+unless the concrete manifest supplies `sut.package` directly. A concrete
+`sut.setup` requires `sut.package` and is resolved relative to its manifest.
+Truth, finite safety and simulation use the first registered model-check
+capability that declares the matching claim and scope. The built-in
+checkers handle claims with no matching external capability and verify
+existing built-in witness and replay files. A selected external plugin
+that returns `unsupported` or `inconclusive` leaves the claim open.
+`unvibe verify --list` shows the chosen plugin and capability without importing
+the entry or running setup. [Plugin API](../plugin-api/index.d.mts)
+
+Observation invocations supply an `ObservationHost` with value factories
+and readers. The kernel admits the returned observation values against the
+declared type and evaluates the `.uv` predicate.
 
 Pi requires the pinned Pi SDK in the consumer project and explicit
 authorization from a setup module that exports `PiJudgeOptions`. Set
@@ -352,13 +389,13 @@ manifest and each rule to a `refinement` using its existing predicate. `Judge` i
 
 ## External model checker contract
 
-A trusted Node host can call `runModelCheck({ projectRoot, entry }, query, plugin)`.
-Load the plugin through its own package and implement `ModelCheckPlugin` from
-`@archeonis/unvibe-plugin-api`. Model check API v1 receives an immutable formed,
-linked model, the selected claim and the requested scope. The input retains
-declarations, lexical bindings and resolved references. A plugin uses the
-scope and preserves the meaning of the translated declarations, or returns
-`unsupported` with its reason. [Plugin contract](../plugin-api/model-check.d.mts)
+The same plugin entry receives a `model-check` invocation containing the
+immutable formed, linked model, the selected claim and the requested scope.
+The input retains declarations, lexical bindings and resolved references.
+An external backend preserves the translated claim and scope, and reports
+unsupported constructs explicitly. A trusted Node host can also call
+`runModelCheck({ projectRoot, entry }, query, plugin)` with the same plugin
+object for queries such as inhabitation and leads-to. [Model data contract](../plugin-api/model-check.d.mts)
 
 - Alloy can translate a linked truth or inhabitation claim, including quantified
   domains and exact decimal bounds for selected bindings. Bounds restrict search

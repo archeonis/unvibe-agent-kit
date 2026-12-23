@@ -8,7 +8,7 @@ import type { ObservationManifest } from "./concrete-manifest.ts";
 import type { loadConcreteModel } from "./concrete-model.ts";
 import { resolveConcreteValue } from "./concrete-traces.ts";
 import { isUnavailablePath } from "./file-availability.ts";
-import { confinedPath, qualifiedName, readObservationPackage, relativePath } from "./plugin-registry.ts";
+import { confinedPath, qualifiedName, relativePath, type PluginRegistry } from "./plugin-registry.ts";
 import { observationHost } from "./observation-host.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import type { Verifier } from "./verifier-kernel.ts";
@@ -26,7 +26,7 @@ async function trackedConfig(root: string) {
 }
 
 export type ObservationPlanCache = {
-  providers: Map<string,Promise<Awaited<ReturnType<typeof readObservationPackage>> | void>>;
+  plugins: PluginRegistry;
   batches: Map<string,Promise<ObservationBatch>>;
   runs: Map<string,object>;
 };
@@ -34,7 +34,7 @@ export type ObservationPlanCache = {
 export async function planConcreteObservation(root: string, refinement: Extract<AstRefinement,{claim:unknown}>,
   context: Awaited<ReturnType<typeof loadConcreteModel>>, manifest: Readonly<{
     data: ObservationManifest; file: string; requested: string; digest: string; setup?: Readonly<{requested:string;file:string}>;
-  }>, key: string, {providers,batches,runs}: ObservationPlanCache): Promise<PlannedObligation> {
+  }>, key: string, {plugins,batches,runs}: ObservationPlanCache): Promise<PlannedObligation> {
   const { data, setup } = manifest;
   const { model, externalSources, localSources } = context;
   const { specification } = model;
@@ -50,18 +50,10 @@ export async function planConcreteObservation(root: string, refinement: Extract<
     throw new TypeError("Invalid observation refinement scope");
   }
   const observation = data.sut.observation;
-  const providerKey = JSON.stringify([data.sut.package,setup?.requested ?? null]);
-  let pendingProvider = providers.get(providerKey);
-  if (!pendingProvider) {
-    pendingProvider = readObservationPackage(root,data.sut.package,setup?.requested).catch((error: NodeJS.ErrnoException)=>{
-      if (error.code !== "MODULE_NOT_FOUND" && error.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
-    });
-    providers.set(providerKey,pendingProvider);
-  }
-  const provider = await pendingProvider;
-  const capability = provider?.get(observation);
+  const capability = await plugins.observation(observation, data.sut.package, setup?.requested);
   const selection = {...selectRefinementVerifier({kind:"predicate",observationBasis:capability?.basis}),
-    scope:encodePoint(value),observations:capability ? [capability.id] : []};
+    scope:encodePoint(value),observations:capability ? [capability.id] : [],
+    ...(capability ? { plugin: capability.plugin, capability: capability.id } : {})};
   const sourceSelection = await expandSubjectFiles(root,pattern);
   const files = new Set(sourceSelection.files);
   const argument = "declaration" in data.carrier ? data.carrier.declaration : undefined;
@@ -103,7 +95,7 @@ export async function planConcreteObservation(root: string, refinement: Extract<
     input = encodePoint(point);
   }
   const id = refinement.name.name;
-  const runKey = JSON.stringify([providerKey,pattern]);
+  const runKey = JSON.stringify([capability?.identity ?? null,pattern]);
   const run = runs.get(runKey) ?? Object.freeze({});
   runs.set(runKey,run);
   const verifier: Verifier = {

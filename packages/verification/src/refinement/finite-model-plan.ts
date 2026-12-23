@@ -1,18 +1,21 @@
 import { createHash } from "node:crypto";
 import { compileDeclaration, decodePoint, describeValue, encodePoint, findDeclaration, pointKey,
   type AstRefinement, type EvaluationScope, type Point, type ResolvedModel, CollectionPoint } from "@archeonis/unvibe-language";
+import type { ModelCheckQuery, ModelCheckScope } from "@archeonis/unvibe-plugin-api";
 import { ModelGraphBudgetError } from "../model/lts.ts";
 import { checkSafety, InvalidEvidence, traverse, type SafetyEvidence } from "../model/finite-safety.ts";
 import { contracted, fields, items, ModelUnavailable, simulation, truth } from "../model/finite-simulation.ts";
 import { resolveBehavior } from "./concrete-behavior.ts";
 import { readModelManifest, type ModelEvidence } from "./finite-model-manifest.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
+import { pluginModelVerifier } from "./plugin-model-verifier.ts";
+import type { PluginRegistry } from "./plugin-registry.ts";
 import type { Verifier } from "./verifier-kernel.ts";
 
 const version = "1";
 const hash = (value:string)=>createHash("sha256").update(value).digest("hex");
 
-export async function planFiniteModel(root:string, model:ResolvedModel, refinement:Extract<AstRefinement,{scope:unknown}>) {
+export async function planFiniteModel(root:string, model:ResolvedModel, refinement:Extract<AstRefinement,{scope:unknown}>, plugins: PluginRegistry) {
   const entry = refinement.span.file;
   const {data,manifest,digest,replay} = await readModelManifest(root,entry,refinement.scope.path);
   const isSafety = refinement.mode === "safety";
@@ -56,6 +59,25 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const scopeIdentity = JSON.stringify(scopeSummary);
   const identity = hash(JSON.stringify([version,model.digest,refinement.id,target,invariant ?? null,scopeIdentity]));
   const selection = {...selectRefinementVerifier({kind:refinement.mode}),scope:scopeIdentity};
+  const tracked = {
+    bindingInputs:[[manifest.file,digest],...(replay ? [[replay.file,replay.digest] as const] : [])] as readonly (readonly [string,string])[],
+    bindingLookups:[[manifest.requested,manifest.file],...(replay ? [[replay.requested,replay.file] as const] : [])] as readonly (readonly [string,string])[],
+  };
+  // Authored witnesses and saved evidence belong to the built-in proof format.
+  const capability = witness === undefined && replay === undefined
+    ? await plugins.modelCheck(isSafety ? "invariant" : "simulation", data.scope.kind) : undefined;
+  if (capability) return { tracked, ...pluginModelVerifier(model, capability, selection, () => {
+    const evaluation = carrier === undefined ? undefined : modelScope(contracted(form(carrier)),data.scope.evaluationCarrier!.provenance);
+    const scope: ModelCheckScope = {
+      ...(data.scope.kind === "depth" ? { kind: "depth", maxSteps: data.scope.maxSteps! } : { kind: "finite" }),
+      ...(data.scope.workLimit === undefined ? {} : { workLimit: data.scope.workLimit }),
+      ...(evaluation ? { carrier: { values: evaluation.carrier.items.map(encodePoint), provenance: evaluation.provenance } } : {}),
+    };
+    const claim: ModelCheckQuery["claim"] = invariant === undefined
+      ? { kind: "simulation", declaration: target, requireProgress: data.requireProgress ?? false }
+      : { kind: "behavior", system: { kind: "behavior", declaration: target }, property: { kind: "invariant", predicate: invariant } };
+    return { scope, claim };
+  }) };
   const verifier: Verifier = {
     descriptor:{id:"unvibe-finite-model",version,inputs:[],capabilities:[{target:"specification",bases:[selection.basis]}],
       settings:{identity,scope:scopeIdentity,witness:witness ?? null,workLimit:data.scope.workLimit ?? null}},
@@ -132,13 +154,10 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
       }
     },
   };
-  return {selection,verifier,tracked:{
-    bindingInputs:[[manifest.file,digest],...(replay ? [[replay.file,replay.digest] as const] : [])] as readonly (readonly [string,string])[],
-    bindingLookups:[[manifest.requested,manifest.file],...(replay ? [[replay.requested,replay.file] as const] : [])] as readonly (readonly [string,string])[],
-  }};
+  return {selection,verifier,tracked};
 }
 
-function modelScope(value:Point,provenance:string): EvaluationScope {
+function modelScope(value:Point,provenance:string): EvaluationScope & { provenance: string } {
   if (!(value instanceof CollectionPoint) || value.sort !== "Set") throw new InvalidEvidence("Evaluation carrier must be a set point");
   return {carrier:value as CollectionPoint<"Set">,provenance,completeness:"complete"};
 }

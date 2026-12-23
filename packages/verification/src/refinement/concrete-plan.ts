@@ -11,15 +11,17 @@ import { concreteTraceVerifier } from "./concrete-traces.ts";
 import { concreteOperationVerifier } from "./concrete-operation.ts";
 import { loadConcreteModel } from "./concrete-model.ts";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
-import { confinedPath } from "./plugin-registry.ts";
+import { confinedPath, pluginRegistry } from "./plugin-registry.ts";
 import { semanticVerifier } from "./semantic-verifier.ts";
 import { planFiniteModel } from "./finite-model-plan.ts";
+import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 
 export async function buildConcreteObligations(root: string, options: BindingPlanOptions): Promise<readonly PlannedObligation[]> {
   const obligations: PlannedObligation[] = [];
   const seen = new Set<string>();
-  const cache: ObservationPlanCache = {providers:new Map(),batches:new Map(),runs:new Map()};
+  const plugins = pluginRegistry(root);
+  const cache: ObservationPlanCache = {plugins,batches:new Map(),runs:new Map()};
   for (const entry of globSync("spec/**/*.uv",{cwd:root}).sort()) {
     const source = await readFile(resolve(root,entry),"utf8");
     if (!parseSpecification(source,entry).ast.modules.some(({refinements})=>refinements?.length)) continue;
@@ -35,8 +37,11 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       const bindingDigest = file.sourceDigest ?? createHash("sha256").update(await readFile(resolve(root,file.path))).digest("hex");
       if (refinement.mode === "truth") {
         const declarationId = selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id;
-        const selection = selectRefinementVerifier({kind:"semantic"});
-        const verifier = semanticVerifier({judgment:"truth"});
+        const base = selectRefinementVerifier({kind:"semantic"});
+        const capability = await plugins.modelCheck("truth", "finite");
+        const { selection, verifier } = capability
+          ? pluginModelVerifier(model, capability, base, () => ({ claim: { kind: "truth", declaration: declarationId }, scope: { kind: "finite" } }))
+          : { selection: base, verifier: semanticVerifier({judgment:"truth"}) };
         obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,
           claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
           verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
@@ -44,7 +49,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       }
       if ("scope" in refinement) {
         try {
-          const {selection,verifier,tracked} = await planFiniteModel(root,model,refinement);
+          const {selection,verifier,tracked} = await planFiniteModel(root,model,refinement,plugins);
           obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,...tracked,
             claim:{model,entry:file.path,declarationId:refinement.id,externalSources,sourceOrigins:localSources},
             verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});

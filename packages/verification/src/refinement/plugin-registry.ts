@@ -3,7 +3,10 @@ import { createRequire } from "node:module";
 import { readFile, readdir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { observationApiVersion, type ObservationBasis, type ObservationPlugin } from "@archeonis/unvibe-plugin-api";
+import { modelCheckClaims, pluginApiVersion, type ModelCheckCapability, type ModelCheckClaim,
+  type ObservationCapability, type PluginManifest, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
+import { parseStrictJson } from "../core/strict-json.ts";
+import { isUnavailablePath } from "./file-availability.ts";
 
 export const digest = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
 const packageName = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
@@ -39,9 +42,14 @@ async function packageDigest(root: string): Promise<string> {
 const loadedPackageIdentities = new Map<string, string>();
 const loadedToolIdentities = new Map<string, string>();
 
-type Capability = Readonly<{ id: string; type: string; argumentType?: string; subjectByteLimit?: number; plugin: string; identity: string; basis: ObservationBasis; inputs: readonly string[]; load(): Promise<ObservationPlugin> }>;
+type Registered = Readonly<{
+  plugin: string; identity: string; inputs: readonly string[]; load(): Promise<VerificationPlugin>;
+}>;
+export type RegisteredObservation = ObservationCapability & Registered & { basis: NonNullable<ObservationCapability["basis"]> };
+export type RegisteredModelCheck = ModelCheckCapability & Registered;
+type Capability = RegisteredObservation | RegisteredModelCheck;
 
-export async function readObservationPackage(projectRoot: string, name: string, setupPath?: string) {
+async function readPluginPackage(projectRoot: string, name: string, setupPath?: string) {
   if (name === "@archeonis/unvibe-plugin-cli" || name === "@archeonis/unvibe-plugin-node") {
     throw new TypeError(`Retired observation package ${name}. Use a TypeScript refinement binding with examples or cliSession.`);
   }
@@ -54,15 +62,19 @@ export async function readObservationPackage(projectRoot: string, name: string, 
   const manifestPath = await realpath(require.resolve(`${name}/unvibe-plugin.json`));
   const root = dirname(manifestPath);
   const metadata = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  if (metadata.name !== name || typeof metadata.version !== "string" || manifest.apiVersion !== observationApiVersion) {
-    throw new TypeError(`Incompatible observation API for ${name}; expected ${observationApiVersion}`);
+  const manifest = parseStrictJson(await readFile(manifestPath, "utf8")) as Partial<PluginManifest> | null;
+  if (metadata.name !== name || typeof metadata.version !== "string" || manifest?.apiVersion !== pluginApiVersion) {
+    throw new TypeError(`Incompatible plugin API for ${name}; expected ${pluginApiVersion}`);
+  }
+  if (!relativePath(manifest.entry) || !manifest.entry.endsWith(".mjs") || !Array.isArray(manifest.capabilities) ||
+      !manifest.capabilities.length || Object.keys(manifest).some((key) => !["apiVersion", "entry", "capabilities", "inputs", "tools"].includes(key))) {
+    throw new TypeError(`Invalid plugin manifest for ${name}`);
   }
   const inputs: unknown = manifest.inputs ?? [];
   const tools: unknown = manifest.tools ?? [];
   if (!Array.isArray(inputs) || !inputs.every(relativePath) || !Array.isArray(tools) ||
       !tools.every((tool) => typeof tool === "string" && packageName.test(tool))) {
-    throw new TypeError(`Invalid observation inputs or tools in ${name}`);
+    throw new TypeError(`Invalid plugin inputs or tools in ${name}`);
   }
   const toolIdentities = await Promise.all(tools.map(async (tool: string) => {
     let path: string;
@@ -78,43 +90,122 @@ export async function readObservationPackage(projectRoot: string, name: string, 
   const packageIdentity = digest(JSON.stringify([name, metadata.version, await packageDigest(root)]));
   const toolIdentity = digest(JSON.stringify(toolIdentities));
   const identity = digest(JSON.stringify([packageIdentity, toolIdentity, setupDigest]));
-  if (!relativePath(manifest.entry) || !manifest.entry.endsWith(".mjs") || !Array.isArray(manifest.observations)) {
-    throw new TypeError(`Invalid observation manifest for ${name}`);
-  }
   const entry = await confinedPath(root, manifest.entry);
-  let loaded: Promise<ObservationPlugin> | undefined;
-  function load(): Promise<ObservationPlugin> {
+  let loaded: Promise<VerificationPlugin> | undefined;
+  function load(): Promise<VerificationPlugin> {
     const previous = loadedPackageIdentities.get(entry);
-    if (previous !== undefined && previous !== packageIdentity) throw new Error(`Observation plugin inputs changed; start a fresh process for ${name}`);
+    if (previous !== undefined && previous !== packageIdentity) throw new Error(`Plugin inputs changed; start a fresh process for ${name}`);
     const toolKey = JSON.stringify([projectRoot, entry]);
     const previousTools = loadedToolIdentities.get(toolKey);
-    if (previousTools !== undefined && previousTools !== toolIdentity) throw new Error(`Observation tools changed; start a fresh process for ${name}`);
+    if (previousTools !== undefined && previousTools !== toolIdentity) throw new Error(`Plugin tools changed; start a fresh process for ${name}`);
     loadedPackageIdentities.set(entry, packageIdentity);
     loadedToolIdentities.set(toolKey, toolIdentity);
     const url = pathToFileURL(entry);
-    url.searchParams.set("observation", packageIdentity);
+    url.searchParams.set("unvibe-plugin", packageIdentity);
     return loaded ??= import(url.href).then(async (module) => {
       let plugin = module.default;
       if (setupFile) {
-        if (typeof module.createObservationPlugin !== "function") throw new TypeError(`Plugin ${name} does not accept a setup module`);
+        if (typeof module.createPlugin !== "function") throw new TypeError(`Plugin ${name} does not accept a setup module`);
         const setupUrl = pathToFileURL(setupFile);
-        setupUrl.searchParams.set("observation", identity);
-        plugin = await module.createObservationPlugin((await import(setupUrl.href)).default);
+        setupUrl.searchParams.set("unvibe-plugin", identity);
+        plugin = await module.createPlugin((await import(setupUrl.href)).default);
       }
-      if (typeof plugin?.observe !== "function" && typeof plugin?.open !== "function") {
-        throw new TypeError(`Plugin ${name} must export an observer or a session factory`);
+      if (typeof plugin?.run !== "function") {
+        throw new TypeError(`Plugin ${name} must export a run function`);
       }
       return plugin;
     });
   }
-  for (const { id, type, argumentType, subjectByteLimit, basis = "static" } of manifest.observations) {
-    if (typeof id !== "string" || !id || typeof type !== "string" || !qualifiedName.test(type) ||
-        argumentType !== undefined && (typeof argumentType !== "string" || !qualifiedName.test(argumentType)) ||
-        subjectByteLimit !== undefined && (!Number.isSafeInteger(subjectByteLimit) || subjectByteLimit < 1 || subjectByteLimit > 16_777_216) ||
-        !["static", "empirical", "qualitative"].includes(basis) || capabilities.has(id)) {
-      throw new TypeError(`Invalid or duplicate observation in ${name}: ${id}`);
+  const registered = { plugin: name, identity, inputs: setupPath ? [...inputs, setupPath] : inputs, load };
+  for (const item of manifest.capabilities) {
+    if (!item || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() || capabilities.has(item.id)) {
+      throw new TypeError(`Invalid or duplicate capability in ${name}`);
     }
-    capabilities.set(id, { id, type, argumentType, subjectByteLimit, plugin: name, identity, basis, inputs: setupPath ? [...inputs, setupPath] : inputs, load });
+    const { id, kind } = item;
+    if (kind === "observation") {
+      const { type, argumentType, subjectByteLimit, basis = "static" } = item;
+      if (typeof type !== "string" || !qualifiedName.test(type) ||
+          argumentType !== undefined && (typeof argumentType !== "string" || !qualifiedName.test(argumentType)) ||
+          subjectByteLimit !== undefined && (!Number.isSafeInteger(subjectByteLimit) || subjectByteLimit < 1 || subjectByteLimit > 16_777_216) ||
+          !["static", "empirical", "qualitative"].includes(basis)) throw new TypeError(`Invalid observation capability ${id} in ${name}`);
+      capabilities.set(id, { ...registered, kind, id, type, argumentType, subjectByteLimit, basis });
+    } else if (kind === "model-check") {
+      const { claims, scopes } = item;
+      if (!Array.isArray(claims) || !claims.length || new Set(claims).size !== claims.length ||
+          !claims.every((claim) => modelCheckClaims.includes(claim)) ||
+          !Array.isArray(scopes) || !scopes.length || new Set(scopes).size !== scopes.length ||
+          !scopes.every((scope) => scope === "finite" || scope === "depth")) {
+        throw new TypeError(`Invalid model-check capability ${id} in ${name}`);
+      }
+      capabilities.set(id, { ...registered, kind, id, claims, scopes });
+    } else throw new TypeError(`Unknown capability kind in ${name}: ${kind}`);
   }
   return capabilities;
 }
+
+type PluginRegistration = Readonly<{ package: string; setup?: string }>;
+
+async function projectPlugins(root: string): Promise<readonly PluginRegistration[]> {
+  let manifest: { unvibe?: { plugins?: unknown } } | null;
+  try { manifest = parseStrictJson(await readFile(await confinedPath(root, "package.json"), "utf8")) as typeof manifest; }
+  catch (error) {
+    if (isUnavailablePath(error)) return [];
+    throw error;
+  }
+  const plugins: unknown = manifest?.unvibe?.plugins;
+  if (plugins === undefined) return [];
+  if (!Array.isArray(plugins)) throw new TypeError("Expected unvibe.plugins to be an array in package.json");
+  const names = new Set<string>();
+  return plugins.map((entry) => {
+    const registration = typeof entry === "string" ? { package: entry } : entry;
+    if (!registration || typeof registration !== "object" || typeof registration.package !== "string" ||
+        !packageName.test(registration.package) || names.has(registration.package) ||
+        registration.setup !== undefined && typeof registration.setup !== "string" ||
+        Object.keys(registration).some((key) => key !== "package" && key !== "setup")) {
+      throw new TypeError("Invalid or duplicate unvibe.plugins registration in package.json");
+    }
+    names.add(registration.package);
+    return { package: registration.package, setup: registration.setup };
+  });
+}
+
+/** Manifest discovery is shared by all claims and never imports the plugin entry. */
+export function pluginRegistry(root: string) {
+  const inspected = new Map<string, ReturnType<typeof readPluginPackage>>();
+  let registrations: ReturnType<typeof projectPlugins> | undefined;
+  function read(name: string, setup?: string) {
+    const key = JSON.stringify([name, setup]);
+    const pending = inspected.get(key) ?? readPluginPackage(root, name, setup);
+    inspected.set(key, pending);
+    return pending;
+  }
+  async function* configured() {
+    for (const { package: name, setup } of await (registrations ??= projectPlugins(root))) {
+      yield (await read(name, setup)).values();
+    }
+  }
+  return {
+    async observation(id: string, name?: string, setup?: string): Promise<RegisteredObservation | undefined> {
+      if (name) {
+        try {
+          const capability = (await read(name, setup)).get(id);
+          return capability?.kind === "observation" ? capability : undefined;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "MODULE_NOT_FOUND" &&
+              (error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+          return;
+        }
+      }
+      for await (const capabilities of configured()) for (const capability of capabilities) {
+        if (capability.kind === "observation" && capability.id === id) return capability;
+      }
+    },
+    async modelCheck(claim: ModelCheckClaim, scope: "finite" | "depth"): Promise<RegisteredModelCheck | undefined> {
+      for await (const capabilities of configured()) for (const capability of capabilities) {
+        if (capability.kind === "model-check" && capability.claims.includes(claim) && capability.scopes.includes(scope)) return capability;
+      }
+    },
+  };
+}
+
+export type PluginRegistry = ReturnType<typeof pluginRegistry>;

@@ -1,6 +1,6 @@
 {
-  "apiVersion": 3,
+  "apiVersion": 4,
   "inputs": ["**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs,json}"],
   "entry": "observe.mjs",
-  "observations": [{ "id": "pi.assessment", "type": "Judge.Assessment", "argumentType": "Judge.Rubric", "basis": "qualitative", "subjectByteLimit": 262144 }]
+  "capabilities": [{ "kind": "observation", "id": "pi.assessment", "type": "Judge.Assessment", "argumentType": "Judge.Rubric", "basis": "qualitative", "subjectByteLimit": 262144 }]
 }

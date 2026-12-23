@@ -191,10 +191,10 @@
     },
     "observerSut": {
       "type": "object",
+      "dependentRequired": {"setup": ["package"]},
       "additionalProperties": false,
       "required": [
         "kind",
-        "package",
         "observation"
       ],
       "properties": {

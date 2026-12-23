@@ -14,6 +14,8 @@ export type RefinementSelection = Readonly<{
   reason: string;
   scope?: string;
   observations?: readonly string[];
+  plugin?: string;
+  capability?: string;
 }>;
 
 export function selectRefinementVerifier(method: RefinementMethod): RefinementSelection {

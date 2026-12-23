@@ -334,7 +334,7 @@ test("observation manifests are listed without import and incomplete or wrong-ty
   }));
   await writeFile(join(plugin, "package.json"), '{"name":"fixture-observer","version":"1.0.0","exports":{"./unvibe-plugin.json":"./unvibe-plugin.json"}}');
   const manifest = (apiVersion: number) => writeFile(join(plugin, "unvibe-plugin.json"), JSON.stringify({
-    apiVersion, entry: "plugin.mjs", observations: [{ id: "fixture.values", type: "Facts.Value" }],
+    apiVersion, entry: "plugin.mjs", capabilities: [{ kind: "observation", id: "fixture.values", type: "Facts.Value" }],
   }));
   await writeFile(join(root,"spec/facts.uv"),"module Facts type Value = Int end type provides Value end provides end module");
   await writeFile(join(root,"spec/static.uv"),`import "./facts.uv"
@@ -345,7 +345,7 @@ end module`);
   const marker = join(root, "loaded");
   const body = (result: unknown) => writeFile(join(plugin, "plugin.mjs"), `import { appendFileSync } from "node:fs";
 appendFileSync(${JSON.stringify(marker)}, "x");
-export default { observe() { return ${JSON.stringify(result)}; } };`);
+export default { run({kind}) { return { kind, batch: ${JSON.stringify(result)} }; } };`);
   const run = (status: number, ...args: string[]) => {
     const child = spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: root, encoding: "utf8", timeout: 15_000 });
     assert.ifError(child.error);
@@ -353,11 +353,11 @@ export default { observe() { return ${JSON.stringify(result)}; } };`);
     return JSON.parse(child.stdout);
   };
   const result = () => run(1).obligations[0].checks[0].result;
-  await manifest(2);
-  await body({ status: "complete", rows: [] });
-  assert.match(run(1, "--list").reason, /Incompatible observation API/u);
-  await assert.rejects(stat(marker), { code: "ENOENT" });
   await manifest(3);
+  await body({ status: "complete", rows: [] });
+  assert.match(run(1, "--list").reason, /Incompatible plugin API/u);
+  await assert.rejects(stat(marker), { code: "ENOENT" });
+  await manifest(4);
   assert.equal(run(0, "--list").obligations[0].checks[0].freshness, "not-run");
   await assert.rejects(stat(marker), { code: "ENOENT" });
   assert.equal(run(0).obligations[0].checks[0].result.detail.observed, 0);
