@@ -12,8 +12,10 @@ This workspace publishes its npm packages to [GitHub Packages](https://github.co
 | `@archeonis/unvibe-plugin-typescript` | `packages/plugin-typescript/package.json` | `plugin-typescript` |
 | `@archeonis/unvibe-plugin-pi-judge` | `packages/plugin-pi-judge/package.json` | `plugin-pi-judge` |
 | `@archeonis/unvibe-plugin-fast-check` | `packages/plugin-fast-check/package.json` | `plugin-fast-check` |
+| `@archeonis/unvibe-plugin-alloy` | `packages/plugin-alloy/package.json` | `plugin-alloy` |
+| `@archeonis/unvibe-plugin-tlc` | `packages/plugin-tlc/package.json` | `plugin-tlc` |
 
-Agents can be released independently. Publish Language and Plugin API first. Verification depends on both exact versions. The TypeScript, Pi and fast-check plugins depend on the exact Plugin API version. Publish the fast-check plugin before CLI to enable the clean-registry check. Publish Verification before CLI. The DSL reference version is separate from the npm package versions.
+Agents can be released independently. Publish Language and Plugin API first. Verification depends on both exact versions. Each plugin depends on the exact Plugin API version. Publish the fast-check plugin before CLI to enable the clean-registry check. Publish Verification before CLI. The DSL reference version is separate from the npm package versions.
 
 ## Agent runtime checks
 

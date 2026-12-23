@@ -20,6 +20,8 @@ on:
           - plugin-typescript
           - plugin-pi-judge
           - plugin-fast-check
+          - plugin-alloy
+          - plugin-tlc
           - registry-check
 
 permissions: {}
@@ -54,7 +56,7 @@ jobs:
             exit 1
           fi
           case "$WORKSPACE" in
-            agents|language|verification|cli|plugin-api|plugin-typescript|plugin-pi-judge|plugin-fast-check) ;;
+            agents|language|verification|cli|plugin-api|plugin-typescript|plugin-pi-judge|plugin-fast-check|plugin-alloy|plugin-tlc) ;;
             *) echo 'Unknown workspace.' >&2; exit 1 ;;
           esac
           version=$(node -p 'require(process.argv[1]).version' "./packages/$WORKSPACE/package.json")
@@ -77,6 +79,22 @@ jobs:
           npm test | tee "$RUNNER_TEMP/unvibe-workspace-tests.log"
           node scripts/audit-test-run.mjs "$RUNNER_TEMP/unvibe-workspace-tests.log"
           npm run pack:check
+      - name: Test real Alloy and TLC backends
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${JAVA_HOME_21_X64:-}" ]]; then export PATH="$JAVA_HOME_21_X64/bin:$PATH"; fi
+          mkdir -p "$RUNNER_TEMP/model-check-engines"
+          alloy="$RUNNER_TEMP/model-check-engines/alloy.jar"
+          tlc="$RUNNER_TEMP/model-check-engines/tla2tools.jar"
+          curl --fail --silent --show-error --location --retry 2 --max-time 60 -o "$alloy" \
+            https://repo.maven.apache.org/maven2/org/alloytools/org.alloytools.alloy.dist/6.2.0/org.alloytools.alloy.dist-6.2.0.jar
+          curl --fail --silent --show-error --location --retry 2 --max-time 60 -o "$tlc" \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          printf '%s  %s\n' \
+            6037cbeee0e8423c1c468447ed10f5fcf2f2743a2ffc39cb1c81f2905c0fdb9d "$alloy" \
+            b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7 "$tlc" | sha256sum --check
+          UNVIBE_ALLOY_JAR="$alloy" UNVIBE_TLC_JAR="$tlc" node --test scripts/model-check-engines.test.mjs
       - name: Test clean tarball installation
         run: |
           # npm ci caches tarballs; the offline consumer also needs registry metadata.

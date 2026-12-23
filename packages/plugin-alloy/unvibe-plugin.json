@@ -1,0 +1,17 @@
+{
+  "apiVersion": 4,
+  "entry": "check.mjs",
+  "capabilities": [
+    {
+      "kind": "model-check",
+      "id": "alloy",
+      "claims": [
+        "truth",
+        "inhabitation"
+      ],
+      "scopes": [
+        "finite"
+      ]
+    }
+  ]
+}

@@ -31,7 +31,7 @@ explicit; retain manual checks where appropriate.
 
 ## Repository layout
 
-The workspace publishes eight packages. Language parses, links, and evaluates
+The workspace publishes ten packages. Language parses, links, and evaluates
 `.uv` and bundles 16 standard library modules. Verification derives and runs
 checks, and CLI exposes `unvibe`. The plugin API defines the shared contract
 for observations, model checking, and fast-check sampling. Agents distributes the
@@ -48,6 +48,8 @@ unvibe-agent-kit/
 │   ├── plugin-typescript/
 │   ├── plugin-pi-judge/
 │   ├── plugin-fast-check/
+│   ├── plugin-alloy/
+│   ├── plugin-tlc/
 │   └── agents/
 │       ├── package.json
 │       ├── .claude-plugin/plugin.json
