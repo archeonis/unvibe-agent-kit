@@ -74,7 +74,7 @@ test("native Node adapter only counts named executed tests and does not claim de
     test('good',()=>{}); test('bad',()=>assert.equal(1,2));
     test('bad harness',()=>{throw new Error('harness');});
     test.skip('skipped',()=>{}); test('duplicate',()=>{}); test('duplicate',()=>{});`);
-  for (const [name,verdict] of [["good","passed"],["bad","refuted"],["bad harness","inconclusive"],["missing","inconclusive"],["skipped","inconclusive"],["duplicate","inconclusive"]] as const) {
+  for (const [name,verdict] of [["good","passed"],["bad","refuted"],["bad harness","execution-fault"],["missing","inconclusive"],["skipped","inconclusive"],["duplicate","inconclusive"]] as const) {
     const result = await f.run("sync",nativeNodeTests({file:"wallet.test.mjs",tests:[name]}));
     assert.equal(result.verdict,verdict,name);
     assert.deepEqual(result.detail,{provenance:"hand-authored"});
