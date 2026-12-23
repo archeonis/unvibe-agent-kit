@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 const help = `Usage: unvibe <command>
 
   validate [--semantics] [--json] [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
-  verify [--list] [--json] [--root DIR] [--binding FILE ... | --static FILE] [--obligation KEY_OR_ID ...]
+  verify [--list] [--json] [--root DIR] [--binding FILE ... | --static FILE] [--obligation KEY_OR_ID ...] [--seed N [--path PATH]]
   verify --entry FILE --request FILE.json [--root DIR] [--module-source MODULE=FILE ...]
   parse FILE ...  (syntax only)
 

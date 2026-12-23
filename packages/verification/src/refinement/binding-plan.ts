@@ -12,7 +12,9 @@ import { FileUnavailable, isUnavailablePath } from "./file-availability.ts";
 
 export type PlannedSubject = Readonly<SubjectReference & { unavailable?:true; substitutedExport?:true; files: readonly string[]; lookups?: readonly ProjectModuleLookup[]; requested?:string }>;
 import { evidenceBases, type EvidenceBasis } from "./verifier-kernel.ts";
-export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; verifier: object }>;
+import type { TraceCoverageAuthority, TraceSampling } from "./concrete-traces.ts";
+import type { RefinementSelection } from "./select-verifier.ts";
+export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; selection?: RefinementSelection; verifier: object }>;
 export type PlannedObligation = Readonly<{
   id: string; file: string; bindingDigest?: string; bindingInputs?: readonly ProjectModuleInput[]; bindingLookups?: readonly ProjectModuleLookup[]; key: string; kind: RefinementBinding["kind"];
   claim: Readonly<{ model: ResolvedModel; entry: string; declarationId: string; lookups?: readonly (readonly [string,string])[]; externalSources?: Readonly<Record<string,string>>; sourceOrigins?: Readonly<Record<string,string>> }>;
@@ -23,6 +25,8 @@ export type BindingPlanOptions = Readonly<{
   projectRoot?: string;
   bindingFiles?: readonly string[];
   staticEntry?: string;
+  traceCoverage?: TraceCoverageAuthority;
+  traceSampling?: TraceSampling;
   /** Optional host module loader; returns the module's default export. */
   loadBindings?: (absolute: string, projectRelative: string) => Promise<unknown>;
 }>;
@@ -191,7 +195,7 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
   }
   if (options.bindingFiles === undefined && options.staticEntry === undefined) {
     const { buildConcreteObligations } = await import("./concrete-plan.ts");
-    obligations.push(...await buildConcreteObligations(projectRoot));
+    obligations.push(...await buildConcreteObligations(projectRoot,options));
   }
   if (options.bindingFiles === undefined || options.staticEntry !== undefined) {
     const { buildStaticObligations } = await import("./static-plan.ts");

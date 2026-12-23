@@ -8,6 +8,7 @@ export async function verify(args) {
     "module-source": { type: "string", multiple: true },
     list: { type: "boolean" }, json: { type: "boolean" },
     static: { type: "string" }, binding: { type: "string", multiple: true }, obligation: { type: "string", multiple: true },
+    seed: { type: "string" }, path: { type: "string" },
   } });
   if (values.entry === undefined && values.request === undefined) {
     const write = process.stdout.write;
@@ -23,7 +24,9 @@ export async function verify(args) {
     } finally { if (values.json) process.stdout.write = write; }
     return;
   }
-  if (values.list || values.binding || values.static || values.obligation) throw new Error("Binding workflow options cannot be combined with --entry or --request");
+  if (values.list || values.binding || values.static || values.obligation || values.seed !== undefined || values.path !== undefined) {
+    throw new Error("Binding workflow options cannot be combined with --entry or --request");
+  }
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
   const request = JSON.parse(await readFile(values.request, "utf8"));
   if (!request || typeof request.target !== "string" || !["truth", "inhabitation", "point-contract", "inclusion-contract"].includes(request.judgment)) {
@@ -59,7 +62,13 @@ export async function verify(args) {
 async function verifyBindings(values,output) {
   const { assessObligation, buildVerificationPlan, executeVerificationPlan, readVerificationState } = await import("@archeonis/unvibe-verification");
   if (values.static !== undefined && values.binding) throw new Error("--static cannot be combined with --binding");
-  const options = {projectRoot:values.root,bindingFiles:values.static === undefined ? values.binding : [],staticEntry:values.static};
+  const seed = values.seed === undefined ? undefined : Number(values.seed);
+  if (values.seed !== undefined && (!/^-?\d+$/u.test(values.seed) || !Number.isSafeInteger(seed) || (seed | 0) !== seed) ||
+      values.path !== undefined && (seed === undefined || !/^\d+(?::\d+)*$/u.test(values.path))) {
+    throw new Error("Trace replay needs a signed 32-bit --seed and optionally a fast-check --path");
+  }
+  const options = {projectRoot:values.root,bindingFiles:values.static === undefined ? values.binding : [],staticEntry:values.static,
+    ...(seed === undefined ? {} : {traceSampling:{seed,path:values.path}})};
   function select(plan) {
     if (!values.obligation) return plan.obligations;
     const selected = new Set();
@@ -92,7 +101,8 @@ async function verifyBindings(values,output) {
   const obligations = reportPlan.map((obligation)=>{
     const {id,key,file,kind,claim,subject,verifiers} = obligation;
     return {id,key,file,kind,claim:{entry:claim.entry,declarationId:claim.declarationId},...(subject ? {subject} : {}),
-      assessment:assessObligation(obligation,current),checks:verifiers.map(({id,key,required,requireBasis})=>({key,required,requireBasis,...byId.get(id)}))};
+      assessment:assessObligation(obligation,current),checks:verifiers.map(({id,key,required,requireBasis,selection})=>({
+        key,required,requireBasis,...(selection ? {selection} : {}),...byId.get(id)}))};
   });
   const status = obligations.length && obligations.every(({assessment})=>assessment === "accepted") ? "accepted" : "unmet";
   if (values.json) output({mode:"bindings",status,obligations});

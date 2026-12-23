@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-export function runConcreteCounterScenario({root, verify}) {
+export function runConcreteCounterScenario({root, verify, verifyWithAuthority}) {
   const write = (file,text) => {
     mkdirSync(dirname(join(root,file)),{recursive:true});
     writeFileSync(join(root,file),text);
   };
-  write("spec/counter.uv",`module Counter
+  const specification = `module Counter
   type AbstractState = product value:Int end product end type
   type ConcreteState = product base:Int, delta:Int end product end type
   type Command = sum Add:Int, Read:Unit end sum end type
@@ -24,7 +24,8 @@ export function runConcreteCounterScenario({root, verify}) {
     concrete "../bindings/counter.concrete.json"
     gluing Counter.Gluing
   end refinement
-end module`);
+end module`;
+  write("spec/counter.uv",specification);
   const correct = `import { appendFileSync } from "node:fs";
 appendFileSync("counter.calls","import\\n");
 export function createCounter() {
@@ -57,6 +58,7 @@ export function createCounter() {
   assert.equal(listed.obligations.length,1);
   assert.equal(listed.obligations[0].key,"Counter.ImplementationRefines");
   assert.equal(listed.obligations[0].checks[0].key,"mbt");
+  assert.equal(listed.obligations[0].checks[0].selection.basis,"empirical");
   assert.equal(listed.obligations[0].checks[0].freshness,"not-run");
   assert.ok(!existsSync(join(root,"counter.calls")));
   assert.ok(!existsSync(join(root,"proof-obligations.lock")));
@@ -65,6 +67,21 @@ export function createCounter() {
   assert.deepEqual([positive.checks[0].result.verdict,positive.checks[0].result.basis],["inconclusive","empirical"]);
   const calls = readFileSync(join(root,"counter.calls"),"utf8");
   assert.match(calls,/open\nadd/u);
+  const lock = join(root,"proof-obligations.lock");
+  const initialEvidence = readFileSync(lock,"utf8");
+  for (const change of [
+    { ...manifest, scope:{ ...manifest.scope,maxSteps:2 } },
+    { ...manifest, carrier:{ ...manifest.carrier,abstractStates:[...manifest.carrier.abstractStates,{value:4}] } },
+    { ...manifest, sut:{ ...manifest.sut,commands:{ ...manifest.sut.commands,Read:{method:"missing",args:"none"} } } },
+  ]) {
+    write(manifestPath,JSON.stringify(change));
+    assert.equal(run(0,"--list").obligations[0].checks[0].freshness,"stale");
+    assert.equal(readFileSync(lock,"utf8"),initialEvidence);
+  }
+  write(manifestPath,JSON.stringify({...manifest,sut:{...manifest.sut,symbol:"missing"}}));
+  assert.match(run(1,"--list").reason,/missing/u);
+  assert.equal(readFileSync(join(root,"counter.calls"),"utf8"),calls);
+  write(manifestPath,JSON.stringify(manifest));
   write("src/counter.mjs",correct.replace("delta += amount; return base + delta;", "return base + delta + amount;"));
   assert.equal(run(0,"--list").obligations[0].checks[0].freshness,"stale");
   const negative = run(1).obligations[0].checks[0].result;
@@ -75,8 +92,32 @@ export function createCounter() {
   assert.equal(negative.detail.index,0);
   assert.match(negative.detail.observed,/"-10"/u);
   assert.match(negative.detail.expected,/"1"/u);
+  const replay = run(1,"--seed",String(negative.detail.seed),"--path",negative.detail.path).obligations[0].checks[0].result;
+  assert.equal(replay.verdict,"refuted");
+  assert.deepEqual([replay.detail.failure,replay.detail.expected,replay.detail.observed,replay.detail.trace],
+    [negative.detail.failure,negative.detail.expected,negative.detail.observed,negative.detail.trace]);
   const before = readFileSync(join(root,"counter.calls"),"utf8");
   write(manifestPath,JSON.stringify({...manifest,sut:{...manifest.sut,symbol:42}}));
   assert.match(run(1).reason,/schema at \/sut\/symbol/u);
   assert.equal(readFileSync(join(root,"counter.calls"),"utf8"),before);
+  write(manifestPath,JSON.stringify(manifest));
+  write("src/counter.mjs",correct);
+  if (verifyWithAuthority) {
+    const complete = verifyWithAuthority(correct);
+    assert.equal(complete.key,"exhaustive");
+    assert.equal(complete.result.verdict,"passed");
+    assert.equal(complete.result.basis,"exhaustive");
+    assert.equal(complete.result.detail.traces,8);
+    assert.equal(complete.result.detail.prefixes,15);
+    const partial = specification.replace("point product next:AbstractState, output:Int end product =",
+      "point Set(product next:AbstractState, output:Int end product) =")
+      .replace("record next:record value:a.value+n end record,output:a.value+n end record end case",
+        "set[record next:record value:a.value+n end record,output:a.value+n end record] end case")
+      .replace("record next:a,output:a.value end record end case","set[] end case");
+    write("spec/counter.uv",partial);
+    const missing = verifyWithAuthority(correct);
+    assert.equal(missing.result.verdict,"inconclusive");
+    assert.match(missing.result.reason,/without a required abstract outcome/u);
+    write("spec/counter.uv",specification);
+  }
 }

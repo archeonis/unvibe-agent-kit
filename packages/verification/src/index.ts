@@ -20,6 +20,7 @@ export * from "./refinement/project.ts";
 export * from "./refinement/binding.ts";
 export * from "./refinement/binding-plan.ts";
 export * from "./refinement/verifier-kernel.ts";
+export type { TraceCoverageAuthority, TraceSampling } from "./refinement/concrete-traces.ts";
 export * from "./refinement/semantic-verifier.ts";
 export * from "./refinement/verifier-state.ts";
 export type { PointObserver } from "./observation.ts";
