@@ -5,15 +5,17 @@ import { dirname, resolve } from "node:path";
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import { parseStrictJson } from "../core/strict-json.ts";
 import { resolveFile } from "./concrete-manifest.ts";
-import type { SafetyEvidence } from "../model/finite-safety.ts";
+import type { ModelWitness } from "@archeonis/unvibe-plugin-api";
 
 type ModelManifest = {
   scope: {kind:"finite" | "depth"; maxSteps?:number; workLimit?:number;
     evaluationCarrier?:{declaration:string; provenance:string}};
   invariant?:string; witness?:string; replay?:string; requireProgress?:boolean;
+  argumentCases?: {declaration:string; provenance:string};
+  fairness?: {kind:"weak" | "strong"; action:string}[];
+  stuttering?: "terminal" | "all";
 };
-export type SimulationEvidence = {kind:"simulation"; pairs:string};
-export type ModelEvidence = {identity:string; proof:SafetyEvidence | SimulationEvidence};
+export type ModelEvidence = {version:2; identity:string; step:number; proof:ModelWitness};
 
 const ajv = new Ajv2020();
 let validateManifest: ValidateFunction<ModelManifest> | undefined;
@@ -21,18 +23,23 @@ const int = {type:"integer",minimum:0,maximum:Number.MAX_SAFE_INTEGER};
 const record = (properties: Record<string,object>, required = Object.keys(properties)) =>
   ({type:"object",properties,required,additionalProperties:false});
 const array = (items: object) => ({type:"array",items});
-const link = record({from:int,edge:int});
 const tag = (value:string)=>({const:value});
 let validateEvidence: ValidateFunction<ModelEvidence> | undefined;
 function parseEvidence(text:string) {
   const data = parseStrictJson(text);
+  if (typeof data === "object" && data !== null && !("version" in data)) {
+    throw new TypeError("Saved model evidence uses the retired format. Remove replay and run the obligation again");
+  }
   const check = validateEvidence ??= ajv.compile<ModelEvidence>(record({
-    identity:{type:"string"},
+    version:{const:2},
+    identity:{type:"string",pattern:"^[a-f0-9]{64}$"},
+    step:int,
     proof:{oneOf:[
       record({kind:tag("closed"),states:array(int)}),
-      record({kind:tag("reachable"),states:array(record({state:int,depth:int,parent:link},["state","depth"]))}),
-      record({kind:tag("violation"),start:int,steps:array(link)}),
-      record({kind:tag("simulation"),pairs:{type:"string"}}),
+      record({kind:tag("reachable"),states:array(record({state:int,depth:int,parent:int},["state","depth"]))}),
+      record({kind:tag("trace"),states:array({type:"string"}),transitions:array({anyOf:[int,{type:"null"}]}),loopStart:int},
+        ["kind","states","transitions"]),
+      record({kind:tag("relation"),pairs:{type:"string"}}),
     ]},
   }));
   if (!check(data)) throw new TypeError("Invalid saved model evidence");

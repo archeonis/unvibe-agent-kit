@@ -435,12 +435,16 @@ TLA+ 1.8.0 release.
   `.uv`, or supply an explicit integer carrier or binding bounds through
   `runModelCheck`. The plugin derives the Alloy integer width from its encoding
   and reports unsupported constructs and widths greater than 12 bits explicitly.
+  Alloy also searches for a finite weak simulation relation and checks an
+  explicitly supplied relation against the same constraints.
 - **TLC** checks a projected `Behavior.ValidLTS` or `Behavior.ValidMachine`
   using `host.readBehavior`. It supports invariants and deadlock freedom for
   finite graphs and depth scopes, and leads-to on complete finite graphs.
-  Temporal checks can name weak or strong fairness actions. Implicit
-  stuttering is permitted at terminals by default. Choose `stuttering: "all"`
-  to admit it at every state.
+  TLC also checks quiet divergence and preterminal cycles. A leads-to claim
+  can name weak or strong fairness actions. The default disallows indefinite
+  stuttering at a nonterminal state with an enabled transition. A stuck state
+  can still violate leads-to. Choose `stuttering: "all"` to admit indefinite
+  stuttering at every state.
 - Both return scoped results. Counterexamples use encoded observation values
   and contain an assignment or trace, with a loop start for temporal
   failures. Tool timeouts and unavailable inputs leave the claim open.
@@ -491,7 +495,63 @@ and a point of type `Behavior.MappedRefinement`. The witness is a set of
 concrete-to-abstract pairs. The checked relation follows the stdlib's weak
 transition matching and checks initial coverage, inputs, terminal states and
 silent divergence. Optional `requireProgress` checks deadlock freedom.
-`Behavior.GreatestSimulation` supplies the automatic candidate, which must
-pass the same checks as a supplied relation. Rejection of a relation is
-reported as invalid evidence. Model results carry the selected-specification
-basis.
+Alloy searches for an accepted relation. A supplied relation that violates
+the constraints is invalid evidence. If Alloy exhausts the finite scope
+without a relation, it refutes the existence claim. TLC checks silent
+divergence and the optional deadlock obligation.
+
+With TLC installed, `abstract deadlock Switch.Model end abstract` checks
+deadlock freedom. Use `abstract leadsTo Switch.Model Switch.Pending Switch.Done end abstract`
+for a leads-to claim. Its two state predicates come from the spec and its
+finite scope can set `"fairness": [{"kind":"weak","action":"Switch.Respond"}]`.
+Each fairness predicate takes the source and target state.
+
+Without a compatible registered plugin, a scoped model obligation stays
+open. Version 2 model evidence binds the result to the specification, scope
+and configured engine. Regenerate evidence saved with the previous checker
+by removing `replay` and running the obligation again. These checks report
+`selected-specification` evidence.
+
+To inspect the per-claim stdlib coverage report in a checkout, run
+`node scripts/audit-test-run.mjs WORKSPACE_TEST_LOG --stdlib-json`.
+It records passing claim-specific tests with their actual scope and reports
+open claims alongside model and support exports.
+
+## Feasibility and construction
+
+Use a scoped domain of possible initial values and select it with
+`abstract inhabitation Counter.InitialDomain end abstract`. Alloy returns an
+admitted value or reports that no value exists in the selected finite integer
+scope.
+
+For a point contract, name the finite argument cases in `.uv`. Each member
+is a record with one field for each parameter. The declaration's parameter
+domains decide which supplied tuples are admitted.
+
+```uv
+module Counter
+  type Arguments: point Set(product n:Int end product) =
+    set[record n:0 end record,record n:1 end record]
+  end type
+  type Successor(n:Int): point Restricted(Int,m=>m=n+1) = n+1 end type
+  refinement HasSuccessors
+    abstract constructive Counter.Successor end abstract
+    scope "./successor.model.json"
+  end refinement
+end module
+```
+
+```json
+{
+  "scope": {"kind":"finite"},
+  "argumentCases": {
+    "declaration":"Counter.Arguments",
+    "provenance":"Both cases in the selected two-input scope"
+  }
+}
+```
+
+A construction check requires at least one admitted tuple and an admitted
+result for every admitted tuple. The report distinguishes empty input
+domains, undefined results and results outside their annotation. It is
+conditional on the supplied argument scope.

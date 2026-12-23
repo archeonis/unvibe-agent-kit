@@ -18,7 +18,8 @@
   "files": [
     "unvibe-plugin.json",
     "check.mjs",
-    "translate.mjs"
+    "translate.mjs",
+    "witness.mjs"
   ],
   "dependencies": {
     "@archeonis/unvibe-plugin-api": "0.1.1"

@@ -8,12 +8,25 @@
       "claims": [
         "invariant",
         "deadlock-free",
-        "leads-to"
+        "leads-to",
+        "no-silent-divergence",
+        "no-preterminal-cycles"
       ],
       "scopes": [
         "finite",
         "depth"
-      ]
+      ],
+      "claimScopes": {
+        "leads-to": [
+          "finite"
+        ],
+        "no-silent-divergence": [
+          "finite"
+        ],
+        "no-preterminal-cycles": [
+          "finite"
+        ]
+      }
     }
   ]
 }

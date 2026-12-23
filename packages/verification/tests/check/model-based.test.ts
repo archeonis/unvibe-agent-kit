@@ -3,9 +3,8 @@ import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import fc from "fast-check";
-import { recordPoint, setPoint, unit, variantPoint } from "@archeonis/unvibe-language";
-import { checkModelProgress, modelBasedTest, observeBoundedProgress } from "@archeonis/unvibe-verification/model";
+import { unit } from "@archeonis/unvibe-language";
+import { modelBasedTest, observeBoundedProgress } from "@archeonis/unvibe-verification/model";
 import { OracleError } from "@archeonis/unvibe-verification";
 
 /** @unvibe-verifies ModelBasedTesting.FiniteTraceConformance
@@ -68,42 +67,6 @@ test("model traces retain nondeterministic successors and close silent edges", a
   await assert.rejects(modelBasedTest({ ...options, adapter: { reset: () => undefined, execute: () => ({ output: 99n }) } }),
     (error) => error instanceof assert.AssertionError && /seed=145.*start/s.test(error.message));
   await assert.rejects(modelBasedTest({ ...options, adapter: { reset: () => { throw new Error("offline"); }, execute: () => ({ output: 0n }) } }), OracleError);
-});
-
-test("explicit finite progress checks agree with an independent closure matrix", () => {
-  fc.assert(fc.property(fc.array(fc.tuple(fc.nat(4), fc.nat(4), fc.boolean()), { maxLength: 25 }), fc.uniqueArray(fc.nat(4)), (edges, terminal) => {
-    const ids = [0, 1, 2, 3, 4];
-    const isTerminal = (id: number) => terminal.includes(id);
-    function closure(rel: typeof edges) {
-      const matrix = ids.map((source) => ids.map((target) => rel.some(([a, b]) => a === source && b === target)));
-      for (const k of ids) for (const a of ids) for (const b of ids) matrix[a][b] ||= matrix[a][k] && matrix[k][b];
-      return matrix;
-    }
-    const pre = edges.filter(([source]) => !isTerminal(source));
-    const all = closure(edges), preReach = closure(pre), tau = closure(pre.filter(([, , silent]) => silent));
-    const model = recordPoint({ nodes: setPoint(ids.map(BigInt)), initial: setPoint([0n]), terminal: setPoint(terminal.map(BigInt)), labels: setPoint(["step"]), inputLabels: setPoint(["step"]),
-      edges: setPoint(edges.map(([from, to, silent]) => recordPoint({ source: BigInt(from), target: BigInt(to), observation: silent ? variantPoint("Tau", unit) : variantPoint("Visible", recordPoint({ label: "step", input: unit, output: unit })) }))),
-    });
-    const expected = {
-      "deadlock-free": !ids.some((i) => (i === 0 || all[0][i]) && !isTerminal(i) && !edges.some(([a]) => a === i)),
-      "no-silent-divergence": !ids.some((i) => (i === 0 || preReach[0][i]) && tau[i][i]),
-      "no-preterminal-cycles": !ids.some((i) => (i === 0 || preReach[0][i]) && preReach[i][i]),
-    } as const;
-    for (const claim of Object.keys(expected) as (keyof typeof expected)[]) {
-      const result = checkModelProgress(model, claim);
-      assert.equal(result.status, expected[claim] ? "verified" : "refuted");
-      if (result.status === "refuted") {
-        assert.equal(result.path[0], 0n);
-        assert.ok(result.path.slice(1).every((target, i) => edges.some(([a, b]) => BigInt(a) === result.path[i] && BigInt(b) === target)));
-        if (result.cycle) {
-          const { cycle } = result;
-          assert.equal(cycle[0], cycle.at(-1));
-          assert.equal(cycle[0], result.path.at(-1));
-          assert.ok(cycle.slice(1).every((target, i) => pre.some(([a, b, silent]) => BigInt(a) === cycle[i] && BigInt(b) === target && (claim !== "no-silent-divergence" || silent))));
-        }
-      }
-    }
-  }));
 });
 
 test("bounded progress only uses explicit timely observations", async () => {

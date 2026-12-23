@@ -140,14 +140,17 @@ async function readPluginPackage(projectRoot: string, name: string, setupPath?: 
           !["static", "empirical", "qualitative"].includes(basis)) throw new TypeError(`Invalid observation capability ${id} in ${name}`);
       capabilities.set(id, { ...registered, kind, id, type, argumentType, subjectByteLimit, basis });
     } else if (kind === "model-check") {
-      const { claims, scopes } = item;
+      const { claims, scopes, claimScopes } = item;
       if (!Array.isArray(claims) || !claims.length || new Set(claims).size !== claims.length ||
           !claims.every((claim) => modelCheckClaims.includes(claim)) ||
           !Array.isArray(scopes) || !scopes.length || new Set(scopes).size !== scopes.length ||
-          !scopes.every((scope) => scope === "finite" || scope === "depth")) {
+          !scopes.every((scope) => scope === "finite" || scope === "depth") ||
+          claimScopes !== undefined && (claimScopes === null || typeof claimScopes !== "object" || Array.isArray(claimScopes) ||
+            Object.entries(claimScopes).some(([claim, allowed]) => !claims.includes(claim) || !Array.isArray(allowed) ||
+              !allowed.length || new Set(allowed).size !== allowed.length || !allowed.every((scope) => scopes.includes(scope))))) {
         throw new TypeError(`Invalid model-check capability ${id} in ${name}`);
       }
-      capabilities.set(id, { ...registered, kind, id, claims, scopes });
+      capabilities.set(id, { ...registered, kind, id, claims, scopes, claimScopes });
     } else if (kind === "sampling") {
       const { protocol, families } = item;
       if (protocol !== fastCheckSamplingProtocol || !Array.isArray(families) || !families.length ||
@@ -232,7 +235,7 @@ export function pluginRegistry(root: string) {
     },
     async modelCheck(claim: ModelCheckClaim, scope: "finite" | "depth"): Promise<RegisteredModelCheck | undefined> {
       for await (const capabilities of configured()) for (const capability of capabilities) {
-        if (capability.kind === "model-check" && capability.claims.includes(claim) && capability.scopes.includes(scope)) return capability;
+        if (capability.kind === "model-check" && capability.claims.includes(claim) && (capability.claimScopes?.[claim] ?? capability.scopes).includes(scope)) return capability;
       }
     },
   };

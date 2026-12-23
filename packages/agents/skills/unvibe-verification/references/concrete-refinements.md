@@ -4,11 +4,13 @@ Put the abstract claim, its expected outcomes and any gluing predicate in the ca
 
 | Abstract clause | What to bind | Check selected by the kernel |
 | --- | --- | --- |
-| `abstract truth Module.Claim end abstract` | A parameterless truth declaration in the specification | Semantic evaluation over the selected specification |
+| `abstract truth Module.Claim end abstract` | A parameterless truth declaration in the specification | Alloy for supported finite truth claims when configured, otherwise the semantic verifier when Alloy is absent |
 | `abstract operation Module.Contract end abstract` | A function export for a point contract, with an input carrier and `inputs` scope | PBT, plus examples when the carrier explicitly supplies cases |
 | `abstract behavior Module.Model end abstract` | A factory, state snapshot and any input or passive-event bindings, plus a two-argument gluing predicate | MBT and targeted PBT from the same `Behavior.ValidMachine` or `Behavior.ValidLTS` model |
 | `abstract initial Module.Initial step Module.Step end abstract` | The same factory and gluing setup, with abstract states and commands supplied in the carrier | MBT and targeted PBT from the same initial point and step |
 | `abstract predicate Module.Allowed end abstract` | A typed observer and the source scope, with a carrier declaration if the observer takes an argument | The applicable static, empirical or qualitative evidence |
+
+Use the [model-checking forms](finite-model-checks.md) for safety, deadlock, leads-to and weak simulation of the specification.
 
 Use a TypeScript refinement binding when a project needs explicit verifier configuration or custom host integration, such as a named Node test, a CLI process session or a custom property generator. Keep allowed outcomes in `.uv` and preserve the declaration identity when moving an existing binding. See the [standalone and TypeScript APIs](verification-api.md).
 

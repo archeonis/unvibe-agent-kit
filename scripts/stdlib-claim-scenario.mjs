@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export function runStdlibClaimScenario(root, verify) {
-  mkdirSync(join(root,"spec"),{recursive:true});
-  const declarations = [
-    ["Collection","Unique","[0,1] belongs to Collection.UniqueList(Quote(Int))","[1,1] belongs to Collection.UniqueList(Quote(Int))"],
+export const stdlibClaimCases = [
+    ["Collection","UniqueList","[0,1] belongs to Collection.UniqueList(Quote(Int))","[1,1] belongs to Collection.UniqueList(Quote(Int))"],
     ["Strings","Prefix",'Strings.Prefix("ab","abc")','Strings.Prefix("ac","abc")'],
     ["Relation","Total","Relation.Total(Quote(Int),Quote(Int),set[0,1],set[record first:0,second:1 end record,record first:1,second:0 end record])",
       "Relation.Total(Quote(Int),Quote(Int),set[0,1],set[record first:0,second:1 end record])"],
@@ -14,6 +12,11 @@ export function runStdlibClaimScenario(root, verify) {
     ["Refinement","Witnesses","Refinement.Witnesses(Quote(Int),Quote(Int),set[0,1],set[10,11],set[record first:10,second:0 end record,record first:11,second:1 end record])",
       "Refinement.Witnesses(Quote(Int),Quote(Int),set[0,1],set[10,11],set[record first:10,second:0 end record])"],
   ];
+
+export function runStdlibClaimScenario(root, verify, claim) {
+  mkdirSync(join(root,"spec"),{recursive:true});
+  const declarations = stdlibClaimCases.filter(([module,name]) => !claim || claim === module+"."+name);
+  assert.ok(declarations.length,"Missing direct stdlib claim");
   for (const [module,name,good,bad] of declarations) {
     const source = `import ${module}.*
 module ${name} requires ${module}.* end requires

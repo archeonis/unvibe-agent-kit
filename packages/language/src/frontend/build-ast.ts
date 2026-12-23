@@ -109,6 +109,10 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
     return { kind:"refinement-reference" as const, span:target.span, segments:[module.name,member.name] as const };
   }
   const identity = {kind:"refinement" as const,id:declarationId([moduleName,selected.text]),name:id(selected),span:node.span};
+  const targets = rules(abstract,"qualifiedSymbol");
+  if (abstract.rule === "refinementClaim" && tokens(abstract)[1].text !== "leadsTo" && targets.length !== 1) {
+    throw new SpecificationSyntaxError("Only a leadsTo claim takes three references",abstract.span);
+  }
   if (!concrete && abstract.rule === "refinementClaim") {
     const [opening,mode,,ending] = tokens(abstract);
     expect(opening,"abstract");
@@ -121,11 +125,15 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
     const [opening, mode, , closing] = tokens(abstract);
     expect(opening,"abstract");
     expect(closing,"abstract");
-    if (gluing || mode.text !== "safety" && mode.text !== "simulation") {
-      throw new SpecificationSyntaxError("Expected «safety» or «simulation» with a scope manifest",mode.span);
+    const scoped = {...identity,claim:reference(targets[0]),
+      scope:{kind:"model-manifest" as const,path:tokenValue(path),span:path.span}};
+    if (!gluing && mode.text === "leadsTo" && targets.length === 3) {
+      return {...scoped,mode:"leadsTo",trigger:reference(targets[1]),response:reference(targets[2])};
     }
-    return {...identity,mode:mode.text,claim:reference(child(abstract,"qualifiedSymbol")),
-      scope:{kind:"model-manifest",path:tokenValue(path),span:path.span}};
+    if (!gluing && (mode.text === "safety" || mode.text === "simulation" || mode.text === "deadlock" || mode.text === "inhabitation" || mode.text === "constructive")) {
+      return {...scoped,mode:mode.text};
+    }
+    throw new SpecificationSyntaxError("Expected safety, simulation, deadlock, inhabitation, constructive, or leadsTo with model, trigger and response references",mode.span);
   }
   expect(concreteKeyword,"concrete");
   const binding = {...identity,

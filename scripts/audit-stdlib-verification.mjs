@@ -9,24 +9,23 @@ const contractChecks = {
   "typescript-policy": ["static","TypeScript replaces lint rules, architecture scopes, and exact rule fixtures"],
   "pi-evidence": ["qualitative","installed TypeScript and Pi plugins expose typed diagnostics and cited qualitative evidence"],
   "behavior-contracts": ["selected-specification","bundled Behavior checks and projects a concretely typed machine",
-    "a direct machine refinement derives and replays both counterexamples","a direct lts refinement derives and replays both counterexamples","behavior traces preserve initial alternatives, silent transitions and passive events",
-    "finite model verifies counter evidence independently","finite model verifies simulation evidence independently"],
+    "a direct machine refinement derives and replays both counterexamples","a direct lts refinement derives and replays both counterexamples","behavior traces preserve initial alternatives, silent transitions and passive events"],
   "session-contracts": ["selected-specification","all bundled declarations form; recursive protocol computations agree with independent observations",communication],
   "role-contracts": ["selected-specification","migration/role-realization","migration/role-realized",communication],
-  "composition-contracts": ["selected-specification","migration/composition-bound-plan","refinement/assignment-is-not-refinement",communication,
-    "finite model verifies handshake evidence independently"],
+  "composition-contracts": ["selected-specification","migration/composition-bound-plan","refinement/assignment-is-not-refinement",communication],
   "operation-contracts": ["selected-specification","operation-coverage: every concrete outcome needs a correctly oriented witness",
     "operation refinement selects PBT and the .uv contract gates every generated call"],
-  "graph-contracts": ["selected-specification","stdlib/semantic-models"],
-  "refinement-contracts": ["selected-specification","stdlib/semantic-models","actual-witnesses: membership, witness coverage and all-pair admission are separate"],
-  "relation-contracts": ["selected-specification","stdlib/semantic-models"],
-  "collection-contracts": ["selected-specification","stdlib/semantic-models"],
-  "string-contracts": ["selected-specification","stdlib/semantic-models"],
+  "graph-contracts": ["selected-specification","stdlib claim Graph.Acyclic"],
+  "refinement-contracts": ["selected-specification","stdlib claim Refinement.Witnesses","actual-witnesses: membership, witness coverage and all-pair admission are separate"],
+  "relation-contracts": ["selected-specification","stdlib claim Relation.Total"],
+  "collection-contracts": ["selected-specification","stdlib claim Collection.UniqueList"],
+  "string-contracts": ["selected-specification","stdlib claim Strings.Prefix"],
   "cli-sut": ["empirical","CLI SUT and derived examples use the same canonical application contracts"],
 };
 
 function audit(exports, inventory, results) {
   const expected = [];
+  const report = [];
   for (const [module,entries] of Object.entries(inventory)) for (const [name,contract] of Object.entries(entries)) {
     const id = module+"."+name;
     assert.ok(["model","claim","support"].includes(contract.role),`Missing verification role for ${id}`);
@@ -35,8 +34,19 @@ function audit(exports, inventory, results) {
     assert.equal(contract.basis,basis,`Incorrect evidence class for ${id}`);
     if (contract.category !== "retired") expected.push(id);
     for (const test of tests) assert.ok(results.has(test),`No passing acceptance case for ${id}: ${test}`);
+    const scope = contract.directScope;
+    const test = "stdlib claim " + id;
+    if (scope !== undefined) {
+      assert.ok(typeof scope === "string" && scope.trim(),`Missing exact scope for ${id}`);
+      assert.ok(results.has(test),`No passing claim-specific acceptance case for ${id}`);
+    }
+    report.push({claim:id,role:contract.role,expectedBasis:contract.basis,
+      coverage:scope ? {status:"checked-in-scope",method:"semantic",basis:"selected-specification",scope,test}
+        : {status:contract.role === "claim" ? "open" : "classified",suite:tests},
+    });
   }
   assert.deepEqual([...exports].sort(),expected.sort(),"Stdlib export coverage differs from the verification inventory");
+  return report;
 }
 
 export async function auditStdlibVerification(log) {
@@ -47,13 +57,18 @@ export async function auditStdlibVerification(log) {
   const moduleNames = new Map(spec.files.flatMap(({ast})=>ast.modules.map(({id,name})=>[id,name.name])));
   const exports = spec.exports.map(({moduleId,name})=>`${moduleNames.get(moduleId)}.${name}`);
   const results = new Set([...log.matchAll(/^\s*✔ (.+) \([\d.]+ms\)$/gm)].map(([,name])=>name));
-  audit(exports,inventory,results);
+  const entries = audit(exports,inventory,results);
   assert.throws(()=>audit([...exports,"Graph.Unclassified"],inventory,results),/export coverage/);
   const missing = new Set(results);
-  missing.delete("stdlib/semantic-models");
+  missing.delete("stdlib claim Graph.Acyclic");
   assert.throws(()=>audit(exports,inventory,missing),/No passing acceptance case/);
   const wrong = structuredClone(inventory);
   wrong.Graph.Acyclic.basis = "empirical";
   assert.throws(()=>audit(exports,wrong,results),/Incorrect evidence class/);
+  const overclaimed = structuredClone(inventory);
+  overclaimed.Graph.Acyclic = {...inventory.Graph.Acyclic,directScope:"all finite graphs"};
+  overclaimed.Graph.Transitive = {...inventory.Graph.Acyclic,directScope:"all finite graphs"};
+  assert.throws(()=>audit(exports,overclaimed,results),/No passing claim-specific acceptance case/);
   console.log(`Stdlib verification gate passed: ${exports.length} exports across ${files.length} modules.`);
+  return entries;
 }

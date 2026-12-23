@@ -2,7 +2,7 @@ import { CollectionPoint, RecordPoint, decodePoint, encodePoint, listPoint, reco
   type Point, type ResolvedModel } from "@archeonis/unvibe-language";
 import type { ObservationHost, ObservationValue } from "@archeonis/unvibe-plugin-api";
 
-export function observationHost(model: ResolvedModel): ObservationHost {
+export function observationHost(model: ResolvedModel) {
   const handles = new WeakMap<object, Point>();
 
   function wrap(value: Point): ObservationValue {
@@ -21,7 +21,7 @@ export function observationHost(model: ResolvedModel): ObservationHost {
     return value;
   }
 
-  const host: ObservationHost = {
+  const host: ObservationHost & {readSet(point: ObservationValue): readonly ObservationValue[] | undefined} = {
     decodeValue: (wire) => wrap(decodePoint(wire, { models: [model] })),
     encodeValue: (point) => encodePoint(unwrap(point)),
     recordValue: (fields) => wrap(recordPoint(Object.fromEntries(
@@ -35,6 +35,10 @@ export function observationHost(model: ResolvedModel): ObservationHost {
       const fields: Record<string, ObservationValue> = Object.create(null);
       for (const [name, field] of Object.entries(value.fields)) fields[name] = wrap(field);
       return Object.freeze(fields);
+    },
+    readSet(point) {
+      const value = unwrap(point);
+      if (value instanceof CollectionPoint && value.sort === "Set") return Object.freeze(value.items.map(wrap));
     },
     readList(point) {
       const value = unwrap(point);

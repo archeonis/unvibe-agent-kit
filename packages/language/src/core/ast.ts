@@ -26,10 +26,13 @@ export type AstRefinement = AstNode<"refinement", {
   id: string;
   name: Identifier;
 } & ({mode:"truth"; claim:RefinementReference} | {
-  mode: "safety" | "simulation";
   claim: RefinementReference;
   scope: AstNode<"model-manifest", { path: string }>;
-} | ({
+} & ({ mode: "safety" | "simulation" | "deadlock" | "inhabitation" | "constructive" } | {
+  mode: "leadsTo";
+  trigger: RefinementReference;
+  response: RefinementReference;
+}) | ({
   concrete: AstNode<"concrete-manifest", { path: string }>;
 } & ({
   mode: "traces";

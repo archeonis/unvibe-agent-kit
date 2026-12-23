@@ -32,54 +32,6 @@ export type ModelTestOptions<T> = OracleOptions & Readonly<{
 }>;
 
 
-export type ModelProgressClaim = "deadlock-free" | "no-silent-divergence" | "no-preterminal-cycles";
-export type ModelProgressReport = Readonly<{
-  claim: ModelProgressClaim;
-  basis: "finite-model";
-  assumptions: "all-edges-no-fairness";
-} & ({ status: "verified" } | { status: "refuted"; path: readonly Point[]; cycle?: readonly Point[] })>;
-
-/** Decide a single finite graph property with a path (and cycle where applicable). */
-export function checkModelProgress(value: Point, claim: ModelProgressClaim): ModelProgressReport {
-  const model = graph(value);
-  const report = { claim, basis: "finite-model", assumptions: "all-edges-no-fairness" } as const;
-  const parent = new Map<number, number | undefined>(model.starting.map((state) => [state, undefined]));
-  const pending = [...parent.keys()];
-  const path = (state: number): readonly Point[] => {
-    const result = [];
-    for (let cursor: number | undefined = state; cursor !== undefined; cursor = parent.get(cursor)) result.push(model.nodes[cursor]);
-    return result.reverse();
-  };
-  for (let i = 0; i < pending.length; i++) {
-    const node = pending[i], terminal = model.terminal.has(node);
-    if (claim === "deadlock-free" && !terminal && !model.outgoing[node].length) return { ...report, status: "refuted", path: path(node) };
-    if (claim !== "deadlock-free" && terminal) continue;
-    for (const { target } of model.outgoing[node]) if (!parent.has(target)) { parent.set(target, node); pending.push(target); }
-  }
-  if (claim !== "deadlock-free") {
-    const finished = new Set<number>();
-    const neighbors = (node: number) => model.terminal.has(node) ? [] : model.outgoing[node]
-      .filter((edge) => claim !== "no-silent-divergence" || !edge.visible).map(({ target }) => target);
-    for (const start of pending) {
-      if (finished.has(start)) continue;
-      const stack = [{ node: start, remaining: neighbors(start) }];
-      const visiting = new Map([[start, 0]]);
-      while (stack.length) {
-        const top = stack.at(-1)!;
-        const next = top.remaining.pop();
-        if (next === undefined) { visiting.delete(top.node); finished.add(top.node); stack.pop(); continue; }
-        if (finished.has(next)) continue;
-        const position = visiting.get(next);
-        if (position !== undefined) return { ...report, status: "refuted", path: path(next),
-          cycle: [...stack.slice(position).map(({ node }) => model.nodes[node]), model.nodes[next]] };
-        visiting.set(next, stack.length);
-        stack.push({ node: next, remaining: neighbors(next) });
-      }
-    }
-  }
-  return { ...report, status: "verified" };
-}
-
 class TraceViolation extends Error {
   constructor(readonly trace: readonly string[], readonly observations: readonly (readonly (string | null)[])[]) { super("No model path matches the observation"); }
 }

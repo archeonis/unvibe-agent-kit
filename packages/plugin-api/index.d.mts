@@ -9,13 +9,15 @@ export type ObservationCapability = Readonly<{
   subjectByteLimit?: number;
   basis?: ObservationBasis;
 }>;
-export const modelCheckClaims: readonly ["truth", "inhabitation", "invariant", "deadlock-free", "leads-to", "simulation"];
+export const modelCheckClaims: readonly ["truth", "inhabitation", "invariant", "deadlock-free", "leads-to", "simulation", "no-silent-divergence", "no-preterminal-cycles", "constructive"];
 export type ModelCheckClaim = typeof modelCheckClaims[number];
 export type ModelCheckCapability = Readonly<{
   kind: "model-check";
   id: string;
   claims: readonly ModelCheckClaim[];
   scopes: readonly ("finite" | "depth")[];
+  /** A claim may support a narrower subset than the capability as a whole. */
+  claimScopes?: Readonly<Partial<Record<ModelCheckClaim, readonly ("finite" | "depth")[]>>>;
 }>;
 
 export const fastCheckSamplingProtocol: "fast-check";

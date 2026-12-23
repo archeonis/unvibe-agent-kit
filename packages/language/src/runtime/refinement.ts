@@ -28,9 +28,24 @@ export function formRefinement(spec: Specification, declaration: AstRefinement, 
       if (claim.parameters.length || !claim.truthDomain) return invalid("A truth refinement requires a parameterless truth declaration",declaration.claim);
       return {kind:"formed" as const,mode:"truth" as const,claim};
     }
-    if (declaration.mode === "safety" || declaration.mode === "simulation") {
+    if (declaration.mode === "inhabitation") {
+      if (claim.parameters.length || claim.annotationKind) return invalid("Inhabitation requires a parameterless domain",declaration.claim);
+      return {kind:"formed" as const,mode:declaration.mode,claim};
+    }
+    if (declaration.mode === "constructive") {
+      if (claim.annotationKind !== "point") return invalid("Constructivity requires a point contract",declaration.claim);
+      return {kind:"formed" as const,mode:declaration.mode,claim};
+    }
+    if ("scope" in declaration) {
       if (claim.parameters.length || claim.annotationKind !== "point") {
         return invalid("Finite model verification requires a parameterless point contract",declaration.claim);
+      }
+      if (declaration.mode === "leadsTo") for (const reference of [declaration.trigger,declaration.response]) {
+        const predicate = compile(reference);
+        if (predicate.kind !== "formed") return predicate;
+        if (predicate.parameters.length !== 1 || !predicate.truthDomain) {
+          return invalid("A leadsTo predicate must take one state and return truth",reference);
+        }
       }
       return {kind:"formed" as const,mode:declaration.mode,claim};
     }
