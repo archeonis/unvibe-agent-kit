@@ -1,5 +1,10 @@
 module Dependency
-  provides Edge end provides
+  provides Edge Scope ScopedEdge Specifier end provides
+  type Scope = product fromPattern: String, targetPattern: String end product end type
+  type Specifier = product specifier: String, typeOnly: Bool end product end type
+  type ScopedEdge = product
+    source: String, target: String, specifier: String, external: Bool, typeOnly: Bool, targetMatches: Bool
+  end product end type
   type Edge = product
     source: String,
     target: String,

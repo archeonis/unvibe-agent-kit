@@ -4,6 +4,10 @@
   "inputs": ["**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs,json}"],
   "tools": ["typescript"],
   "observations": [
+    { "id": "typescript.identifiers", "type": "Ast.Identifier" },
+    { "id": "typescript.directCalls", "type": "Call.Direct" },
+    { "id": "typescript.imports", "type": "Dependency.Specifier" },
+    { "id": "typescript.projectDependencies", "type": "Dependency.ScopedEdge", "argumentType": "Dependency.Scope" },
     { "id": "typescript.ast", "type": "Ast.Node" },
     { "id": "typescript.keywords", "type": "Ast.Keyword" },
     { "id": "typescript.controlBodies", "type": "Ast.ControlBody" },

@@ -12,5 +12,6 @@
     "@archeonis/unvibe-language": "0.6.0",
     "@archeonis/unvibe-plugin-api": "0.1.0"
   },
+  "devDependencies": { "typescript": "5.9.3" },
   "publishConfig": { "registry": "https://npm.pkg.github.com" }
 }

@@ -1,7 +1,7 @@
 [
-  { "path": "stdlib/ast.uv", "module": "Ast", "declarations": 5, "exports": ["ControlBody", "Keyword", "Node", "hasAncestorInFunction", "isKind"] },
-  { "path": "stdlib/call.uv", "module": "Call", "declarations": 1, "exports": ["Member"] },
-  { "path": "stdlib/dependency.uv", "module": "Dependency", "declarations": 1, "exports": ["Edge"] },
-  { "path": "stdlib/metrics.uv", "module": "Metrics", "declarations": 1, "exports": ["Function"] },
-  { "path": "stdlib/static-rules.uv", "module": "StaticRules", "declarations": 1, "exports": ["Rule"] }
+  {"path": "stdlib/ast.uv", "module": "Ast", "declarations": 6, "exports": ["ControlBody", "Identifier", "Keyword", "Node", "hasAncestorInFunction", "isKind"]},
+  {"path": "stdlib/call.uv", "module": "Call", "declarations": 2, "exports": ["Direct", "Member"]},
+  {"path": "stdlib/dependency.uv", "module": "Dependency", "declarations": 4, "exports": ["Edge", "Scope", "ScopedEdge", "Specifier"]},
+  {"path": "stdlib/metrics.uv", "module": "Metrics", "declarations": 1, "exports": ["Function"]},
+  {"path": "stdlib/static-rules.uv", "module": "StaticRules", "declarations": 2, "exports": ["ExpectedFinding", "Rule"]}
 ]

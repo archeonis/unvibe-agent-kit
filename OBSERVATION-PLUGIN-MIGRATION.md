@@ -30,3 +30,15 @@ The CLI and packed-consumer gates also exercise public package entry points. Mig
 | T7 Verify distribution and regressions | T4, T5, T6 | Run the strict formation and no-skip workspace gates. Install only local npm archives in a clean consumer, check optional tools and concrete plugins stay absent from its core install, then install the plugins and rerun the scenarios alongside the PBT and MBT clean-consumer checks. |
 
 The retained compatibility bindings preserve their entry points and evidence shapes. The standalone Judge entries were retired when the Pi plugin took over transport and evidence collection. PBT and MBT keep result evaluation, coverage and replay in the kernel. Trusted pinned-artifact acquisition keeps worker and receipt validation in its in-process provider. The new TypeScript dependency observer handles static ECMAScript imports and re-exports. The standalone ArchUnitTS adapter retains its independent graph check. The logical-statement capability covers `if` branches and iteration bodies and uses the compiler's direct statement count. The cohesion predicate can choose any threshold over pairs of direct statements that read a shared variable or parameter.
+
+## Static rule replacement
+
+| Rule or contract | TypeScript observation and Unvibe policy | Discrimination in `scripts/typescript-policy-scenario.mjs` |
+| --- | --- | --- |
+| Disallow `debugger`, explicit `any`, or a named identifier | `typescript.ast`, `typescript.keywords`, `typescript.identifiers` and row predicates | Independent source mutations for each construct |
+| Disallow an exact import specifier | `typescript.imports` and a string predicate | Unresolved and type-only literal matches, trailing-space control, unsupported dynamic import |
+| Restrict dependency direction | `typescript.projectDependencies`, `Dependency.Scope` and a target predicate | Complete clean graph, forbidden empty re-export, unresolved or unselected target, unmatched source scope, new preferred resolution |
+| Configure a parameter threshold or disallow a named direct call | `typescript.functions`, `typescript.directCalls` and predicates over the observed facts | Policy-only threshold change, independent function and member-call controls |
+| Verify clean and violating witnesses with exact findings | Per-rule source selection, expected finding lists and messages declared in `.uv` | Missing finding, unexpected finding, wrong message, and two occurrences on one source line |
+
+The TypeScript observer resolves local targets for architecture. The literal-import observer reads syntax without resolving the imported package. The kernel evaluates both sets of observations and applies the same `.uv` predicate to production files and selected rule fixtures.

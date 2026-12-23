@@ -41,23 +41,21 @@ end module`);
 
 export async function runEvidencePluginScenario(root, cli) {
   await mkdir(join(root, "spec"));
-  const plugins = ["@archeonis/unvibe-plugin-oxlint", "@archeonis/unvibe-plugin-pi-judge"];
+  const plugins = ["@archeonis/unvibe-plugin-typescript", "@archeonis/unvibe-plugin-pi-judge"];
   const config = (setup = {}) => writeFile(join(root, "unvibe.plugins.json"), JSON.stringify({ plugins, setup }));
   await config();
   await writeFile(join(root, "subject.ts"), "export const subject = 1;");
-  await writeFile(join(root, "lint.json"), '{"categories":{"correctness":"off"},"rules":{"no-debugger":"error"}}');
   await writeFile(join(root, "spec/static.uv"), `import Judge.*
-import Lint.*
+import Ast.*
 import StaticRules.*
 module StaticChecks
-  requires Judge.* Lint.* StaticRules.* end requires
+  requires Judge.* Ast.* StaticRules.* end requires
   type sources: point String = "subject.ts" end type
-  type Settings: point Lint.Configuration = record file:"lint.json" end record end type
   type Rubric: point Judge.Rubric = record claim:"Review the subject",criteria:[record id:"export",requirement:"Exports the subject" end record] end record end type
-  type NoDebugger(row: Lint.Diagnostic) = row.rule != "no-debugger" end type
+  type NoDebugger(row: Ast.Node) = row.kind != "DebuggerStatement" end type
   type Accepted(result: Judge.Assessment) = result.criteria[0].verdict = "met" end type
   type rules: point Set(StaticRules.Rule) = set[
-    record id:"lint", observation:"oxlint.diagnostics", argument:"StaticChecks.Settings", predicate:"StaticChecks.NoDebugger", mode:"each" end record,
+    record id:"lint", observation:"typescript.ast", predicate:"StaticChecks.NoDebugger", mode:"each" end record,
     record id:"judge", observation:"pi.assessment", argument:"StaticChecks.Rubric", predicate:"StaticChecks.Accepted", mode:"each" end record
   ] end type
 end module`);
