@@ -1,0 +1,19 @@
+{
+  "apiVersion": 4,
+  "entry": "check.mjs",
+  "capabilities": [
+    {
+      "kind": "model-check",
+      "id": "tlc",
+      "claims": [
+        "invariant",
+        "deadlock-free",
+        "leads-to"
+      ],
+      "scopes": [
+        "finite",
+        "depth"
+      ]
+    }
+  ]
+}

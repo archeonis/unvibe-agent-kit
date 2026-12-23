@@ -407,19 +407,50 @@ unsupported constructs explicitly. A trusted Node host can also call
 `runModelCheck({ projectRoot, entry }, query, plugin)` with the same plugin
 object for queries such as inhabitation and leads-to. [Model data contract](../plugin-api/model-check.d.mts)
 
-- Alloy can translate a linked truth or inhabitation claim, including quantified
-  domains and exact decimal bounds for selected bindings. Bounds restrict search
-  values. Arithmetic keeps its Unvibe meaning.
-- TLC can translate a symbolic transition system or use `host.readBehavior`
-  to obtain a finite LTS from a `Behavior.ValidLTS` or `Behavior.ValidMachine`
-  declaration. A query selects an invariant, deadlock freedom, or a leads-to
-  property and can explicitly name weak or strong fairness actions. Temporal
-  checks allow implicit stuttering at terminal states by default. Choose
-  `stuttering: "all"` to admit it at every state.
-- The plugin returns a result for the whole requested claim and scope. A
-  backend that runs out of time or reaches a work limit returns `inconclusive`.
-  Counterexamples use encoded observation values for assignments or traces.
-  A trace can carry a loop start and edge IDs from a projected graph.
+Install `@archeonis/unvibe-plugin-alloy` or `@archeonis/unvibe-plugin-tlc` and
+register the package with a setup file:
+
+```json
+{
+  "unvibe": {
+    "plugins": [
+      { "package": "@archeonis/unvibe-plugin-alloy", "setup": "alloy.setup.mjs" },
+      { "package": "@archeonis/unvibe-plugin-tlc", "setup": "tlc.setup.mjs" }
+    ]
+  }
+}
+```
+
+The setup module exports `{ jar, sha256, version, java?, timeoutMs? }`.
+For example, set `jar` to `new URL("./tools/alloy.jar", import.meta.url)`,
+`sha256` to the exact file digest, and `version` to the distribution version.
+The plugins run the configured Java executable (`java` by default) and check
+the JAR digest before launch. The engine identity includes the digest. The
+bundled integration tests exercise Alloy 6.2.0 and the TLC JAR from the
+TLA+ 1.8.0 release.
+
+- **Alloy** verifies parameterless truth and inhabitation claims over finite
+  integer domains. It supports integer comparisons, logical connectives,
+  quantified domains, and parameterless aliases. Use constrained domains in
+  `.uv`, or supply an explicit integer carrier or binding bounds through
+  `runModelCheck`. The plugin derives the Alloy integer width from its encoding
+  and reports unsupported constructs and widths greater than 12 bits explicitly.
+- **TLC** checks a projected `Behavior.ValidLTS` or `Behavior.ValidMachine`
+  using `host.readBehavior`. It supports invariants and deadlock freedom for
+  finite graphs and depth scopes, and leads-to on complete finite graphs.
+  Temporal checks can name weak or strong fairness actions. Implicit
+  stuttering is permitted at terminals by default. Choose `stuttering: "all"`
+  to admit it at every state.
+- Both return scoped results. Counterexamples use encoded observation values
+  and contain an assignment or trace, with a loop start for temporal
+  failures. Tool timeouts and unavailable inputs leave the claim open.
+
+Run the real-engine integration test with `UNVIBE_ALLOY_JAR` and
+`UNVIBE_TLC_JAR` pointing to the two JAR files:
+
+```sh
+node --test scripts/model-check-engines.test.mjs
+```
 
 ## Finite model checks
 
