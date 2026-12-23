@@ -58,7 +58,7 @@ export function createCounter() {
   const listed = run(0,"--list");
   assert.equal(listed.obligations.length,1);
   assert.equal(listed.obligations[0].key,"Counter.ImplementationRefines");
-  assert.equal(listed.obligations[0].checks[0].key,"mbt");
+  assert.deepEqual(listed.obligations[0].checks.map(({key})=>key),["mbt","pbt"]);
   assert.equal(listed.obligations[0].checks[0].selection.basis,"empirical");
   assert.equal(listed.obligations[0].checks[0].freshness,"not-run");
   assert.ok(!existsSync(join(root,"counter.calls")));
@@ -66,6 +66,9 @@ export function createCounter() {
   const positive = run(1).obligations[0];
   assert.equal(positive.assessment,"open");
   assert.deepEqual([positive.checks[0].result.verdict,positive.checks[0].result.basis],["inconclusive","empirical"]);
+  const targeted = positive.checks.find(({key})=>key === "pbt").result;
+  assert.deepEqual([targeted.verdict,targeted.basis,targeted.detail.targets,targeted.detail.confirmed,targeted.detail.ambiguous],
+    ["inconclusive","empirical",6,6,0]);
   const calls = readFileSync(join(root,"counter.calls"),"utf8");
   assert.match(calls,/open\nadd\nread\n/u);
   const lock = join(root,"proof-obligations.lock");
@@ -76,7 +79,7 @@ export function createCounter() {
     { ...manifest, sut:{ ...manifest.sut,commands:{ ...manifest.sut.commands,Read:{method:"missing",args:"none"} } } },
   ]) {
     write(manifestPath,JSON.stringify(change));
-    assert.equal(run(0,"--list").obligations[0].checks[0].freshness,"stale");
+    assert.ok(run(0,"--list").obligations[0].checks.every(({freshness})=>freshness === "stale"));
     assert.equal(readFileSync(lock,"utf8"),initialEvidence);
   }
   write(manifestPath,JSON.stringify({...manifest,sut:{...manifest.sut,symbol:"missing"}}));
@@ -98,6 +101,30 @@ export function createCounter() {
   assert.equal(replay.verdict,"refuted");
   assert.deepEqual([replay.detail.failure,replay.detail.expected,replay.detail.observed,replay.detail.trace],
     [negative.detail.failure,negative.detail.expected,negative.detail.observed,negative.detail.trace]);
+  write("src/counter.mjs",correct.replace("delta += amount; return base + delta;",
+    "if (base + delta === 0n) delta += amount; else return base + delta + amount; return base + delta;"));
+  const witnessChecks = run(1).obligations[0].checks;
+  const traceResults = ["mbt","pbt"].map((key)=>witnessChecks.find((check)=>check.key === key).result);
+  for (const [index,result] of traceResults.entries()) {
+    const strategy = index === 0 ? "mbt" : "pbt";
+    const {detail} = result;
+    assert.equal(result.verdict,"refuted");
+    assert.equal(detail.strategy,strategy);
+    assert.equal(detail.failure,"gluing");
+    assert.equal(detail.index,1);
+    assert.equal(detail.trace.length,2);
+    assert.equal(detail.actualOutput,'["unvibe-point-v1",["int","2"]]');
+    assert.equal(detail.replayed,true);
+    assert.match(detail.path,index === 0 ? /^\d/u : /^pbt:\d/u);
+    if (strategy === "pbt") {
+      assert.equal(detail.target.index,1);
+      assert.equal(detail.target.abstractState,'["unvibe-point-v1",["record",[["value",["int","1"]]]]]');
+    }
+    const repeated = run(1,"--obligation","Counter.ImplementationRefines","--seed",String(detail.seed),"--path",detail.path).obligations[0];
+    assert.deepEqual(repeated.checks.map(({key})=>key),[strategy]);
+    assert.equal(repeated.checks[0].result.verdict,"refuted");
+    assert.deepEqual(repeated.checks[0].result.detail,detail);
+  }
   const before = readFileSync(join(root,"counter.calls"),"utf8");
   write(manifestPath,JSON.stringify({...manifest,sut:{...manifest.sut,symbol:42}}));
   assert.match(run(1).reason,/schema at \/sut\/symbol/u);
@@ -129,6 +156,11 @@ export function createCounter() {
     const missing = verifyWithAuthority(correct);
     assert.equal(missing.result.verdict,"inconclusive");
     assert.match(missing.result.reason,/without a required abstract outcome/u);
+    const beforePartial = readFileSync(join(root,"counter.calls"),"utf8");
+    const sampled = run(1).obligations[0].checks.find(({key})=>key === "pbt").result;
+    assert.equal(sampled.detail.targets,3);
+    assert.equal(sampled.detail.confirmed,3);
+    assert.doesNotMatch(readFileSync(join(root,"counter.calls"),"utf8").slice(beforePartial.length),/read/u);
     write("spec/counter.uv",specification);
   }
 }

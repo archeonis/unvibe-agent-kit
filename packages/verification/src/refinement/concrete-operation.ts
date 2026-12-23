@@ -28,6 +28,9 @@ export async function concreteOperationVerifier(model: ResolvedModel, entry: str
     descriptor:{id:"unvibe-concrete-pbt",version:"1",inputs:data.sut.inputs ?? [],capabilities:[{target:"executable",bases:["empirical"]}],
       settings:{strategy:selection.key,reason:selection.reason,scope:encodePoint(scope),seed:seed ?? null,path:replay?.path ?? null}},
     async verify(request) {
+      if (replay?.path?.startsWith("pbt:")) {
+        return {verdict:"inconclusive",basis:"none",reason:"The replay path belongs to a stateful property generator"};
+      }
       const {properties} = await import("../property/verifier.ts");
       const property = properties({
         runs,seed,path:replay?.path,numbers:data.sut.integers === "number",inputs:data.sut.inputs,
