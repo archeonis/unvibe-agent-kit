@@ -96,6 +96,23 @@ export default {
     await put("mode.txt",mode);
     assert.equal(run(1,"--obligation","cli").cli.verdict,mode === "hang" ? "execution-fault" : "refuted");
   }
+  await put("spec/retired.uv",`import NodeTest.*
+module Retired requires NodeTest.* end requires
+  type Claim = Unit end type
+  refinement Check abstract truth Retired.Claim end abstract end refinement
+end module`);
+  let retired = spawnSync(process.execPath,[cli,"verify","--json","--list"],{cwd:root,encoding:"utf8",timeout:30_000});
+  assert.equal(retired.status,1,retired.stdout+retired.stderr);
+  assert.match(JSON.parse(retired.stdout).reason,/NodeTest/u);
+  await put("spec/retired.uv",`module Retired
+  type Claim(observation:String) = observation="" end type
+  refinement Check abstract predicate Retired.Claim end abstract concrete "../retired.json" end refinement
+end module`);
+  const binding = {kind:"observer",package:"@archeonis/unvibe-plugin-cli",observation:"cli.steps"};
+  await put("retired.json",JSON.stringify({sut:binding,carrier:{},scope:{kind:"each",sources:"subject.mjs"}}));
+  retired = spawnSync(process.execPath,[cli,"verify","--json","--list"],{cwd:root,encoding:"utf8",timeout:30_000});
+  assert.equal(retired.status,1,retired.stdout+retired.stderr);
+  assert.match(JSON.parse(retired.stdout).reason,/Retired observation package.*TypeScript refinement binding/u);
 }
 
 export async function runEvidencePluginScenario(root, cli) {

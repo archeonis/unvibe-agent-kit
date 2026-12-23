@@ -21,3 +21,5 @@ for (const summary of summaries) {
 }
 assert.match(log, /^Acceptance inventory passed:/m, "Missing semantic acceptance inventory");
 console.log(`No-skip gate passed: ${summaries.reduce((n, summary) => n + summary.get("tests"), 0)} tests across ${summaries.length} suites.`);
+const { auditStdlibVerification } = await import("./audit-stdlib-verification.mjs");
+await auditStdlibVerification(log);

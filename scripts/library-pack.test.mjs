@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { auditVerifierDistribution } from "./check-verifier-boundary.mjs";
 import { consumerTools, consumerWorkspaces, pluginWorkspaces } from "./pack-consumer-inputs.mjs";
-import { runEvidencePluginScenario, runExecutionPluginScenario } from "./runtime-plugin-scenarios.mjs";
+import { runEvidencePluginScenario, runExecutionBindingScenario } from "./runtime-plugin-scenarios.mjs";
 import { runTypeScriptPolicyScenario } from "./typescript-policy-scenario.mjs";
 import { runStaticPluginScenario } from "./static-plugin-scenario.mjs";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
@@ -475,11 +475,13 @@ test("install the public packages and validate and check canonical entries in a 
   assert.equal(JSON.parse(readFileSync(join(compilerRoot,"package.json"),"utf8")).version,"5.9.3");
   runSharedPaths({ consumer, unified, compiler: compilerRoot });
   runSamplingScenario({ root: consumer, verify: unified, stdlib: join(consumer, "node_modules/@archeonis/unvibe-language/stdlib") });
-  const counterRoot = join(consumer, "concrete-counter");
   const counterCli = join(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs");
-  runConcreteCounterScenario({ root: counterRoot, verify: (...args) => spawnSync(process.execPath, [
-    counterCli, "verify", "--json", ...args,
-  ], { cwd: counterRoot, encoding: "utf8", timeout: 30_000 }) });
+  for (const behavior of [undefined,"machine"]) {
+    const root = join(consumer,behavior ?? "concrete-counter");
+    runConcreteCounterScenario({root,behavior,verify:(...args)=>spawnSync(process.execPath,[
+      counterCli,"verify","--json",...args,
+    ],{cwd:root,encoding:"utf8",timeout:30_000})});
+  }
   const operationRoot = join(consumer,"concrete-operation");
   await runConcreteOperationScenario({root:operationRoot,verify:(...args)=>spawnSync(process.execPath,[
     counterCli,"verify","--json",...args,
@@ -488,7 +490,7 @@ test("install the public packages and validate and check canonical entries in a 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
     ...archives.filter((name) => !baseArchives.includes(name)).map((name) => join(packs, name)), ...localParser);
   const pluginLock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
-  for (const removed of ["oxlint","archunit","@archeonis/unvibe-plugin-oxlint"]) {
+  for (const removed of ["oxlint","archunit","@archeonis/unvibe-plugin-oxlint","@archeonis/unvibe-plugin-node","@archeonis/unvibe-plugin-cli"]) {
     assert.ok(!Object.keys(pluginLock.packages).some((path) => path.endsWith(`node_modules/${removed}`)));
   }
   for (const name of pluginWorkspaces.filter((value) => value !== "-w")) {
@@ -507,11 +509,11 @@ test("install the public packages and validate and check canonical entries in a 
   const judgePackage = JSON.parse(readFileSync(join(consumer,"node_modules/@archeonis/unvibe-plugin-pi-judge/package.json"),"utf8"));
   assert.equal(judgePackage.dependencies["@archeonis/unvibe-verification"], undefined);
   const corePackage = JSON.parse(readFileSync(join(consumer,"node_modules/@archeonis/unvibe-verification/package.json"),"utf8"));
-  for (const removed of ["./judge","./pi-judge","./archunit","./oxlint","./oxlint-policy"]) {
+  for (const removed of ["./judge","./pi-judge","./archunit","./oxlint","./oxlint-policy","./observation-runtime"]) {
     assert.equal(corePackage.exports[removed],undefined);
   }
   const installedCli = join(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs");
-  await runExecutionPluginScenario(executionRoot, installedCli);
+  await runExecutionBindingScenario(executionRoot, installedCli);
   await runEvidencePluginScenario(evidenceRoot, installedCli);
 
   // Materialize a second installed copy beneath Verification, as in a wrongly deduplicated install.
