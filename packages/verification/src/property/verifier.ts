@@ -16,11 +16,13 @@ export type PropertyVerifierOptions = Pick<PropertyTestOptions,"runs"|"seed"|"pa
   domain?: SamplingDomain;
   collectionMaxLength?: CollectionMaxLength;
   arbitrary?: SamplingGenerator<readonly Point[]>;
+  /** Draw only from the provided domain or generator when false. */
+  deriveArguments?: boolean;
 }>;
 
 export function properties({
   runs = 200, seed = 0x756e7669, path, numbers = false, bounds = { min: -1000n, max: 1000n }, samples = 20_000,
-  inputs = [], observe: observer, coverage, domain, collectionMaxLength, arbitrary,
+  inputs = [], observe: observer, coverage, domain, collectionMaxLength, arbitrary, deriveArguments = true,
 }: PropertyVerifierOptions = {}): Verifier {
   if (observer) validateObserver(observer);
   verifyCoverageMode(coverage);
@@ -35,7 +37,7 @@ export function properties({
       capabilities: [{ target: observer?.target ?? "executable", bases: ["empirical"] }],
       settings: { runs, seed, path: path ?? null, numbers, samples, bounds: [limits.min.toString(), limits.max.toString()],
         coverage: coverage ?? null, domain: scope ?? null, collectionMaxLength: sizes, arbitrary: generator?.identity ?? null,
-        observer: observer ? observerIdentity(observer) : null } },
+        observer: observer ? observerIdentity(observer) : null, ...(deriveArguments ? {} : {deriveArguments}) } },
     async verify(request): Promise<VerifierResult> {
       let progress: PropertyProgress | undefined;
       const report = (): Record<string, EvidenceValue> => enabled && progress ? { coverage: { ...progress, domain: { declaration: scope?.declaration ?? null, ...progress.domain }, collectionMaxLength: sizes } } : {};
@@ -44,11 +46,11 @@ export function properties({
         const oracle = pointOracleFromSpecification(claim.model.specification, { entry: claim.entry, declaration: JSON.parse(claim.declarationId) as string[] });
         if (observer && request.subject?.kind !== observer.target) return { verdict: "inconclusive", basis: "none", reason: "The observer does not support the selected subject" };
         const prepared = scope && prepareDomain(request, oracle, scope);
-        const boundaries = coverage && path === undefined ? boundaryCandidates(oracle.parameters, limits, sizes, seed) : undefined;
+        const boundaries = deriveArguments && coverage && path === undefined ? boundaryCandidates(oracle.parameters, limits, sizes, seed) : undefined;
         function run(attemptSeed: number, attemptPath?: string, replay?: DeterministicPropertyCounterexample) {
           const options = {
             runs: attemptPath === undefined ? runs : 1, seed: attemptSeed, path: attemptPath, numbers, bounds: limits,
-            samples, collectionMaxLength: sizes, sampleDomain: prepared,
+            samples, collectionMaxLength: sizes, sampleDomain: prepared, deriveArguments,
             domain: attemptPath === undefined ? prepared : undefined, boundaries: attemptPath === undefined ? boundaries : undefined,
             replay: replay && { caseId: replay.caseId, args: replay.args },
             arbitrary: !replay && generator ? generator.create(fc) : undefined,

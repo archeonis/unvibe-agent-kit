@@ -25,11 +25,16 @@ export type RefinementReference = AstNode<"refinement-reference", { segments: re
 export type AstRefinement = AstNode<"refinement", {
   id: string;
   name: Identifier;
+  concrete: AstNode<"concrete-manifest", { path: string }>;
+} & ({
+  mode: "traces";
   initial: RefinementReference;
   step: RefinementReference;
-  concrete: AstNode<"concrete-manifest", { path: string }>;
   gluing: RefinementReference;
-}>;
+} | {
+  mode: "predicate" | "operation";
+  claim: RefinementReference;
+})>;
 export type SourceAst = AstNode<"source", { imports: readonly Import[]; modules: readonly AstModule[] }>;
 
 export type Literal =

@@ -13,8 +13,7 @@
   },
   "files": [
     "unvibe-plugin.json",
-    "observe.mjs",
-    "cli.uv"
+    "observe.mjs"
   ],
   "dependencies": {
     "@archeonis/unvibe-language": "0.6.0",

@@ -31,6 +31,8 @@ test("concrete manifest validates before touching its SUT or reference fields", 
   await writeFile(file,JSON.stringify({ ...manifest,
     carrier:{ ...manifest.carrier, abstractStates:[9007199254740992] } }));
   await assert.rejects(load,/Unsafe JSON number.*\/carrier\/abstractStates\/0/u);
+  await writeFile(file,JSON.stringify(manifest).replace('"maxSteps":3','"maxSteps":3.0000000000000001'));
+  await assert.rejects(load,/Unsafe JSON number.*\/scope\/maxSteps/u);
   await writeFile(file,JSON.stringify({ ...manifest, sut:{ ...manifest.sut, artifact:"../../missing.mjs" } }));
   await assert.rejects(load,/concrete artifact escapes the project/u);
   await mkdir(join(root,"src"));

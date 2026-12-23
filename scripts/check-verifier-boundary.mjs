@@ -11,6 +11,11 @@ const tools=new Map([
   ["@earendil-works/pi-coding-agent",new Set()],
   ["oxlint",new Set()],
 ]);
+// A selected refinement may load an optional engine only when its check runs.
+const lazyEngines=new Map([
+  ["refinement/concrete-traces.js", "bindings/fast-check-runtime.js"],
+  ["refinement/concrete-operation.js", "property/verifier.js"],
+]);
 
 export function auditVerifierDistribution(directory, read=(file)=>readFileSync(resolve(directory,file),"utf8"), entries=roots, files) {
   const seen=new Set();
@@ -30,7 +35,10 @@ export function auditVerifierDistribution(directory, read=(file)=>readFileSync(r
         }
       }
       if (node.type === "ImportDeclaration" || node.type === "ExportNamedDeclaration" || node.type === "ExportAllDeclaration" || node.type === "ImportExpression") {
-        if (typeof node.source?.value === "string") refs.add(node.source.value);
+        if (typeof node.source?.value === "string") {
+          const ref=node.source.value;
+          if (node.type !== "ImportExpression" || lazyEngines.get(file) !== resolveLocal(file,ref)) refs.add(ref);
+        }
       }
       if (node.type === "CallExpression" && node.callee?.type === "Identifier" && /^(?:require|adapterRequire)$/u.test(node.callee.name) && typeof node.arguments[0]?.value === "string") {
         refs.add(node.arguments[0].value);

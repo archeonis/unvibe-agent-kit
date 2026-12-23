@@ -7,7 +7,7 @@
   "license": "Apache-2.0",
   "engines": { "node": ">=26.15.0" },
   "exports": { "./unvibe-plugin.json": "./unvibe-plugin.json", "./provider": { "types": "./dist/pi-judge.d.ts", "import": "./dist/pi-judge.js" } },
-  "files": ["unvibe-plugin.json", "observe.mjs", "judge.uv", "dist/"],
+  "files": ["unvibe-plugin.json", "observe.mjs", "dist/"],
   "dependencies": {
     "@archeonis/unvibe-language": "0.6.0",
     "@archeonis/unvibe-plugin-api": "0.1.0"

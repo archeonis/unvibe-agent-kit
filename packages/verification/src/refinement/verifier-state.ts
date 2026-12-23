@@ -125,7 +125,8 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
     const materialFile = (path: string) => selectedFiles.has(path) ? file(path,limit,overBudget) : file(path);
     const files = await Promise.all([...new Set([...selectedFiles,...(obligation.bindingInputs ?? []).map(([path])=>path),...inputs])].sort().map(materialFile));
     const sourceDigests = !obligation.trackObservedSources && obligation.subjectByteLimit === undefined ? undefined : Object.freeze(Object.fromEntries(
-      files.filter(([path,,digest]) => selectedFiles.has(path) && digest !== null).map(([path,,digest]) => [path,digest as string])));
+      files.filter(([path,,digest]) => digest !== null && (selectedFiles.has(path) ||
+        obligation.subject?.kind === "executable" && inputs.includes(path))).map(([path,,digest]) => [path,digest as string])));
     const sources = await Promise.all(obligation.claim.model.sources.map(async ({id,text}) => {
       const external = obligation.claim.externalSources?.[id];
       const origin = obligation.claim.sourceOrigins?.[id];
