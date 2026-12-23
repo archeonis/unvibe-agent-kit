@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -130,4 +131,25 @@ export function createCounter() {
     assert.match(missing.result.reason,/without a required abstract outcome/u);
     write("spec/counter.uv",specification);
   }
+}
+
+export function verifyTrustedCounter({root,verifier,source,env}) {
+  const child = spawnSync(process.execPath,["--input-type=module","--eval",`
+    import { buildVerificationPlan, executeVerificationPlan } from ${JSON.stringify(verifier)};
+    import { createHash } from "node:crypto";
+    const expected = createHash("sha256").update(process.argv[1]).digest("hex");
+    const plan = () => buildVerificationPlan({traceCoverage:{
+      id:"counter-test-oracle",digest:"counter-test-oracle-v1",
+      justifyDeterminism({sourceDigests,symbol}) {
+        if (Object.keys(sourceDigests).length === 1 && sourceDigests["src/counter.mjs"] === expected && symbol === "createCounter") {
+          return "The pinned counter uses exact integer arithmetic with local state";
+        }
+      },
+    }});
+    const [row] = await executeVerificationPlan({plan});
+    const [obligation] = (await plan()).obligations;
+    console.log(JSON.stringify({key:obligation.verifiers[0].key,result:row.result}));
+  `,source],{cwd:root,encoding:"utf8",timeout:30_000,env});
+  if (child.status !== 0) throw new Error(child.stderr+child.stdout,{cause:child.error});
+  return JSON.parse(child.stdout);
 }

@@ -1,6 +1,6 @@
 # Publishing Unvibe packages
 
-This workspace publishes four npm packages to [GitHub Packages](https://github.com/archeonis/unvibe-agent-kit/packages), not to npmjs.org. Each package has its own version and can be published independently:
+This workspace publishes its npm packages to [GitHub Packages](https://github.com/archeonis/unvibe-agent-kit/packages). Each package has its own version and workflow input.
 
 | Package | Version source | Workflow input |
 | --- | --- | --- |
@@ -8,8 +8,13 @@ This workspace publishes four npm packages to [GitHub Packages](https://github.c
 | `@archeonis/unvibe-language` | `packages/language/package.json` | `language` |
 | `@archeonis/unvibe-verification` | `packages/verification/package.json` | `verification` |
 | `@archeonis/unvibe-cli` | `packages/cli/package.json` | `cli` |
+| `@archeonis/unvibe-plugin-api` | `packages/plugin-api/package.json` | `plugin-api` |
+| `@archeonis/unvibe-plugin-typescript` | `packages/plugin-typescript/package.json` | `plugin-typescript` |
+| `@archeonis/unvibe-plugin-cli` | `packages/plugin-cli/package.json` | `plugin-cli` |
+| `@archeonis/unvibe-plugin-node` | `packages/plugin-node/package.json` | `plugin-node` |
+| `@archeonis/unvibe-plugin-pi-judge` | `packages/plugin-pi-judge/package.json` | `plugin-pi-judge` |
 
-Agents do not depend on either library at runtime. Verification depends on an exact language package version: publish that language version and wait for its workflow to succeed before dispatching the Verification release. CLI pins both libraries; publish the referenced versions before dispatching the CLI release. The DSL reference version is separate from the npm package versions.
+Agents can be released independently. Publish Language and Plugin API first. Verification, the TypeScript plugin and the Pi plugin depend on their exact versions. Publish Verification before CLI and the CLI and Node plugins. The DSL reference version is separate from the npm package versions.
 
 ## Refinement release migration
 
@@ -50,4 +55,4 @@ GitHub Packages serves the `peerDependencies` of a package but not its `peerDepe
 4. Check the workflow result and the package version in GitHub Packages before announcing the release. For Claude marketplace users, optionally tag the published agents run's commit (for example `v0.3.0`) so they can pin the matching generated marketplace manifest. This tag does not trigger a publication. GitHub Packages starts packages as private; manage visibility and access in the package settings. If publication of an existing package fails due to permissions, confirm that it is linked to this repository and that the repository has write access under **Manage Actions access**.
 5. Test clean installation using the [registry setup instructions](README.md#github-packages-authentication). Use a previously published version for rollback; do not move a released tag or try to overwrite a published version.
 
-The CLI publication workflow also runs `scripts/verify-published-sampling.mjs`. Its clean consumer installs the exact CLI and Verification versions from GitHub Packages, adds fast-check explicitly, and exercises the PBT and MBT bindings through the installed CLI. Wait for **Verify published PBT and MBT** to pass before reporting adapter verification. Select `registry-check` to repeat the clean install on `main` for the versions already published.
+The CLI publication workflow also runs `scripts/verify-published-sampling.mjs`. Its clean consumer installs the exact CLI and Verification versions from GitHub Packages, adds fast-check explicitly, and exercises the PBT and MBT bindings, the concrete counter and the concrete operation through the installed packages. Wait for **Verify published PBT and MBT** to pass before reporting adapter verification. Select `registry-check` to repeat the clean install on `main` for the versions already published.

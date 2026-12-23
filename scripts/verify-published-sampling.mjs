@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
+import { runConcreteCounterScenario, verifyTrustedCounter } from "./concrete-counter-scenario.mjs";
+import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs";
 
 const workspaceManifest = (name) => JSON.parse(readFileSync(new URL(`../packages/${name}/package.json`, import.meta.url), "utf8"));
 const cli = workspaceManifest("cli");
@@ -30,6 +32,7 @@ try {
     cli,
     verification,
     { name: "@archeonis/unvibe-language", version: verification.dependencies["@archeonis/unvibe-language"] },
+    { name: "@archeonis/unvibe-plugin-api", version: verification.dependencies["@archeonis/unvibe-plugin-api"] },
   ]) {
     const entry = installed[`node_modules/${name}`];
     assert.equal(entry.version, version);
@@ -41,13 +44,21 @@ try {
 
   const env = { ...process.env };
   delete env.NODE_AUTH_TOKEN;
+  delete env.GH_TOKEN;
+  delete env.GITHUB_TOKEN;
   const executable = join(consumer, "node_modules", cli.name, "bin", "unvibe.mjs");
-  const verify = (...args) => spawnSync(process.execPath, [executable, "verify", "--json", ...args], {
-    cwd: consumer, encoding: "utf8", env, timeout: 60_000,
+  const verifyFrom = (cwd) => (...args) => spawnSync(process.execPath, [executable, "verify", "--json", ...args], {
+    cwd, encoding: "utf8", env, timeout: 60_000,
   });
   const stdlib = join(consumer, "node_modules", "@archeonis/unvibe-language", "stdlib");
-  runSamplingScenario({ root: consumer, verify, stdlib });
+  runSamplingScenario({ root: consumer, verify: verifyFrom(consumer), stdlib });
+  const counter = join(consumer, "counter");
+  runConcreteCounterScenario({ root: counter, verify: verifyFrom(counter),
+    verifyWithAuthority: (source) => verifyTrustedCounter({root:counter,verifier:verification.name,source,env}) });
+  const operation = join(consumer, "operation");
+  await runConcreteOperationScenario({root:operation,verify:verifyFrom(operation)});
   console.log("Published PBT and MBT passed the coverage, replay, spec-change and lock-freshness checks.");
+  console.log("Published concrete manifests passed the counter and operation scenarios, including independent trace coverage.");
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

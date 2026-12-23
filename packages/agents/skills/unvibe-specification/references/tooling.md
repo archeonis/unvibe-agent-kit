@@ -1,6 +1,6 @@
 # Project-local language tooling
 
-Use the project's existing validation script first. Installing the agent kit only installs skills and role definitions; it does not install the validator into the target project. Check the project's lockfile and Node version. The documented language package version (0.6.0) requires Node.js 26.15.0 or later. If the dependency is missing, follow the project's dependency policy before adding `@archeonis/unvibe-language` as a direct dev dependency. Published packages are on GitHub Packages (`https://npm.pkg.github.com`), not npmjs.org. Never ask for credentials in the conversation or put them in committed files.
+Use the project's existing validation script first. Installing the agent kit only installs skills and role definitions; it does not install the validator into the target project. Check the project's lockfile and Node version. The documented language package version (0.7.0) requires Node.js 26.15.0 or later. If the dependency is missing, follow the project's dependency policy before adding `@archeonis/unvibe-language` as a direct dev dependency. Published packages are on GitHub Packages (`https://npm.pkg.github.com`), not npmjs.org. Never ask for credentials in the conversation or put them in committed files.
 
 From the target project root, with a compatible `@archeonis/unvibe-cli` installed locally:
 

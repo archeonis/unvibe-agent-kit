@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-plugin-typescript",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TypeScript compiler observations for Unvibe verification.",
   "type": "module",
   "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/plugin-typescript" },
@@ -9,8 +9,8 @@
   "exports": { "./unvibe-plugin.json": "./unvibe-plugin.json" },
   "files": ["unvibe-plugin.json", "observe.mjs"],
   "dependencies": {
-    "@archeonis/unvibe-language": "0.6.0",
-    "@archeonis/unvibe-plugin-api": "0.1.0"
+    "@archeonis/unvibe-language": "0.7.0",
+    "@archeonis/unvibe-plugin-api": "0.1.1"
   },
   "devDependencies": { "typescript": "5.9.3" },
   "publishConfig": { "registry": "https://npm.pkg.github.com" }
