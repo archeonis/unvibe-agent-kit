@@ -189,6 +189,10 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
         claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id,lookups:Object.freeze([Object.freeze([path,entry] as const),...lookups])}),subject,verifiers:Object.freeze(verifiers)}));
     }
   }
+  if (options.bindingFiles === undefined && options.staticEntry === undefined) {
+    const { buildConcreteObligations } = await import("./concrete-plan.ts");
+    obligations.push(...await buildConcreteObligations(projectRoot));
+  }
   if (options.bindingFiles === undefined || options.staticEntry !== undefined) {
     const { buildStaticObligations } = await import("./static-plan.ts");
     obligations.push(...await buildStaticObligations(projectRoot, options.staticEntry));

@@ -11,6 +11,7 @@ import { runEvidencePluginScenario, runExecutionPluginScenario } from "./runtime
 import { runTypeScriptPolicyScenario } from "./typescript-policy-scenario.mjs";
 import { runStaticPluginScenario } from "./static-plugin-scenario.mjs";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
+import { runConcreteCounterScenario } from "./concrete-counter-scenario.mjs";
 import { runSharedPaths } from "./shared-paths-scenario.mjs";
 
 test("install the public packages and validate and check canonical entries in a clean consumer", async (t) => {
@@ -473,6 +474,11 @@ test("install the public packages and validate and check canonical entries in a 
   assert.equal(JSON.parse(readFileSync(join(compilerRoot,"package.json"),"utf8")).version,"5.9.3");
   runSharedPaths({ consumer, unified, compiler: compilerRoot });
   runSamplingScenario({ root: consumer, verify: unified, stdlib: join(consumer, "node_modules/@archeonis/unvibe-language/stdlib") });
+  const counterRoot = join(consumer, "concrete-counter");
+  const counterCli = join(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs");
+  runConcreteCounterScenario({ root: counterRoot, verify: (...args) => spawnSync(process.execPath, [
+    counterCli, "verify", "--json", ...args,
+  ], { cwd: counterRoot, encoding: "utf8", timeout: 30_000 }) });
 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
     ...archives.filter((name) => !baseArchives.includes(name)).map((name) => join(packs, name)), ...localParser);

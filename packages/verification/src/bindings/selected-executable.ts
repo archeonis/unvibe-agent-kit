@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { parseSync } from "oxc-parser";
 import { resolve } from "node:path";
@@ -9,7 +10,7 @@ import type { VerifierRequest } from "../refinement/verifier-kernel.ts";
 export type Executable = (...args:never[])=>unknown;
 
 /** Resolve a trusted project export at execution time, never during planning. */
-export async function withSelectedExecutable<T>({projectRoot,subject,bindingLookups}: VerifierRequest,
+export async function withSelectedExecutable<T>({projectRoot,subject,bindingLookups,sourceDigests,reportInputDrift}: VerifierRequest,
     use:(implementation:Executable|undefined)=>T|Promise<T>, trackedInputs?:readonly string[]): Promise<T> {
   if (subject?.kind !== "executable") return use(undefined);
   if (trackedInputs && subject.substitutedExport) throw new OracleError("Generated verification requires an exact runtime re-export path");
@@ -26,6 +27,10 @@ export async function withSelectedExecutable<T>({projectRoot,subject,bindingLook
       }
     },
     load(path:string,source:string,format:string|undefined) {
+      if (sourceDigests?.[path] && sourceDigests[path] !== createHash("sha256").update(source).digest("hex")) {
+        reportInputDrift?.();
+        unsupported(`Executable source changed after preparation: ${path}`);
+      }
       if (format !== "module" && format !== "module-typescript") unsupported(`Generated verification requires ESM: ${path}`);
       const parsed = parseSync(path,source);
       // Reject code that can observe the module-generation URL; do not rewrite it.
