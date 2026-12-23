@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-verification",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "license": "Apache-2.0",
   "description": "Artifact refinement, verification and evidence workflows for Unvibe.",
   "type": "module",
@@ -18,12 +18,13 @@
     "./property": { "types": "./dist/property.d.ts", "import": "./dist/property.js" },
     "./examples": { "types": "./dist/examples.d.ts", "import": "./dist/examples.js" },
     "./cli-observer": { "types": "./dist/cli-observer.d.ts", "import": "./dist/cli-observer.js" },
+    "./observation-runtime": { "types": "./dist/observation-runtime.d.ts", "import": "./dist/observation-runtime.js" },
     "./cli-session": { "types": "./dist/cli-session.d.ts", "import": "./dist/cli-session.js" },
     "./Unvibe.g4": "./dist/Unvibe.g4"
   },
   "files": ["dist/", "examples/", "tests/examples.test.ts", "tests/challenge.test.ts"],
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
-  "dependencies": { "@archeonis/unvibe-plugin-api": "0.1.0", "@archeonis/unvibe-language": "0.5.0", "oxc-parser": "0.127.0" },
+  "dependencies": { "@archeonis/unvibe-plugin-api": "0.1.0", "@archeonis/unvibe-language": "0.6.0", "oxc-parser": "0.127.0" },
   "devDependencies": { "@earendil-works/pi-coding-agent": "1.10.0", "@types/node": "26.6.12", "archunit": "2.5.5", "fast-check": "4.11.0", "typescript": "7.0.2" },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node scripts/copy-grammar.mjs",

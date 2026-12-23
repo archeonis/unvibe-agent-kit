@@ -1,0 +1,17 @@
+{
+  "name": "@archeonis/unvibe-plugin-pi-judge",
+  "version": "0.1.0",
+  "description": "Cited qualitative Pi observations for Unvibe verification.",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/plugin-pi-judge" },
+  "license": "Apache-2.0",
+  "engines": { "node": ">=26.15.0" },
+  "exports": { "./unvibe-plugin.json": "./unvibe-plugin.json" },
+  "files": ["unvibe-plugin.json", "observe.mjs", "judge.uv"],
+  "dependencies": {
+    "@archeonis/unvibe-language": "0.6.0",
+    "@archeonis/unvibe-plugin-api": "0.1.0",
+    "@archeonis/unvibe-verification": "0.16.0"
+  },
+  "publishConfig": { "registry": "https://npm.pkg.github.com" }
+}

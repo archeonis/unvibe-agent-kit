@@ -1,3 +1,4 @@
+import { observePoint } from "@archeonis/unvibe-plugin-api";
 import { createHash } from "node:crypto";
 import type { Point } from "@archeonis/unvibe-language";
 import type { EvidenceValue, VerifierRequest, VerifierTarget } from "./refinement/verifier-kernel.ts";
@@ -31,4 +32,9 @@ export const pipelineVersion = "3";
 export function observerIdentity(observer: PointObserver): EvidenceValue {
   return { id: observer.id, version: observer.version, settings: observer.settings ?? null,
     observeSha256: createHash("sha256").update(String(observer.observe)).digest("hex") };
+}
+
+/** Adapt the existing in-process point observer to the shared observation API. */
+export function readPointObservation(observer: PointObserver, request: VerifierRequest, args: readonly Point[]): Promise<Point> {
+  return observePoint({ observe: ({ request, args }) => observer.observe(request, args) }, { request, args });
 }

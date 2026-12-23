@@ -1,0 +1,19 @@
+{
+  "apiVersion": 1,
+  "entry": "observe.mjs",
+  "inputs": [
+    "**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs,json}"
+  ],
+  "tools": [],
+  "modules": {
+    "Cli": "cli.uv"
+  },
+  "observations": [
+    {
+      "id": "cli.steps",
+      "type": "Cli.Step",
+      "argumentType": "Cli.Invocation",
+      "basis": "empirical"
+    }
+  ]
+}

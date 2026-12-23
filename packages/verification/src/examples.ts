@@ -5,7 +5,7 @@ import { withSelectedExecutable, type Executable } from "./bindings/selected-exe
 import { argumentsFor, caseLimit, defaultMaxCases, domainPoints } from "./specification/case-domain.ts";
 import { OracleError, pointOracleFromSpecification, type PointOracle } from "./specification/point-oracle.ts";
 import { snapshotEvidenceData, type EvidenceValue, type Verifier, type VerifierRequest, type VerifierResult } from "./refinement/verifier-kernel.ts";
-import { observerIdentity, pipelineVersion, validateObserver, type PointObserver } from "./observation.ts";
+import { observerIdentity, pipelineVersion, readPointObservation, validateObserver, type PointObserver } from "./observation.ts";
 
 export type { PointObserver } from "./observation.ts";
 
@@ -34,7 +34,7 @@ function namedExamples({cases,observe:observer,numbers=false,inputs=[]}:NamedExa
     return Object.freeze({name,args:Object.freeze([...args]),expected});
   });
   const tracked = Object.freeze([...new Set([...inputs,...(observer?.inputs ?? [])])]);
-  const observe = observer?.observe.bind(observer);
+  const observe = observer && ((request: VerifierRequest, args: readonly Point[]) => readPointObservation(observer, request, args));
   const target = observer?.target ?? "executable";
   if (observer) validateObserver(observer);
   const settings = snapshotEvidenceData({cases:selected.map(({name,args,expected})=>({name,args:args.map((point)=>encodePoint(point)),

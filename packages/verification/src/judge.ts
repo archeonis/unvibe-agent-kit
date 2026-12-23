@@ -1,3 +1,4 @@
+import { observePoint } from "@archeonis/unvibe-plugin-api";
 import { createHash } from "node:crypto";
 import { open, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
@@ -66,7 +67,7 @@ function plainEntries(value:unknown,maximum:number):unknown[] {
   });
 }
 
-function assessment(response:unknown,request:JudgeRequest) {
+export function assessJudgeResponse(response:unknown,request:JudgeRequest) {
   const raw = bindingData(response,"judge response");
   if (raw.status === "insufficient") return undefined;
   if (raw.status !== "accepted" && raw.status !== "rejected") throw new TypeError("Unknown judge response");
@@ -118,6 +119,7 @@ export function llmJudge({provider,materials,maxBytes=64_000}: Readonly<{provide
     } catch { return undefined; }
   }
   const observe = (captured:readonly JudgeMaterial[]|undefined) => captured?.map(({id,digest})=>({id,digest})) ?? "unavailable";
+  const observer = { observe: (request: JudgeRequest) => provider.judge(request) };
   return {
     descriptor:{id:"unvibe-llm-judge",version:"2",inputs:[],settings:{...identity,maxBytes,materials:ids},capabilities:[
       {target:"specification",bases:["qualitative"]},{target:"source",bases:["qualitative"]}]},
@@ -129,9 +131,9 @@ export function llmJudge({provider,materials,maxBytes=64_000}: Readonly<{provide
       confirmInputs?.(observe(materials));
       if (!materials) return {verdict:"inconclusive",basis:"none",reason:"Selected judge material unavailable or over budget"};
       const request = Object.freeze({claim:claim.declarationId,criteria,materials});
-      const response = await provider.judge(request);
+      const response = await observePoint(observer, request);
       try {
-        const judged = assessment(response,request);
+        const judged = assessJudgeResponse(response,request);
         if (!judged) return {verdict:"inconclusive",basis:"none",reason:"Judge reported insufficient evidence"};
         return {verdict:judged.status === "accepted" ? "passed" : "refuted",basis:"qualitative",
           detail:{...judged,provider:identity,rubric:digest(JSON.stringify(criteria)),materials:materials.map(({id,digest})=>({id,digest}))}};

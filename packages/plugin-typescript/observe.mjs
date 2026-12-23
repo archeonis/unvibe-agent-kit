@@ -134,6 +134,16 @@ export default {
         const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
         rows.push({ point: encodePoint(recordPoint(value)), location: { file: name, line: line + 1, column: character + 1 } });
       }
+      if (request.capability === "typescript.keywords") {
+        function tokens(node) {
+          if (node.kind >= ts.SyntaxKind.FirstKeyword && node.kind <= ts.SyntaxKind.LastKeyword) {
+            add({ text: node.getText(file) }, node);
+          }
+          for (const child of node.getChildren(file)) tokens(child);
+        }
+        tokens(file);
+        continue;
+      }
       function visit(node, ancestors = []) {
         const kind = names.get(node.kind) ?? ts.SyntaxKind[node.kind];
         switch (request.capability) {

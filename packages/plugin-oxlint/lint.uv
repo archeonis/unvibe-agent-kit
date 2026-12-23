@@ -1,0 +1,5 @@
+module Lint
+  provides Configuration Diagnostic end provides
+  type Configuration = product file: String end product end type
+  type Diagnostic = product file: String, rule: String end product end type
+end module

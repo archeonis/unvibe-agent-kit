@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import pluginSources from "./fixtures/plugin-stdlib-inventory.json" with { type: "json" };
 import fc from "fast-check";
 import { compileDeclaration, findDeclaration, loadSpecification, listPoint, mapPoint, pointsEqual, recordPoint, setPoint, validateFormation, variantPoint, verifySelection } from "@archeonis/unvibe-language";
 
@@ -12,7 +13,8 @@ test("all bundled declarations form; recursive protocol computations agree with 
   const specification = (await Promise.all(["examples", "stdlib"].map(async (dir) =>
     (await readdir(join(projectRoot, dir))).filter((name) => name.endsWith(".uv")).map((name) => `${dir}/${name}`)))).flat();
   const spec = await loadSpecification({ projectRoot, specification });
-  assert.equal(spec.files.length, 15);
+  assert.equal(spec.files.length, 15 + pluginSources.length);
+  for (const { path } of pluginSources) assert.ok(specification.includes(path), path);
   const target = findDeclaration(spec, ["Behavior", "LTS"], "stdlib/behavior.uv");
   assert.ok(spec.references.some(({ targetId }) => targetId === target.id));
   const formation = validateFormation(spec);

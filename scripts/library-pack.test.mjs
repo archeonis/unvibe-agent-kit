@@ -7,11 +7,12 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { auditVerifierDistribution } from "./check-verifier-boundary.mjs";
 import { consumerTools, consumerWorkspaces, pluginWorkspaces } from "./pack-consumer-inputs.mjs";
+import { runEvidencePluginScenario, runExecutionPluginScenario } from "./runtime-plugin-scenarios.mjs";
 import { runStaticPluginScenario } from "./static-plugin-scenario.mjs";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
 import { runSharedPaths } from "./shared-paths-scenario.mjs";
 
-test("install the public packages and validate and check canonical entries in a clean consumer", (t) => {
+test("install the public packages and validate and check canonical entries in a clean consumer", async (t) => {
   const scratch = mkdtempSync(join(tmpdir(), "unvibe-pack-check-"));
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   const packs = join(scratch, "packs");
@@ -31,7 +32,7 @@ test("install the public packages and validate and check canonical entries in a 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
     ...baseArchives.map((name) => join(packs, name)), ...localParser);
   const baseLock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
-  for (const tool of ["@archeonis/unvibe-plugin-typescript", ...consumerTools.map((spec) => spec.slice(0, spec.lastIndexOf("@"))), "@earendil-works/pi-coding-agent", "pure-rand", "typescript"]) {
+  for (const tool of [...pluginWorkspaces.filter((value) => value !== "-w"), ...consumerTools.map((spec) => spec.slice(0, spec.lastIndexOf("@"))), "@earendil-works/pi-coding-agent", "pure-rand", "typescript"]) {
     assert.ok(!Object.keys(baseLock.packages).some((path) => path === `node_modules/${tool}` || path.endsWith(`/node_modules/${tool}`)),
       `Core consumer unexpectedly installs ${tool}`);
   }
@@ -92,7 +93,9 @@ test("install the public packages and validate and check canonical entries in a 
   const verificationVersion = JSON.parse(readFileSync(join(consumer, "node_modules/@archeonis/unvibe-verification/package.json"), "utf8")).version;
   const verificationGuide = readFileSync(join(skillsDir, "unvibe-verification/references/verification-api.md"), "utf8");
   assert.equal(verificationGuide.match(/workspace reference (\d+\.\d+\.\d+)\)/u)?.[1], verificationVersion);
-  assert.match(readFileSync(join(skillsDir,"unvibe-specification/references/tooling.md"),"utf8"),/language package version \(0\.5\.0\)/u);
+  const languageVersion = JSON.parse(readFileSync(join(consumer, "node_modules/@archeonis/unvibe-language/package.json"), "utf8")).version;
+  const toolingGuide = readFileSync(join(skillsDir, "unvibe-specification/references/tooling.md"), "utf8");
+  assert.equal(toolingGuide.match(/language package version \((\d+\.\d+\.\d+)\)/u)?.[1], languageVersion);
   const agentGuide = readFileSync(join(consumer, "node_modules/@archeonis/unvibe-agents/README.md"), "utf8");
   assert.match(agentGuide, /^claude plugin marketplace add 'archeonis\/unvibe-agent-kit#v\d+\.\d+\.\d+'$/m);
   assert.match(agentGuide, /^claude plugin install unvibe@archeonis$/m);
@@ -503,8 +506,21 @@ test("install the public packages and validate and check canonical entries in a 
 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
     ...archives.filter((name) => !baseArchives.includes(name)).map((name) => join(packs, name)), ...localParser);
+  const pluginLock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
+  for (const name of pluginWorkspaces.filter((value) => value !== "-w")) {
+    const installed = pluginLock.packages[`node_modules/${name}`];
+    assert.match(installed.resolved, /^file:.*\.tgz$/u);
+    assert.ok(installed.integrity);
+  }
   const staticRoot = join(consumer, "static-observation");
   runStaticPluginScenario({ root: staticRoot, verify: (...args) => unified("--root", staticRoot, ...args) });
+  const executionRoot = join(consumer, "runtime-plugins");
+  const evidenceRoot = join(consumer, "evidence-plugins");
+  mkdirSync(executionRoot);
+  mkdirSync(evidenceRoot);
+  const installedCli = join(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs");
+  await runExecutionPluginScenario(executionRoot, installedCli);
+  await runEvidencePluginScenario(evidenceRoot, installedCli);
 
   // Materialize a second installed copy beneath Verification, as in a wrongly deduplicated install.
   const nestedScopes = join(consumer, "node_modules/@archeonis/unvibe-verification/node_modules/@archeonis");
