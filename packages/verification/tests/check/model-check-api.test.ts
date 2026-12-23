@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { test, type TestContext } from "node:test";
-import { modelCheckApiVersion, type ModelCheckPlugin } from "@archeonis/unvibe-plugin-api";
+import { pluginApiVersion, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
 import { encodePoint, loadModel, runModelCheck } from "@archeonis/unvibe-verification";
 
 const id = (name: string) => JSON.stringify(["Fixture", name]);
@@ -27,10 +29,10 @@ test("a model plugin receives a quantified Alloy query with resolved expressions
   const bound = model.specification.symbols.find(({ name }) => name === "value")!.id;
   const scope = { kind: "finite", bounds: [{ binding: bound, minimum: "0", maximum: "10" }] } as const;
   const backend = {
-    apiVersion: modelCheckApiVersion,
     engine: { name: "Alloy contract fixture", version: "fixture" },
-    check(request, host) {
-      assert.equal(request.apiVersion, 1);
+    run(invocation) {
+      assert.equal(invocation.kind, "model-check");
+      const { request, host } = invocation;
       assert.equal(request.model.digest, model.digest);
       assert.deepEqual(request.scope, scope);
       assert.ok(Object.isFrozen(request.scope.bounds![0]));
@@ -43,22 +45,22 @@ test("a model plugin receives a quantified Alloy query with resolved expressions
         targetId === id("Allowed") && span.start.offset === binding.source.span.start.offset));
       assert.ok(request.model.lexicalReferences.some(({ bindingId }) => bindingId === bound));
       assert.equal(host.evaluateTruth(id("Claim"), []).status, "inconclusive");
-      return { status: "refuted", counterexample: { kind: "assignment", values: { [bound]: host.encodeValue(10n) } } };
+      return { kind: "model-check", result: { status: "refuted", counterexample: { kind: "assignment", values: { [bound]: host.encodeValue(10n) } } } };
     },
-  } satisfies ModelCheckPlugin;
+  } satisfies VerificationPlugin;
   const result = await runModelCheck(model, { scope, claim: { kind: "truth", declaration: id("Claim") } }, backend);
   assert.deepEqual(result.result, { status: "refuted", counterexample: { kind: "assignment", values: { [bound]: encodePoint(10n) } } });
   assert.deepEqual(result.query.scope, scope);
   const unsupported = await runModelCheck(model, result.query, {
-    ...backend, check: () => ({ status: "unsupported", reason: "The required encoding is unavailable" }),
+    ...backend, run: () => ({ kind: "model-check", result: { status: "unsupported", reason: "The required encoding is unavailable" } }),
   });
   assert.equal(unsupported.result.status, "unsupported");
   const invalid = await runModelCheck(model, { ...result.query, scope: { kind: "depth", maxSteps: -1 } }, {
-    ...backend, check: () => assert.fail("Invalid scope reached the backend"),
+    ...backend, run: () => assert.fail("Invalid scope reached the backend"),
   });
   assert.equal(invalid.result.status, "invalid");
   const noWitness = await runModelCheck(model, { scope: { kind: "finite" }, claim: { kind: "inhabitation", declaration: id("Empty") } }, {
-    ...backend, check: () => ({ status: "refuted", counterexample: { kind: "absence" } }),
+    ...backend, run: () => ({ kind: "model-check", result: { status: "refuted", counterexample: { kind: "absence" } } }),
   });
   assert.deepEqual(noWitness.result, { status: "refuted", counterexample: { kind: "absence" } });
 });
@@ -82,9 +84,10 @@ end module`);
     property: { kind: "leads-to", trigger: id("Waiting"), response: id("Acknowledged") },
   } as const;
   const backend = {
-    apiVersion: modelCheckApiVersion,
     engine: { name: "TLC contract fixture", version: "fixture" },
-    check(request, host) {
+    run(invocation) {
+      assert.equal(invocation.kind, "model-check");
+      const { request, host } = invocation;
       assert.deepEqual(request.claim, claim);
       const projection = host.readBehavior(id("Model"));
       assert.equal(projection.status, "available");
@@ -97,14 +100,103 @@ end module`);
       const loop = graph.transitions.find(({ from, to }) => from === 1 && to === 1)!;
       assert.deepEqual(loop.event, { kind: "silent" });
       assert.equal(graph.transitions.find(({ to }) => to === 2)?.event.kind, "visible");
-      return { status: "refuted", counterexample: {
+      return { kind: "model-check", result: { status: "refuted", counterexample: {
         kind: "trace", states: [graph.states[0], graph.states[1]], transitions: [start.id, loop.id], loopStart: 1,
-      } };
+      } } };
     },
-  } satisfies ModelCheckPlugin;
+  } satisfies VerificationPlugin;
   const result = await runModelCheck(source, { scope: { kind: "finite" }, claim }, backend);
   assert.equal(result.result.status, "refuted");
   assert.equal(result.result.counterexample.kind, "trace");
   assert.deepEqual(result.result.counterexample.states, [encodePoint(0n), encodePoint(1n)]);
   assert.equal(result.result.counterexample.loopStart, 1);
+});
+
+test("the CLI discovers one plugin for observations, truth and depth-limited safety", async (t) => {
+  const { projectRoot } = await file(t, "");
+  const put = (path: string, value: string) => writeFile(join(projectRoot, path), value);
+  await mkdir(join(projectRoot, "spec"));
+  await mkdir(join(projectRoot, "node_modules/mixed-fixture"), { recursive: true });
+  await put("package.json", JSON.stringify({ unvibe: { plugins: [{ package: "mixed-fixture", setup: "setup.mjs" }] } }));
+  await put("setup.mjs", "export default { enable: true };");
+  await put("subject.txt", "real subject");
+  await put("node_modules/mixed-fixture/package.json", JSON.stringify({
+    name: "mixed-fixture", version: "1.0.0", exports: { "./unvibe-plugin.json": "./unvibe-plugin.json" },
+  }));
+  await put("node_modules/mixed-fixture/unvibe-plugin.json", JSON.stringify({
+    apiVersion: pluginApiVersion, entry: "plugin.mjs",
+    capabilities: [
+      { kind: "model-check", id: "finite", claims: ["truth", "invariant"], scopes: ["finite"] },
+      { kind: "observation", id: "facts", type: "Fixture.Fact" },
+      { kind: "model-check", id: "depth", claims: ["invariant"], scopes: ["depth"] },
+    ],
+  }));
+  await put("node_modules/mixed-fixture/plugin.mjs", `
+    import assert from "node:assert/strict";
+    import { appendFileSync, readFileSync } from "node:fs";
+    appendFileSync("loaded", "loaded\\n");
+    export function createPlugin(settings) {
+      assert.equal(settings.enable, true);
+      appendFileSync("loaded", "setup\\n");
+      return {
+        engine: { name: "mixed fixture", version: "1" },
+        run({ kind, capability, request, host }) {
+          appendFileSync("loaded", kind + ":" + (capability ?? request.capability) + "\\n");
+          if (kind === "observation") {
+            assert.equal(request.capability, "facts");
+            const text = readFileSync(request.files[0], "utf8");
+            return { kind, batch: { status: "complete", rows: [{ value: host.encodeValue(text) }] } };
+          }
+          if (capability === "finite") {
+            assert.equal(request.claim.kind, "truth");
+            assert.equal(host.evaluateTruth(request.claim.declaration, []).value, true);
+            return { kind, result: { status: "verified" } };
+          }
+          assert.equal(capability, "depth");
+          assert.deepEqual(request.scope, { kind: "depth", maxSteps: 1 });
+          assert.equal(request.claim.property.kind, "invariant");
+          assert.equal(host.readBehavior(request.claim.system.declaration).status, "available");
+          return { kind, result: { status: "unsupported", reason: "Fixture has no depth-search implementation" } };
+        }
+      };
+    }
+  `);
+  await put("spec/fixture.uv", `import Behavior.*
+module Fixture requires Behavior.* end requires
+    type Fact = String end type
+    type Read(value:Fact) = value="real subject" end type
+    type Claim = Unit end type
+    type Model:point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Unit)) =
+      record nodes:set[0],initial:set[0],terminal:set[0],labels:set[],inputLabels:set[],edges:set[] end record
+    end type
+    type Safe(s:Int) = s=0 end type
+    refinement Observation abstract predicate Fixture.Read end abstract concrete "./facts.json" end refinement
+    refinement Truth abstract truth Fixture.Claim end abstract end refinement
+    refinement Safety abstract safety Fixture.Model end abstract scope "./model.json" end refinement
+end module`);
+  await put("spec/facts.json", JSON.stringify({ sut: { kind: "observer", observation: "facts" }, carrier: {}, scope: { kind: "each", sources: "subject.txt" } }));
+  await put("spec/model.json", JSON.stringify({ invariant: "Fixture.Safe", scope: { kind: "depth", maxSteps: 1 } }));
+  const cli = fileURLToPath(new URL("../../../cli/bin/unvibe.mjs", import.meta.url));
+  function run(expected: number, ...args: string[]) {
+    const child = spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: projectRoot, encoding: "utf8", timeout: 30_000 });
+    assert.ifError(child.error);
+    assert.equal(child.status, expected, child.stdout + child.stderr);
+    return Object.fromEntries(JSON.parse(child.stdout).obligations.map((obligation) => [obligation.key, obligation.checks[0]]));
+  }
+  const listed = run(0, "--list");
+  assert.equal(listed["Fixture.Observation"].selection.capability, "facts");
+  assert.equal(listed["Fixture.Truth"].selection.capability, "finite");
+  assert.equal(listed["Fixture.Safety"].selection.capability, "depth");
+  await assert.rejects(readFile(join(projectRoot, "loaded")), { code: "ENOENT" });
+
+  const executed = run(1);
+  assert.equal(executed["Fixture.Observation"].result.verdict, "passed");
+  assert.equal(executed["Fixture.Truth"].result.basis, "selected-specification");
+  assert.equal(executed["Fixture.Truth"].result.verdict, "passed");
+  assert.equal(executed["Fixture.Safety"].result.verdict, "inconclusive");
+  assert.match(executed["Fixture.Safety"].result.reason, /no depth-search implementation/);
+  const marker = (await readFile(join(projectRoot, "loaded"), "utf8")).trim().split("\n");
+  assert.deepEqual(marker.sort(), ["loaded", "model-check:depth", "model-check:finite", "observation:facts", "setup"]);
+  await put("setup.mjs", "export default { enable: false };");
+  assert.ok(Object.values(run(0, "--list")).every((check) => check.freshness === "stale"));
 });

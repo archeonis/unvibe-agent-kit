@@ -143,102 +143,106 @@ function dependency(ts, program, root, file, statement) {
 const pathPattern = (value) => typeof value === "string" && !/[\\:\x00-\x1f]/u.test(value) &&
   value.split("/").every((part) => part && part !== "." && part !== "..");
 
+function observe(request, host) {
+  const { decodeValue, encodeValue, readRecord, recordValue, setValue } = host;
+  const state = programFor(request);
+  if (state.status) return state;
+  const { ts, program, selected, names } = state;
+  const scoped = request.capability === "typescript.projectDependencies";
+  const scope = scoped ? readRecord(decodeValue(request.argument)) : undefined;
+  if (scoped && (!scope || !pathPattern(scope.fromPattern) || !pathPattern(scope.targetPattern))) {
+    return incomplete("Invalid dependency scope patterns");
+  }
+  const selection = new Set(request.files);
+  const files = scope ? selected.filter((file) => matchesGlob(projectPath(request.root, file.fileName), scope.fromPattern)) : selected;
+  if (scope && !files.length) return incomplete("No selected source matches the dependency scope");
+  const checker = () => program.getTypeChecker();
+  const rows = [];
+  let missing;
+  for (const file of files) {
+    const name = projectPath(request.root, file.fileName);
+    function add(value, node) {
+      const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
+      rows.push({ value: encodeValue(recordValue(value)), location: { file: name, line: line + 1, column: character + 1 } });
+    }
+    if (request.capability === "typescript.keywords") {
+      function tokens(node) {
+        if (node.kind >= ts.SyntaxKind.FirstKeyword && node.kind <= ts.SyntaxKind.LastKeyword) {
+          add({ text: node.getText(file) }, node);
+        }
+        for (const child of node.getChildren(file)) tokens(child);
+      }
+      tokens(file);
+      continue;
+    }
+    function visit(node, ancestors = []) {
+      const kind = names.get(node.kind) ?? ts.SyntaxKind[node.kind];
+      switch (request.capability) {
+        case "typescript.ast": {
+          let declaration = kind;
+          if (ts.isVariableDeclarationList(node)) {
+            declaration = node.flags & ts.NodeFlags.Const ? "ConstDeclaration" : node.flags & ts.NodeFlags.Let ? "LetDeclaration" : "VarDeclaration";
+          }
+          add({ kind: declaration, ancestorsInFunction: setValue(ancestors) }, node);
+          break;
+        }
+        case "typescript.controlBodies":
+          for (const { branch, body } of controlBodies(ts, node)) {
+            add({ kind, branch, statementCount: BigInt(ts.isBlock(body) ? body.statements.length : 1) }, body);
+          }
+          break;
+        case "typescript.identifiers":
+          if (ts.isIdentifier(node)) add({ name: node.text }, node);
+          break;
+        case "typescript.directCalls":
+          if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) add({ name: node.expression.text }, node);
+          break;
+        case "typescript.imports":
+        case "typescript.projectDependencies":
+        case "typescript.dependencies":
+          if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+            if (request.capability === "typescript.imports") {
+              if (ts.isExportDeclaration(node)) missing = `A re-export in ${name} is outside the static import-literal scope`;
+              else add({ specifier: node.moduleSpecifier.text, typeOnly: !!typeOnly(ts, node) }, node);
+              break;
+            }
+            const edge = dependency(ts, program, request.root, file, node);
+            if (!edge) missing = `Cannot resolve ${node.moduleSpecifier.text} in ${name}`;
+            else if (!scope) add(edge, node);
+            else if (edge.external || !selection.has(edge.target)) missing = `Dependency missing from selected source set: ${name} → ${edge.specifier}`;
+            else add({ ...edge, targetMatches: matchesGlob(edge.target, scope.targetPattern) }, node);
+          } else if (ts.isImportEqualsDeclaration(node) || ts.isCallExpression(node) &&
+              (node.expression.kind === ts.SyntaxKind.ImportKeyword || ts.isIdentifier(node.expression) && node.expression.text === "require")) {
+            missing = `An import in ${name} is outside the static ESM observation scope`;
+          }
+          break;
+        case "typescript.functions":
+          if (ts.isFunctionLike(node) && node.body) add(functionMetrics(ts, checker(), request.root, node, host), node);
+          break;
+        case "typescript.memberCalls":
+          if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+            const type = checker().getTypeAtLocation(node.expression.expression);
+            if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeParameter) || type.isUnionOrIntersection()) {
+              missing = `Cannot determine a member call receiver in ${name}`;
+            } else {
+              add({ name: node.expression.name.text, receiverIsArray: checker().isArrayType(type) || checker().isTupleType(type) }, node);
+            }
+          } else if (ts.isCallExpression(node) && ts.isElementAccessExpression(node.expression)) {
+            missing = `A computed member call in ${name} is outside the observation scope`;
+          }
+          break;
+        default: return;
+      }
+      const parents = ts.isFunctionLike(node) ? [] : [...ancestors, kind];
+      ts.forEachChild(node, (child) => visit(child, parents));
+    }
+    visit(file);
+  }
+  return missing ? incomplete(missing) : { status: "complete", rows };
+}
 export default {
-  observe(request, host) {
-    const { decodeValue, encodeValue, readRecord, recordValue, setValue } = host;
-    const state = programFor(request);
-    if (state.status) return state;
-    const { ts, program, selected, names } = state;
-    const scoped = request.capability === "typescript.projectDependencies";
-    const scope = scoped ? readRecord(decodeValue(request.argument)) : undefined;
-    if (scoped && (!scope || !pathPattern(scope.fromPattern) || !pathPattern(scope.targetPattern))) {
-      return incomplete("Invalid dependency scope patterns");
-    }
-    const selection = new Set(request.files);
-    const files = scope ? selected.filter((file) => matchesGlob(projectPath(request.root, file.fileName), scope.fromPattern)) : selected;
-    if (scope && !files.length) return incomplete("No selected source matches the dependency scope");
-    const checker = () => program.getTypeChecker();
-    const rows = [];
-    let missing;
-    for (const file of files) {
-      const name = projectPath(request.root, file.fileName);
-      function add(value, node) {
-        const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
-        rows.push({ value: encodeValue(recordValue(value)), location: { file: name, line: line + 1, column: character + 1 } });
-      }
-      if (request.capability === "typescript.keywords") {
-        function tokens(node) {
-          if (node.kind >= ts.SyntaxKind.FirstKeyword && node.kind <= ts.SyntaxKind.LastKeyword) {
-            add({ text: node.getText(file) }, node);
-          }
-          for (const child of node.getChildren(file)) tokens(child);
-        }
-        tokens(file);
-        continue;
-      }
-      function visit(node, ancestors = []) {
-        const kind = names.get(node.kind) ?? ts.SyntaxKind[node.kind];
-        switch (request.capability) {
-          case "typescript.ast": {
-            let declaration = kind;
-            if (ts.isVariableDeclarationList(node)) {
-              declaration = node.flags & ts.NodeFlags.Const ? "ConstDeclaration" : node.flags & ts.NodeFlags.Let ? "LetDeclaration" : "VarDeclaration";
-            }
-            add({ kind: declaration, ancestorsInFunction: setValue(ancestors) }, node);
-            break;
-          }
-          case "typescript.controlBodies":
-            for (const { branch, body } of controlBodies(ts, node)) {
-              add({ kind, branch, statementCount: BigInt(ts.isBlock(body) ? body.statements.length : 1) }, body);
-            }
-            break;
-          case "typescript.identifiers":
-            if (ts.isIdentifier(node)) add({ name: node.text }, node);
-            break;
-          case "typescript.directCalls":
-            if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) add({ name: node.expression.text }, node);
-            break;
-          case "typescript.imports":
-          case "typescript.projectDependencies":
-          case "typescript.dependencies":
-            if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-              if (request.capability === "typescript.imports") {
-                if (ts.isExportDeclaration(node)) missing = `A re-export in ${name} is outside the static import-literal scope`;
-                else add({ specifier: node.moduleSpecifier.text, typeOnly: !!typeOnly(ts, node) }, node);
-                break;
-              }
-              const edge = dependency(ts, program, request.root, file, node);
-              if (!edge) missing = `Cannot resolve ${node.moduleSpecifier.text} in ${name}`;
-              else if (!scope) add(edge, node);
-              else if (edge.external || !selection.has(edge.target)) missing = `Dependency missing from selected source set: ${name} → ${edge.specifier}`;
-              else add({ ...edge, targetMatches: matchesGlob(edge.target, scope.targetPattern) }, node);
-            } else if (ts.isImportEqualsDeclaration(node) || ts.isCallExpression(node) &&
-                (node.expression.kind === ts.SyntaxKind.ImportKeyword || ts.isIdentifier(node.expression) && node.expression.text === "require")) {
-              missing = `An import in ${name} is outside the static ESM observation scope`;
-            }
-            break;
-          case "typescript.functions":
-            if (ts.isFunctionLike(node) && node.body) add(functionMetrics(ts, checker(), request.root, node, host), node);
-            break;
-          case "typescript.memberCalls":
-            if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-              const type = checker().getTypeAtLocation(node.expression.expression);
-              if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeParameter) || type.isUnionOrIntersection()) {
-                missing = `Cannot determine a member call receiver in ${name}`;
-              } else {
-                add({ name: node.expression.name.text, receiverIsArray: checker().isArrayType(type) || checker().isTupleType(type) }, node);
-              }
-            } else if (ts.isCallExpression(node) && ts.isElementAccessExpression(node.expression)) {
-              missing = `A computed member call in ${name} is outside the observation scope`;
-            }
-            break;
-          default: return;
-        }
-        const parents = ts.isFunctionLike(node) ? [] : [...ancestors, kind];
-        ts.forEachChild(node, (child) => visit(child, parents));
-      }
-      visit(file);
-    }
-    return missing ? incomplete(missing) : { status: "complete", rows };
+  run({ kind, request, host }) {
+    if (kind !== "observation") throw new TypeError("TypeScript plugin requires an observation request");
+    return { kind, batch: observe(request, host) };
   },
 };

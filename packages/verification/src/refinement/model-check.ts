@@ -1,7 +1,7 @@
 import { compileDeclaration, decodePoint, encodePoint, setPoint,
   type EvaluationScope, type ResolvedModel } from "@archeonis/unvibe-language";
-import { modelCheckApiVersion, type ModelCheckHost, type ModelCheckPlugin, type ModelCheckQuery,
-  type ModelCheckRequest, type ModelCheckResult, type ModelWitness } from "@archeonis/unvibe-plugin-api";
+import { type ModelCheckHost, type ModelCheckQuery, type ModelCheckRequest, type ModelCheckResult,
+  type ModelWitness, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
 import { ModelGraphBudgetError } from "../model/lts.ts";
 import { loadConcreteModel } from "./concrete-model.ts";
 import { resolveBehavior } from "./concrete-behavior.ts";
@@ -22,8 +22,8 @@ function freezeSnapshot<T extends object>(snapshot: T): Readonly<T> {
 export async function runModelCheck(
   source: ResolvedModel | Readonly<{ projectRoot: string; entry: string }>,
   query: ModelCheckQuery,
-  plugin: ModelCheckPlugin,
-  signal?: AbortSignal,
+  plugin: VerificationPlugin,
+  { capability = "model-check", signal }: { capability?: string; signal?: AbortSignal } = {},
 ) {
   const model = "specification" in source ? source : (await loadConcreteModel(source.projectRoot, source.entry)).model;
   const { specification } = model;
@@ -33,7 +33,6 @@ export async function runModelCheck(
   const bindingIds = new Set(bindings.map(({ id }) => id));
   const request: ModelCheckRequest = freezeSnapshot({
     ...structuredClone(query),
-    apiVersion: modelCheckApiVersion,
     model: {
       digest: model.digest,
       semanticRevision: model.semanticRevision,
@@ -46,7 +45,10 @@ export async function runModelCheck(
   const selected = request.claim;
   const report = (result: ModelCheckResult) => ({ model: model.digest, query: { claim: selected, scope: request.scope }, engine: plugin.engine, result });
   const invalid = (reason: string) => report({ status: "invalid", reason });
-  if (plugin.apiVersion !== modelCheckApiVersion) return invalid("Incompatible model-check API version");
+  if (!plugin.engine?.name.trim() || !plugin.engine?.version.trim()) return invalid("Model check requires a named and versioned engine");
+  if (request.scope.workLimit !== undefined && (!Number.isSafeInteger(request.scope.workLimit) || request.scope.workLimit < 1)) {
+    return invalid("Expected a positive model work limit");
+  }
   if (request.scope.kind === "depth" && (!Number.isSafeInteger(request.scope.maxSteps) || request.scope.maxSteps < 0)) {
     return invalid("Expected a nonnegative model trace depth");
   }
@@ -82,7 +84,7 @@ export async function runModelCheck(
       if (!carrier.provenance.trim()) return invalid("An evaluation carrier requires provenance");
       scope = { carrier: setPoint(carrier.values.map(decode)), provenance: carrier.provenance, completeness: "complete" };
     }
-    if (selected.kind !== "behavior") selected.arguments?.forEach(decode);
+    if (selected.kind === "truth" || selected.kind === "inhabitation") selected.arguments?.forEach(decode);
   } catch {
     return invalid("Invalid encoded value in the selected model scope or arguments");
   }
@@ -126,6 +128,10 @@ export async function runModelCheck(
       Object.values(evidence.values).forEach(decode);
       return;
     }
+    if (evidence.kind === "relation") {
+      decode(evidence.pairs);
+      return;
+    }
     if (evidence.kind !== "trace" || !evidence.states.length ||
         (evidence.loopStart !== undefined && (!Number.isSafeInteger(evidence.loopStart) ||
           evidence.loopStart < 0 || evidence.loopStart >= evidence.states.length)) ||
@@ -138,8 +144,10 @@ export async function runModelCheck(
 
   if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
   try {
-    const result = await plugin.check(request, host, signal);
+    const response = await plugin.run({ kind: "model-check", capability, request, host, signal });
     if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
+    if (response?.kind !== "model-check") throw new TypeError("Expected a model-check response from the plugin");
+    const { result } = response;
     if (result?.status === "refuted") {
       if (result.counterexample.kind === "absence") {
         if (selected.kind !== "inhabitation") throw new TypeError("Absence evidence requires an inhabitation claim");

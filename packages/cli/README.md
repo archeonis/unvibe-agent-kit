@@ -27,6 +27,15 @@ Use `unvibe verify --entry FILE.uv --request request.json` to select one declara
 
 Each point is a versioned transport envelope (use `JSON.parse(encodePoint(point))` in an authoring script). Quotes must refer to the immutable loaded model digest; the canonical decoder verifies their identity and universe rank. The host supplies the complete finite carrier and its provenance; pass `"completeness":"incomplete"` to record an unfinished scope. Exit status zero means the selected valuation was verified. This command does not establish artifact conformance or universal validity.
 
+## Select a plugin
+
+Register trusted installed packages in `package.json` under `unvibe.plugins`.
+The kernel chooses observation or model checking from the `.uv` refinement
+and matches it to a declared capability. Concrete predicate manifests can
+also name their observation package directly. `unvibe verify --list --json`
+reports the selected plugin and capability before any plugin code runs.
+[Plugin registration and capability matching](../verification/README.md#plugin-registration-and-selection)
+
 ## Migrating to `verify`
 
 Replace `refinement list`, `obligations list` and `obligations status` with `verify --list`. Replace `refinement verify` and `obligations evaluate` with `verify`, optionally selecting an obligation by key or exact ID. The former register, scaffold and review commands have no replacement: declare bindings explicitly and run their selected verifiers.

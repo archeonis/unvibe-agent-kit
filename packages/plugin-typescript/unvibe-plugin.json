@@ -1,18 +1,18 @@
 {
-  "apiVersion": 3,
+  "apiVersion": 4,
   "entry": "observe.mjs",
   "inputs": ["**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs,json}"],
   "tools": ["typescript"],
-  "observations": [
-    { "id": "typescript.identifiers", "type": "Ast.Identifier" },
-    { "id": "typescript.directCalls", "type": "Call.Direct" },
-    { "id": "typescript.imports", "type": "Dependency.Specifier" },
-    { "id": "typescript.projectDependencies", "type": "Dependency.ScopedEdge", "argumentType": "Dependency.Scope" },
-    { "id": "typescript.ast", "type": "Ast.Node" },
-    { "id": "typescript.keywords", "type": "Ast.Keyword" },
-    { "id": "typescript.controlBodies", "type": "Ast.ControlBody" },
-    { "id": "typescript.dependencies", "type": "Dependency.Edge" },
-    { "id": "typescript.functions", "type": "Metrics.Function" },
-    { "id": "typescript.memberCalls", "type": "Call.Member" }
+  "capabilities": [
+    { "kind": "observation", "id": "typescript.identifiers", "type": "Ast.Identifier" },
+    { "kind": "observation", "id": "typescript.directCalls", "type": "Call.Direct" },
+    { "kind": "observation", "id": "typescript.imports", "type": "Dependency.Specifier" },
+    { "kind": "observation", "id": "typescript.projectDependencies", "type": "Dependency.ScopedEdge", "argumentType": "Dependency.Scope" },
+    { "kind": "observation", "id": "typescript.ast", "type": "Ast.Node" },
+    { "kind": "observation", "id": "typescript.keywords", "type": "Ast.Keyword" },
+    { "kind": "observation", "id": "typescript.controlBodies", "type": "Ast.ControlBody" },
+    { "kind": "observation", "id": "typescript.dependencies", "type": "Dependency.Edge" },
+    { "kind": "observation", "id": "typescript.functions", "type": "Metrics.Function" },
+    { "kind": "observation", "id": "typescript.memberCalls", "type": "Call.Member" }
   ]
 }

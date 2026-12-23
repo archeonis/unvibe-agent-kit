@@ -42,8 +42,8 @@ test("install the public packages and validate and check canonical entries in a 
   }
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     const { buildVerificationPlan, runModelCheck } = await import('@archeonis/unvibe-verification');
-    const { modelCheckApiVersion, observationApiVersion } = await import('@archeonis/unvibe-plugin-api');
-    if (modelCheckApiVersion !== 1 || observationApiVersion !== 3 || typeof runModelCheck !== 'function') {
+    const { pluginApiVersion } = await import('@archeonis/unvibe-plugin-api');
+    if (pluginApiVersion !== 4 || typeof runModelCheck !== 'function') {
       throw Error('Expected the model check and observation value contracts');
     }
     await import('@archeonis/unvibe-verification/examples');

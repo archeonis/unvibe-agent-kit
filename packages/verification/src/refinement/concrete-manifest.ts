@@ -17,7 +17,7 @@ export type TraceManifest = Readonly<{
   scope: TraceScope | DeclarationValue;
 }>;
 export type ObservationManifest = Readonly<{
-  sut: Readonly<{ kind: "observer"; package: string; observation: string; setup?: string }>;
+  sut: Readonly<{ kind: "observer"; package?: string; observation: string; setup?: string }>;
   carrier: Readonly<Record<string,never>> | DeclarationValue;
   scope: Readonly<{kind:"each" | "dataset"; sources:string | DeclarationValue; expect?:DeclarationValue; message?:string}> | DeclarationValue;
 }>;

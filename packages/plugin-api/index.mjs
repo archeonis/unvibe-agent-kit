@@ -1,5 +1,5 @@
-export const observationApiVersion = 3;
-export const modelCheckApiVersion = 1;
+export const pluginApiVersion = 4;
+export const modelCheckClaims = Object.freeze(["truth", "inhabitation", "invariant", "deadlock-free", "leads-to", "simulation"]);
 
 export function validateObservationBatch(value) {
   if ((value?.status === "incomplete" || value?.status === "invalid" || value?.status === "input-drift") && typeof value.reason === "string" && value.reason.trim()) {
@@ -24,10 +24,9 @@ export function validateObservationBatch(value) {
 }
 
 export async function collectObservation(plugin, request, host) {
-  if (plugin.observe) return validateObservationBatch(await plugin.observe(request, host));
-  const session = await plugin.open(request, host);
-  try { return validateObservationBatch(await session.observe(request)); }
-  finally { await session.close(); }
+  const response = await plugin.run({ kind: "observation", request, host });
+  if (response?.kind !== "observation") throw new TypeError("Expected an observation response from the plugin");
+  return validateObservationBatch(response.batch);
 }
 
 export async function observeValue(source, request) {
