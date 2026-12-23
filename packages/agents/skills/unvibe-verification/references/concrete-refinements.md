@@ -111,7 +111,7 @@ module ControlBodies
 end module
 ```
 
-Save as `spec/control-bodies.concrete.json`. Install the TypeScript observer plugin and a compiler with the TypeScript program API. This example uses `@archeonis/unvibe-plugin-typescript@0.1.2` and `typescript@5.9.3`.
+Save as `spec/control-bodies.concrete.json`. Install the TypeScript observer plugin and a compiler with the TypeScript program API. This example uses `@archeonis/unvibe-plugin-typescript@0.1.3` and `typescript@5.9.3`.
 
 ```json
 {

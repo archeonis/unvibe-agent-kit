@@ -7,9 +7,9 @@ The bundled [ANTLR grammar](../../unvibe-specification/references/Unvibe.g4) def
 - Use `.uv` for source files and literal source imports. Use `import "./support.uv"` or `import Support.*`; `import Support.Member` is not a source import.
 - Put definitions inside `module Name ... end module`. A `requires` block contains qualified names or module wildcards; a `provides` block contains bare names. Neither block has comma separators.
 - `describe "text"` may prefix a module or definition. A named definition is always `type Name` with an optional parameter list and optional `: Result` annotation, followed by `= expression end type`.
-- Parameters use `name: Domain`, separated by commas. Former `term`, `predicate`, and `refinement` declarations are not declaration forms. Their keywords are now legal identifiers.
+- Parameters use `name: Domain`, separated by commas. Types define predicates and values. Use `refinement Name ... end refinement` to select a truth, model, or concrete artifact obligation. [Refinement syntax](../../unvibe-specification/references/language-reference.md#refinement-declarations)
 
-```uv8
+```uv
 import "./support.uv"
 describe "Example declarations"
 module Example

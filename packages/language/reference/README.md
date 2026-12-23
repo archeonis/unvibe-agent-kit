@@ -1,10 +1,9 @@
-# Unvibe language and refinement specification
+# Unvibe language reference
 
-Candidate revision 0.3. The repository uses `.uv` and the unversioned `Unvibe.g4` grammar. Local references are qualified where wildcard imports would otherwise introduce ambiguity.
+The language package includes canonical `.uv` sources and the ANTLR grammar. Use the grammar and language reference for the current surface, including refinement declarations. The evaluator reports the admitted judgment and scope for each selected check.
 
-- [Language](language.md), [semantics](semantics.md), and [ANTLR grammar](../grammar/Unvibe.g4)
-- [Standard library](stdlib-reference.md), [examples](../examples/), and [migration](migration.md)
-- [TypeScript API and verification boundary](typescript-api.md)
-- [Illustrative host selections](verification-selections.json) and [behavioral refinement rationale](behavioral-refinement.md)
+- [Language syntax and refinements](language.md) · [Grammar](../grammar/Unvibe.g4) · [Descriptor semantics](semantics.md)
+- [Standard library](stdlib-reference.md) · [Examples](../examples/)
+- [TypeScript API and verification boundary](typescript-api.md) · [Illustrative host selections](verification-selections.json)
 
-The shipped libraries are Collection, Strings, Relation, Graph, Refinement, Operation, Behavior, Session, Role and Composition. Source, Architecture and Quality are no longer part of the distribution. Historical notes describe earlier candidates, not current exports. The illustrative code-refinement case is a model fixture and not evidence of executing an implementation.
+The 16 standard modules are `Collection`, `Strings`, `Relation`, `Graph`, `Refinement`, `Operation`, `Behavior`, `Session`, `Role`, `Composition`, `Ast`, `Call`, `Dependency`, `Metrics`, `StaticRules` and `Judge`.

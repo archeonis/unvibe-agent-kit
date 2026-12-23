@@ -1,6 +1,6 @@
 # TypeScript API: refinement to implementation
 
-`@archeonis/unvibe-language` provides the canonical typed syntax, linker, evaluator, immutable model snapshots and point codec. `@archeonis/unvibe-verification` provides `createUnvibe`, artifact execution and structured verification evidence. Use the actual declarations published by those packages, not the candidate's illustrative declaration sketch. There is no source-language adapter or artifact-loading keyword.
+`@archeonis/unvibe-language` provides the canonical typed syntax, linker, evaluator, immutable model snapshots and point codec. `@archeonis/unvibe-verification` provides `createUnvibe`, artifact execution and structured verification evidence. Use the declarations published by those packages. Canonical refinement declarations identify the model and link to a manifest for external bindings or finite model scope. The following host API supports explicitly configured pinned execution.
 
 ## Host workflow
 
@@ -8,7 +8,7 @@
 2. `runtime.refinement(declaration)` binds the abstract model endpoint and a concrete model or artifact endpoint to an ordinary `.uv` truth family. Model references name a digest, qualified declaration and positional point arguments. Claim operands can name endpoint quotes, referenced descriptors, canonical points, model-point computations or typed evidence slots. Registration checks available premises and lists deferred checks without running executable code.
 3. `runtime.verify(refinement, { plan, policy, slots })` uses an explicitly trusted registered policy, the canonical evaluator and, for artifacts, an independent observation adapter. The artifact manifest pins source and built content, including resolved local build modules and exported entry points. Node workers reset invocation state; they are not a security sandbox. Adapters get actual inputs and outcomes, not the expected result.
 
-For CLI execution, export an explicit `refinement(...)` from a trusted binding module and attach `pinnedArtifact({ runtime, registration, request })`. `unvibe verify --list` does not acquire observations. `unvibe verify` runs the pinned check and records its native report, including receipts and coverage, within the unified result. The language resolver does not load the TypeScript binding.
+For CLI execution of a custom pinned binding, export an explicit `refinement(...)` from a trusted binding module and attach `pinnedArtifact({ runtime, registration, request })`. `unvibe verify --list` does not acquire observations. `unvibe verify` runs the pinned check and records its native report, including receipts and coverage, within the unified result. The language resolver does not load the TypeScript binding.
 
 ## Verification evidence
 
@@ -16,4 +16,4 @@ A complete scoped result requires a policy, an explicit finite scope, and indepe
 
 `Refinement.ActualIncluded` checks actual concrete points without carrier truncation. Actual gluing claims assemble their concrete observation sets from acquired points. `Operation.Refines` assembles concrete outcomes from actual input/result pairs and checks correspondence with a separately authored abstract contract and H/G witnesses; a user-supplied concrete outcome set is never executed as a substitute. Arbitrary truth helpers do not establish artifact correspondence by name. Behavioral claims about a full extracted LTS need separately established extraction evidence; bounded traces are not a complete LTS. The included withdrawal fixture in `examples/code-refinement.uv` is fictional and does not attest to an execution.
 
-This runtime implements scoped model and trusted local Node checks, not an unrestricted proof engine or qualitative assessment provider. Unsupported proof, assessment and extraction plans remain incomplete. Independently trusted evidence is not implied by TypeScript type compatibility.
+The CLI also supports finite safety and simulation declarations with replayable model evidence. The pinned runtime covers explicitly supported model judgments and trusted Node acquisition. Report unsupported evidence plans as incomplete and verify the acquisition boundary independently of TypeScript type compatibility.

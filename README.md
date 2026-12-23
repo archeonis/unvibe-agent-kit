@@ -1,6 +1,6 @@
-# Unvibe Agent Kit 0.11.8
+# Unvibe Agent Kit 0.11.9
 
-Unvibe Agent Kit helps developers use coding agents in Pi and Claude Code
+Unvibe Agent Kit helps developers use coding agents in Pi, Claude Code, and Codex
 without leaving the intended behavior implicit in a chat thread or in generated
 code. Unvibe records that behavior in version-controlled `.uv` specifications,
 then derives executable tests from the specification before implementing a change.
@@ -11,7 +11,7 @@ Start with the exact canonical claim and the real artifact it governs. Derive a
 small executable oracle or direct rule independently of the implementation, then
 apply it to a value, trace, resolved dependency or measurement from that
 artifact. A native assertion is often sufficient. Use the existing runner;
-Node, the check integration and delegation are optional. Link applicable tests
+Node, the Verification package and delegation are optional. Link applicable tests
 to the relevant claims without rearranging unrelated suites.
 
 The coordinating agent clarifies requirements and owns the canonical model.
@@ -31,12 +31,11 @@ explicit; retain manual checks where appropriate.
 
 ## Repository layout
 
-This repository contains the agent distribution and two independently installable
-npm libraries: [`@archeonis/unvibe-language`](packages/language/README.md) for parsing,
-linking and validation, and [`@archeonis/unvibe-verification`](packages/verification/README.md) for
-specification-linked tests. The language package includes the thirteen standard library
-modules as ordinary `.uv` sources. See the [language guide](packages/language/README.md#standard-library)
-for imports and validation.
+The workspace publishes seven packages. Language parses, links, and evaluates
+`.uv` and bundles 16 standard library modules. Verification derives and runs
+checks, and CLI exposes `unvibe`. The plugin API defines the observation
+interface used by the TypeScript and Pi judge plugins. Agents distributes the
+skills and roles. [Language](packages/language/README.md) · [Verification](packages/verification/README.md) · [CLI](packages/cli/README.md) · [Package list](PUBLISHING.md)
 
 ```text
 unvibe-agent-kit/
@@ -44,6 +43,10 @@ unvibe-agent-kit/
 ├── packages/
 │   ├── language/
 │   ├── verification/
+│   ├── cli/
+│   ├── plugin-api/
+│   ├── plugin-typescript/
+│   ├── plugin-pi-judge/
 │   └── agents/
 │       ├── package.json
 │       ├── .claude-plugin/plugin.json
@@ -64,7 +67,7 @@ unvibe-agent-kit/
 and three specialist roles for Pi and Claude Code. Use
 [`unvibe-syntax`](packages/agents/skills/unvibe-syntax/SKILL.md) for `.uv` syntax
 examples and parser errors without starting the development workflow. The skills
-reference Verification 0.18.0 and Language 0.8.0, as recorded in
+reference Verification 0.19.0 and Language 0.9.0, as recorded in
 [`compatibility.json`](packages/agents/compatibility.json). See the
 [specification layout](packages/agents/skills/unvibe-specification/references/project-layout.md)
 and [test layout](packages/agents/skills/unvibe-verification/references/test-layout.md)
@@ -88,9 +91,8 @@ native agent profiles, plugin.json and the root marketplace.json from the agent
 manifest and package version and copies the parser's canonical grammar into the
 specification skill. `npm test` also runs the governed [regression fixtures](evals/fixtures/README.md).
 `pack:check` checks the agent package's publication file list. `prepare:pack-cache` fetches metadata for the smoke test's public npm
-dependencies so `test:pack` can install all four local tarballs offline in a
-clean consumer and exercise the installed CLI and Node check. These commands
-do not publish packages.
+dependencies so `test:pack` can install local tarballs offline in a clean
+consumer and exercise the installed CLI, Node utilities, and verifiers.
 
 ## GitHub Packages authentication
 
@@ -113,7 +115,7 @@ Verify the registry and package access before installing:
 
 ```sh
 npm config get @archeonis:registry
-npm view @archeonis/unvibe-agents@0.11.8 version
+npm view @archeonis/unvibe-agents@0.11.9 version
 ```
 
 See [Publishing](PUBLISHING.md) for the release workflow.
@@ -125,25 +127,25 @@ With Node.js **26.15.0 or later**, run the relevant commands in the target
 project, after the corresponding versions have been published:
 
 ```sh
-# For static validation or direct use of the language API
-npm install --save-dev --save-exact @archeonis/unvibe-cli@0.3.6
+# For static validation and refinement verification through the CLI
+npm install --save-dev --save-exact @archeonis/unvibe-cli@0.7.0
 npm exec -- unvibe validate --root .
 
 # For specification-linked Node tests
-npm install --save-dev --save-exact @archeonis/unvibe-verification@0.15.0
+npm install --save-dev --save-exact @archeonis/unvibe-verification@0.19.0
 ```
 
 With npm on Windows, use the same `npm exec` syntax.
-Install both if the project uses both interfaces directly. Verification already pulls
-in its exact language dependency; tests that only import Verification do not need a
-separate language dependency. See the [language guide](packages/language/README.md)
-and [verification guide](packages/verification/README.md) for CLI options, bindings, and examples.
+Install Language as a direct dependency if your code imports its API. CLI and
+Verification already depend on a pinned Language version. [Language guide](packages/language/README.md) · [Verification guide](packages/verification/README.md)
 Manually derived Node tests can opt into a [specification freshness guard](packages/verification/README.md#guard-a-manually-derived-test-against-specification-changes)
 that flags changes to the reviewed `.uv` sources in the normal test run.
-[Relation obligation workflows](packages/verification/README.md#relation-obligations-with-the-cli)
-track obligations and their bindings, with a reviewable lock and the latest
-recorded evaluation. The optional Oxlint adapter uses a linter
-installed by the target project.
+`unvibe verify --list` shows discovered obligations and their status. A run
+records results in `proof-obligations.lock`. For concrete implementations, the
+manifest supplies the SUT, carrier and scope, and the kernel selects the verifier
+from the specification and binding. Finite safety and simulation can save
+witnesses and counterexample paths for deterministic rechecking. Sampled PBT
+and MBT counterexamples use their reported seed and path. [Concrete refinements](packages/agents/skills/unvibe-verification/references/concrete-refinements.md) · [Finite model checks](packages/agents/skills/unvibe-verification/references/finite-model-checks.md)
 
 ## Pi (nicobailon/pi-subagents)
 
@@ -162,7 +164,7 @@ pi install "$PWD/packages/agents"
 To install a published version, first complete [GitHub Packages authentication](#github-packages-authentication):
 
 ```sh
-pi install npm:@archeonis/unvibe-agents@0.11.8
+pi install npm:@archeonis/unvibe-agents@0.11.9
 ```
 
 For automatic specialist delegation on Unvibe tasks, add this instruction to
@@ -195,15 +197,14 @@ claude --plugin-dir /absolute/path/to/unvibe-agent-kit/packages/agents
 
 After the matching package version is available in GitHub Packages, add the
 marketplace at a ref whose manifest pins that version. Use the matching release
-tag if it exists (here `v0.11.8`), or replace `v0.11.8` with the published commit SHA:
+tag if it exists (here `v0.11.9`), or replace `v0.11.9` with the published commit SHA:
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.11.8'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.11.9'
 claude plugin install unvibe@archeonis
 ```
 
-The marketplace pins the npm package version; both runtimes retrieve the same
-release. Use the plugin's main skill (normally /unvibe:unvibe) and its qualified
+The marketplace pins the same npm package version as the Pi installation. Use the plugin's main skill (normally /unvibe:unvibe) and its qualified
 native agent names as exposed by the runtime. Generated agents list the
 namespaced corresponding skill for preloading; their role prompts also
 explicitly request it. If the installed Claude version does not resolve a skill
@@ -215,6 +216,11 @@ directory contents into .claude/skills and the runtime/claude/agents directory
 contents into .claude/agents. Change each copied agent's skills entries from
 namespaced unvibe:unvibe-* to unvibe-*. Review naming conflicts and use one
 installation method only.
+
+## Codex
+
+Use the Codex plugin archive produced by `npm run pack:codex`. The Agents guide
+describes installation and role discovery. [Codex setup](packages/agents/README.md#codex)
 
 ## Other runtimes
 

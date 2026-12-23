@@ -1,6 +1,6 @@
-# Standard library reference — Unvibe 8 candidate 0.3
+# Unvibe standard library reference
 
-The only shipped libraries are Class 1 (general algebra and reusable descriptors) and Class 2 (operation, behavioral and protocol refinement). Every definition is an ordinary type family. A result annotation `: T` is an inclusion obligation; `: point T` is an inclusion plus constructive point contract. No unannotated family is implicitly asserted. Sources are normative; this inventory is explanatory.
+The shipped modules cover general algebra, behavioral and protocol refinement, and observation models for source and qualitative evidence. Every definition is an ordinary type family. A result annotation `: T` is an inclusion obligation; `: point T` is an inclusion plus constructive point contract. No unannotated family is implicitly asserted. Sources are normative; this inventory is explanatory.
 
 ## Class 1 — General modeling
 

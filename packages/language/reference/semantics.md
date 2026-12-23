@@ -1,28 +1,23 @@
-# Unvibe 8 — Unified type algebra
+# Unvibe semantic reference
 
-**Status:** consolidated v8 candidate revision 0.3, 2026-12-20
-**Companion grammar:** Unvibe.g4 (combined ANTLR4 grammar)
-**Baseline:** Unvibe Language Specification v7, core revision 0.3.
-**Purpose:** specify arbitrary agent-produced artifacts with the smallest practical number of semantic mechanisms.
-
-This document supersedes the v7 distinction between type, term, predicate and refinement declarations. It is the proposed language specification, not an implementation or a proof that every previous library already executes equivalently. The version number 8 identifies an incompatible **candidate**, not a released version. The canonical source extension of this bundle is .uv. Language selection belongs to host configuration, not filename inference alone.
+This reference describes the type algebra and its scoped judgments. Canonical source files use `.uv`. See the [language reference](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/reference/language.md) for declaration syntax and the [implementation guide](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/SEMANTICS.md) for executable coverage.
 
 ## 1. Design decisions
 
-There is precisely **one semantic declaration category: type**. A type is a first-class descriptor of admissible possibilities. The same algebra represents general domains, exact artifacts, truth, type-valued data, typed relations, models and their refinements.
+The `type` declaration defines descriptors. A `refinement` declaration selects a verification obligation over descriptors or a concrete artifact. A type is a first-class descriptor of admissible possibilities. The same algebra represents general domains, exact artifacts, truth, type-valued data, typed relations, models and their refinements.
 
 - A completely specified ordinary artifact is a **point descriptor** (a singleton), not an inhabitant of a separate source-language value algebra.
 - Literals such as 5 and "Ada" denote points directly; no Literal(5) wrapping is required.
 - A predicate describes an admissible truth domain, not a second declaration category or a callable runtime object.
-- A refinement is expressible using ordinary descriptors, relations and truth claims, not a declaration form or an implicit proof result.
+- A refinement expresses a relation with ordinary descriptors and truth claims. Its declaration selects the claim for verification.
 - A type may be empty; its existence does not imply an artifact exists. A descriptor can be defined without its extension being known or enumerable.
 - All artifact domains use the same semantics. The shipped libraries are general algebra and behavior/protocol models; domain-specific artifact vocabularies are not core semantics.
-- Preserve explicit module ownership, word blocks, symbol-only requires/provides, host resolution, finite scoped analysis, pure computations, generic recursion and independent evidence. No global user declarations, law, constraint/satisfies, external module/adapter, primitive operation/behavior/session/refinement declarations, special library semantics, or source-level check/scope.
+- Preserve explicit module ownership, word blocks, symbol-only requires/provides, host resolution, finite scoped analysis, pure computations, generic recursion and independent evidence. Operation, behavior and session descriptions are ordinary library declarations. Refinement declarations identify the selected scope or concrete manifest.
 
 Two choices are important for rigorous unification:
 
 1. **Point versus domain is a property of a descriptor and of a required operation, not a second ontology.** A general descriptor cannot be passed to integer arithmetic or injected into a concrete record as if it were a single integer or record. Exact point construction is explicit.
-2. **Mentioning a descriptor at a higher universe level is not the same as interpreting its extension.** Quote and El expose this distinction. They are rank operations within the same algebra, not a new value category. A bare type expression remains directly usable as a domain. Explicit quoting is the canonical notation in this candidate; implicit quoting is deliberately not introduced.
+2. **Mentioning a descriptor at a higher universe level is not the same as interpreting its extension.** Quote and El expose this distinction. They are rank operations within the same algebra, not a new value category. A bare type expression remains directly usable as a domain. Use explicit quoting.
 
 The design does not assert that every extensional singleton is effectively recognizable, that every type is inhabited, that all artifacts are completely observable, or that bounded verification establishes unbounded facts.
 
@@ -210,7 +205,7 @@ The single type declaration mechanism supports several explicit host-selected cl
 | Annotated inclusion contract | Defined descriptors and scoped inclusion or sound stronger proof; actual membership for canonical point results |
 | Annotated point contract | Defined canonical point and actual result membership on all selected admitted parameter assignments |
 
-No separate declaration is needed to define a truth claim. No automatic universal truth follows from the existence of a type declaration, including one named "Refinement", "Invariant" or "IsValid". The default verification selection can derive all annotated inclusion and point contracts and required formation/admission. All formerly active v7 refinements or attached requirements must be explicitly selected through host manifest data when migrated. Importing ordinary library descriptions alone activates no assertion or experiment.
+No separate declaration is needed to define a truth claim. No automatic universal truth follows from the existence of a type declaration, including one named "Refinement", "Invariant" or "IsValid". The default verification selection can derive all annotated inclusion and point contracts and required formation/admission. A `refinement` declaration selects a truth, finite model, or concrete artifact obligation. Importing ordinary library descriptions alone activates no assertion or experiment.
 
 ## 4. General type algebra and exact construction
 
@@ -404,7 +399,7 @@ Set/map equality and deterministic traversal must use one documented total struc
 
 ## 7. Refinement as ordinary type families
 
-Refinement is not a language keyword, declaration form, fifth AST category, builtin graph algorithm or proof flag. Express the interpretation, its admissibility and coverage using ordinary descriptors and truth-domain families. The standard library may provide reusable names for these descriptions. A host-selected truth claim is distinct from its definition.
+Express the interpretation, admissibility and coverage using ordinary descriptors and truth-domain families. The standard library supplies reusable families. A `refinement` declaration selects an obligation with `abstract truth`, `abstract safety`, `abstract simulation`, or a model linked to a `concrete` manifest. The resulting evidence comes from the verifier.
 
 ### 7.1 Scoped inclusion
 
@@ -512,13 +507,13 @@ All actual entries are admitted as supplied; no finite carrier truncation of the
 
 A relation of tuples may remove outcomes for some admitted arguments while remaining a subset. That is not by itself a legal operation refinement. Operation.Refines checks exact coverage of abstract arguments by H (abstract input → concrete input), exact concrete domain coverage, admissible contracts, actual G outcome-pair correspondence (concrete → abstract), consistency of G with H, and coverage of **every** concrete outcome for every H-related abstract input. Generic actual coverage is necessary but not sufficient.
 
-Behavior.Refines adds domain-specific simulation, initial/terminal correspondence, enabledness of abstract inputs and progress/divergence requirements. Role.ValidRefinement and Composition use these ordinary behavioral relations. A participant assignment allocates a machine and its role-refinement witness to a session participant, not a new semantic relation; they confer no special core semantics. See stdlib-reference.md and reference/behavioral-refinement.md.
+Behavior.Refines adds domain-specific simulation, initial/terminal correspondence, enabledness of abstract inputs and progress/divergence requirements. Role.ValidRefinement and Composition use these ordinary behavioral relations. A participant assignment allocates a machine and its role-refinement witness to a session participant, not a new semantic relation; they confer no special core semantics. See the [Behavior, Role and Composition library reference](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/reference/stdlib-reference.md).
 
 ### 7.5 Refinement to code and other artifacts
 
 There is no second semantic relationship called binding, realization or conformance. The concrete endpoint may be a fully specified model or an independently acquired representation of a real artifact. A technology adapter supplies concrete observations or justifies a complete concrete model; it does not select expected abstract results or declare that refinement holds. The same inclusion, relational witness, operation or behavioral claim family then relates the endpoints. Where the concrete representation differs, provide an explicit abstraction/gluing relation and, for operations, the H input relation. A source transformation or adapter is not by itself a refinement proof.
 
-The claim specification, artifact identity/revision, observation mapping, evidence acquisition, completeness basis, selected scope and trusted verification result are different host objects. They do not imply additional declaration categories or verifier directives in the source language. See typescript-api.md for the registration and verification lifecycle. Qualitative and empirical claims may be ordinary truth families over observed or assessed data; their evidence strength is determined independently by the verification policy, never by choosing a special declaration syntax.
+The claim specification, artifact identity/revision, observation mapping, evidence acquisition, completeness basis, selected scope and trusted verification result are different host objects. The source can identify a concrete manifest or a scope. The manifest contains the technical binding, and the verification kernel selects the applicable verifier. [TypeScript API](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/reference/typescript-api.md) Qualitative and empirical claims may be ordinary truth families over observed or assessed data; their evidence strength is determined independently by the verification policy, never by choosing a special declaration syntax.
 
 ## 8. Scope, evidence and artifact verification
 
@@ -530,7 +525,7 @@ Complete enumeration requires all relevant candidate judgments to be admitted an
 
 Actual finite point collections contain exactly their computed entries, including points beyond carrier bounds. Do not silently truncate powersets, intermediate collections or models. A computed point may be tested explicitly as a scoped witness; it can fail that query while remaining an actual member of its type. Generic fold/repeat allow exact finite algorithms without special graph or protocol builtins.
 
-A verifier owns scope selection, declaration/claim selection, evidence identity, trusted decisions and admission. Output must distinguish verified (relative to stated assumptions/scope or a genuine unbounded proof), refuted, not-falsified, assessed (qualitative judgment only), incomplete, invalid and execution fault. An artifact satisfying a model must be observed through a complete independently justified extraction/interpretation where applicability requires it; a type of observations is not proof of correspondence to the real artifact. A sample violating an applicable requirement falsifies it; a sample with no violation is not-falsified, not proof of universal live behavior. Proof/test cache identity incorporates semantic version, normalized claim, compatible scope, inputs/dependencies, assumptions, trusted verifier/evidence provenance. No v7 cache migration by reinterpretation.
+A verifier owns scope selection, declaration/claim selection, evidence identity, trusted decisions and admission. Output must distinguish verified (relative to stated assumptions/scope or a genuine unbounded proof), refuted, not-falsified, assessed (qualitative judgment only), incomplete, invalid and execution fault. An artifact satisfying a model must be observed through a complete independently justified extraction/interpretation where applicability requires it; a type of observations is not proof of correspondence to the real artifact. A sample violating an applicable requirement falsifies it; a sample with no violation is not-falsified, not proof of universal live behavior. Proof/test cache identity incorporates semantic version, normalized claim, compatible scope, inputs/dependencies, assumptions, trusted verifier/evidence provenance.
 
 The language is equally applicable to source, architecture, process, document, UI, data, configuration and observed quality artifacts, but observable property coverage and evidence strength are separate from expressiveness.
 
@@ -555,16 +550,16 @@ end module
 - import "path" loads a file via the host resolver; import Module.* loads source files through an explicit module-to-file index. Neither opens lexical scope. The bundle uses `.uv`. The extension does not identify a language revision. Host configuration explicitly selects the semantic revision.
 - requires Module.Symbol admits access to exactly one provided declaration; requires Module.* expands to all currently provided symbols. provides lists only local names; no assignment/annotation/wildcard/re-export.
 - Unique loaded module ownership, case-sensitive unique declaration names, all provides local, all requires authorized, module dependency graph acyclic. Source file import cycles may be deduped by canonical source ID if module requires graph remains acyclic; no implicit requires loading or filesystem/network fallback.
-- Lexical binders shadow within explicit lexical contexts. Module-local vs imported name ambiguity is not resolved by arbitrary priority; qualified access requires authorization. A syntactic M.x is classified via resolved module/binder identity and static shape; ambiguity rejected. Core constructor/intrinsic and universe names are reserved by semantic registry; no user redefinition. Former term/predicate/refinement words are ordinary identifiers, not declaration keywords. Library-names are not special. Named tag collision uses explicit Variant.
-- Ordered parameter/quantifier/generator scopes, dependent fields as §4.1. Preserve resolved symbol, binder, module identities, exact source spans (UTF-16 half-open), comments and optional describe metadata. No unconstrained source-level runtime reflection. Connectors/adapters/integration and external evidence live in separate host configuration or ordinary domain-library types; not in keyword syntax.
+- Lexical binders shadow within explicit lexical contexts. Module-local vs imported name ambiguity is not resolved by arbitrary priority; qualified access requires authorization. A syntactic M.x is classified via resolved module/binder identity and static shape; ambiguity rejected. Core constructor/intrinsic and universe names are reserved by semantic registry; no user redefinition. Library names resolve through the same module and symbol rules as project names. Named tag collision uses explicit Variant.
+- Ordered parameter/quantifier/generator scopes, dependent fields as §4.1. Preserve resolved symbol, binder, module identities, exact source spans (UTF-16 half-open), comments and optional describe metadata. No unconstrained source-level runtime reflection. Concrete artifact and scope configuration lives in host inputs referenced from the refinement declaration.
 
 ## 10. Surface grammar and generic registry
 
-The supplied grammar is the complete candidate source grammar, not semantic admission. ANTLR lexer/parser can recognize calls and fields before resolution; the elaborator assigns descriptor requirements, not Type/Term/Predicate declaration categories.
+The grammar defines syntactic recognition. Semantic formation follows parsing and linking. ANTLR lexer/parser can recognize calls and fields before resolution; the elaborator assigns descriptor requirements, not Type/Term/Predicate declaration categories.
 
-- Only type ... end type defines a named semantic entity; optional inclusion contract after colon, optionally strengthened by point. Explicit module/end module and requires/provides blocks remain.
+- The `type ... end type` declaration defines a named descriptor with an optional inclusion contract after colon, optionally strengthened by point. Explicit module/end module and requires/provides blocks remain.
 - Product/sum/record fields are comma-separated; whitespace is permitted anywhere tokens allow but is not itself a field separator. No trailing comma. Close product/sum/record with matching keyword; curly braces absent. Named exact record syntax is new. Product is never a contextual record literal.
-- No separate declaration for term, predicate, refinement, gluing, abstraction, operation, constraint, law, external module or adapter. No satisfies, check/scope or shape modifiers. Existing qualified field names such as abstract, concrete, refinement are ordinary names.
+- Use ordinary `type` declarations for predicates, gluing, abstraction and operations. Use a `refinement ... end refinement` declaration to select an obligation. [Refinement declarations](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/reference/language.md#refinement-declarations)
 - describe is the sole metadata spelling (description removed as an alias).
 - No separate Literal syntax; numeric/string/Boolean data/unit/null literal points directly. Quote/El are ordinary reserved generic call names. No separate value/singleton extraction operation.
 - Colon/belongs to retain typed/actual meaning vs in collection. Typed quantification is retained concise sugar. Binder argument syntax => appears only in call arguments; formation restricts it.
@@ -587,38 +582,9 @@ Core registry (all names case-sensitive; arities and legal binder bodies checked
 
 Variant/TagIs do not confer permission to access private source symbols. Quote/El do not execute arbitrary host code. Union/Intersect/Difference are ordinary constructor call syntax, not extra keywords. Inclusion annotations and type family bodies can contain any formed descriptor expression subject to the declared inclusion and optional point guarantee. The point token is reserved; a field label with that spelling can be quoted.
 
-## 11. Migration from v7 and implementation boundary
+## 11. Executable verification
 
-This is an incompatible revision, so migrate mechanically **only where old elaboration/symbol information is available**, then recheck formation, source reachability, library obligations and canonical identity. Do not globally replace every product block, all Booleans or all type-valued references by text alone.
-
-| Old v7 | v8 canonical transformation |
-|---|---|
-| type T = expression | type T = migrated expression; explicit domain vs point constructors |
-| term f(args):T = expression end term | type f(args): point T' = expression' end type; preserve actual point contract, dependent capture and definedness |
-| predicate P(args) = Pbody end predicate | type P(args) = migrated truth-domain expression end type |
-| Predicate literal true / false | Unit / Never in truth-domain context; ordinary Bool literals unchanged |
-| Literal(v) | v' when v is an exact point; Quote(T') for a descriptor formerly stored as a type-valued value |
-| Type passed to Uᵢ / type-valued field or result | Quote(T') explicitly; El(q) at interpretation use; U classification and level checks preserved |
-| product in type context | product with comma-separated fields, open domain retained |
-| product in value context | record with comma-separated fields, exact point construction |
-| tag(p)=Tag / != | TagIs(p,"Tag") / not TagIs(p,"Tag"), resolved label validation |
-| Definedness of v7 term | defined(e); for a symbolic truth descriptor use DefinedTruth(P) |
-| refinement with gluing predicate/type/relation | ordinary pair-domain restriction + Covers and all applicable admission claims; actual relation checked before restricted pair membership |
-| refinement with abstraction term | typed point-producing family + graph restriction + Covers; retain separate result/definedness and coverage selection |
-| Applicable active empirical requirement | explicit selected subject/requirement/profile association and independently acquired evidence |
-| description metadata, optional comma, iff chains | describe, canonical commas, explicit parentheses/conjunction where semantics was established |
-
-Particularly important v7 examples: Box stores Quote(Int); abstract parameter types use El(A); Collection.FieldSet remains ordinary exact-field restriction on an open product; graph and operation tuple point constructions become record; recursive protocol/role variants still use sum and guarded recursion; fold/repeat seeds and empty sets remain point computations; Session/Role wire type descriptors become explicitly quoted points and Members consumes El(q); Domain-specific Source, Architecture and Quality libraries are excluded from this candidate; migrate their uses into project-specific modules if needed. Old library field labels and binder identifiers that collide with reserved record or point tokens must be quoted (fields) or consistently renamed (binders).
-
-The goal is no loss of the previous modeling capabilities. The v7 core and stdlib semantics beyond these changes must be revalidated rather than claimed equivalent by syntax translation. No compatibility alias for old declaration forms is accepted by the new grammar. The existing v7 parser implementation plan is not automatically valid for v8. The implementation must revise its surface AST (one declaration category, explicit record/product, rank operations, truth-domain judgments), typed object model and obligation derivation. No special cases by module/library name.
-
-Before freezing v8:
-- prototype the single-algebra descriptor representation, scope semantics, exact/static rank formation and Quote/El capture and normalization;
-- define executable, decidable contextual formation/inference and guardedness rules, version the total structural order and encoding;
-- generate and compile actual ANTLR lexer/parser, check ambiguity and all grammar alternatives; test roundtrip spans, malformed syntax and point/domain errors;
-- complete executable formation and independent semantic parity for the ten retained libraries and five examples; validate migration of active refinement/evidence claims against the actual host implementation;
-- validate the reference evaluator and complete scoped interpreter separately from any solver engine; verify sound correspondence between emitted proof obligations and host verdicts;
-- declare genuine specification gaps as blockers, not silently weaken admission or add domain-specific builtin shortcuts.
+The runtime separates syntax, linking, formation, and verification. A finite check covers only its declared scope. Saved witnesses and counterexample paths are rechecked against the selected model and scope. [Executable semantics](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/SEMANTICS.md) · [Verification guide](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/verification/README.md)
 
 ## 12. Minimum semantic acceptance cases
 
@@ -661,10 +627,6 @@ The table describes **expected** behavior, not execution results. Small independ
 | shape-correct actual relation containing pair outside selected scope | actual pair admission still required; scope does not silently alter it |
 | relation subtype removing every outcome for one admitted input | may satisfy generic inclusion; independent operation totality fails |
 
-## 13. Review status and unresolved engineering checks
+## 13. Implementation coverage
 
-The proposal preserves the v7 intent while narrowing the source declaration system to one category. It introduces explicit Quote/El rank operations (El retained, Quote replaces ambiguous type-valued literal wrapping), exact record construction, direct singleton literal semantics, truth domains, ordinary Union/Difference constructors and generic Variant/TagIs/DefinedTruth. It introduces general inclusion annotations and retains explicit constructive point annotations, explicit host-selected refinement/verification claims, finite scope and pure generic operations.
-
-This draft specifies the semantics of these decisions; it does not prove a metatheoretic conservativity theorem or implement a checker. Exact universe bounds, termination and normalization algorithms, typed inference/shape admission and canonical encoding need executable conformance before release. Several previously open v7 implementation tasks therefore remain. The review directory contains repeatable independent syntax recognition of the complete library and example sources, the embedded examples, syntax regression fixtures, qualified-link inventory and direct-call checks. See README.md and review/*.txt for recorded results. The checks are not actual ANTLR generation, full lexical and type/rank elaboration, execution, proof of no ambiguity or evidence of complete stdlib parity. The ANTLR tool was not available locally to run generation.
-
-The intended end state is one single type algebra in which point descriptors are exact artifacts, domains describe alternatives, truth is a domain over unit, and refinement is an ordinary relation with verification obligations selected independently of the language's declaration system.
+The executable semantics guide records supported judgments and incomplete cases. The package tests check the source grammar, registry and the acceptance cases above. [Implementation guide](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/SEMANTICS.md)
