@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://archeonis.github.io/unvibe-agent-kit/schema/concrete/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sut", "carrier", "scope"],
+  "properties": {
+    "sut": { "$ref": "#/$defs/nodeSut" },
+    "carrier": { "oneOf": [{ "$ref": "#/$defs/carrier" }, { "$ref": "#/$defs/declaration" }] },
+    "scope": { "oneOf": [{ "$ref": "#/$defs/scope" }, { "$ref": "#/$defs/declaration" }] }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+    "declaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["declaration"],
+      "properties": { "declaration": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$" } }
+    },
+    "method": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method"],
+      "properties": { "method": { "$ref": "#/$defs/name" } }
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "args"],
+      "properties": { "method": { "$ref": "#/$defs/name" }, "args": { "enum": ["none", "payload"] } }
+    },
+    "nodeSut": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "artifact", "symbol", "readState", "commands"],
+      "properties": {
+        "kind": { "const": "node" },
+        "artifact": { "type": "string", "minLength": 1 },
+        "symbol": { "$ref": "#/$defs/name" },
+        "readState": { "$ref": "#/$defs/method" },
+        "commands": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/name" },
+          "additionalProperties": { "$ref": "#/$defs/command" }
+        }
+      }
+    },
+    "carrier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["abstractStates", "concreteStates", "commands"],
+      "properties": {
+        "abstractStates": { "type": "array", "minItems": 1 },
+        "concreteStates": { "type": "array", "minItems": 1 },
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tag"],
+            "properties": { "tag": { "$ref": "#/$defs/name" }, "payload": {} }
+          }
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "maxSteps"],
+      "properties": { "kind": { "const": "traces" }, "maxSteps": { "type": "integer", "minimum": 0 } }
+    }
+  }
+}
