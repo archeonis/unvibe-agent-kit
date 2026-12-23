@@ -113,6 +113,10 @@ export type FormedDeclaration = Readonly<{
   annotationKind?: "point" | "inclusion";
   truthDomain: boolean;
   verifyAnnotation(args: readonly Point[]): Judgment<{ kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point }>;
+  /** Resolve a result-domain application through transparent aliases using the linked evaluator. */
+  resultApplication(args: readonly Point[], targets: readonly string[]): Judgment<{
+    kind: "result-application"; application?: Readonly<{declarationId: string; args: readonly Point[]}>;
+  }>;
   descriptorIsPoint: boolean;
   descriptorSorts?: readonly PointSort[];
   parameterSorts(index: number): readonly PointSort[] | undefined;
@@ -945,9 +949,12 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       }
     });
   }
+  let admittedArguments: Map<Family,Set<string>> | undefined;
   function attempt<T>(work: () => T, phase: "evaluation" | "contract" | "formation" = "evaluation"): Judgment<T> {
     const location = declarations.get(declarationId)?.span ?? span;
     return withBudget(location, () => {
+      const previousAdmissions = admittedArguments;
+      admittedArguments = phase === "formation" || prerequisiteObserver || options?.onAcceptedPrerequisite ? undefined : new Map();
       try {
         const evaluate = () => budget({ span: location }, work);
         if (phase === "formation") {
@@ -962,7 +969,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       } catch (error) {
         if (error instanceof SemanticStop) return error.diagnostic;
         return { kind: "execution-fault", reason: "Unexpected failure while evaluating the judgment or reading a host value", span: location };
-      }
+      } finally { admittedArguments = previousAdmissions; }
     });
   }
   function plan(node: Located, bound: Bound, isPoint: boolean, comparable: boolean, run: Plan["evaluate"], element?: Shape["element"], fields?: Shape["fields"], key?: Shape, quoted?: DescriptorShape, universe?: bigint, ceiling?: bigint, sorts?: Shape["sorts"]): Plan {
@@ -1882,7 +1889,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       });
       return { ...plan(node, callee.body.bound, callee.body.point, callee.body.comparable, (env) => {
         const values = actuals.map((value) => actual(node, value.evaluate(env)));
-        return callee.body.evaluate(admit(callee, values) ?? invalid(node, "Inadmissible family argument"));
+        return callee.body.evaluate(admitKnownPoints(callee, values) ?? invalid(node, "Inadmissible family argument"));
       }, callee.body.element, callee.body.fields, callee.body.key, callee.body.quoted, callee.body.universe, callee.body.ceiling, callee.body.sorts), staticString: callee.body.staticString, staticPoint: callee.body.staticPoint, rank: callee.body.rank,
         inspectPath: recursiveTarget ? undefined : (env, path) => inspectAt(callee.body,
           new Map(callee.formals.map(({name}, index) => [name, inspectedBinding(actuals[index], env)])), path) };
@@ -2167,6 +2174,25 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     return env;
   }
 
+  // Repeated calls on the same validated plan can share admission inside one judgment.
+  function admitKnownPoints(target: Family, args: readonly Point[]): Env | undefined {
+    if (!admittedArguments || !args.length || checkingPartialAdmission) return admit(target,args);
+    let key: string;
+    try { key = JSON.stringify(args.map(pointKey)); }
+    catch (error) {
+      if (!(error instanceof OpaqueQuoteError || error instanceof PointKeyBudgetError)) throw error;
+      return admit(target,args);
+    }
+    const cached = admittedArguments.get(target);
+    if (cached?.has(key)) return new Map(target.formals.map(({name},index)=>[name,point(args[index])]));
+    const env = admit(target,args);
+    if (env && key.length <= 16_384) {
+      if (!cached) admittedArguments.set(target,new Set([key]));
+      else if (cached.size < 512) cached.add(key);
+    }
+    return env;
+  }
+
   function admitKnown(target: Family, args: readonly (Point | undefined)[], quoteLevelFloors: ReadonlyMap<number, bigint>) {
     if (!Array.isArray(args) || args.length !== target.formals.length) return stop("evaluation-error", "Incorrect partial argument count", target.node.span);
     const env = new Map<string, Descriptor>();
@@ -2251,6 +2277,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     const admitSpecialized = (args: readonly Point[]) => (!Array.isArray(args) || args.length !== formed.formals.length || [...supplied].every(([index, value]) => Object.getOwnPropertyDescriptor(args, index)?.value === value))
       ? admit(formed, args) : undefined;
     const { node, body, result, formals, annotationKind } = formed;
+    const declaration = target;
     const admitted = (args: readonly Point[]): Env => admitSpecialized(args) ?? stop("evaluation-error", "Arguments do not belong to their parameter domains", node.span);
     function observeAnnotation(args: readonly Point[]): { kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point } {
       if (!result || !annotationKind) return invalid(node, "No result annotation was declared");
@@ -2275,12 +2302,55 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       if (incomplete) return stop("incomplete", "Inclusion has undefined relevant membership", node.span);
       return { kind: "contract", satisfied: true };
     }
+    function resultApplication(args: readonly Point[], targetIds: readonly string[]) {
+      const targets = new Set(targetIds);
+      const visited = new Set<string>();
+      let context: ReadonlyMap<string, Plan> = new Map();
+      let env = new Map(admitted(args));
+      for (const [index, parameter] of declaration.parameters.entries()) {
+        const value = args[index];
+        context = parameterScope(context,parameter,formals[index].domain,value instanceof QuotedPoint ? quotedDescriptors.get(value)?.shape : undefined);
+      }
+      let expression = declaration.result?.domain;
+      while (expression) {
+        if (expression.kind === "group") { expression = expression.expression; continue; }
+        const callee = expression.kind === "call" ? expression.callee : expression;
+        const head = callee.kind === "projection" ? callee.base : callee;
+        if (head.kind !== "identifier" || context.has(head.name)) break;
+        const link = references.get(referenceKey(head));
+        if (!link || link.span.end.offset !== callee.span.end.offset || visited.has(link.targetId)) break;
+        const target = declarations.get(link.targetId);
+        const supplied = expression.kind === "call" ? expression.arguments : [];
+        if (!target || target.parameters.length !== supplied.length) break;
+        const values: Point[] = [];
+        for (const arg of supplied) {
+          if (arg.kind === "binder") return undefined;
+          const value = form(arg,context).evaluate(env);
+          if (value.kind !== "point") return undefined;
+          values.push(value.value);
+        }
+        if (targets.has(target.id)) return {declarationId:target.id,args:Object.freeze(values)};
+        if (target.result) break;
+        visited.add(target.id);
+        context = new Map();
+        env = new Map();
+        for (const [index,parameter] of target.parameters.entries()) {
+          const value = values[index];
+          const domain = form(parameter.domain,context);
+          if (!member(value,domain.evaluate(env))) return undefined;
+          context = parameterScope(context,parameter,domain,value instanceof QuotedPoint ? quotedDescriptors.get(value)?.shape : undefined);
+          env.set(parameter.name.name,point(value));
+        }
+        expression = target.body;
+      }
+    }
     return {
       kind: "formed" as const,
       truthDomain: body.bound === "Unit" || body.bound === "Never",
       parameters: formals.map(({ name, domain }) => ({ name, ...publicShape(domain) })),
       ...(result && annotationKind ? { annotationKind, ...(annotationKind === "point" ? { resultSort: result.bound, resultShape: publicShape(result) } : {}) } : {}),
       verifyAnnotation: (args) => attempt(() => observeAnnotation(args), "contract"),
+      resultApplication: (args, targets) => attempt(() => ({kind:"result-application",application:resultApplication(args,targets)})),
       descriptorIsPoint: body.point,
       descriptorSorts: possibleSorts(body),
       parameterSorts: (index) => formals[index] && possibleSorts(formals[index].domain),

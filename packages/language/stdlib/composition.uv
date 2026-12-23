@@ -192,8 +192,13 @@ module Composition
 
     type Reachable(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:AssignedPlan(S,E,L,V,O)): point
                    Set(AdmittedState(S,E,L,V,O,c)) =
-        repeat(Bound(S,E,L,V,O,c),Composition.Initial(S,E,L,V,O,c),(i,acc)=>
-            acc union collect set x in acc,e in Outgoing(S,E,L,V,O,c,x) yield e.target end collect)
+        let initial=record states:Composition.Initial(S,E,L,V,O,c),changed:true end record in
+        let reached=repeat(Bound(S,E,L,V,O,c),initial,(i,current)=>
+            if current.changed=true then
+                let states=current.states union collect set x in current.states,e in Outgoing(S,E,L,V,O,c,x) yield e.target end collect in
+                record states:states,changed:if states=current.states then false else true end record
+            else current) in
+        reached.states
     end type
 
     type ToLTS(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:AssignedPlan(S,E,L,V,O)): point

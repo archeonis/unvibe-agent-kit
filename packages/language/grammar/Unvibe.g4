@@ -11,7 +11,7 @@ moduleDecl : 'module' IDENT moduleMember* 'end' 'module' ;
 moduleMember : metadata? typeDecl | metadata? refinementDecl | requiresBlock | providesBlock ;
 // Contextual clause names are checked by the AST projection so existing
 // descriptor names and record labels keep their meaning.
-refinementDecl : IDENT IDENT (refinementAbstract refinementConcrete refinementGluing | refinementClaim refinementConcrete) 'end' IDENT ;
+refinementDecl : IDENT IDENT (refinementAbstract refinementConcrete refinementGluing | refinementClaim (refinementConcrete refinementGluing?)?) 'end' IDENT ;
 refinementAbstract : IDENT IDENT qualifiedSymbol IDENT qualifiedSymbol 'end' IDENT ;
 refinementClaim : IDENT IDENT qualifiedSymbol 'end' IDENT ;
 refinementConcrete : IDENT STRING ;
