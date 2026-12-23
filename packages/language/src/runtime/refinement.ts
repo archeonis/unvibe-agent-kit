@@ -28,6 +28,12 @@ export function formRefinement(spec: Specification, declaration: AstRefinement, 
       if (claim.parameters.length || !claim.truthDomain) return invalid("A truth refinement requires a parameterless truth declaration",declaration.claim);
       return {kind:"formed" as const,mode:"truth" as const,claim};
     }
+    if (declaration.mode === "safety" || declaration.mode === "simulation") {
+      if (claim.parameters.length || claim.annotationKind !== "point") {
+        return invalid("Finite model verification requires a parameterless point contract",declaration.claim);
+      }
+      return {kind:"formed" as const,mode:declaration.mode,claim};
+    }
     if (declaration.mode === "behavior") {
       const gluing = compile(declaration.gluing);
       if (gluing.kind !== "formed") return gluing;

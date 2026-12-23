@@ -25,7 +25,11 @@ export type RefinementReference = AstNode<"refinement-reference", { segments: re
 export type AstRefinement = AstNode<"refinement", {
   id: string;
   name: Identifier;
-} & ({mode:"truth"; claim:RefinementReference} | ({
+} & ({mode:"truth"; claim:RefinementReference} | {
+  mode: "safety" | "simulation";
+  claim: RefinementReference;
+  scope: AstNode<"model-manifest", { path: string }>;
+} | ({
   concrete: AstNode<"concrete-manifest", { path: string }>;
 } & ({
   mode: "traces";

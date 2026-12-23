@@ -151,3 +151,12 @@ abstract`. The declaration takes one point and returns truth or a point
 Module.Contract end abstract`. Both declarations use the same `concrete`
 clause. The host chooses how to obtain evidence from the bound concrete
 implementation.
+
+
+A finite-model refinement uses `abstract safety Module.Model end abstract`
+or `abstract simulation Module.Mapping end abstract`. Its `scope` clause
+names a model manifest relative to the declaring file. The model or mapping is
+a parameterless point contract. The manifest selects the finite scope and, for
+safety, a state invariant. Verification can generate evidence or check a
+selected witness. The same grammar recognizes the model declarations in ordinary
+modules.
