@@ -80,7 +80,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
         ...selected.files,...expandTrackedPaths(root,data.sut.inputs ?? [],true),
       ])].map(async (source)=>[source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
       const checks = isTraceManifest(data)
-        ? concreteTraceVerifier(model,refinement,data,options.traceSampling,authority && sourceDigests ? {authority,sourceDigests,manifestDigest:manifest.digest} : undefined)
+        ? concreteTraceVerifier(model,refinement,data,options.traceSampling,authority && sourceDigests ? {authority,sourceDigests,manifestDigest:manifest.digest} : undefined,options.requireTraceCoverage)
         : await concreteOperationVerifier(model,file.path,refinement.mode === "operation" ? refinement.claim.segments : neverOperation(),
           data,options.traceSampling);
       const declarationId = refinement.mode === "operation"

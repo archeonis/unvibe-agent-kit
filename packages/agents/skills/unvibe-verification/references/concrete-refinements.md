@@ -138,3 +138,10 @@ if (ready) { run() }
 The body satisfies the rule. Adding a second statement produces a finding. For dataset predicates use `scope.kind: "dataset"`. For exact fixture findings supply `scope.expect` pointing to a `.uv` list of `StaticRules.ExpectedFinding` and set `scope.message`. For an observer that takes typed arguments, set the carrier to `{ "declaration": "Module.Arguments" }`.
 
 Use `unvibe verify --list --json` to inspect the inventory and freshness without running checks or writing state. Use `unvibe verify` to execute the selected bindings and record their evidence in `proof-obligations.lock`.
+
+For an explicit `Step` binding with an independently justified fresh reset,
+deterministic behavior and no passive events, `verify --trace-coverage FILE`
+can check every admitted prefix through the manifest depth. The trusted
+file pins the model, manifest, executable export and all source bytes. See
+[the CLI coverage file](../../../../cli/README.md). Treat other trace runs
+as empirical evidence and keep incomplete coverage open.

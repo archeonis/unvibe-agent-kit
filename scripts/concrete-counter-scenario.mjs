@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -179,7 +180,9 @@ export function createCounter() {
     const recorded = readFileSync(join(root,"counter.calls"),"utf8").slice(beforeCoverage.length)
       .split("open\n").slice(1).map((trace)=>trace.trim().split("\n").join(","));
     const alphabet = ["add","read"];
-    const expected = alphabet.flatMap((first)=>alphabet.flatMap((second)=>alphabet.map((third)=>[first,second,third].join(","))));
+    const expected = ["",...alphabet,
+      ...alphabet.flatMap((first)=>alphabet.map((second)=>[first,second].join(","))),
+      ...alphabet.flatMap((first)=>alphabet.flatMap((second)=>alphabet.map((third)=>[first,second,third].join(","))))];
     assert.deepEqual(recorded.sort(),expected.sort());
     const branching = specification.replace("point product next:AbstractState, output:Int end product =",
       "point Set(product next:AbstractState, output:Int end product) =")
@@ -221,4 +224,101 @@ export function verifyTrustedCounter({root,verifier,source,env}) {
   `,source],{cwd:root,encoding:"utf8",timeout:30_000,env});
   if (child.status !== 0) throw new Error(child.stderr+child.stdout,{cause:child.error});
   return JSON.parse(child.stdout);
+}
+
+export function runExhaustiveTraceScenario(root, verify) {
+  function write(path,value) {
+    mkdirSync(dirname(join(root,path)),{recursive:true});
+    writeFileSync(join(root,path),typeof value === "string" ? value : JSON.stringify(value));
+  }
+  const key = "Prefix.Implements";
+  const spec = `module Prefix
+    type Command = sum Stop:Unit, Go:Unit, Next:Unit, Forbidden:Unit end sum end type
+    type Initial:point Int = 0 end type
+    type Step(state:Int, cmd:Restricted(Command,c=>
+      (state=0 and (TagIs(c,"Stop") or TagIs(c,"Go"))) or (state=1 and TagIs(c,"Next")))):
+        point product next:Int,output:Int end product =
+      match cmd
+        case Stop(u) then record next:3,output:3 end record end case
+        case Go(u) then record next:1,output:1 end record end case
+        case Next(u) then record next:2,output:2 end record end case
+        case Forbidden(u) then record next:0,output:0 end record end case
+      end match
+    end type
+    type Glue(model:Int,actual:Int) = model=actual end type
+    refinement Implements abstract initial Prefix.Initial step Prefix.Step end abstract
+      concrete "./prefix.concrete.json" gluing Prefix.Glue
+    end refinement
+  end module`;
+  const source = `import { appendFileSync } from "node:fs";
+    const log = event => appendFileSync("prefix.calls",event+"\\n");
+    log("load");
+    export function create() {
+      let state = 0n;
+      log("reset");
+      return {
+        snapshot() { log("snapshot"); return state; },
+        stop() { log("stop"); return state=3n; },
+        go() { log("go"); return state=1n; },
+        next() { log("next"); return state=2n; },
+        forbidden() { log("forbidden"); return 0n; }
+      };
+    }
+  `;
+  const manifest = {
+    sut:{kind:"node",artifact:"../src/prefix.mjs",symbol:"create",readState:{method:"snapshot"},
+      commands:Object.fromEntries(["Stop","Go","Next","Forbidden"].map(tag=>[tag,{method:tag.toLowerCase(),args:"none"}]))},
+    carrier:{abstractStates:[0,1,2,3],concreteStates:[0,1,2,3],
+      commands:["Stop","Go","Next","Forbidden"].map(tag=>({tag}))},
+    scope:{kind:"traces",maxSteps:2},
+  };
+  write("spec/prefix.uv",spec);
+  write("spec/prefix.concrete.json",manifest);
+  write("src/prefix.mjs",source);
+  function run(status,...args) {
+    const child = verify("--obligation",key,...args);
+    assert.ifError(child.error);
+    assert.equal(child.status,status,child.stdout+child.stderr);
+    return JSON.parse(child.stdout).obligations[0];
+  }
+  const hash = (file)=>createHash("sha256").update(readFileSync(join(root,file))).digest("hex");
+  function attest() {
+    const {claim} = run(0,"--list");
+    return {claim:claim.declarationId,modelDigest:claim.modelDigest,symbol:"create",artifact:manifest.sut.artifact,
+      manifestDigest:hash("spec/prefix.concrete.json"),sourceDigests:{"src/prefix.mjs":hash("src/prefix.mjs")},
+      reset:"The factory initializes all state to 0; the ledger has no effect on observations or transitions.",
+      determinism:"Commands and observations use only the fresh local state.",passiveEvents:"none"};
+  }
+  const authority = attest();
+  const proof = (attestation) => write("trace-coverage.json",{id:"exact-counter",attestations:[attestation]});
+  const flag = ["--trace-coverage","trace-coverage.json"];
+  for (const invalid of [
+    {...authority,modelDigest:"changed"}, {...authority,manifestDigest:"0".repeat(64)},
+    {...authority,artifact:"elsewhere.mjs"}, {...authority,symbol:"different"},
+    {...authority,sourceDigests:{...authority.sourceDigests,"extra.mjs":"0".repeat(64)}},
+  ]) {
+    proof(invalid);
+    assert.equal(run(1,...flag).checks[0].result.verdict,"inconclusive");
+    assert.ok(!existsSync(join(root,"prefix.calls")));
+  }
+  proof(authority);
+  assert.equal(run(0,"--list",...flag).checks[0].selection.key,"exhaustive");
+  assert.ok(!existsSync(join(root,"prefix.calls")));
+  const passed = run(0,...flag).checks[0].result;
+  assert.equal(passed.basis,"exhaustive");
+  assert.equal(passed.detail.prefixes,4);
+  assert.equal(passed.detail.traces,2);
+  assert.doesNotMatch(readFileSync(join(root,"prefix.calls"),"utf8"),/forbidden/u);
+  const old = readFileSync(join(root,"prefix.calls"),"utf8");
+  write("src/prefix.mjs",source.replace('return state=2n','state=2n; return 3n'));
+  assert.equal(run(1,...flag).checks[0].result.verdict,"inconclusive");
+  assert.equal(readFileSync(join(root,"prefix.calls"),"utf8"),old);
+  proof(attest());
+  const refuted = run(1,...flag).checks[0].result;
+  assert.equal(refuted.verdict,"refuted");
+  assert.equal(refuted.detail.trace.length,2);
+  assert.equal(refuted.detail.failure,"output");
+  write("spec/prefix.concrete.json",{...manifest,scope:{kind:"traces",maxSteps:0}});
+  proof(attest());
+  assert.equal(run(0,...flag).checks[0].result.detail.prefixes,1);
 }

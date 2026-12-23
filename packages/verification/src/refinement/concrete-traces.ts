@@ -14,7 +14,7 @@ export type TraceSampling = Readonly<{ seed: number; path?: string }>;
 export type TraceCoverageAuthority = Readonly<{
   id: string;
   digest: string;
-  justifyDeterminism(binding: Readonly<{ claim: string; sourceDigests: Readonly<Record<string,string>>;
+  justifyDeterminism(binding: Readonly<{ claim: string; modelDigest:string; sourceDigests: Readonly<Record<string,string>>;
     carrier: string; scope: string; symbol: string; artifact: string; manifestDigest: string }>): string | undefined;
 }>;
 type TraceAuthorization = Readonly<{ authority: TraceCoverageAuthority; sourceDigests: Readonly<Record<string,string>>; manifestDigest: string }>;
@@ -82,7 +82,7 @@ function traceTargets(initial: readonly Point[], commands: readonly VariantPoint
 }
 
 export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefinement, data: TraceManifest,
-  sampling: TraceSampling = {seed:41}, authorization?: TraceAuthorization) {
+  sampling: TraceSampling = {seed:41}, authorization?: TraceAuthorization, requireCoverage = false) {
   const carrier = resolveConcreteValue(model,refinement.span.file,data.carrier);
   const scope = resolveConcreteValue(model,refinement.span.file,data.scope);
   if (!(carrier instanceof RecordPoint) || !(scope instanceof RecordPoint) || scope.fields.kind !== "traces" ||
@@ -163,6 +163,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
       if (!admission.admitted) return [];
       const result = point(step,[state,command]);
       const entries = result instanceof CollectionPoint && result.sort === "Set" ? result.items : [result];
+      if (complete && !entries.length) throw new OracleError("The selected scope includes a trace without a required abstract outcome");
       return entries.map((entry)=>{
         if (!(entry instanceof RecordPoint) || entry.fields.next === undefined || entry.fields.output === undefined) {
           throw new OracleError("The abstract step must return next and output points");
@@ -175,10 +176,29 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   const authority = authorization?.authority;
   if (authority && (!authority.id.trim() || !authority.digest.trim())) throw new TypeError("Expected a pinned coverage authority");
   const justification = authorization && authority?.justifyDeterminism({claim:refinement.id,carrier:carrierPoint,scope:scopePoint,
-    sourceDigests:Object.freeze(authorization.sourceDigests),symbol:data.sut.symbol,artifact:data.sut.artifact,
+    modelDigest:model.digest,sourceDigests:Object.freeze(authorization.sourceDigests),symbol:data.sut.symbol,artifact:data.sut.artifact,
     manifestDigest:authorization.manifestDigest});
-  const canEnumerate = maximum <= 128n && BigInt(commands.length) ** maximum <= 10_000n;
-  const complete = !behavior && canEnumerate && !!justification?.trim() && sampling.path === undefined;
+  let prefixes = 1n, width = 1n;
+  for (let depth = 1n; depth <= maximum && depth <= 128n && prefixes <= 10_000n; depth++) {
+    width *= BigInt(commands.length);
+    prefixes += width;
+  }
+  const canEnumerate = maximum <= 128n && prefixes <= 10_000n;
+  const complete = !behavior && !data.sut.poll && canEnumerate && !!justification?.trim() && sampling.path === undefined;
+  if (requireCoverage && !complete) {
+    const reason = behavior || data.sut.poll
+      ? "Exhaustive verification currently requires an explicit deterministic Step binding without passive events"
+      : !canEnumerate ? "The selected trace scope exceeds the exhaustive trace budget"
+        : "The coverage authority did not attest the complete pinned trace binding";
+    const selection = {...selectRefinementVerifier({kind:"open",reason}),scope:scopePoint,observations};
+    const verifier: Verifier = {
+      descriptor:{id:"unvibe-concrete-exhaustive-open",version:"1",inputs:data.sut.inputs ?? [],
+        capabilities:[{target:"executable",bases:[selection.basis]}],
+        settings:{reason,scope:scopePoint,authority:authority?.digest ?? null}},
+      async verify() { return {verdict:"inconclusive",basis:"none",reason}; },
+    };
+    return [{selection,verifier}];
+  }
   const traceSelection = {...selectRefinementVerifier({kind:"traces",completeOutcomes:complete}),scope:scopePoint,observations};
   const propertySelection = {...selectRefinementVerifier({kind:"traces",targeted:true}),scope:scopePoint,observations};
   const {seed} = sampling;
@@ -202,7 +222,8 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
         return {verdict:"inconclusive",basis:"none",reason:"The concrete binding cannot invoke every modeled input"};
       }
       if (maximum > 128n) return {verdict:"inconclusive",basis:"none",reason:"The trace scope exceeds the MBT step budget"};
-      if (complete && Object.entries(authorization!.sourceDigests).some(([file,digest])=>request.sourceDigests?.[file] !== digest)) {
+      if (complete && (!request.sourceDigests || Object.keys(request.sourceDigests).length !== Object.keys(authorization!.sourceDigests).length ||
+          Object.entries(authorization!.sourceDigests).some(([file,digest])=>request.sourceDigests?.[file] !== digest))) {
         request.reportInputDrift?.();
         return {verdict:"inconclusive",basis:"none",reason:"The trace coverage authority considered different source bytes"};
       }
@@ -273,22 +294,19 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
           }
           const cap = Number(maximum);
           if (complete) {
-            const prefixes = new Set<string>();
-            let traces = 0;
-            const range = commands.map((_,index)=>index);
-            function* words(prefix: number[]): Generator<number[]> {
-              if (prefix.length === cap) yield prefix;
-              else for (const index of range) yield* words([...prefix,index]);
-            }
-            for (const word of words([])) {
+            const visited = new Set<string>(), extended = new Set<string>();
+            const pending: number[][] = [[]];
+            for (const word of pending) {
               const trace = word.map((index)=>commands[index]);
               const {failure,omitted} = await check(trace);
               if (failure) return {verdict:"refuted",basis:"exhaustive",detail:{strategy:selection.key,scope:scopePoint,trace:trace.map(encodePoint),...failure}};
-              if (omitted) return {verdict:"inconclusive",basis:"none",reason:"The selected scope includes a trace without a required abstract outcome"};
-              traces++;
-              for (let length=0; length<=word.length; length++) prefixes.add(word.slice(0,length).join(","));
+              if (omitted) continue;
+              visited.add(word.join(","));
+              if (word.length) extended.add(word.slice(0,-1).join(","));
+              if (word.length < cap) commands.forEach((_,index)=>pending.push([...word,index]));
             }
-            return {verdict:"passed",basis:"exhaustive",detail:{strategy:selection.key,scope:scopePoint,traces,prefixes:prefixes.size,attempts}};
+            return {verdict:"passed",basis:"exhaustive",
+              detail:{strategy:selection.key,scope:scopePoint,traces:visited.size-extended.size,prefixes:visited.size,attempts}};
           }
           const fc = await samplingRuntime(request.projectRoot, family, request.confirmInputs);
           const targets = strategy === "pbt"
