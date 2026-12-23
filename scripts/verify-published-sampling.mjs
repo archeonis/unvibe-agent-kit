@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
 import { runConcreteCounterScenario, verifyTrustedCounter } from "./concrete-counter-scenario.mjs";
+import { runCommunicationScenario } from "./communication-scenario.mjs";
 import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs";
 
 const workspaceManifest = (name) => JSON.parse(readFileSync(new URL(`../packages/${name}/package.json`, import.meta.url), "utf8"));
@@ -55,10 +56,15 @@ try {
   const counter = join(consumer, "counter");
   runConcreteCounterScenario({ root: counter, verify: verifyFrom(counter),
     verifyWithAuthority: (source) => verifyTrustedCounter({root:counter,verifier:verification.name,source,env}) });
+  const machine = join(consumer, "machine-counter");
+  runConcreteCounterScenario({root:machine,behavior:"machine",verify:verifyFrom(machine)});
+  const handshake = join(consumer, "handshake");
+  runCommunicationScenario(handshake, (cwd)=>verifyFrom(cwd)(), join(stdlib,"../examples/handshake.uv"));
   const operation = join(consumer, "operation");
   await runConcreteOperationScenario({root:operation,verify:verifyFrom(operation)});
   console.log("Published PBT and MBT passed the coverage, replay, spec-change and lock-freshness checks.");
   console.log("Published concrete manifests passed the counter and operation scenarios, including independent trace coverage.");
+  console.log("Published ValidMachine counter replays and the bundled handshake passed.");
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

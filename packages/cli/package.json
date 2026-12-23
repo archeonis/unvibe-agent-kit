@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-cli",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "license": "Apache-2.0",
   "description": "Command-line tools for Unvibe specifications and relation obligations.",
   "type": "module",
@@ -10,5 +10,5 @@
   "files": ["bin/"],
   "scripts": { "test": "node --test tests/validate.test.ts tests/verify.test.ts tests/concrete-refinement.test.ts" },
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
-  "dependencies": { "@archeonis/unvibe-verification": "0.17.0", "@archeonis/unvibe-language": "0.7.0" }
+  "dependencies": { "@archeonis/unvibe-verification": "0.18.0", "@archeonis/unvibe-language": "0.8.0" }
 }

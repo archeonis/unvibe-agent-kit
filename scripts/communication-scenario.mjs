@@ -2,9 +2,6 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const handshake = readFileSync(new URL("../packages/language/examples/handshake.uv",import.meta.url),"utf8")
-  .replace(/^import "\.\.\/stdlib\/(\w+)\.uv"$/gmu,(_,name)=>`import ${name[0].toUpperCase()+name.slice(1)}.*`);
-
 const composedProgram = `import {appendFileSync} from "node:fs";
 export function open() {
   let client = 0n, service = 0n, pending = true;
@@ -25,7 +22,9 @@ export function open() {
   }};
 }`;
 
-export function runCommunicationScenario(root, verify) {
+export function runCommunicationScenario(root, verify, example = new URL("../packages/language/examples/handshake.uv",import.meta.url)) {
+  const handshake = readFileSync(example,"utf8")
+    .replace(/^import "\.\.\/stdlib\/(\w+)\.uv"$/gmu,(_,name)=>`import ${name[0].toUpperCase()+name.slice(1)}.*`);
   const cases = [
     {name:"session", model:"Session.ToLTS(Quote(Int),HandshakeExample.Protocol)",
       state:"Session.Path", terminal:'s=[Variant("Slot","halt")]'},
