@@ -1,0 +1,14 @@
+{
+  "name": "@archeonis/unvibe-plugin-typescript",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=26.15.0" },
+  "exports": { "./unvibe-plugin.json": "./unvibe-plugin.json" },
+  "files": ["unvibe-plugin.json", "observe.mjs"],
+  "dependencies": {
+    "@archeonis/unvibe-language": "0.5.0",
+    "@archeonis/unvibe-plugin-api": "0.1.0"
+  },
+  "publishConfig": { "registry": "https://npm.pkg.github.com" }
+}

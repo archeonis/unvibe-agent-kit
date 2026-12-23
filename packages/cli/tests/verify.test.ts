@@ -290,3 +290,71 @@ test("coverage evidence and generator freshness round-trip through the public CL
     verify: (...args: string[]) => spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: root, encoding: "utf8", timeout: 30_000 }),
   });
 });
+
+test("installed TypeScript observation plugin applies a new .uv-only AST rule", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "uv-cli-static-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const { createRequire } = await import("node:module");
+  const { symlink } = await import("node:fs/promises");
+  const { runStaticPluginScenario } = await import("../../../scripts/static-plugin-scenario.mjs");
+  const req = createRequire(import.meta.resolve("archunit/package.json"));
+  await mkdir(join(root, "node_modules/@archeonis"), { recursive: true });
+  await symlink(fileURLToPath(new URL("../../plugin-typescript", import.meta.url)), join(root, "node_modules/@archeonis/unvibe-plugin-typescript"), "dir");
+  await symlink(dirname(req.resolve("typescript/package.json")), join(root, "node_modules/typescript"), "dir");
+  runStaticPluginScenario({ root, verify: (...args: string[]) => spawnSync(process.execPath, [cli, "verify", "--json", ...args], {
+    cwd: root, encoding: "utf8", timeout: 30_000,
+  }) });
+});
+
+test("observation manifests are listed without import and incomplete or wrong-type evidence cannot pass", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "uv-cli-observation-contract-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const plugin = join(root, "node_modules/fixture-observer");
+  await mkdir(plugin, { recursive: true });
+  await mkdir(join(root, "spec"));
+  await writeFile(join(root, "subject.ts"), "const value = 1;");
+  await writeFile(join(root, "unvibe.plugins.json"), '{"plugins":["fixture-observer"]}');
+  await writeFile(join(plugin, "package.json"), '{"name":"fixture-observer","version":"1.0.0","exports":{"./unvibe-plugin.json":"./unvibe-plugin.json"}}');
+  const manifest = (apiVersion: number) => writeFile(join(plugin, "unvibe-plugin.json"), JSON.stringify({
+    apiVersion, entry: "plugin.mjs", observations: [{ id: "fixture.values", type: "Facts.Value" }], modules: { Facts: "facts.uv" },
+  }));
+  await writeFile(join(plugin, "facts.uv"), "module Facts type Value = Int end type provides Value end provides end module");
+  await writeFile(join(root, "spec/static.uv"), `import Facts.*
+import StaticRules.*
+module StaticChecks
+  requires Facts.* StaticRules.* end requires
+  type sources: point String = "subject.ts" end type
+  type Accept(n: Facts.Value) = n = 1 end type
+  type rules: point Set(StaticRules.Rule) = set[
+    record id:"facts", observation:"fixture.values", predicate:"StaticChecks.Accept", mode:"each" end record
+  ] end type
+end module`);
+  const marker = join(root, "loaded");
+  const body = (result: unknown) => writeFile(join(plugin, "plugin.mjs"), `import { appendFileSync } from "node:fs";
+appendFileSync(${JSON.stringify(marker)}, "x");
+export default { observe() { return ${JSON.stringify(result)}; } };`);
+  const run = (status: number, ...args: string[]) => {
+    const child = spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: root, encoding: "utf8", timeout: 15_000 });
+    assert.ifError(child.error);
+    assert.equal(child.status, status, child.stdout + child.stderr);
+    return JSON.parse(child.stdout);
+  };
+  const result = () => run(1).obligations[0].checks[0].result;
+  await manifest(9);
+  await body({ status: "complete", rows: [] });
+  assert.match(run(1, "--list").reason, /Incompatible observation API/u);
+  await assert.rejects(stat(marker), { code: "ENOENT" });
+  await manifest(1);
+  assert.equal(run(0, "--list").obligations[0].checks[0].freshness, "not-run");
+  await assert.rejects(stat(marker), { code: "ENOENT" });
+  assert.equal(run(0).obligations[0].checks[0].result.detail.observed, 0);
+  assert.equal(await readFile(marker, "utf8"), "x");
+  await body({ status: "incomplete", reason: "fixture omitted an input" });
+  assert.equal(run(0, "--list").obligations[0].checks[0].freshness, "stale");
+  assert.equal(await readFile(marker, "utf8"), "x");
+  assert.equal(result().verdict, "inconclusive");
+  await body({ status: "complete", rows: [{ point: JSON.stringify(["unvibe-point-v1", ["string", "wrong"]]) }] });
+  assert.equal(result().verdict, "execution-fault");
+  await body({ status: "complete", rows: [{ point: JSON.stringify(["unvibe-point-v1", ["int", "2"]]) }] });
+  assert.equal(result().verdict, "refuted");
+});

@@ -1,0 +1,7 @@
+module Call
+  provides Member end provides
+  type Member = product
+    name: String,
+    receiverIsArray: Bool
+  end product end type
+end module

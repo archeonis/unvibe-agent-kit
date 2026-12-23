@@ -1,0 +1,10 @@
+module Dependency
+  provides Edge end provides
+  type Edge = product
+    source: String,
+    target: String,
+    specifier: String,
+    external: Bool,
+    typeOnly: Bool
+  end product end type
+end module

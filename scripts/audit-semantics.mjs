@@ -16,7 +16,8 @@ if (process.argv.includes("--strict")) {
     exports: spec.exports.filter(({ moduleId }) => moduleId === module.id).map(({ name }) => name).sort(),
   })));
   const byPath = (a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
-  assert.deepEqual(actual.sort(byPath), expected.files.sort(byPath));
+  const observationModules = JSON.parse(await readFile(join(projectRoot, "tests/fixtures/plugin-stdlib-inventory.json"), "utf8"));
+  assert.deepEqual(actual.sort(byPath), [...expected.files, ...observationModules].sort(byPath));
 }
 const rows = new Map();
 for (const { path, ast } of spec.files) for (const module of ast.modules) for (const declaration of module.declarations) {

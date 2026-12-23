@@ -201,3 +201,42 @@ const verifier = properties({
 ```
 
 PBT runs a separate sampling stage for the custom generator. To replay a sampled counterexample, pass its reported `seed` and `path`, including a `custom:` prefix when present. MBT evaluates the selected model for each admitted tuple and shrinks its arguments and choices together. Deterministic counterexamples identify the case and are independently repeated before refutation. Coverage remains empirical and describes the configured scope. Invalid candidates never reach the implementation. Change a generator's version or track its helper files so changes invalidate recorded results.
+
+## Static observations from installed plugins
+
+Install `@archeonis/unvibe-plugin-typescript` and a TypeScript version with the
+compiler API in the consuming project. Register the installed package in
+`unvibe.plugins.json`:
+
+```json
+{ "plugins": ["@archeonis/unvibe-plugin-typescript"] }
+```
+
+Define the rule and its source selection in `spec/static.uv`. The plugin
+observes the AST. The predicate is an ordinary Unvibe proposition.
+
+```unvibe
+import Ast.*
+import StaticRules.*
+module StaticChecks
+  requires Ast.* StaticRules.* end requires
+  type sources: point String = "src/**/*.ts" end type
+  type OneStatement(body: Ast.ControlBody) = body.statementCount = 1 end type
+  type rules: point Set(StaticRules.Rule) = set[
+    record id:"one-statement", observation:"typescript.controlBodies",
+      predicate:"StaticChecks.OneStatement", mode:"each" end record
+  ] end type
+end module
+```
+
+Run `unvibe verify --json` or select a different policy with
+`unvibe verify --static <file>`. A logical statement may span physical lines
+and use automatic semicolon insertion. Observations also include AST kinds,
+resolved imports, function metrics and typed member calls. Syntax and incomplete
+resolution diagnostics prevent acceptance of the affected analysis.
+
+`--list` inspects plugin manifests and rules without importing the plugin entry
+module. Packages are trusted local code. The loader resolves a package's
+`./unvibe-plugin.json` export from the project and imports its declared ESM entry
+only when required by a selected check. Restart a long-running host after changing
+the files of an already loaded plugin package.

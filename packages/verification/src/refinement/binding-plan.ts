@@ -15,13 +15,14 @@ import { evidenceBases, type EvidenceBasis } from "./verifier-kernel.ts";
 export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; verifier: object }>;
 export type PlannedObligation = Readonly<{
   id: string; file: string; bindingDigest?: string; bindingInputs?: readonly ProjectModuleInput[]; bindingLookups?: readonly ProjectModuleLookup[]; key: string; kind: RefinementBinding["kind"];
-  claim: Readonly<{ model: ResolvedModel; entry: string; declarationId: string; lookups?: readonly (readonly [string,string])[] }>;
+  claim: Readonly<{ model: ResolvedModel; entry: string; declarationId: string; lookups?: readonly (readonly [string,string])[]; externalSources?: Readonly<Record<string,string>>; sourceOrigins?: Readonly<Record<string,string>> }>;
   subject?: PlannedSubject; verifiers: readonly PlannedVerifier[];
 }>;
 export type VerificationPlanInventory = Readonly<{ projectRoot: string; obligations: readonly PlannedObligation[] }>;
 export type BindingPlanOptions = Readonly<{
   projectRoot?: string;
   bindingFiles?: readonly string[];
+  staticEntry?: string;
   /** Optional host module loader; returns the module's default export. */
   loadBindings?: (absolute: string, projectRelative: string) => Promise<unknown>;
 }>;
@@ -187,6 +188,10 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
       obligations.push(Object.freeze({id:JSON.stringify(idParts),file,bindingDigest:digest,bindingInputs,bindingLookups,key,kind:binding.kind,
         claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id,lookups:Object.freeze([Object.freeze([path,entry] as const),...lookups])}),subject,verifiers:Object.freeze(verifiers)}));
     }
+  }
+  if (options.bindingFiles === undefined || options.staticEntry !== undefined) {
+    const { buildStaticObligations } = await import("./static-plan.ts");
+    obligations.push(...await buildStaticObligations(projectRoot, options.staticEntry));
   }
   return Object.freeze({projectRoot,obligations:Object.freeze(obligations)});
 }

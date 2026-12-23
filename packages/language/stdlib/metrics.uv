@@ -1,0 +1,9 @@
+module Metrics
+  provides Function end provides
+  type Function = product
+    parameterCount: Int,
+    statementReads: List(Set(String)),
+    sharedPairs: Int,
+    totalPairs: Int
+  end product end type
+end module
