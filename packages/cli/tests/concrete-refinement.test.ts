@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { runConcreteOperationScenario } from "../../../scripts/concrete-operation-scenario.mjs";
 import { runConcreteCounterScenario, verifyTrustedCounter } from "../../../scripts/concrete-counter-scenario.mjs";
 
-test("language refinement selects MBT and replays a real concrete state counterexample", async (t) => {
+test("one concrete refinement derives and replays both MBT and targeted PBT counterexamples", async (t) => {
   const root = await mkdtemp(join(tmpdir(),"uv-counter-concrete-"));
   t.after(() => rm(root,{recursive:true,force:true}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));

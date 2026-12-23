@@ -50,17 +50,19 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       const sourceDigests = authority && Object.fromEntries(await Promise.all([...new Set([
         ...selected.files,...expandTrackedPaths(root,data.sut.inputs ?? [],true),
       ])].map(async (source)=>[source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
-      const { selection, verifier } = isTraceManifest(data)
+      const checks = isTraceManifest(data)
         ? concreteTraceVerifier(model,refinement,data,options.traceSampling,authority && sourceDigests ? {authority,sourceDigests,manifestDigest:manifest.digest} : undefined)
-        : await concreteOperationVerifier(model,file.path,refinement.mode === "operation" ? refinement.claim.segments : neverOperation(),
-          data,options.traceSampling);
+        : [await concreteOperationVerifier(model,file.path,refinement.mode === "operation" ? refinement.claim.segments : neverOperation(),
+          data,options.traceSampling)];
       const declarationId = refinement.mode === "operation"
         ? selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id : refinement.id;
       const bindingDigest = file.sourceDigest ?? createHash("sha256").update(await readFile(resolve(root,file.path))).digest("hex");
       obligations.push({id:identity,file:file.path,key,kind:"implementation",bindingDigest,subject,trackObservedSources:true,
         bindingLookups:[[manifest.requested,manifest.file]],bindingInputs:[[manifest.file,manifest.digest]],
         claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
-        verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
+        verifiers:checks.map(({selection,verifier})=>({
+          id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier,
+        }))});
     }
   }
   return obligations;

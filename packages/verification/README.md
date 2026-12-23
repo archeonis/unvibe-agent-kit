@@ -208,6 +208,16 @@ files are resolved relative to the manifest, inside the project. Each trace open
 a fresh instance. The kernel keeps possible successors that match both the
 observed output and the observed state.
 
+For empirical verification, the same stateful refinement produces two checks.
+`mbt` samples command histories. `pbt` finds reachable abstract
+state–command pairs from `Step` within the trace scope. It retains a shortest
+admitted prefix for each reachable state, opens a fresh SUT instance, and
+runs that prefix before the targeted command. It uses the same output and
+gluing checks as MBT. If the observations leave several abstract states
+possible, the targeted check reports the pair as ambiguous unless a sample
+confirms it. Reports include the number of targeted pairs and whether
+planning hit its exploration limit. Both checks use the same manifest.
+
 `abstract operation Module.Contract end abstract` binds a point contract to a
 function export and selects property-based testing. Use `{ "kind": "function",
 "artifact": "../src/fn.mjs", "symbol": "fn" }` as `sut`. An empty carrier draws
@@ -223,11 +233,14 @@ paths or globs so modified dependencies reopen recorded results. Install
 
 `unvibe verify --list --json` reports the verifier choice and its basis without
 running the target. Seeds and paths in generated counterexamples can be used
-with `verify --obligation Module.Name --seed N --path PATH`. Passing samples
+with `verify --obligation Module.Name --seed N --path PATH`. Keep the whole
+reported path. A `pbt:` prefix replays a targeted stateful sample, a numeric
+path replays an MBT trace, and a `custom:` prefix identifies a custom
+operation generator. Passing samples
 remain empirical and leave the new refinement obligation open. A trusted
 embedding host can supply `traceCoverage` to `buildVerificationPlan` and
-justify complete outcomes for the pinned artifact and exact scope. The public
-CLI uses MBT for traces. Complete evidence applies to the reported bound.
+justify complete outcomes for the pinned artifact and exact scope. An
+authorized exhaustive check applies to the reported bound.
 
 ## Observation refinements
 

@@ -5,7 +5,7 @@ import { withSelectedExecutable } from "../bindings/selected-executable.ts";
 import { OracleError } from "../specification/point-oracle.ts";
 import type { TraceManifest } from "./concrete-manifest.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
-import type { Verifier, VerifierResult } from "./verifier-kernel.ts";
+import type { Verifier, VerifierRequest, VerifierResult } from "./verifier-kernel.ts";
 
 export type TraceSampling = Readonly<{ seed: number; path?: string }>;
 /** Configured by a trusted embedding host. Project manifests cannot designate a coverage authority. */
@@ -44,12 +44,40 @@ function method(receiver: unknown, name: string) {
   return (...args: unknown[]) => Reflect.apply(entry,receiver,args) as unknown;
 }
 type Failure = Readonly<{ failure: "gluing" | "output"; index: number; expected: string; observed: string; actualOutput?: string }>;
+type Target = Readonly<{state: Point; indices: readonly number[]}>;
 class TraceMismatch extends Error {
   constructor(readonly evidence: Failure) { super("Observed trace violates the refinement"); }
 }
 class InvalidTraceObservation extends Error {}
 const different = (failure: Failure["failure"], index: number, expected: Point, observed: Point): Failure =>
   ({failure,index,expected:encodePoint(expected),observed:encodePoint(observed)});
+
+/** Retain a shortest admitted prefix per abstract state and target each outgoing command once. */
+function traceTargets(initial: Point, commands: readonly VariantPoint[], maximum: number,
+  successors: (states: readonly Point[], command: VariantPoint) => readonly {next: Point}[]) {
+  const queue = [{state:initial,prefix:[] as readonly number[]}];
+  const visited = new Set([pointKey(initial)]);
+  const cases: Target[] = [];
+  let probes = 0;
+  for (const {state,prefix} of queue) {
+    if (prefix.length === maximum) continue;
+    for (const [index,command] of commands.entries()) {
+      if (probes++ === 10_000) return {cases,limited:true};
+      const next = successors([state],command);
+      if (!next.length) continue;
+      const indices = [...prefix,index];
+      cases.push({state,indices});
+      if (indices.length === maximum) continue;
+      for (const outcome of next) {
+        const key = pointKey(outcome.next);
+        if (visited.has(key)) continue;
+        visited.add(key);
+        queue.push({state:outcome.next,prefix:indices});
+      }
+    }
+  }
+  return {cases,limited:false};
+}
 
 export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefinement, data: TraceManifest,
   sampling: TraceSampling = {seed:41}, authorization?: TraceAuthorization) {
@@ -117,13 +145,19 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
     manifestDigest:authorization.manifestDigest});
   const canEnumerate = maximum <= 128n && BigInt(commands.length) ** maximum <= 10_000n;
   const complete = canEnumerate && !!justification?.trim() && sampling.path === undefined;
-  const selection = selectRefinementVerifier({kind:"traces",completeOutcomes:complete});
-  const {seed,path} = sampling;
-  const verifier: Verifier = { descriptor:{id:`unvibe-concrete-${selection.key}`,version:"2",inputs:data.sut.inputs ?? [],
+  const traceSelection = selectRefinementVerifier({kind:"traces",completeOutcomes:complete});
+  const propertySelection = selectRefinementVerifier({kind:"traces",targeted:true});
+  const {seed} = sampling;
+  function verifier(selection: typeof traceSelection, replay?: string): Verifier {
+    const strategy = selection.key;
+    const path = strategy === "pbt" ? replay?.slice("pbt:".length) : replay;
+    const descriptor: Verifier["descriptor"] = {id:`unvibe-concrete-${strategy}`,version:"3",inputs:data.sut.inputs ?? [],
       capabilities:[{target:"executable",bases:[selection.basis]}],
-      settings:{strategy:selection.key,reason:selection.reason,carrier:carrierPoint,scope:scopePoint,seed,path:path ?? null,
-        ...(complete && authority ? {authority:{id:authority.id,digest:authority.digest,justification:justification!}} : {})}},
-    async verify(request): Promise<VerifierResult> {
+      settings:{strategy,reason:selection.reason,carrier:carrierPoint,scope:scopePoint,seed,path:replay ?? null,
+        ...(complete && authority ? {authority:{id:authority.id,digest:authority.digest,justification:justification!}} : {})}};
+    return {descriptor,verify};
+
+    async function verify(request: VerifierRequest): Promise<VerifierResult> {
       if (path?.startsWith("custom:")) return {verdict:"inconclusive",basis:"none",reason:"The replay path belongs to a property generator"};
       if (maximum > 128n) return {verdict:"inconclusive",basis:"none",reason:"The trace scope exceeds the MBT step budget"};
       if (complete && Object.entries(authorization!.sourceDigests).some(([file,digest])=>request.sourceDigests?.[file] !== digest)) {
@@ -142,7 +176,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
               throw error;
             }
           }
-          async function check(trace: readonly VariantPoint[]) {
+          async function check(trace: readonly VariantPoint[], target?: Target) {
             const instance = await create();
             attempts++;
             const snapshot = method(instance,data.sut.readState.method);
@@ -150,7 +184,13 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             if (first === "invalid") throw new InvalidTraceObservation("Observed initial state does not belong to the gluing domain");
             if (first) return {failure:first};
             let states = [initial];
+            let targeted: "confirmed" | "ambiguous" | undefined;
             for (const [index, command] of trace.entries()) {
+              if (target && index === trace.length-1) {
+                const targetKey = pointKey(target.state);
+                if (!states.some((state)=>pointKey(state) === targetKey)) return {omitted:true};
+                targeted = states.length === 1 ? "confirmed" : "ambiguous";
+              }
               const expected = successors(states,command);
               if (!expected.length) return {omitted:true};
               const binding = data.sut.commands[command.tag];
@@ -167,7 +207,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
                 return {failure:{...failed,actualOutput:encodePoint(output)}};
               }
             }
-            return {};
+            return {targeted};
           }
           const cap = Number(maximum);
           if (complete) {
@@ -189,37 +229,54 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             return {verdict:"passed",basis:"exhaustive",detail:{strategy:selection.key,scope:scopePoint,traces,prefixes:prefixes.size,attempts}};
           }
           const {fastCheck:fc} = await import("../bindings/fast-check-runtime.ts");
-          const arbitrary = fc.array(fc.integer({min:0,max:commands.length-1}),{maxLength:cap});
-          const examples = [[], ...(cap > 0 ? commands.map((_,index)=>[index]) : []), ...(cap > 1 && commands.length > 1 ? [[0,1]] : [])];
-          const traceFor = (indices: readonly number[]) => indices.map((index)=>commands[index]);
+          const targets = strategy === "pbt" ? traceTargets(initial,commands,cap,successors) : undefined;
+          if (targets && !targets.cases.length) {
+            return {verdict:"inconclusive",basis:"none",reason:"No reachable state-command pair within the selected scope",
+              detail:{strategy,targets:0,planningLimited:targets.limited}};
+          }
+          const arbitrary = targets ? fc.integer({min:0,max:targets.cases.length-1}).map((index)=>[index])
+            : fc.array(fc.integer({min:0,max:commands.length-1}),{maxLength:cap});
+          const examples = targets
+            ? targets.cases.slice(0,targets.cases.length <= 100 ? 100 : 32).map((_,index)=>[index])
+            : [[], ...(cap > 0 ? commands.map((_,index)=>[index]) : []), ...(cap > 1 && commands.length > 1 ? [[0,1]] : [])];
+          const traceFor = (indices: readonly number[]) => (targets?.cases[indices[0]]?.indices ?? indices).map((index)=>commands[index]);
+          const confirmed = new Set<number>(), ambiguous = new Set<number>();
           const property = fc.asyncProperty(arbitrary,async (indices)=>{
-            const {failure} = await check(traceFor(indices));
+            const {failure,targeted} = await check(traceFor(indices),targets?.cases[indices[0]]);
             if (failure) throw new TraceMismatch(failure);
+            if (targeted === "confirmed") confirmed.add(indices[0]);
+            if (targeted === "ambiguous") ambiguous.add(indices[0]);
           });
           const sample = await fc.check(property,{seed,path,numRuns:path === undefined ? 100 : 1,
             endOnFailure:path !== undefined,examples:examples.map((indices):[number[]]=>[indices])});
           if (!sample.failed) {
             if (path !== undefined) return {verdict:"inconclusive",basis:"none",reason:"Replay did not reproduce a trace violation"};
-            return {verdict:"inconclusive",basis:"empirical",reason:"No counterexample in the observed sample",detail:{strategy:"mbt",seed,scope:scopePoint,attempts}};
+            return {verdict:"inconclusive",basis:"empirical",reason:"No counterexample in the observed sample",detail:{strategy,seed,scope:scopePoint,attempts,
+              ...(targets ? {targets:targets.cases.length,confirmed:confirmed.size,ambiguous:[...ambiguous].filter((id)=>!confirmed.has(id)).length,
+                planningLimited:targets.limited} : {})}};
           }
           if (!(sample.errorInstance instanceof TraceMismatch)) throw sample.errorInstance;
           const [indices] = sample.counterexample ?? [];
-          if (!indices || sample.counterexamplePath === null) return {verdict:"inconclusive",basis:"none",reason:"MBT did not supply a reproducible trace"};
+          if (!indices || sample.counterexamplePath === null) return {verdict:"inconclusive",basis:"none",reason:"Sampling did not supply a reproducible trace"};
           const trace = traceFor(indices);
-          const {failure} = await check(trace);
+          const target = targets?.cases[indices[0]];
+          const {failure} = await check(trace,target);
           if (JSON.stringify(failure) !== JSON.stringify(sample.errorInstance.evidence)) {
             return {verdict:"inconclusive",basis:"none",reason:"The counterexample did not repeat on a fresh instance"};
           }
-          return {verdict:"refuted",basis:"empirical",detail:{strategy:"mbt",scope:scopePoint,seed,path:sample.counterexamplePath,replayed:true,
-            trace:trace.map(encodePoint),...failure}};
+          return {verdict:"refuted",basis:"empirical",detail:{strategy,scope:scopePoint,seed,
+            path:target ? `pbt:${sample.counterexamplePath}` : sample.counterexamplePath,replayed:true,
+            trace:trace.map(encodePoint),...(target ? {target:{abstractState:encodePoint(target.state),index:trace.length-1}} : {}),...failure}};
         },data.sut.inputs ?? []);
       } catch (error) {
         if (error instanceof InvalidTraceObservation) return {verdict:"invalid",basis:"none",reason:error.message};
         if (error instanceof OracleError) return {verdict:"inconclusive",basis:"none",reason:error.message};
         throw error;
       }
-    },
-  };
-  return {selection,verifier};
+    }
+  }
+  const path = sampling.path;
+  const selected = path?.startsWith("pbt:") ? [propertySelection] : complete || path !== undefined ? [traceSelection] : [traceSelection,propertySelection];
+  return selected.map((selection)=>({selection,verifier:verifier(selection,path)}));
 }
 

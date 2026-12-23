@@ -5,6 +5,7 @@ import { selectRefinementVerifier, type RefinementMethod } from "../../dist/refi
 test("refinement verifier selection follows the claim and available evidence",()=>{
   const decisions = [
     [{kind:"traces"},"mbt","empirical"],
+    [{kind:"traces",targeted:true},"pbt","empirical"],
     [{kind:"traces",completeOutcomes:true},"exhaustive","exhaustive"],
     [{kind:"operation"},"pbt","empirical"],
     [{kind:"predicate",observationBasis:"static"},"static","static"],
