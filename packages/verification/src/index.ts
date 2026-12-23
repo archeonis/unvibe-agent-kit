@@ -7,7 +7,6 @@ export type {
 export { readSpecificationFingerprint, type SpecificationBinding } from "./specification/specification-fingerprint.ts";
 export { expandTrackedPaths } from "./core/tracked-paths.ts";
 export { createPointOracle, OracleError, type OracleOptions, type OracleDiagnostic, type OracleJudgment, type PointOracle, type Verdict } from "./specification/point-oracle.ts";
-export { bindNodeTest, type NodeTestBindingOptions } from "./bindings/node/node-test-binding.ts";
 export * from "@archeonis/unvibe-language";
 
 export { RefinementError, type RefinementErrorCode, type ArtifactRef, type AdapterRef, type Endpoint, type ClaimArgument,

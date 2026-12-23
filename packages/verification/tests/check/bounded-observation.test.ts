@@ -4,6 +4,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { observationApiVersion } from "@archeonis/unvibe-plugin-api";
 import { buildVerificationPlan, executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-verification";
 
 test("an observation's aggregate material limit is enforced before reading either selected file", async (t) => {
@@ -13,21 +14,29 @@ test("an observation's aggregate material limit is enforced before reading eithe
   await mkdir(pkg,{recursive:true});
   await mkdir(join(root,"spec"));
   await writeFile(join(pkg,"package.json"), '{"name":"observer-fixture","version":"1.0.0","exports":{"./unvibe-plugin.json":"./unvibe-plugin.json"}}');
-  await writeFile(join(pkg,"unvibe-plugin.json"), JSON.stringify({
-    apiVersion:1, entry:"observer.mjs",
+  const manifest = {
+    apiVersion: observationApiVersion, entry:"observer.mjs",
     observations:[
       {id:"fixture.bounded",type:"Facts.Row",subjectByteLimit:32},
       {id:"fixture.sibling",type:"Facts.Row"},
     ],
-  }));
+  };
+  const writeManifest = (apiVersion: number) => writeFile(join(pkg,"unvibe-plugin.json"), JSON.stringify({ ...manifest, apiVersion }));
+  await writeManifest(1);
   await writeFile(join(root,"spec/facts.uv"),"module Facts provides Row end provides type Row = Int end type end module");
-  await writeFile(join(pkg,"observer.mjs"), `export default { observe({capability,sourceDigests}) {
-    if (capability === "fixture.sibling") return {status:"complete",rows:[{point:'["unvibe-point-v1",["int","1"]]'}]};
+  await writeFile(join(pkg,"observer.mjs"), `export default { open(_request, host) { return { close() {}, observe({capability,sourceDigests}) {
+    if (capability === "fixture.sibling") {
+      const row = host.recordPoint({items: host.listPoint([1n])});
+      const fields = host.readRecord(host.decodePoint(host.encodePoint(row)));
+      const [value] = host.readList(fields.items);
+      if (Object.keys(row).length || row.fields !== undefined) throw new Error("Point handle exposed core representation");
+      return {status:"complete",rows:[{point:host.encodePoint(value)}]};
+    }
     if (Object.values(sourceDigests).length !== 2 || Object.values(sourceDigests).some((value) => !value.startsWith("oversized:"))) {
       throw new Error("Missing budget observation");
     }
     return {status:"incomplete",reason:"Over aggregate budget"};
-  }};`);
+  }}; }};`);
   for (const [glob,id,observation] of [["*.large","budget","fixture.bounded"],["independent.txt","sibling","fixture.sibling"]]) {
     await writeFile(join(root,`spec/${id}.concrete.json`),JSON.stringify({
       sut:{kind:"observer",package:"observer-fixture",observation},carrier:{},scope:{kind:"each",sources:glob},
@@ -38,6 +47,8 @@ module ${id} requires Facts.* end requires
   refinement Check abstract predicate ${id}.Accept end abstract concrete "./${id}.concrete.json" end refinement
 end module`);
   }
+  await assert.rejects(() => buildVerificationPlan({projectRoot:root}), /Incompatible observation API.*expected 2/);
+  await writeManifest(observationApiVersion);
   const material = [join(root,"a.large"),join(root,"b.large")];
   for (const path of material) await writeFile(path,"x".repeat(20));
   await writeFile(join(root,"independent.txt"),"independent");

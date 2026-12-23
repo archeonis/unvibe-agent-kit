@@ -1091,20 +1091,6 @@
       "check": "static-observations"
     }
   },
-  "NodeTest": {
-    "Selection": {
-      "role": "support",
-      "category": "retired",
-      "basis": "empirical",
-      "check": "node-examples"
-    },
-    "Result": {
-      "role": "support",
-      "category": "retired",
-      "basis": "empirical",
-      "check": "node-examples"
-    }
-  },
   "StaticRules": {
     "ExpectedFinding": {
       "role": "support",

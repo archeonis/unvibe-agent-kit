@@ -513,8 +513,11 @@ test("install the public packages and validate and check canonical entries in a 
   const evidenceRoot = join(consumer, "evidence-plugins");
   mkdirSync(executionRoot);
   mkdirSync(evidenceRoot);
-  const judgePackage = JSON.parse(readFileSync(join(consumer,"node_modules/@archeonis/unvibe-plugin-pi-judge/package.json"),"utf8"));
-  assert.equal(judgePackage.dependencies["@archeonis/unvibe-verification"], undefined);
+  for (const name of ["@archeonis/unvibe-plugin-typescript", "@archeonis/unvibe-plugin-pi-judge"]) {
+    const metadata = JSON.parse(readFileSync(join(consumer,"node_modules",name,"package.json"),"utf8"));
+    const unvibeDependencies = Object.keys(metadata.dependencies).filter((dependency) => dependency.startsWith("@archeonis/unvibe-"));
+    assert.deepEqual(unvibeDependencies, ["@archeonis/unvibe-plugin-api"], name);
+  }
   const corePackage = JSON.parse(readFileSync(join(consumer,"node_modules/@archeonis/unvibe-verification/package.json"),"utf8"));
   for (const removed of ["./judge","./pi-judge","./archunit","./oxlint","./oxlint-policy","./observation-runtime"]) {
     assert.equal(corePackage.exports[removed],undefined);

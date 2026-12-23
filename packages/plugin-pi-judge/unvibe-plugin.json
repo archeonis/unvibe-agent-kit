@@ -1,5 +1,5 @@
 {
-  "apiVersion": 1,
+  "apiVersion": 2,
   "inputs": ["**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs,json}"],
   "entry": "observe.mjs",
   "observations": [{ "id": "pi.assessment", "type": "Judge.Assessment", "argumentType": "Judge.Rubric", "basis": "qualitative", "subjectByteLimit": 262144 }]

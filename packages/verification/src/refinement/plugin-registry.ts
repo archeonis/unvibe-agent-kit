@@ -43,7 +43,7 @@ type Capability = Readonly<{ id: string; type: string; argumentType?: string; su
 
 export async function readObservationPackage(projectRoot: string, name: string, setupPath?: string) {
   if (name === "@archeonis/unvibe-plugin-cli" || name === "@archeonis/unvibe-plugin-node") {
-    throw new TypeError(`Retired observation package ${name}. Use a TypeScript refinement binding with cliSession or nativeNodeTests.`);
+    throw new TypeError(`Retired observation package ${name}. Use a TypeScript refinement binding with examples or cliSession.`);
   }
   if (!packageName.test(name)) throw new TypeError("Expected an installed npm package name");
   if (setupPath && (!relativePath(setupPath) || !/\.[cm]?[jt]s$/u.test(setupPath))) {
