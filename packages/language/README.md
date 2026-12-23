@@ -1,6 +1,6 @@
 # Unvibe language
 
-`@archeonis/unvibe-language` implements Unvibe candidate syntax, linking, and a documented executable subset. Canonical sources use `.uv`. See the [language reference and standard library](reference/README.md), [ANTLR grammar](grammar/Unvibe.g4), and [implemented semantics](SEMANTICS.md).
+`@archeonis/unvibe-language` implements Unvibe parsing, linking, and executable judgments. Canonical sources use `.uv`. See the [language reference and standard library](reference/README.md), [ANTLR grammar](grammar/Unvibe.g4), and [implemented semantics](SEMANTICS.md).
 
 ## Parse and link
 
@@ -12,7 +12,7 @@ npm exec -- unvibe validate --root .
 npm exec -- unvibe validate --root . --entry spec/main.uv --module-source Tools=vendor/tools.uv
 ```
 
-`validate` discovers `spec/**/*.uv` unless explicit entries are supplied. It loads relative imports and links declarations with the `requires`/`provides` contracts. Wildcard imports require an explicit module-source mapping. Each entry retains its own import visibility. The linker rejects duplicate decoded record, product, sum and match labels and cycles in lexical product-field dependencies. It does not infer contextual sum constructors.
+`validate` discovers `spec/**/*.uv` unless explicit entries are supplied. It loads relative imports and links declarations with the `requires`/`provides` contracts. During static validation, wildcard imports use explicit `--module-source` mappings. Project-mode `unvibe verify` resolves bundled standard library modules automatically. Each entry retains its own import visibility. The linker rejects duplicate decoded record, product, sum and match labels and cycles in lexical product-field dependencies. It does not infer contextual sum constructors.
 
 To start from one `.uv` file and follow its transitive imports, use the file API:
 
@@ -42,6 +42,11 @@ const result = oracle.member([], 4n);
 ```
 
 `validateFormation(spec)` checks supported formation rules across the loaded graph; the CLI equivalent is `unvibe validate --semantics`. Point computation, result membership, and truth are distinct scoped judgments. Unsupported semantics are reported explicitly and do not pass validation. For implementation tests over annotated point contracts, see [`createPointOracle`](../verification/README.md#an-oracle-from-the-specification).
+
+A `refinement` selects a verification obligation. It can select a truth claim,
+state a finite safety or simulation claim over a model, or point to a concrete
+manifest for artifact verification. Use the CLI or Verification for evidence.
+[Refinement syntax](reference/language.md#refinement-declarations) · [Verification](../verification/README.md)
 
 ## Standard library
 

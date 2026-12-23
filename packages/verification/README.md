@@ -1,6 +1,6 @@
 # Unvibe Verification
 
-`@archeonis/unvibe-verification` links trusted TypeScript bindings to canonical `.uv` declarations. Install it alongside `@archeonis/unvibe-cli` in your project and use Node 26.15 or later. Verification and the CLI use the same `@archeonis/unvibe-language` package; do not install a second copy for point construction.
+`@archeonis/unvibe-verification` derives checks from canonical `.uv` declarations, loads concrete manifests, and supports trusted TypeScript bindings for project-specific oracles. Install it alongside `@archeonis/unvibe-cli` in your project and use Node 26.15 or later. Verification and the CLI use the same `@archeonis/unvibe-language` package; do not install a second copy for point construction.
 
 ## Declare and run a check
 
@@ -147,9 +147,9 @@ Use `createUnvibe` to load a model, register a refinement and configure trusted 
 
 `check` and `challenge` support manually derived checks and alternate-specification comparisons. `readSpecificationFingerprint` lets a manual test pin its source snapshot and reject stale specification inputs. `propertyTest` and `modelBasedTest` remain available from their adapter subpaths for standalone tests. `bindNodeTest` runs named Node tests. None of these standalone utilities discovers obligations or writes workflow state.
 
-## Migration
+## Migrate verification state
 
-Move old refinement configuration to explicit TypeScript bindings. Replace listing and status commands with `verify --list` and execution commands with `verify`. There is no separate register, scaffold or review command. JSDoc annotations, legacy configuration and old approvals do not create or close current obligations. The only active state path is `proof-obligations.lock`. A file with the current `unvibe-verification-v1` schema can be moved there from `unvibe-verification.lock.json` if the destination does not exist. Archive a retired lock before rerunning verification; retired schemas are rejected without rewriting them.
+Use `.uv` refinement declarations and concrete manifests to select built-in verifiers. Trusted TypeScript bindings remain available for project-specific oracles. Replace listing and status commands with `verify --list` and execution commands with `verify`. There is no separate register, scaffold or review command. JSDoc annotations, legacy configuration and old approvals do not create or close current obligations. The only active state path is `proof-obligations.lock`. A file with the current `unvibe-verification-v1` schema can be moved there from `unvibe-verification.lock.json` if the destination does not exist. Archive a retired lock before rerunning verification; retired schemas are rejected without rewriting them.
 
 ### Coverage-guided property and model bindings
 

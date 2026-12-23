@@ -1,8 +1,8 @@
-# Unvibe 8 language reference
+# Unvibe language reference
 
-The semantic specification in semantics.md and the combined grammar in grammar/Unvibe.g4 are authoritative for this candidate. This reference explains how to write source; it defines no additional primitives.
+Use this guide to write `.uv` source. The semantic reference and combined grammar define the language. [Semantics](semantics.md) · [Grammar](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/grammar/Unvibe.g4)
 
-## The single declaration category
+## Type declarations
 
 ```uv
 module Example
@@ -109,7 +109,7 @@ module Client
 end module
 ```
 
-The example uses a file path relative to the examples directory. `import Collection.*` alternatively loads files through the host's explicit module index. Both forms require symbol authorization by requires. Provides exposes local declaration names only. All user definitions occur inside modules. No external-module or adapter syntax, no source-level check or scope selection. Types use the same declaration form for value contracts and propositions.
+The example uses a file path relative to the examples directory. `import Collection.*` alternatively loads files through the host's explicit module index. Both forms require symbol authorization by requires. Provides exposes local declaration names only. All user definitions occur inside modules. Types use the same declaration form for value contracts and propositions. A refinement can reference a scope or concrete manifest.
 
 ## Verification
 

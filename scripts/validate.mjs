@@ -105,7 +105,7 @@ assert.ok(!Object.hasOwn(workspace.packages, `node_modules/${oldName}`));
 assert.ok(!Object.hasOwn(workspace.packages,oldPath));
 assert.ok((await readdir(join(root,"packages"))).includes("verification"));
 assert.ok(!(await readdir(join(root,"packages"))).includes("check"));
-const historical = new Set(["REFINEMENT-IMPLEMENTATION-PLAN.md", "packages/language/tests/fixtures/refinement-migration/constructive-baseline.json"]);
+const historical = new Set(["packages/language/tests/fixtures/refinement-migration/constructive-baseline.json"]);
 const active = execFileSync("git",["ls-files","--cached","--others","--exclude-standard","-z"],{cwd:root,encoding:"utf8"}).split("\0");
 for (const path of new Set(active)) {
   if (!path || historical.has(path) || !/\.(?:tsx?|[cm]?js|json|md|ya?ml|uv|g4)$/.test(path)) continue;

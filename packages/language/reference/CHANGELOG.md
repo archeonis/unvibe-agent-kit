@@ -1,5 +1,10 @@
 # Changelog
 
+## Language package 0.9.0
+
+- Finite model refinement declarations can select safety for an LTS or Machine and simulation for a mapped refinement. An external scope selects the bounded analysis and evidence inputs.
+- The verification workflow checks saved witnesses and counterexample paths against the current model and scope. The bundled handshake is exercised in the clean-install suite.
+
 ## 8-candidate-0.3 — 2026-12-20
 
 - General result inclusion via `: T`; constructive point result via `: point T`. Existing point contracts preserved explicitly. No separate term or refinement declaration.

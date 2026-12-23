@@ -1,6 +1,6 @@
 # Executable Unvibe subset
 
-The [candidate semantics](reference/semantics.md) define the language. This implementation executes scalars, nested lists and sets, record points, maps, and tagged sums. Parsing and linkage support more constructs than execution; unsupported formation or evaluation never establishes a claim.
+The [semantic reference](reference/semantics.md) define the language. This implementation executes scalars, nested lists and sets, record points, maps, and tagged sums. Parsing and linkage support more constructs than execution; unsupported formation or evaluation never establishes a claim.
 
 ## Formation and judgments
 

@@ -16,19 +16,19 @@ npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=l
 Use your GitHub username and a personal access token (classic) with
 `read:packages` as the password. Your account must have access to this package.
 Do not commit the token. To verify access, run
-`npm view @archeonis/unvibe-agents@0.11.8 version` once published.
+`npm view @archeonis/unvibe-agents@0.11.9 version` once published.
 
-Pi, with nicobailon/pi-subagents (replace `0.11.8` with the desired published version):
+Pi, with nicobailon/pi-subagents (replace `0.11.9` with the desired published version):
 
 ```sh
 pi install npm:pi-subagents
-pi install npm:@archeonis/unvibe-agents@0.11.8
+pi install npm:@archeonis/unvibe-agents@0.11.9
 ```
 
 Claude Code: once the matching package is available, add the Archeonis marketplace at a tag or commit that pins the published package version and install Unvibe.
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.11.8'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.11.9'
 claude plugin install unvibe@archeonis
 ```
 
@@ -40,15 +40,17 @@ launch fails with `Unknown agent`, use the user-level `pi install` shown above
 trial. Restart Pi and verify by launching a role, not just listing it. This
 workaround was verified on Pi 1.10.0 with pi-subagents 0.90.0.
 
+Choose a vocabulary with the standard library guide. Use the concrete refinement guide to bind an implementation and the finite model guide to check safety, simulation, and saved evidence. The CLI and verification libraries are installed separately in the target project. [Standard library guide](skills/unvibe-specification/references/stdlib-modeling.md) · [Concrete refinements](skills/unvibe-verification/references/concrete-refinements.md) · [Finite model checks](skills/unvibe-verification/references/finite-model-checks.md)
+
 ### Codex
 
 From the repository root, run `npm run pack:codex` (requires `zip` and writes
-`packages/agents/dist/unvibe-codex-0.11.8.zip` for this version). Extract the ZIP
+`packages/agents/dist/unvibe-codex-0.11.9.zip` for this version). Extract the ZIP
 into a directory you will keep, register that directory as a local marketplace,
 and install the plugin:
 
 ```sh
-unzip packages/agents/dist/unvibe-codex-0.11.8.zip -d ./unvibe-codex
+unzip packages/agents/dist/unvibe-codex-0.11.9.zip -d ./unvibe-codex
 codex plugin marketplace add ./unvibe-codex
 codex plugin add unvibe@archeonis-unvibe
 ```
@@ -69,7 +71,7 @@ permissions rather than running in its own read-only sandbox.
 ### ChatGPT ZIP import
 
 The same `npm run pack:codex` command also writes
-`packages/agents/dist/unvibe-chatgpt-0.11.8.zip`. Select that one ZIP in the
+`packages/agents/dist/unvibe-chatgpt-0.11.9.zip`. Select that one ZIP in the
 ChatGPT plugin importer. It contains only the portable manifest, skills, and
 license. Do not select the Codex ZIP, which includes a local marketplace and
 standalone Codex agent profiles. ChatGPT ZIP import does not register those roles
@@ -87,7 +89,7 @@ validation command if available. Otherwise, in the target project, with Node.js
 run it from the project root:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-cli@0.3.6
+npm install --save-dev --save-exact @archeonis/unvibe-cli@0.7.0
 npm exec -- unvibe validate --root .
 ```
 
@@ -95,8 +97,8 @@ The CLI brings in pinned language and verification packages. Declare them as
 direct dependencies too if the project imports their APIs itself:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.8.0
-npm install --save-dev --save-exact @archeonis/unvibe-verification@0.15.0
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.9.0
+npm install --save-dev --save-exact @archeonis/unvibe-verification@0.19.0
 ```
 
 See `compatibility.json` for the reference revisions.
