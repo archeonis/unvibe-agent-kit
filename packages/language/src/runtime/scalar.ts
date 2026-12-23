@@ -949,12 +949,13 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       }
     });
   }
-  let admittedArguments: Map<Family,Set<string>> | undefined;
+  type FamilyCalls = Map<string, Extract<Descriptor,{kind:"point"}> | null>;
+  let evaluatedCalls: Map<Family,FamilyCalls> | undefined;
   function attempt<T>(work: () => T, phase: "evaluation" | "contract" | "formation" = "evaluation"): Judgment<T> {
     const location = declarations.get(declarationId)?.span ?? span;
     return withBudget(location, () => {
-      const previousAdmissions = admittedArguments;
-      admittedArguments = phase === "formation" || prerequisiteObserver || options?.onAcceptedPrerequisite ? undefined : new Map();
+      const previousCalls = evaluatedCalls;
+      evaluatedCalls = phase === "formation" || prerequisiteObserver || options?.onAcceptedPrerequisite ? undefined : new Map();
       try {
         const evaluate = () => budget({ span: location }, work);
         if (phase === "formation") {
@@ -969,7 +970,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       } catch (error) {
         if (error instanceof SemanticStop) return error.diagnostic;
         return { kind: "execution-fault", reason: "Unexpected failure while evaluating the judgment or reading a host value", span: location };
-      } finally { admittedArguments = previousAdmissions; }
+      } finally { evaluatedCalls = previousCalls; }
     });
   }
   function plan(node: Located, bound: Bound, isPoint: boolean, comparable: boolean, run: Plan["evaluate"], element?: Shape["element"], fields?: Shape["fields"], key?: Shape, quoted?: DescriptorShape, universe?: bigint, ceiling?: bigint, sorts?: Shape["sorts"]): Plan {
@@ -1889,7 +1890,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       });
       return { ...plan(node, callee.body.bound, callee.body.point, callee.body.comparable, (env) => {
         const values = actuals.map((value) => actual(node, value.evaluate(env)));
-        return callee.body.evaluate(admitKnownPoints(callee, values) ?? invalid(node, "Inadmissible family argument"));
+        return evaluateFamilyCall(callee, values, node);
       }, callee.body.element, callee.body.fields, callee.body.key, callee.body.quoted, callee.body.universe, callee.body.ceiling, callee.body.sorts), staticString: callee.body.staticString, staticPoint: callee.body.staticPoint, rank: callee.body.rank,
         inspectPath: recursiveTarget ? undefined : (env, path) => inspectAt(callee.body,
           new Map(callee.formals.map(({name}, index) => [name, inspectedBinding(actuals[index], env)])), path) };
@@ -2160,37 +2161,70 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       } finally { self = outerSelf; frames.delete(target.id); active.delete(target.id); }
     });
   }
-  function admit(target: Family, args: readonly Point[]): Env | undefined {
+  function admit(target: Family, args: readonly Point[], memo?: {calls: FamilyCalls; prefixes: readonly string[]; admitted: number}): Env | undefined {
     if (!Array.isArray(args) || args.length !== target.formals.length) return stop("evaluation-error", `Expected ${target.formals.length} positional arguments`, target.node.span);
     const env = new Map<string, Descriptor>();
     for (const [index, { name, domain, node }] of target.formals.entries()) {
       const property = Object.getOwnPropertyDescriptor(args, index);
       if (!property || !("value" in property) || sortOf(property.value) === undefined) return stop("evaluation-error", "Expected a point argument", node.span);
       const value = property.value as Point;
-      if (typeof value === "bigint") boundedInteger(node, value);
-      if (!member(value, domain.evaluate(env))) return undefined;
+      if (!memo || index >= memo.admitted) {
+        if (typeof value === "bigint") boundedInteger(node, value);
+        if (!member(value, domain.evaluate(env))) return undefined;
+        if (memo && memo.calls.size < 512) {
+          const prefix = memo.prefixes[index + 1];
+          if (prefix !== undefined) memo.calls.set(prefix,null);
+        }
+      }
       env.set(name, point(value));
     }
     return env;
   }
 
-  // Repeated calls on the same validated plan can share admission inside one judgment.
-  function admitKnownPoints(target: Family, args: readonly Point[]): Env | undefined {
-    if (!admittedArguments || !args.length || checkingPartialAdmission) return admit(target,args);
-    let key: string;
-    try { key = JSON.stringify(args.map(pointKey)); }
+  // Ordinary calls can reuse a successful dependent prefix or a computed point
+  // within the same judgment. A call still validates all newly supplied domains.
+  function evaluateFamilyCall(target: Family, args: readonly Point[], node: Located): Descriptor {
+    const evaluate = (memo?: Parameters<typeof admit>[2]) =>
+      target.body.evaluate(admit(target,args,memo) ?? invalid(node,"Inadmissible family argument"));
+    if (!evaluatedCalls || checkingPartialAdmission) return evaluate();
+    let keys: string[];
+    try { keys = args.map(pointKey); }
     catch (error) {
       if (!(error instanceof OpaqueQuoteError || error instanceof PointKeyBudgetError)) throw error;
-      return admit(target,args);
+      return evaluate();
     }
-    const cached = admittedArguments.get(target);
-    if (cached?.has(key)) return new Map(target.formals.map(({name},index)=>[name,point(args[index])]));
-    const env = admit(target,args);
-    if (env && key.length <= 16_384) {
-      if (!cached) admittedArguments.set(target,new Set([key]));
-      else if (cached.size < 512) cached.add(key);
+    const prefixes = [""];
+    for (const key of keys) {
+      const next = prefixes.at(-1)! + key.length + ":" + key;
+      if (next.length > 16_384) break;
+      prefixes.push(next);
     }
-    return env;
+    let calls = evaluatedCalls.get(target);
+    if (!calls) evaluatedCalls.set(target,calls = new Map());
+    const key = prefixes[args.length];
+    const previous = key === undefined ? undefined : calls.get(key);
+    if (previous) return previous;
+    let admitted = prefixes.length - 1;
+    while (admitted > 0 && !calls.has(prefixes[admitted])) admitted--;
+    const result = evaluate({calls,prefixes,admitted});
+    // Structural argument identity omits portable quote references. A cached
+    // quote-bearing result could substitute another reference in the evidence.
+    if (key !== undefined && calls.size < 512 && result.kind === "point" && reusablePoint(result.value)) calls.set(key,result);
+    return result;
+  }
+
+  function reusablePoint(value: Point): boolean {
+    let visited = 0;
+    function inspect(point: Point, depth: number): boolean {
+      if (++visited > 8_192 || depth > 96 || point instanceof QuotedPoint) return false;
+      const child = (item: Point) => inspect(item,depth + 1);
+      if (point instanceof RecordPoint) return Object.values(point.fields).every(child);
+      if (point instanceof VariantPoint) return child(point.payload);
+      if (point instanceof MapPoint) return point.entries.every(([key,item])=>child(key) && child(item));
+      if (point instanceof CollectionPoint) return point.items.every(child);
+      return true;
+    }
+    return inspect(value,0);
   }
 
   function admitKnown(target: Family, args: readonly (Point | undefined)[], quoteLevelFloors: ReadonlyMap<number, bigint>) {

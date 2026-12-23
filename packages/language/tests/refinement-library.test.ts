@@ -17,6 +17,16 @@ const quote = int.value;
 const pair = (first: Point, second: Point) => recordPoint({ first, second });
 const truth = (value: boolean) => ({ kind: "truth", value });
 
+test("the bundled handshake validates its composition under the default work limit", async () => {
+  const specification = await loadSpecification({projectRoot,specification:"examples/handshake.uv"});
+  const scope = {carrier:setPoint([7n])};
+  const subject = compileDeclaration(specification,JSON.stringify(["HandshakeExample","Validated"]),undefined,scope);
+  assert.equal(subject.kind,"formed");
+  const result = subject.verifyAnnotation([]);
+  assert.equal(result.kind,"contract",JSON.stringify("reason" in result ? result : result.kind));
+  assert.equal(result.satisfied,true);
+});
+
 test("actual-witnesses: membership, witness coverage and all-pair admission are separate", () => {
   const included = formed("Refinement", "ActualIncluded");
   const witnesses = formed("Refinement", "Witnesses");

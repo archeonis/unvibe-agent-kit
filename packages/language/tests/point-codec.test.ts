@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
-import { decodePoint, encodePoint, identifyScope, listPoint, loadModel, mapPoint, pointsEqual, recordPoint, resolveModelDescriptor, setPoint, unit, variantPoint, verifySelection, type Point } from "@archeonis/unvibe-language";
+import { compileDeclaration, decodePoint, encodePoint, identifyScope, listPoint, loadModel, mapPoint, pointsEqual, recordPoint, resolveModelDescriptor, setPoint, unit, variantPoint, verifySelection, type Point } from "@archeonis/unvibe-language";
 
 test("point-roundtrip: exact UTF-16 and canonical unordered structures", () => {
   const text = fc.array(fc.integer({ min: 0, max: 65535 }), { maxLength: 16 }).map((xs) => String.fromCharCode(...xs));
@@ -31,6 +31,8 @@ test("scope-identity and portable quote admission are independent of actual memb
   const source = `module M type Exact(n:Int) = n end type type IntCode = Int end type type Low = U₀ end type type Code:point U₀ = Quote(Int) end type type Options = sum Yes:Int end sum end type type Scoped = Quote(Restricted(Int,n=>n in Members(Int))) end type type Decode(code:U₀) = El(code) end type
     type CaptureUnits(s:String)=Quote(Restricted(Int,n=>s in Members(String))) end type
     type OtherInt=Int end type
+    type KeepCode(code:U₀):point product value:U₀ end product = record value:code end record end type
+    type KeepBoth(a:U₀,b:U₀):point List(product value:U₀ end product) = [KeepCode(a),KeepCode(b)] end type
     type Normal(s:Set(U₀)) = s union set[] end type
     type Filter(s:Set(U₀)) = (s intersection s) difference set[] end type
     type Wrap(s:Set(product code:U₀ end product)) = s union set[] end type
@@ -61,6 +63,14 @@ test("scope-identity and portable quote admission are independent of actual memb
   const alias = ref("IntCode").quote();
   assert.equal(alias.kind,"point");
   assert.ok(pointsEqual(alias.value,code.value));
+  const keepBoth = compileDeclaration(result.model.specification,JSON.stringify(["M","KeepBoth"]));
+  assert.equal(keepBoth.kind,"formed");
+  const distinct = keepBoth.verifyAnnotation([alias.value,code.value]);
+  assert.equal(distinct.kind,"contract");
+  assert.ok(distinct.satisfied && distinct.observation);
+  assert.notEqual(encodePoint(alias.value),encodePoint(code.value));
+  assert.equal(encodePoint(distinct.observation),encodePoint(listPoint([recordPoint({value:alias.value}),recordPoint({value:code.value})])));
+
   const third = ref("OtherInt").quote();
   assert.equal(third.kind,"point");
   for (const [family,wrap] of [["Normal",(point:Point)=>point], ["Filter",(point:Point)=>point],
