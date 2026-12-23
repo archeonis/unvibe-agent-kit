@@ -117,6 +117,16 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
     return {...identity,mode:"truth",claim:reference(child(abstract,"qualifiedSymbol"))};
   }
   const [concreteKeyword,path] = tokens(concrete);
+  if (abstract.rule === "refinementClaim" && concreteKeyword.text === "scope") {
+    const [opening, mode, , closing] = tokens(abstract);
+    expect(opening,"abstract");
+    expect(closing,"abstract");
+    if (gluing || mode.text !== "safety" && mode.text !== "simulation") {
+      throw new SpecificationSyntaxError("Expected «safety» or «simulation» with a scope manifest",mode.span);
+    }
+    return {...identity,mode:mode.text,claim:reference(child(abstract,"qualifiedSymbol")),
+      scope:{kind:"model-manifest",path:tokenValue(path),span:path.span}};
+  }
   expect(concreteKeyword,"concrete");
   const binding = {...identity,
     concrete:{kind:"concrete-manifest" as const,path:tokenValue(path),span:path.span}};
