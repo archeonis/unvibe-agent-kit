@@ -18,11 +18,12 @@ export type ModelCheckCapability = Readonly<{
   scopes: readonly ("finite" | "depth")[];
 }>;
 
+export const fastCheckSamplingProtocol: "fast-check";
 export type SamplingFamily = "pbt" | "mbt";
 export type SamplingCapability = Readonly<{
   kind: "sampling";
   id: string;
-  protocol: "fast-check";
+  protocol: typeof fastCheckSamplingProtocol;
   families: readonly SamplingFamily[];
 }>;
 export const samplingFunctions: readonly ["array", "asyncProperty", "bigInt", "boolean", "check", "constant",
@@ -83,7 +84,7 @@ export type PluginInvocation =
 export type PluginResponse =
   | Readonly<{ kind: "observation"; batch: ObservationBatch }>
   | Readonly<{ kind: "model-check"; result: ModelCheckResult }>
-  | Readonly<{ kind: "sampling"; protocol: "fast-check"; runtime: SamplingRuntime }>;
+  | Readonly<{ kind: "sampling"; protocol: typeof fastCheckSamplingProtocol; runtime: SamplingRuntime }>;
 
 export interface VerificationPlugin {
   readonly engine?: Readonly<{ name: string; version: string }>;
