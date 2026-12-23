@@ -10,11 +10,9 @@ This workspace publishes its npm packages to [GitHub Packages](https://github.co
 | `@archeonis/unvibe-cli` | `packages/cli/package.json` | `cli` |
 | `@archeonis/unvibe-plugin-api` | `packages/plugin-api/package.json` | `plugin-api` |
 | `@archeonis/unvibe-plugin-typescript` | `packages/plugin-typescript/package.json` | `plugin-typescript` |
-| `@archeonis/unvibe-plugin-cli` | `packages/plugin-cli/package.json` | `plugin-cli` |
-| `@archeonis/unvibe-plugin-node` | `packages/plugin-node/package.json` | `plugin-node` |
 | `@archeonis/unvibe-plugin-pi-judge` | `packages/plugin-pi-judge/package.json` | `plugin-pi-judge` |
 
-Agents can be released independently. Publish Language and Plugin API first. Verification, the TypeScript plugin and the Pi plugin depend on their exact versions. Publish Verification before CLI and the CLI and Node plugins. The DSL reference version is separate from the npm package versions.
+Agents can be released independently. Publish Language and Plugin API first. Verification, the TypeScript plugin and the Pi plugin depend on their exact versions. Publish Verification before CLI. The DSL reference version is separate from the npm package versions.
 
 ## Refinement release migration
 

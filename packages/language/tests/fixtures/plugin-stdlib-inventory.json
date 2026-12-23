@@ -1,10 +1,60 @@
 [
-  {"path": "stdlib/ast.uv", "module": "Ast", "declarations": 6, "exports": ["ControlBody", "Identifier", "Keyword", "Node", "hasAncestorInFunction", "isKind"]},
-  {"path": "stdlib/call.uv", "module": "Call", "declarations": 2, "exports": ["Direct", "Member"]},
-  {"path": "stdlib/dependency.uv", "module": "Dependency", "declarations": 4, "exports": ["Edge", "Scope", "ScopedEdge", "Specifier"]},
-  {"path": "stdlib/metrics.uv", "module": "Metrics", "declarations": 1, "exports": ["Function"]},
-  {"path": "stdlib/static-rules.uv", "module": "StaticRules", "declarations": 1, "exports": ["ExpectedFinding"]},
-  {"path": "stdlib/cli.uv", "module": "Cli", "declarations": 2, "exports": ["Invocation", "Step"]},
-  {"path": "stdlib/node-test.uv", "module": "NodeTest", "declarations": 2, "exports": ["Result", "Selection"]},
-  {"path": "stdlib/judge.uv", "module": "Judge", "declarations": 5, "exports": ["Assessment", "Rubric"]}
+  {
+    "path": "stdlib/ast.uv",
+    "module": "Ast",
+    "declarations": 6,
+    "exports": [
+      "ControlBody",
+      "Identifier",
+      "Keyword",
+      "Node",
+      "hasAncestorInFunction",
+      "isKind"
+    ]
+  },
+  {
+    "path": "stdlib/call.uv",
+    "module": "Call",
+    "declarations": 2,
+    "exports": [
+      "Direct",
+      "Member"
+    ]
+  },
+  {
+    "path": "stdlib/dependency.uv",
+    "module": "Dependency",
+    "declarations": 4,
+    "exports": [
+      "Edge",
+      "Scope",
+      "ScopedEdge",
+      "Specifier"
+    ]
+  },
+  {
+    "path": "stdlib/metrics.uv",
+    "module": "Metrics",
+    "declarations": 1,
+    "exports": [
+      "Function"
+    ]
+  },
+  {
+    "path": "stdlib/static-rules.uv",
+    "module": "StaticRules",
+    "declarations": 1,
+    "exports": [
+      "ExpectedFinding"
+    ]
+  },
+  {
+    "path": "stdlib/judge.uv",
+    "module": "Judge",
+    "declarations": 5,
+    "exports": [
+      "Assessment",
+      "Rubric"
+    ]
+  }
 ]

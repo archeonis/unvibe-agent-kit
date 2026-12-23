@@ -283,8 +283,7 @@ specifiers and resolved edges, including selections between source layers.
 `Metrics` describes function metrics. `Ast.ControlBody.statementCount`
 counts direct logical statements irrespective of line breaks.
 
-`Cli` describes invocations and observed steps. `NodeTest` describes exact
-test selections and assertion results. `Judge` describes rubrics and
+`Judge` describes rubrics and
 criterion-level assessments with citations. `StaticRules.ExpectedFinding`
 describes an exact source location and message. These are ordinary types
 usable in domain-specific predicates and model declarations.

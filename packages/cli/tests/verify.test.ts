@@ -1,4 +1,4 @@
-import { runEvidencePluginScenario, runExecutionPluginScenario } from "../../../scripts/runtime-plugin-scenarios.mjs";
+import { runEvidencePluginScenario, runExecutionBindingScenario } from "../../../scripts/runtime-plugin-scenarios.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -393,11 +393,10 @@ async function installTypeScriptPlugin(root: string) {
   await symlink(dirname(require.resolve("typescript/package.json")), join(root, "node_modules/typescript"), "dir");
 }
 
-test("installed CLI and Node plugins provide execution observations to .uv rules", async (t) => {
+test("CLI SUT and Node examples use the same canonical application contracts", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "uv-cli-runtime-plugins-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await installWorkspacePlugins(root, ["cli", "node"]);
-  await runExecutionPluginScenario(root, cli);
+  await runExecutionBindingScenario(root,cli,(suffix = "")=>import.meta.resolve("@archeonis/unvibe-verification"+suffix));
 });
 
 test("installed TypeScript and Pi plugins expose typed diagnostics and cited qualitative evidence", async (t) => {

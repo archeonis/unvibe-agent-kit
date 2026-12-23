@@ -42,6 +42,9 @@ const loadedToolIdentities = new Map<string, string>();
 type Capability = Readonly<{ id: string; type: string; argumentType?: string; subjectByteLimit?: number; plugin: string; identity: string; basis: ObservationBasis; inputs: readonly string[]; load(): Promise<ObservationPlugin> }>;
 
 export async function readObservationPackage(projectRoot: string, name: string, setupPath?: string) {
+  if (name === "@archeonis/unvibe-plugin-cli" || name === "@archeonis/unvibe-plugin-node") {
+    throw new TypeError(`Retired observation package ${name}. Use a TypeScript refinement binding with cliSession or nativeNodeTests.`);
+  }
   if (!packageName.test(name)) throw new TypeError("Expected an installed npm package name");
   if (setupPath && (!relativePath(setupPath) || !/\.[cm]?[jt]s$/u.test(setupPath))) {
     throw new TypeError("Expected a project-relative setup module");

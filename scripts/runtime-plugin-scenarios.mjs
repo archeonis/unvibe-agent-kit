@@ -16,58 +16,86 @@ const refinement = (id,predicate) => `refinement ${id}
     concrete "./${id}.concrete.json"
   end refinement`;
 
-export async function runExecutionPluginScenario(root, cli) {
-  await mkdir(join(root, "spec"));
-  await observation(root,"cli","cli","cli.steps","*.mjs","Command");
-  await observation(root,"node","node","node.tests","*.mjs","Tests");
-  await writeFile(join(root, "subject.mjs"), `import { existsSync, writeFileSync } from "node:fs";
-if (process.argv[2] === "stage") writeFileSync("sample", "saved");
-if (process.argv[2] === "check") process.stdout.write(existsSync("sample") ? "found" : "missing");`);
-  const testFile = join(root,"subject.test.mjs");
-  const nodeCase = (code) => writeFile(testFile,`import { test } from "node:test";
+export async function runExecutionBindingScenario(root, cli, resolvePackage = (suffix = "") => "@archeonis/unvibe-verification" + suffix) {
+  const put = (file, text) => writeFile(join(root,file),text);
+  const api = (suffix = "") => JSON.stringify(resolvePackage(suffix));
+  await mkdir(join(root,"spec"));
+  await mkdir(join(root,"refinements"));
+  await put("spec/execution.uv", `module App
+    type Increment(x:Int): point Int = x+1 end type
+    type Probe: point product status:Int,message:String end product =
+      record status:0,message:"missing" end record end type
+    type Session: point product status:Int,message:String,saved:String end product =
+      record status:0,message:"found",saved:"saved" end record end type
+  end module`);
+  await put("increment.mjs","export const inc = (n) => n + 1n;");
+  const processSource = `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const mode = readFileSync(new URL("./mode.txt", import.meta.url), "utf8");
+if (mode === "hang") await new Promise(resolve => setTimeout(resolve,30000));
+if (process.argv[2] === "stage") writeFileSync("sample", mode === "file" ? "wrong" : "saved");
+if (process.argv[2] === "check") process.stdout.write(existsSync("sample") && mode !== "output" ? "found" : "missing");
+if (mode === "status") process.exitCode = 3;`;
+  await put("subject.mjs",processSource);
+  await put("mode.txt","normal");
+  const nodeCase = (code) => put("subject.test.mjs",`import { test } from "node:test";
 import { appendFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { createPointOracle } from ${api()};
+import { inc } from "./increment.mjs";
+const oracle = await createPointOracle({projectRoot:process.cwd(),specification:"spec/execution.uv",declaration:"App.Increment"});
 test("other", () => appendFileSync("test.calls","other"));
 ${code}`);
-  await nodeCase('test("selected", () => { appendFileSync("test.calls","selected"); assert.equal(2, 2); });');
-  await writeFile(join(root, "spec/static.uv"), `import Cli.*
-import NodeTest.*
-module StaticChecks
-  requires Cli.* NodeTest.* end requires
-  type sources: point String = "*.mjs" end type
-  type Command: point Cli.Invocation = record file:"subject.mjs", commands:[["stage"],["check"]] end record end type
-  type Tests: point NodeTest.Selection = record file:"subject.test.mjs", names:["selected"] end record end type
-  type CliStep(step: Cli.Step) = step.status = 0 and (step.index = 1 implies step.stdout = "found") end type
-  type TestResult(result: NodeTest.Result) = result.outcome = "passed" end type
-  ${refinement("cli","CliStep")}
-  ${refinement("node","TestResult")}
-end module`);
+  const assertion = 'test("selected", () => { appendFileSync("test.calls","selected"); assert.equal(inc(1n),oracle.expected([1n])); });';
+  await nodeCase(assertion);
+  await put("refinements/execution.refinement.ts",`import { refinement, source, specification } from ${api()};
+import { examples, nativeNodeTests } from ${api("/examples")};
+import { cliSession } from ${api("/cli-session")};
+const app = specification("../spec/execution.uv");
+const subject = source("../increment.mjs",{kind:"executable",export:"inc"});
+const observe = cliSession({id:"store",version:"1",runtime:"node",steps:[{args:["stage"]},{args:["check"]}],
+  result:{record:{status:{exit:1},message:{stdout:1},saved:{file:"sample",as:"text"}}},inputs:["mode.txt"],timeoutMs:1000});
+const probe = cliSession({id:"probe",version:"1",runtime:"node",steps:[{args:["check"]}],
+  result:{record:{status:{exit:0},message:{stdout:0}}},inputs:["mode.txt"],timeoutMs:1000});
+export default {
+  probe:refinement(app.claim("App.Probe"),source("../subject.mjs"),
+    {verifiers:{examples:examples({observe:probe,cases:[{name:"empty working directory",args:[]}]})}}),
+  normal:refinement(app.claim("App.Increment"),subject,{verifiers:{examples:examples([[1n]])}}),
+  node:refinement(app.claim("App.Increment"),subject,{verifiers:{examples:nativeNodeTests({file:"subject.test.mjs",tests:["selected"]})}}),
+  cli:refinement(app.claim("App.Session"),source("../subject.mjs"),
+    {verifiers:{examples:examples({observe,cases:[{name:"store and read",args:[]}]})}}),
+};`);
   const run = (status,...args) => {
-    const child = spawnSync(process.execPath, [cli,"verify","--json",...args], { cwd: root, encoding: "utf8", timeout: 30_000 });
-    assert.ifError(child.error); assert.equal(child.status, status, child.stdout + child.stderr);
+    const child = spawnSync(process.execPath,[cli,"verify","--json",...args],{cwd:root,encoding:"utf8",timeout:30_000});
+    assert.ifError(child.error); assert.equal(child.status,status,child.stdout+child.stderr);
     const report = JSON.parse(child.stdout);
-    assert.ok(Array.isArray(report.obligations), child.stdout + child.stderr);
-    return Object.fromEntries(report.obligations.map((obligation) => [obligation.key, obligation.checks[0].result]));
+    assert.ok(Array.isArray(report.obligations),child.stdout+child.stderr);
+    return Object.fromEntries(report.obligations.map((obligation)=>[obligation.key,obligation.checks[0].result]));
   };
   run(0,"--list");
   await assert.rejects(readFile(join(root,"test.calls")),{code:"ENOENT"});
   const good = run(0);
-  assert.deepEqual([good["StaticChecks.cli"].verdict, good["StaticChecks.cli"].basis, good["StaticChecks.cli"].detail.checked], ["passed", "empirical", 2]);
-  assert.deepEqual([good["StaticChecks.node"].verdict, good["StaticChecks.node"].basis], ["passed", "empirical"]);
+  for (const key of ["normal","node","cli","probe"]) assert.deepEqual([good[key].verdict,good[key].basis],["passed","empirical"]);
   assert.equal(await readFile(join(root,"test.calls"),"utf8"),"selected");
+  await put("increment.mjs","export const inc = (n) => n + 2n;");
+  const bad = run(1);
+  assert.equal(bad.normal.verdict,"refuted");
+  assert.equal(bad.node.verdict,"refuted");
+  await put("increment.mjs","export const inc = (n) => n + 1n;");
   for (const [body,verdict,reason] of [
-    ['test("selected", () => assert.equal(2, 3));',"refuted"],
     ['test.skip("selected", () => {});',"inconclusive",/skipped/u],
     ['', "inconclusive",/missing/u],
-    ['test("selected", () => { throw Error("not an assertion"); });',"execution-fault"],
+    ['test("selected", () => {}); test("selected", () => {});',"inconclusive",/exactly once/u],
+    ['test("selected", () => { process.exit(1); });',"execution-fault"],
   ]) {
     await nodeCase(body);
-    const result = run(1,"--obligation","StaticChecks.node")["StaticChecks.node"];
+    const result = run(1,"--obligation","node").node;
     assert.equal(result.verdict,verdict);
     if (reason) assert.match(result.reason,reason);
   }
-  await writeFile(join(root,"subject.mjs"),'process.stdout.write("missing");');
-  assert.equal(run(1,"--obligation","StaticChecks.cli")["StaticChecks.cli"].verdict,"refuted");
+  for (const mode of ["output","status","file","hang"]) {
+    await put("mode.txt",mode);
+    assert.equal(run(1,"--obligation","cli").cli.verdict,mode === "hang" ? "execution-fault" : "refuted");
+  }
 }
 
 export async function runEvidencePluginScenario(root, cli) {
