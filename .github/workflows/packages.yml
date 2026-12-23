@@ -11,7 +11,18 @@ on:
         description: Package release or published-package check on main
         required: true
         type: choice
-        options: [agents, language, verification, cli, registry-check]
+        options:
+          - agents
+          - language
+          - verification
+          - cli
+          - plugin-api
+          - plugin-typescript
+          - plugin-cli
+          - plugin-node
+          - plugin-oxlint
+          - plugin-pi-judge
+          - registry-check
 
 permissions: {}
 
@@ -25,7 +36,6 @@ jobs:
       contents: read
     outputs:
       workspace: ${{ steps.release.outputs.workspace }}
-      language-version: ${{ steps.release.outputs.language-version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -46,7 +56,7 @@ jobs:
             exit 1
           fi
           case "$WORKSPACE" in
-            agents|language|verification|cli) ;;
+            agents|language|verification|cli|plugin-api|plugin-typescript|plugin-cli|plugin-node|plugin-oxlint|plugin-pi-judge) ;;
             *) echo 'Unknown workspace.' >&2; exit 1 ;;
           esac
           version=$(node -p 'require(process.argv[1]).version' "./packages/$WORKSPACE/package.json")
@@ -56,14 +66,6 @@ jobs:
             exit 1
           fi
           printf 'workspace=%s\n' "$WORKSPACE" >> "$GITHUB_OUTPUT"
-          if [[ "$WORKSPACE" == verification ]]; then
-            language_version=$(node -p 'require("./packages/verification/package.json").dependencies["@archeonis/unvibe-language"]')
-            if [[ ! "$language_version" =~ $stable_version ]]; then
-              echo 'Verification must depend on an exact stable language version.' >&2
-              exit 1
-            fi
-            printf 'language-version=%s\n' "$language_version" >> "$GITHUB_OUTPUT"
-          fi
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Build and validate
@@ -123,29 +125,20 @@ jobs:
           name: unvibe-package
           path: ${{ runner.temp }}/unvibe-package
           digest-mismatch: error
-      - name: Verify published language dependency
-        if: needs.verify.outputs.workspace == 'verification'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LANGUAGE_VERSION: ${{ needs.verify.outputs.language-version }}
-        shell: bash
-        run: |
-          if [[ -z "$LANGUAGE_VERSION" ]] ||
-            ! published=$(npm view "@archeonis/unvibe-language@$LANGUAGE_VERSION" version --registry https://npm.pkg.github.com) ||
-            [[ "$published" != "$LANGUAGE_VERSION" ]]; then
-            echo "Publish @archeonis/unvibe-language@$LANGUAGE_VERSION before publishing verification." >&2
-            exit 1
-          fi
-      - name: Verify published CLI dependencies
-        if: needs.verify.outputs.workspace == 'cli'
+      - name: Verify published Unvibe dependencies
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           tarball=$(find "$RUNNER_TEMP/unvibe-package" -maxdepth 1 -name '*.tgz' -print -quit)
-          dependencies=$(tar -xOf "$tarball" package/package.json | node -e 'for (const [name, version] of Object.entries(JSON.parse(require("node:fs").readFileSync(0, "utf8")).dependencies)) console.log(name + " " + version)')
+          dependencies=$(tar -xOf "$tarball" package/package.json | node -e '
+            const metadata = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            for (const [name, version] of Object.entries(metadata.dependencies ?? {})) {
+              if (name.startsWith("@archeonis/")) console.log(name + " " + version);
+            }')
           while read -r name version; do
-            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+            [[ -z "$name" ]] && continue
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
             [[ $(npm view "$name@$version" version --registry https://npm.pkg.github.com) == "$version" ]]
           done <<< "$dependencies"
       - name: Publish verified tarball
