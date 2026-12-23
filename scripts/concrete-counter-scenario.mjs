@@ -34,7 +34,7 @@ export function createCounter() {
   appendFileSync("counter.calls","open\\n");
   return {
     add(amount) { appendFileSync("counter.calls","add\\n"); delta += amount; return base + delta; },
-    read() { return base + delta; },
+    read() { appendFileSync("counter.calls","read\\n"); return base + delta; },
     snapshot() { return {base,delta}; },
   };
 }`;
@@ -66,7 +66,7 @@ export function createCounter() {
   assert.equal(positive.assessment,"open");
   assert.deepEqual([positive.checks[0].result.verdict,positive.checks[0].result.basis],["inconclusive","empirical"]);
   const calls = readFileSync(join(root,"counter.calls"),"utf8");
-  assert.match(calls,/open\nadd/u);
+  assert.match(calls,/open\nadd\nread\n/u);
   const lock = join(root,"proof-obligations.lock");
   const initialEvidence = readFileSync(lock,"utf8");
   for (const change of [
@@ -104,12 +104,18 @@ export function createCounter() {
   write(manifestPath,JSON.stringify(manifest));
   write("src/counter.mjs",correct);
   if (verifyWithAuthority) {
+    const beforeCoverage = readFileSync(join(root,"counter.calls"),"utf8");
     const complete = verifyWithAuthority(correct);
     assert.equal(complete.key,"exhaustive");
     assert.equal(complete.result.verdict,"passed");
     assert.equal(complete.result.basis,"exhaustive");
     assert.equal(complete.result.detail.traces,8);
     assert.equal(complete.result.detail.prefixes,15);
+    const recorded = readFileSync(join(root,"counter.calls"),"utf8").slice(beforeCoverage.length)
+      .split("open\n").slice(1).map((trace)=>trace.trim().split("\n").join(","));
+    const alphabet = ["add","read"];
+    const expected = alphabet.flatMap((first)=>alphabet.flatMap((second)=>alphabet.map((third)=>[first,second,third].join(","))));
+    assert.deepEqual(recorded.sort(),expected.sort());
     const branching = specification.replace("point product next:AbstractState, output:Int end product =",
       "point Set(product next:AbstractState, output:Int end product) =")
       .replace("record next:record value:a.value+n end record,output:a.value+n end record end case",
