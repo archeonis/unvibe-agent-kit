@@ -353,11 +353,11 @@ export default { observe() { return ${JSON.stringify(result)}; } };`);
     return JSON.parse(child.stdout);
   };
   const result = () => run(1).obligations[0].checks[0].result;
-  await manifest(1);
+  await manifest(2);
   await body({ status: "complete", rows: [] });
   assert.match(run(1, "--list").reason, /Incompatible observation API/u);
   await assert.rejects(stat(marker), { code: "ENOENT" });
-  await manifest(2);
+  await manifest(3);
   assert.equal(run(0, "--list").obligations[0].checks[0].freshness, "not-run");
   await assert.rejects(stat(marker), { code: "ENOENT" });
   assert.equal(run(0).obligations[0].checks[0].result.detail.observed, 0);
@@ -366,11 +366,11 @@ export default { observe() { return ${JSON.stringify(result)}; } };`);
   assert.equal(run(0, "--list").obligations[0].checks[0].freshness, "stale");
   assert.equal(await readFile(marker, "utf8"), "x");
   assert.equal(result().verdict, "inconclusive");
-  await body({ status: "complete", rows: [{ point: JSON.stringify(["unvibe-point-v1", ["string", "wrong"]]) }] });
+  await body({ status: "complete", rows: [{ value: JSON.stringify(["unvibe-point-v1", ["string", "wrong"]]) }] });
   assert.equal(result().verdict, "execution-fault");
-  await body({ status: "complete", rows: [{ point: JSON.stringify(["unvibe-point-v1", ["int", "2"]]) }] });
+  await body({ status: "complete", rows: [{ value: JSON.stringify(["unvibe-point-v1", ["int", "2"]]) }] });
   assert.equal(result().verdict, "refuted");
-  await body({ status: "complete", rows: [{ point: JSON.stringify(["unvibe-point-v1", ["int", "2"]]),
+  await body({ status: "complete", rows: [{ value: JSON.stringify(["unvibe-point-v1", ["int", "2"]]),
     location: { file: "unselected.ts", line: 1, column: 1 } }] });
   assert.equal(result().verdict, "execution-fault");
 });

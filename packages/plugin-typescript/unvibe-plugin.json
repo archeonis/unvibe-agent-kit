@@ -1,5 +1,5 @@
 {
-  "apiVersion": 2,
+  "apiVersion": 3,
   "entry": "observe.mjs",
   "inputs": ["**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs,json}"],
   "tools": ["typescript"],

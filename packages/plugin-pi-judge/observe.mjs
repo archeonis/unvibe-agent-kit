@@ -11,8 +11,8 @@ export function createObservationPlugin(settings) {
   const provider = piJudge(settings);
   return {
     async observe({ root, files, argument, sourceDigests }, host) {
-      const { decodePoint, encodePoint, listPoint, readList, readRecord, recordPoint } = host;
-      const input = argument && readRecord(decodePoint(argument));
+      const { decodeValue, encodeValue, listValue, readList, readRecord, recordValue } = host;
+      const input = argument && readRecord(decodeValue(argument));
       if (!input) return unavailable("Pi observation requires a Judge.Rubric");
       const { claim, criteria } = input;
       const items = criteria === undefined ? undefined : readList(criteria);
@@ -53,11 +53,11 @@ export function createObservationPlugin(settings) {
       try { assessment = assessJudgeResponse(response, request); }
       catch { return { status: "invalid", reason: "Pi returned malformed findings or unsupported citations" }; }
       if (!assessment) return unavailable("Pi reported insufficient evidence");
-      const criteriaPoints = assessment.map(({ references, ...entry }) => recordPoint({
-        ...entry, references: listPoint(references.map((reference) => recordPoint(reference))),
+      const criteriaValues = assessment.map(({ references, ...entry }) => recordValue({
+        ...entry, references: listValue(references.map((reference) => recordValue(reference))),
       }));
-      return { status: "complete", rows: [{ point: encodePoint(recordPoint({
-        criteria: listPoint(criteriaPoints),
+      return { status: "complete", rows: [{ value: encodeValue(recordValue({
+        criteria: listValue(criteriaValues),
       })) }] };
     },
   };

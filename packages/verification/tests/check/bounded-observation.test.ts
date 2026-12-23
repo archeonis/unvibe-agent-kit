@@ -22,15 +22,15 @@ test("an observation's aggregate material limit is enforced before reading eithe
     ],
   };
   const writeManifest = (apiVersion: number) => writeFile(join(pkg,"unvibe-plugin.json"), JSON.stringify({ ...manifest, apiVersion }));
-  await writeManifest(1);
+  await writeManifest(2);
   await writeFile(join(root,"spec/facts.uv"),"module Facts provides Row end provides type Row = Int end type end module");
   await writeFile(join(pkg,"observer.mjs"), `export default { open(_request, host) { return { close() {}, observe({capability,sourceDigests}) {
     if (capability === "fixture.sibling") {
-      const row = host.recordPoint({items: host.listPoint([1n])});
-      const fields = host.readRecord(host.decodePoint(host.encodePoint(row)));
+      const row = host.recordValue({items: host.listValue([1n])});
+      const fields = host.readRecord(host.decodeValue(host.encodeValue(row)));
       const [value] = host.readList(fields.items);
-      if (Object.keys(row).length || row.fields !== undefined) throw new Error("Point handle exposed core representation");
-      return {status:"complete",rows:[{point:host.encodePoint(value)}]};
+      if (Object.keys(row).length || row.fields !== undefined) throw new Error("Value handle exposed core representation");
+      return {status:"complete",rows:[{value:host.encodeValue(value)}]};
     }
     if (Object.values(sourceDigests).length !== 2 || Object.values(sourceDigests).some((value) => !value.startsWith("oversized:"))) {
       throw new Error("Missing budget observation");
@@ -47,7 +47,7 @@ module ${id} requires Facts.* end requires
   refinement Check abstract predicate ${id}.Accept end abstract concrete "./${id}.concrete.json" end refinement
 end module`);
   }
-  await assert.rejects(() => buildVerificationPlan({projectRoot:root}), /Incompatible observation API.*expected 2/);
+  await assert.rejects(() => buildVerificationPlan({projectRoot:root}), /Incompatible observation API.*expected 3/);
   await writeManifest(observationApiVersion);
   const material = [join(root,"a.large"),join(root,"b.large")];
   for (const path of material) await writeFile(path,"x".repeat(20));

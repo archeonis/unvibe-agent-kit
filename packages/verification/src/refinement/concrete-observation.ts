@@ -125,7 +125,7 @@ export async function planConcreteObservation(root: string, refinement: Extract<
         const batch = await pending;
         if (batch.status === "input-drift") reportInputDrift?.();
         if (batch.status !== "complete") return {verdict:batch.status === "incomplete" ? "inconclusive" : "invalid",basis:"none",reason:batch.reason};
-        const rows = batch.rows.map(({point,location})=>{
+        const rows = batch.rows.map(({value:point,location})=>{
           if (location && !files.has(location.file)) throw new TypeError(`Observation location is outside the selected source set: ${location.file}`);
           const value = decodePoint(point,{models:[model]});
           const membership = observationType.member([],value);
