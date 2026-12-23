@@ -173,7 +173,9 @@ end module`;
   assert.match(result.path[1],/"Service" -> record .*"machine": 0 end record/u);
   put("replay.json",result.evidence);
   put("transfer.model.json",{...manifest,replay:"./replay.json"});
-  assert.deepEqual(run("CheckedHandshake.Transfer","refuted").result.detail.path,result.path);
+  const replay = run("CheckedHandshake.Transfer","refuted").result.detail;
+  assert.equal(replay.mode,"replay");
+  assert.deepEqual(replay.path,result.path);
 }
 
 export function runFiniteSimulation(root,verify,{extended = false} = {}) {
@@ -218,7 +220,9 @@ end module`;
   assert.equal(run(key,"passed").result.detail.evidence.proof.pairs,generated.detail.evidence.proof.pairs);
   put("saved.json",generated.detail.evidence);
   config({replay:"./saved.json"});
-  assert.equal(run(key,"passed").result.detail.mode,"replay");
+  const replay = run(key,"passed").result.detail;
+  assert.equal(replay.mode,"replay");
+  assert.deepEqual(replay.evidence,generated.detail.evidence);
   config({witness:"RefinementExample.NoTarget"});
   assert.match(run(key,"invalid").result.reason,/lacks a weak match/u);
   if (!extended) return;
