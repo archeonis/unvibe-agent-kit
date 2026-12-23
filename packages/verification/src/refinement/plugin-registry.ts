@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { readFile, readdir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { modelCheckClaims, pluginApiVersion, type ModelCheckCapability, type ModelCheckClaim,
+import { fastCheckSamplingProtocol, modelCheckClaims, pluginApiVersion, type ModelCheckCapability, type ModelCheckClaim,
   type ObservationCapability, type PluginManifest, type SamplingCapability, type SamplingFamily, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
 import { parseStrictJson } from "../core/strict-json.ts";
 import { isUnavailablePath } from "./file-availability.ts";
@@ -150,7 +150,7 @@ async function readPluginPackage(projectRoot: string, name: string, setupPath?: 
       capabilities.set(id, { ...registered, kind, id, claims, scopes });
     } else if (kind === "sampling") {
       const { protocol, families } = item;
-      if (protocol !== "fast-check" || !Array.isArray(families) || !families.length ||
+      if (protocol !== fastCheckSamplingProtocol || !Array.isArray(families) || !families.length ||
           new Set(families).size !== families.length || !families.every((family) => family === "pbt" || family === "mbt")) {
         throw new TypeError(`Invalid sampling capability ${id} in ${name}`);
       }

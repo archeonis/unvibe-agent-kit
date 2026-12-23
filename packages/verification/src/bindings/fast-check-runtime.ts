@@ -1,4 +1,4 @@
-import { samplingFunctions, type SamplingFamily } from "@archeonis/unvibe-plugin-api";
+import { fastCheckSamplingProtocol, samplingFunctions, type SamplingFamily } from "@archeonis/unvibe-plugin-api";
 import { pluginRegistry } from "../refinement/plugin-registry.ts";
 import type { Verifier, VerifierRequest } from "../refinement/verifier-kernel.ts";
 import { OracleError } from "../specification/point-oracle.ts";
@@ -31,7 +31,7 @@ export async function samplingRuntime(root: string, family: SamplingFamily, conf
   if (!capability) throw new OracleError("No compatible sampling plugin is installed. Install @archeonis/unvibe-plugin-fast-check.");
   const plugin = await capability.load();
   const response = await plugin.run({ kind: "sampling", capability: capability.id, family });
-  if (response?.kind !== "sampling" || response.protocol !== "fast-check" || !response.runtime?.__version ||
+  if (response?.kind !== "sampling" || response.protocol !== fastCheckSamplingProtocol || !response.runtime?.__version ||
       !samplingFunctions.every((method) => typeof response.runtime[method] === "function")) {
     throw new TypeError("Invalid fast-check runtime from the selected sampling capability");
   }

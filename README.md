@@ -33,8 +33,8 @@ explicit; retain manual checks where appropriate.
 
 The workspace publishes eight packages. Language parses, links, and evaluates
 `.uv` and bundles 16 standard library modules. Verification derives and runs
-checks, and CLI exposes `unvibe`. The plugin API defines the observation
-interface used by the TypeScript and Pi judge plugins as well as fast-check sampling. Agents distributes the
+checks, and CLI exposes `unvibe`. The plugin API defines the shared contract
+for observations, model checking, and fast-check sampling. Agents distributes the
 skills and roles. [Language](packages/language/README.md) · [Verification](packages/verification/README.md) · [CLI](packages/cli/README.md) · [Package list](PUBLISHING.md)
 
 ```text
