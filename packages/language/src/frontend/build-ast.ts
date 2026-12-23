@@ -1,5 +1,5 @@
-import type { AstModule, BinaryOperator, CallArgument, Expression, Identifier, IterationBinding, MapEntry, ModuleClause, Pattern, SourceAst } from "../core/ast.ts";
-import { rules, tokens, tokenValue, type Document, type RuleNode, type TokenNode } from "../core/model.ts";
+import type { AstModule, AstRefinement, BinaryOperator, CallArgument, Expression, Identifier, IterationBinding, MapEntry, ModuleClause, Pattern, SourceAst } from "../core/ast.ts";
+import { declarationId, rules, SpecificationSyntaxError, tokens, tokenValue, type Document, type RuleNode, type TokenNode } from "../core/model.ts";
 
 const children = (node: RuleNode) => node.children.filter((child) => child.kind === "rule");
 const child = (node: RuleNode, rule: string) => rules(node, rule)[0];
@@ -96,6 +96,32 @@ function expression(start: RuleNode): Expression {
   throw new Error(`Missing AST projection for grammar rule ${node.rule}`);
 }
 
+function refinement(moduleName: string, node: RuleNode): AstRefinement {
+  const [abstract, concrete, gluing] = children(node);
+  function expect(token: TokenNode, text: string) {
+    if (token.text !== text) throw new SpecificationSyntaxError(`Expected «${text}» in refinement declaration`,token.span);
+  }
+  const [opening, selected, , closing] = tokens(node);
+  expect(opening,"refinement");
+  expect(closing,"refinement");
+  const [abstractKeyword, initialKeyword, stepKeyword, , endAbstract] = tokens(abstract);
+  expect(abstractKeyword,"abstract");
+  expect(initialKeyword,"initial");
+  expect(stepKeyword,"step");
+  expect(endAbstract,"abstract");
+  const [concreteKeyword, path] = tokens(concrete);
+  expect(concreteKeyword,"concrete");
+  expect(tokens(gluing)[0],"gluing");
+  function reference(target: RuleNode) {
+    const [module, member] = identifiers(target);
+    return { kind:"refinement-reference" as const, span:target.span, segments:[module.name,member.name] as const };
+  }
+  const [initial,step] = rules(abstract,"qualifiedSymbol");
+  return { kind:"refinement",id:declarationId([moduleName,selected.text]),name:id(selected),span:node.span,
+    initial:reference(initial),step:reference(step),concrete:{kind:"concrete-manifest",path:tokenValue(path),span:path.span},
+    gluing:reference(child(gluing,"qualifiedSymbol")) };
+}
+
 export function buildAst(document: Pick<Document, "syntax" | "declarations" | "imports">): SourceAst {
   const owners = new Map<string, Extract<Document["declarations"][number], { kind: "type" }>[] >();
   for (const declaration of document.declarations) {
@@ -115,7 +141,9 @@ export function buildAst(document: Pick<Document, "syntax" | "declarations" | "i
       }) }];
       return [];
     });
-    return [{ kind: "module", id: module.id, name: id(tokens(module.syntax)[1]), span: module.syntax.span, description: module.description, clauses,
+    const refinements = rules(module.syntax,"moduleMember").flatMap((wrapper) =>
+      rules(wrapper,"refinementDecl").map((node)=>refinement(module.name,node)));
+    return [{ kind: "module", ...(refinements.length ? { refinements } : {}), id: module.id, name: id(tokens(module.syntax)[1]), span: module.syntax.span, description: module.description, clauses,
       declarations: (owners.get(module.id) ?? []).map((declaration) => {
         const { syntax } = declaration;
         const parameters = child(syntax, "parameters");

@@ -109,6 +109,7 @@ export type FormedDeclaration = Readonly<{
   parameters: readonly (Readonly<{ name: string }> & PointShape)[];
   /** The result domain's shape, if this declaration has a point contract. */
   resultSort?: Bound;
+  resultShape?: PointShape;
   annotationKind?: "point" | "inclusion";
   truthDomain: boolean;
   verifyAnnotation(args: readonly Point[]): Judgment<{ kind: "contract"; satisfied: boolean; observation?: Point; witness?: Point }>;
@@ -2278,7 +2279,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       kind: "formed" as const,
       truthDomain: body.bound === "Unit" || body.bound === "Never",
       parameters: formals.map(({ name, domain }) => ({ name, ...publicShape(domain) })),
-      ...(result && annotationKind ? { annotationKind, ...(annotationKind === "point" ? { resultSort: result.bound } : {}) } : {}),
+      ...(result && annotationKind ? { annotationKind, ...(annotationKind === "point" ? { resultSort: result.bound, resultShape: publicShape(result) } : {}) } : {}),
       verifyAnnotation: (args) => attempt(() => observeAnnotation(args), "contract"),
       descriptorIsPoint: body.point,
       descriptorSorts: possibleSorts(body),
