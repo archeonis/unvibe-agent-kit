@@ -9,7 +9,7 @@ import { caseLimit, prepareDomain, type SamplingDomain } from "./specification/c
 import { targetPaths, type ModelEdge } from "./model/coverage.ts";
 import { withSelectedExecutable, type Executable } from "./bindings/selected-executable.ts";
 import type { EvidenceValue, Verifier, VerifierRequest, VerifierResult } from "./refinement/verifier-kernel.ts";
-import { observerIdentity, pipelineVersion, validateObserver, type PointObserver } from "./observation.ts";
+import { observerIdentity, pipelineVersion, readPointObservation, validateObserver, type PointObserver } from "./observation.ts";
 
 export type ModelCommand = Readonly<{ label: Point; input: Point }>;
 export type ModelObservation = Readonly<{ output: Point; state?: Point }>;
@@ -375,7 +375,7 @@ export function traceObserver(observer: PointObserver): ModelObserver {
   return Object.freeze({ id: observer.id, version: observer.version, target: observer.target, inputs: observer.inputs, settings: observer.settings,
     adapter: (request: VerifierRequest) => ({
       reset: () => undefined,
-      execute: async (_real: unknown, { label, input }: ModelCommand) => ({ output: await observer.observe(request, [label, input]) }),
+      execute: async (_real: unknown, { label, input }: ModelCommand) => ({ output: await readPointObservation(observer, request, [label, input]) }),
     }),
     // The identity of the derived observer is the identity of the observer it wraps.
     source: observer });

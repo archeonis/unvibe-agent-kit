@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { observePoint } from "@archeonis/unvibe-plugin-api";
 import { encodePoint, identifyScope, isPoint, languageRevision, pointKey, pointsEqual, RecordPoint, recordPoint, semanticEvaluatorRevision, setPoint, verifySelection,
   type EvaluationScope, type ModelLoadRequest, type Point, type VerificationReport } from "@archeonis/unvibe-language";
 import { createNodeAcquisition, PinnedArtifactDrift, validateAcquisitionResult, type NodeObservation, type NodeBuild, type NodeObservationAdapter } from "./node-acquisition.ts";
@@ -246,7 +247,7 @@ export function createUnvibe(config: VerificationConfiguration = {}) {
         if (inputs.some((input) => !authorized.has(inputKey(input)))) return failure("invalid", "Selected input is outside the independently authorized domain");
       }
       const acquisition = { artifact: concrete.artifact, adapter: concrete.adapter, inputs, timeoutMs };
-      const acquired = await node.acquire(acquisition);
+      const acquired = await observePoint({ observe: node.acquire.bind(node) }, acquisition);
       validateAcquisitionResult(acquisition, acquired);
       observations = acquired.observations;
       const outcomes = new Map<string, Extract<NodeObservation, { receipt: string }>[]>(), reports: VerificationReport[] = [];

@@ -5,6 +5,7 @@
   "tools": ["typescript"],
   "observations": [
     { "id": "typescript.ast", "type": "Ast.Node" },
+    { "id": "typescript.keywords", "type": "Ast.Keyword" },
     { "id": "typescript.controlBodies", "type": "Ast.ControlBody" },
     { "id": "typescript.dependencies", "type": "Dependency.Edge" },
     { "id": "typescript.functions", "type": "Metrics.Function" },

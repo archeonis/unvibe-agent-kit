@@ -1,0 +1,8 @@
+module Judge
+  provides Rubric Assessment end provides
+  type Criterion = product id: String, requirement: String end product end type
+  type Rubric = product claim: String, criteria: List(Criterion) end product end type
+  type Citation = product material: String, quote: String end product end type
+  type Finding = product id: String, verdict: String, reason: String, references: List(Citation) end product end type
+  type Assessment = product status: String, criteria: List(Finding) end product end type
+end module

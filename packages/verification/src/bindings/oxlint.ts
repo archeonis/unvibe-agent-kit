@@ -76,10 +76,12 @@ function diagnosticCode(rule: string): string {
 }
 
 type LintDiagnostic = OxlintFixtureDiagnostic & Readonly<{message:string}>;
-type Verification = Readonly<{ status: "passed" | "violation"; evidence: Readonly<Record<string, unknown> & {diagnostics:readonly LintDiagnostic[]}> }>;
+type LintEvidence = Readonly<Record<string, unknown> & { diagnostics: readonly LintDiagnostic[] }>;
+type LintContext = Readonly<{ projectRoot: string; isolated?: boolean }>;
+type Verification = Readonly<{ status: "passed" | "violation"; evidence: LintEvidence }>;
 
-/** Use a caller-selected executable already installed by the target project. Anything unconfirmed throws. */
-export function oxlintVerifier(executable: string, beforeInvoke?:()=>Promise<void>, toolTimeoutMs = 30_000): (options: unknown, context: Readonly<{ projectRoot: string; isolated?:boolean }>) => Promise<Verification> {
+/** Collect diagnostics from the caller-selected Oxlint executable. Anything unconfirmed throws. */
+export function oxlintObservation(executable: string, beforeInvoke?: () => Promise<void>, toolTimeoutMs = 30_000): (options: unknown, context: LintContext) => Promise<LintEvidence> {
   if (typeof executable !== "string" || !isAbsolute(executable)) throw new TypeError("Supply the absolute path to the project's Oxlint executable");
   return async (options, { projectRoot, isolated }) => {
     requireEvidence(record(options) && Object.keys(options).every((key) => ["config", "rule", "rules", "files", "project", "ruleOptions"].includes(key)) &&
@@ -175,10 +177,20 @@ export function oxlintVerifier(executable: string, beforeInvoke?:()=>Promise<voi
       return { file, rule: byCode.get(diagnostic.code)!, message: diagnostic.message, labels: diagnostic.labels };
     });
     requireEvidence(run.status === (diagnostics.length ? 1 : 0), "Oxlint exit status disagreed with its diagnostics");
-    return { status: diagnostics.length ? "violation" : "passed", evidence: {
+    return {
       version: supportedVersion, config, configSha256: createHash("sha256").update(configBytes).digest("hex"), project,
       ...(typeof options.rule === "string" ? { rule: options.rule } : { rules: keys }), files, diagnostics,
-    } };
+    };
+  };
+}
+
+/** Preserve the standalone rule-verifier result over the same diagnostic observation. */
+export function oxlintVerifier(executable: string, beforeInvoke?: () => Promise<void>, toolTimeoutMs = 30_000):
+    (options: unknown, context: LintContext) => Promise<Verification> {
+  const observe = oxlintObservation(executable, beforeInvoke, toolTimeoutMs);
+  return async (options, context) => {
+    const evidence = await observe(options, context);
+    return { status: evidence.diagnostics.length ? "violation" : "passed", evidence };
   };
 }
 

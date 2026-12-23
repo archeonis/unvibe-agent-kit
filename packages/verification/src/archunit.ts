@@ -1,3 +1,4 @@
+import { observePoint } from "@archeonis/unvibe-plugin-api";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -99,14 +100,15 @@ function snapshot(result:Observation|string) {
 
 /** Use ArchUnitTS as the dependency observer for a supported .uv claim. */
 export function archunit():Verifier {
+  const observer = { observe };
   return {
     descriptor:{...identity,inputs:[],capabilities:[{target:"source",bases:["static"]}]},
     async snapshotInputs(request) {
-      const result=await observe(request);
+      const result=await observePoint(observer, request);
       return snapshot(result);
     },
     async verify(request):Promise<VerifierResult> {
-      const observed=await observe(request);
+      const observed=await observePoint(observer, request);
       request.confirmInputs?.(snapshot(observed));
       if (typeof observed === "string") return {verdict:"inconclusive",basis:"none",reason:observed};
       const {files,edges,forbidden,sources}=observed;

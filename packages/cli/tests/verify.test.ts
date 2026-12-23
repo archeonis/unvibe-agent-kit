@@ -1,3 +1,4 @@
+import { runEvidencePluginScenario, runExecutionPluginScenario } from "../../../scripts/runtime-plugin-scenarios.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -357,4 +358,33 @@ export default { observe() { return ${JSON.stringify(result)}; } };`);
   assert.equal(result().verdict, "execution-fault");
   await body({ status: "complete", rows: [{ point: JSON.stringify(["unvibe-point-v1", ["int", "2"]]) }] });
   assert.equal(result().verdict, "refuted");
+  await body({ status: "complete", rows: [{ point: JSON.stringify(["unvibe-point-v1", ["int", "2"]]),
+    location: { file: "unselected.ts", line: 1, column: 1 } }] });
+  assert.equal(result().verdict, "execution-fault");
+});
+
+
+async function installWorkspacePlugins(root: string, plugins: readonly string[]) {
+  const { symlink } = await import("node:fs/promises");
+  const scope = join(root, "node_modules/@archeonis");
+  await mkdir(scope, { recursive: true });
+  for (const plugin of plugins) {
+    await symlink(fileURLToPath(new URL(`../../plugin-${plugin}`, import.meta.url)), join(scope, `unvibe-plugin-${plugin}`), "dir");
+  }
+}
+
+test("installed CLI and Node plugins provide execution observations to .uv rules", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "uv-cli-runtime-plugins-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await installWorkspacePlugins(root, ["cli", "node"]);
+  await runExecutionPluginScenario(root, cli);
+});
+
+test("installed Oxlint and Pi plugins expose typed diagnostics and cited qualitative evidence", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "uv-cli-evidence-plugins-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await installWorkspacePlugins(root, ["oxlint", "pi-judge"]);
+  const { symlink } = await import("node:fs/promises");
+  await symlink(fileURLToPath(new URL("../../../node_modules/oxlint", import.meta.url)), join(root, "node_modules/oxlint"), "dir");
+  await runEvidencePluginScenario(root, cli);
 });

@@ -13,5 +13,20 @@ The baseline is `77d0a89`. The plugin receives an observation request and return
 | `judge`, `pi-judge` | Qualitative evidence and Pi provider plugin | `judge-verifier.test.ts` |
 | `pinnedArtifact` and trusted Node acquisition | Node runtime observations with existing receipt and coverage semantics | `refinement-verification.test.ts`, `node-acquisition.test.ts` |
 | Manual `check`, `challenge`, `semanticVerifier`, planning and lock APIs | Existing kernel utilities and pure specification evaluation | `challenge.test.ts`, `binding-plan.test.ts`, `verifier-state.test.ts`, CLI request tests |
- 
+
 The CLI and packed-consumer gates also exercise public package entry points. Migration is complete when the old and new paths agree on applicable positive, negative, and unavailable controls, and a new static rule runs after editing only the consumer's `.uv` source.
+
+## Task graph and acceptance
+
+| Task | Depends on | Acceptance check |
+| --- | --- | --- |
+| T0 Inventory | | The table above maps the retained interfaces to an observation provider or kernel utility and names a regression test for each family. |
+| T1 Package and load the observation API | T0 | A separate npm package defines manifests, sessions and row transport. The CLI rejects incompatible API versions, wrong payload types and locations outside the selection. Listing works with a plugin entry that would throw on import. |
+| T2 Form the Unvibe library and rule evaluator | T1 | The strict formation audit includes the observation modules. The kernel checks argument and row membership, evaluates row and set predicates and records incomplete evidence separately from refutations. |
+| T3 Implement TypeScript observations | T1, T2 | The TypeScript scenario checks an alias through a re-export, type-only imports, an unresolved import, syntax kinds and tokens, a numerical cohesion threshold and the difference between array and custom `push`. |
+| T4 Route execution observations | T1, T2 | The same CLI-session, Node and existing example, property and model regressions run. The plugin scenario verifies one scratch session across commands and flips an actual named Node assertion. The pinned-artifact suite checks receipt and drift handling. |
+| T5 Route static and qualitative observations | T1, T2, T3 | Real Oxlint diagnostics change a `.uv` finding. The Pi fixture checks missing authorization, validates a cited result with a local SDK stub and makes a recorded check stale by changing only a setup helper. Existing Oxlint, Architecture and Judge regressions still run through their public entries. |
+| T6 Add a rule in Unvibe | T3 | After the baseline run, the scenario adds a new declaration and rule in the same `.uv` file. No plugin, source or TypeScript configuration changes. The new rule accepts a multi-line statement with ASI and refutes two statements on one physical line or on ASI-separated lines. Listing reports stale evidence without modifying the lock. |
+| T7 Verify distribution and regressions | T4, T5, T6 | Run the strict formation and no-skip workspace gates. Install only local npm archives in a clean consumer, check optional tools and concrete plugins stay absent from its core install, then install the plugins and rerun the scenarios alongside the PBT and MBT clean-consumer checks. |
+
+The compatibility bindings remain public. They preserve the original entry points and evidence shapes. PBT and MBT keep result evaluation, coverage and replay in the kernel. Trusted pinned-artifact acquisition keeps worker and receipt validation in its in-process provider. The new TypeScript dependency observer handles static ECMAScript imports and re-exports. The standalone ArchUnitTS adapter retains its independent graph check. The logical-statement capability covers `if` branches and iteration bodies and uses the compiler's direct statement count. The cohesion predicate can choose any threshold over pairs of direct statements that read a shared variable or parameter.

@@ -1,8 +1,8 @@
 import { readFile, stat } from "node:fs/promises";
 import { dirname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CollectionPoint, compileDeclaration, decodePoint, loadModel, RecordPoint, selectDeclaration, setPoint } from "@archeonis/unvibe-language";
-import { validateObservationBatch } from "@archeonis/unvibe-plugin-api";
+import { CollectionPoint, compileDeclaration, decodePoint, encodePoint, loadModel, RecordPoint, selectDeclaration, setPoint } from "@archeonis/unvibe-language";
+import { collectObservation, type ObservationBatch } from "@archeonis/unvibe-plugin-api";
 import { OracleError, pointOracleFromSpecification } from "../specification/point-oracle.ts";
 import { expandSubjectFiles, type PlannedObligation } from "./binding-plan.ts";
 import { confinedPath, digest, qualifiedName, readPluginRegistry, relativePath } from "./plugin-registry.ts";
@@ -63,15 +63,31 @@ export async function buildStaticObligations(root: string, explicit?: string): P
   for (const path of ["tsconfig.json", "package.json", "package-lock.json"]) if (await exists(root, path)) tracked.push(path);
   const ids = new Set<string>();
   const run = Object.freeze({});
-  const observed = new Map<string, Promise<ReturnType<typeof validateObservationBatch>>>();
+  const observed = new Map<string, Promise<ObservationBatch>>();
   return rules.items.map((rule) => {
     if (!(rule instanceof RecordPoint)) throw new TypeError("Expected a static rule record");
-    const { id, observation, predicate, mode } = rule.fields;
+    const { id, observation, predicate, mode, argument } = rule.fields;
     if (typeof id !== "string" || !id || ids.has(id) || typeof observation !== "string" || typeof predicate !== "string" ||
         !qualifiedName.test(predicate) || mode !== "each" && mode !== "dataset") throw new TypeError("Invalid or duplicate static rule");
     ids.add(id);
     const capability = registry.capabilities.get(observation);
     if (!capability) throw new Error(`Unknown observation ${observation} for ${id}`);
+    if (argument !== undefined && (typeof argument !== "string" || !qualifiedName.test(argument)) ||
+        (argument === undefined) !== (capability.argumentType === undefined)) {
+      throw new TypeError(`Rule ${id} must match the observation's declared argument type`);
+    }
+    let input: string | undefined;
+    if (typeof argument === "string" && capability.argumentType) {
+      const value = pointOracleFromSpecification(specification, { entry, declaration: argument }).expected([]);
+      const type = compileDeclaration(specification, selectDeclaration(specification, capability.argumentType, entry).target.id);
+      if (type.kind !== "formed" || type.parameters.length) throw new TypeError(`Invalid observation argument type ${capability.argumentType}`);
+      const membership = type.member([], value);
+      if (membership.kind !== "membership" || !membership.member) {
+        throw new TypeError(`Rule ${id} argument does not belong to ${capability.argumentType}`);
+      }
+      input = encodePoint(value);
+    }
+    const cacheKey = JSON.stringify([observation, input]);
     const declarationId = selectDeclaration(specification, predicate, entry).target.id;
     const ruleType = compileDeclaration(specification, declarationId);
     if (ruleType.kind !== "formed" || ruleType.parameters.length !== 1 ||
@@ -84,21 +100,17 @@ export async function buildStaticObligations(root: string, explicit?: string): P
     const key = `static:${id}`;
     const obligationId = JSON.stringify([entry, key, declarationId]);
     const verifier: Verifier = {
-      descriptor: { id: "unvibe-static-observation", version: "1", capabilities: [{ target: "source", bases: ["static"] }],
-        inputs: [...tracked, ...capability.inputs], settings: { identity: capability.identity, config: registry.configDigest, rule: key, observation, mode } },
+      descriptor: { id: "unvibe-static-observation", version: "1", capabilities: [{ target: "source", bases: [capability.basis] }],
+        inputs: [...new Set([...tracked, ...capability.inputs])], settings: { identity: capability.identity, config: registry.configDigest, rule: key, observation, mode, argument: input ?? null } },
       async verify() {
         if (!selection.files.length) return { verdict: "inconclusive", basis: "none", reason: "The static source selection is empty" };
         try {
-          let pending = observed.get(observation);
+          let pending = observed.get(cacheKey);
           if (!pending) {
-            pending = capability.load().then(async (plugin) => {
-              const request = { capability: observation, root, files: selection.files, run };
-              if (plugin.observe) return validateObservationBatch(await plugin.observe(request));
-              const session = await plugin.open!(request);
-              try { return validateObservationBatch(await session.observe(request)); }
-              finally { await session.close(); }
-            });
-            observed.set(observation, pending);
+            pending = capability.load().then((plugin) => collectObservation(plugin, {
+              capability: observation, root, files: selection.files, run, argument: input,
+            }));
+            observed.set(cacheKey, pending);
           }
           const batch = await pending;
           if (batch.status === "incomplete") return { verdict: "inconclusive", basis: "none", reason: batch.reason };
@@ -126,7 +138,7 @@ export async function buildStaticObligations(root: string, explicit?: string): P
             }
             if (accepted === false) findings.push({ rule: id, point: item.point, ...(item.location ? { location: item.location } : {}) });
           }
-          return { verdict: findings.length ? "refuted" : "passed", basis: "static",
+          return { verdict: findings.length ? "refuted" : "passed", basis: capability.basis,
             detail: { rule: id, observation, observed: rows.length, checked: cases.length, findings } };
         } catch (error) {
           if (error instanceof OracleError) return { verdict: "inconclusive", basis: "none", reason: error.message };

@@ -21,3 +21,14 @@ export function validateObservationBatch(value) {
   });
   return { status: "complete", rows };
 }
+
+export async function collectObservation(plugin, request) {
+  if (plugin.observe) return validateObservationBatch(await plugin.observe(request));
+  const session = await plugin.open(request);
+  try { return validateObservationBatch(await session.observe(request)); }
+  finally { await session.close(); }
+}
+
+export async function observePoint(source, request) {
+  return source.observe(request);
+}

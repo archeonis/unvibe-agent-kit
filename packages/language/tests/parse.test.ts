@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
+import pluginSources from "./fixtures/plugin-stdlib-inventory.json" with { type: "json" };
 import fc from "fast-check";
 import { parseSpecification, rules, SpecificationSyntaxError, type Position, type SyntaxNode, type TokenNode } from "@archeonis/unvibe-language";
 
@@ -167,7 +168,8 @@ test("parser accepts every bundled source in arbitrary order", async () => {
     }));
   }));
   const sources = contents.flat();
-  assert.equal(sources.length, 15);
+  assert.equal(sources.length, 15 + pluginSources.length);
+  for (const { path } of pluginSources) assert.ok(sources.some((source) => source.path === path), path);
   fc.assert(fc.property(fc.shuffledSubarray(sources, { minLength: sources.length, maxLength: sources.length }), (order) => {
     for (const { path, source } of order) {
       const doc = parseSpecification(source, path);

@@ -1,0 +1,5 @@
+module NodeTest
+  provides Selection Result end provides
+  type Selection = product file: String, names: List(String) end product end type
+  type Result = product outcome: Restricted(String, outcome => outcome in set["passed", "violation"]) end product end type
+end module

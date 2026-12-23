@@ -1,0 +1,19 @@
+{
+  "apiVersion": 1,
+  "entry": "observe.mjs",
+  "inputs": [
+    "**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs,json}"
+  ],
+  "tools": [],
+  "modules": {
+    "NodeTest": "node-test.uv"
+  },
+  "observations": [
+    {
+      "id": "node.tests",
+      "type": "NodeTest.Result",
+      "argumentType": "NodeTest.Selection",
+      "basis": "empirical"
+    }
+  ]
+}

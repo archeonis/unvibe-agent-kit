@@ -5,7 +5,7 @@ import { encodedArguments, evidencePoint, samplingGenerator, verifyCoverageMode,
 import { caseLimit, prepareDomain, type SamplingDomain } from "../specification/case-domain.ts";
 import { pointOracleFromSpecification, OracleError } from "../specification/point-oracle.ts";
 import type { EvidenceValue, Verifier, VerifierResult } from "../refinement/verifier-kernel.ts";
-import { observerIdentity, pipelineVersion, validateObserver, type PointObserver } from "../observation.ts";
+import { observerIdentity, pipelineVersion, readPointObservation, validateObserver, type PointObserver } from "../observation.ts";
 import { boundaryCandidates, collectionLimits, type CollectionMaxLength } from "./generation.ts";
 import { DeterministicPropertyCounterexample, PropertyCounterexample, runPointProperties, type PropertyProgress, type PropertyTestOptions } from "./property.ts";
 
@@ -55,7 +55,7 @@ export function properties({
             onProgress: !progress ? (current: PropertyProgress) => { progress = current; } : undefined,
           };
           return observer
-            ? runPointProperties(oracle, { ...options, observe: (args) => observer.observe(request, args) })
+            ? runPointProperties(oracle, { ...options, observe: (args) => readPointObservation(observer, request, args) })
             : withSelectedExecutable(request, async (implementation) => {
               if (!implementation) throw new OracleError("Selected export is not callable");
               await runPointProperties(oracle, { ...options, implementation });

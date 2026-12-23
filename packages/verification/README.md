@@ -240,3 +240,24 @@ module. Packages are trusted local code. The loader resolves a package's
 `./unvibe-plugin.json` export from the project and imports its declared ESM entry
 only when required by a selected check. Restart a long-running host after changing
 the files of an already loaded plugin package.
+
+Use `mode:"each"` for a predicate over individual rows, including a complete
+empty dataset. Use `mode:"dataset"` for a predicate over a set of rows, for
+example when the policy requires a minimum count. An incomplete observation
+leaves the check open in either mode.
+
+| Installed package | Observation | Argument |
+| --- | --- | --- |
+| `@archeonis/unvibe-plugin-typescript` | `typescript.ast`, `typescript.keywords`, `typescript.controlBodies`, `typescript.dependencies`, `typescript.functions`, `typescript.memberCalls` | |
+| `@archeonis/unvibe-plugin-cli` | `cli.steps` | `Cli.Invocation` |
+| `@archeonis/unvibe-plugin-node` | `node.tests` | `NodeTest.Selection` |
+| `@archeonis/unvibe-plugin-oxlint` | `oxlint.diagnostics` | `Lint.Configuration` |
+| `@archeonis/unvibe-plugin-pi-judge` | `pi.assessment` | `Judge.Rubric` |
+
+For observations with arguments, set the rule's optional `argument` field to
+the qualified name of a parameterless `.uv` point declaration. The kernel
+checks that the value belongs to the argument type before executing the plugin.
+The Oxlint package uses the consuming project's Oxlint 1.98.0. Pi requires a
+project installation of the pinned Pi SDK and a trusted setup module exporting the existing `piJudge` options, including
+an explicit authorization callback. The optional `setup` object in
+`unvibe.plugins.json` maps the package name to the project-relative module path.

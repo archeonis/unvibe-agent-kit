@@ -1,11 +1,12 @@
 module Ast
-  provides Node ControlBody isKind hasAncestorInFunction end provides
+  provides Node ControlBody Keyword isKind hasAncestorInFunction end provides
 
   type Node = product
     kind: String,
     ancestorsInFunction: Set(String)
   end product end type
 
+  type Keyword = product text: String end product end type
   type ControlBody = product
     kind: String,
     branch: String,
