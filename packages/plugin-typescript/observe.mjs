@@ -1,4 +1,5 @@
-import { existsSync, realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import { isAbsolute, matchesGlob, relative, resolve, sep } from "node:path";
 import { decodePoint, encodePoint, listPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
@@ -13,7 +14,7 @@ function projectPath(root, path) {
     ? undefined : name.split(sep).join("/");
 }
 
-function programFor({ root, files, run }) {
+function programFor({ root, files, run, sourceDigests }) {
   if (run && programs.has(run)) return programs.get(run);
   const require = createRequire(resolve(root, "unvibe.plugins.json"));
   let ts;
@@ -34,7 +35,27 @@ function programFor({ root, files, run }) {
     options = parsed.options;
   }
   const sources = files.map((file) => resolve(root, file));
-  const program = ts.createProgram(sources, options);
+  const host = ts.createCompilerHost(options);
+  let changed;
+  if (sourceDigests) {
+    const read = host.readFile.bind(host);
+    const requested = new Set(sources);
+    host.readFile = (name) => {
+      const absolute = resolve(root, name);
+      if (!requested.has(absolute)) return read(name);
+      const file = projectPath(root, absolute);
+      const bytes = readFileSync(absolute);
+      if (createHash("sha256").update(bytes).digest("hex") !== sourceDigests[file]) changed = file;
+      // Use the bytes just fingerprinted, with the BOM rules of the Node compiler host.
+      if (bytes[0] === 0xff && bytes[1] === 0xfe) return bytes.toString("utf16le", 2);
+      if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+        return Buffer.from(bytes.subarray(2, bytes.length & ~1)).swap16().toString("utf16le");
+      }
+      return bytes.toString("utf8", bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0);
+    };
+  }
+  const program = ts.createProgram(sources, options, host);
+  if (changed) return { status: "input-drift", reason: `TypeScript consumed a changed source file: ${changed}` };
   const selected = sources.map((file) => program.getSourceFile(file));
   if (selected.some((file) => !file)) return incomplete("The compiler omitted a selected source file");
   if (selected.some((file) => program.getSyntacticDiagnostics(file).length)) return incomplete("A selected source file has a syntax error");
@@ -126,7 +147,7 @@ const pathPattern = (value) => typeof value === "string" && !/[\\:\x00-\x1f]/u.t
 export default {
   observe(request) {
     const state = programFor(request);
-    if (state.status === "incomplete") return state;
+    if (state.status) return state;
     const { ts, program, selected, names } = state;
     const scope = request.capability === "typescript.projectDependencies" ? decodePoint(request.argument).fields : undefined;
     if (scope && (!pathPattern(scope.fromPattern) || !pathPattern(scope.targetPattern))) return incomplete("Invalid dependency scope patterns");

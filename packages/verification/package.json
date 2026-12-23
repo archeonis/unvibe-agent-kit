@@ -7,10 +7,7 @@
   "engines": { "node": ">=26.15.0" },
   "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/verification" },
   "exports": {
-    "./archunit": { "types": "./dist/archunit.d.ts", "import": "./dist/archunit.js" },
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./oxlint": { "types": "./dist/oxlint.d.ts", "import": "./dist/oxlint.js" },
-    "./oxlint-policy": { "types": "./dist/oxlint-policy.d.ts", "import": "./dist/oxlint-policy.js" },
     "./typescript": { "types": "./dist/typescript.d.ts", "import": "./dist/typescript.js" },
     "./model": { "types": "./dist/model.d.ts", "import": "./dist/model.js" },
     "./property": { "types": "./dist/property.d.ts", "import": "./dist/property.js" },
@@ -23,7 +20,7 @@
   "files": ["dist/", "examples/", "tests/examples.test.ts", "tests/challenge.test.ts"],
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
   "dependencies": { "@archeonis/unvibe-plugin-api": "0.1.0", "@archeonis/unvibe-language": "0.6.0", "oxc-parser": "0.127.0" },
-  "devDependencies": { "@types/node": "26.6.12", "archunit": "2.5.5", "fast-check": "4.11.0", "typescript": "7.0.2" },
+  "devDependencies": { "@types/node": "26.6.12", "fast-check": "4.11.0", "typescript": "7.0.2" },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node scripts/copy-grammar.mjs",
     "pretest": "npm run build",

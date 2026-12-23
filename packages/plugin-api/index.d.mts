@@ -11,12 +11,12 @@ export type SourceLocation = Readonly<{ file: string; line: number; column: numb
 export type ObservationRow = Readonly<{ point: string; location?: SourceLocation }>;
 export type ObservationBatch =
   | Readonly<{ status: "complete"; rows: readonly ObservationRow[] }>
-  | Readonly<{ status: "incomplete" | "invalid"; reason: string }>;
+  | Readonly<{ status: "incomplete" | "invalid" | "input-drift"; reason: string }>;
 export type ObservationRequest = Readonly<{
   capability: string;
   root: string;
   files: readonly string[];
-  /** Digests of prepared files for a byte-limited observation, or oversized markers if the selection exceeds its limit. */
+  /** Digests of prepared project files. A byte-limited selection can contain oversized markers. */
   sourceDigests?: Readonly<Record<string, string>>;
   /** Identity shared by requests in one verification run. */
   run?: object;

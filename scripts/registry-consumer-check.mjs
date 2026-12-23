@@ -37,9 +37,8 @@ assert.equal(registry["@archeonis/unvibe-cli"].version, cli);
 assert.equal(registry["@archeonis/unvibe-verification"].version, verification);
 assert.equal(registry["@archeonis/unvibe-agents"].version, agents);
 
-const compiler = ["node_modules/typescript", "node_modules/archunit/node_modules/typescript"].map((path) => join(consumer, path))
-  .find((path) => { try { return Number(JSON.parse(readFileSync(join(path, "package.json"), "utf8")).version.split(".")[0]) < 7; } catch { return false; } });
-assert.ok(compiler, "A compiler with a program API is installed with ArchUnitTS");
+const compiler = join(consumer,"node_modules/typescript");
+assert.equal(JSON.parse(readFileSync(join(compiler,"package.json"),"utf8")).version,"5.9.3");
 const unified = (...args) => spawnSync(process.execPath, ["./node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs", "verify", "--json", ...args], { cwd: consumer, encoding: "utf8" });
 const scenario = runSharedPaths({ consumer, unified, compiler });
 const record = { checkedAt: new Date().toISOString(), node: process.version, registry, neutralInstallArchonisPackages: neutralPackages, optionalToolsAbsentFromNeutralInstall: optional,
