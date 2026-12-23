@@ -1,6 +1,6 @@
 import { AssertionError } from "node:assert";
 import { createHash } from "node:crypto";
-import { fastCheck as fc } from "./bindings/fast-check-runtime.ts";
+import { samplingRuntime, samplingVerifier, type FastCheckRuntime } from "./bindings/fast-check-runtime.ts";
 import { encodePoint, describeValue, isPoint, pointKey, pointsEqual, unit, type Point } from "@archeonis/unvibe-language";
 import { createPointOracle, pointOracleFromSpecification, OracleError, type OracleOptions, type PointOracle } from "./specification/point-oracle.ts";
 
@@ -107,7 +107,7 @@ type ModelProgress = {
   sampledOmitted: number;
   random: { executed: number; skipped: number };
 };
-type Arbitrary<T> = ReturnType<typeof fc.constant<T>>;
+type Arbitrary<T> = import("fast-check").Arbitrary<T>;
 type ModelRunOptions<T> = Omit<ModelTestOptions<T>,keyof OracleOptions> & {
   varying?: boolean;
   includeFixed?: boolean;
@@ -120,10 +120,10 @@ type ModelRunOptions<T> = Omit<ModelTestOptions<T>,keyof OracleOptions> & {
 };
 
 export async function modelBasedTest<T>(options: ModelTestOptions<T>): Promise<void> {
-  await runModelTraces(await createPointOracle(options), options);
+  await runModelTraces(await createPointOracle(options), options, await samplingRuntime(options.projectRoot ?? process.cwd(), "mbt"));
 }
 
-async function runModelTraces<T>(oracle: PointOracle, options: ModelRunOptions<T>): Promise<void> {
+async function runModelTraces<T>(oracle: PointOracle, options: ModelRunOptions<T>, fc: FastCheckRuntime): Promise<void> {
   const { adapter, runs = 100, maxSteps = 30, maxEvents = 100, seed = 0x756e7669, path, maxTargetedTraces } = options;
   if (!Number.isSafeInteger(runs) || runs < 1 || runs > 10000 || !Number.isSafeInteger(maxSteps) || maxSteps < 1 || maxSteps > 1000 || !Number.isSafeInteger(maxEvents) || maxEvents < 1 || maxEvents > 10_000 || !Number.isSafeInteger(seed)) {
     throw new TypeError("Invalid model test runs, seed or step budget");
@@ -365,8 +365,8 @@ export function modelBased<T>(
   const includeFixed = args !== undefined || !scope && !argumentGenerator;
   const tracked = Object.freeze([...new Set([...inputs, ...(observer?.inputs ?? []), ...(argumentGenerator?.inputs ?? []), ...(choiceGenerator?.inputs ?? [])])]);
   const enabled = !!(coverage || scope || targets || argumentGenerator || choiceGenerator);
-  return {
-    descriptor: { id: "unvibe-model-based", version: `5:${pipelineVersion}:${fc.__version}:${process.version}`, inputs: tracked,
+  return samplingVerifier({
+    descriptor: { id: "unvibe-model-based", version: `5:${pipelineVersion}:${process.version}`, inputs: tracked,
       capabilities: [{ target: observer?.target ?? "executable", bases: ["empirical"] }],
       settings: { args: encodedArguments(points), runs, maxSteps, maxEvents, seed, path: path ?? null, coverage: coverage ?? null,
         domain: scope ?? null, maxTargetedTraces: targets ?? null, argsArbitrary: argumentGenerator?.identity ?? null, choiceArbitrary: choiceGenerator?.identity ?? null,
@@ -399,6 +399,7 @@ export function modelBased<T>(
       };
       try {
         const { claim } = request;
+        const fc = await samplingRuntime(request.projectRoot, "mbt", request.confirmInputs);
         if (observer && request.subject?.kind !== observer.target) return { verdict: "inconclusive", basis: "none", reason: "The observer does not support the selected subject" };
         const oracle = pointOracleFromSpecification(claim.model.specification, { entry: claim.entry, declaration: JSON.parse(claim.declarationId) as string[] });
         const prepared = scope && prepareDomain(request, oracle, scope);
@@ -408,10 +409,10 @@ export function modelBased<T>(
             maxTargetedTraces: targets, replay, argsArbitrary: replay ? undefined : argumentGenerator?.create(fc), choiceArbitrary: replay ? undefined : choiceGenerator?.create(fc),
             onProgress: enabled && !progress ? (current: ModelProgress) => { progress = current; } : undefined };
           return observer
-            ? runModelTraces(oracle, { ...options, adapter: observer.adapter(request) }).then(() => undefined)
+            ? runModelTraces(oracle, { ...options, adapter: observer.adapter(request) }, fc).then(() => undefined)
             : withSelectedExecutable(request, async (implementation): Promise<VerifierResult | undefined> => {
               if (!implementation) return { verdict: "invalid", basis: "none", reason: "Selected export is not callable" };
-              await runModelTraces(oracle, { ...options, adapter: (driver as (implementation: Executable) => ModelTestOptions<T>["adapter"])(implementation) });
+              await runModelTraces(oracle, { ...options, adapter: (driver as (implementation: Executable) => ModelTestOptions<T>["adapter"])(implementation) }, fc);
               return undefined;
             }, tracked);
         };
@@ -442,7 +443,7 @@ export function modelBased<T>(
         throw error;
       }
     },
-  };
+  }, "mbt");
 }
 
 export type BoundedProgressReport = Readonly<{

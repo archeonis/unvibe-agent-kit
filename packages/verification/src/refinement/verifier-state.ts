@@ -1,3 +1,4 @@
+import { hasSamplingManifestSnapshot } from "../bindings/fast-check-runtime.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, open, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
@@ -143,7 +144,8 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
         throw error;
       });
     const binding = await file(obligation.file);
-    const omittedSnapshot = (!snapshots || (selected !== undefined && !selected.has(check.id))) && hasVerifierSnapshot(obligation,check);
+    const omittedSnapshot = (!snapshots || (selected !== undefined && !selected.has(check.id))) &&
+      !hasSamplingManifestSnapshot(check.verifier) && hasVerifierSnapshot(obligation,check);
     const ready = !omittedSnapshot && !subject?.unavailable && !!binding[2] && (!obligation.bindingDigest || binding[2] === obligation.bindingDigest) &&
       currentSubject?.file === subject?.path && JSON.stringify(currentSubject?.files) === JSON.stringify(subject?.files) && (!subject?.lookups || JSON.stringify(currentSubject?.lookups) === JSON.stringify(subject.lookups)) &&
       lookups.every(({actual,expected})=>actual[1] === expected && actual[2] !== null) &&

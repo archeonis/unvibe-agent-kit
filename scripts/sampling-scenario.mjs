@@ -69,7 +69,7 @@ export default {
   const lockBytes = readFileSync(lock, "utf8");
   const markerBytes = readFileSync(marker, "utf8");
   for (const { id, result } of Object.values(normal)) assert.deepEqual(JSON.parse(lockBytes).records[id].result, result);
-  run(0, "--list");
+  assert.equal(run(0, "--list").sampleProperty.freshness, "current");
   assert.equal(readFileSync(lock, "utf8"), lockBytes);
   assert.equal(readFileSync(marker, "utf8"), markerBytes);
   put("sampling/generator.mjs", "export const fixed = 2n;");

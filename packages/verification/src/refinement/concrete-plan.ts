@@ -85,12 +85,16 @@ export async function buildConcreteObligations(root: string, options: BindingPla
           data,options.traceSampling);
       const declarationId = refinement.mode === "operation"
         ? selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id : refinement.id;
+      const verifiers = await Promise.all(checks.map(async ({selection,verifier}) => {
+        const method = selection.key;
+        const sampler = method === "pbt" || method === "mbt" ? await plugins.sampling(method) : undefined;
+        return {id:JSON.stringify([file.path,key,refinement.id,method]),key:method,required:true,verifier,
+          selection:sampler ? {...selection,plugin:sampler.plugin,capability:sampler.id} : selection};
+      }));
       obligations.push({id:identity,file:file.path,key,kind:"implementation",bindingDigest,subject,trackObservedSources:true,
         bindingLookups:[[manifest.requested,manifest.file]],bindingInputs:[[manifest.file,manifest.digest]],
         claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
-        verifiers:checks.map(({selection,verifier})=>({
-          id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier,
-        }))});
+        verifiers});
     }
   }
   return obligations;

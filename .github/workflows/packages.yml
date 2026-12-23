@@ -19,6 +19,7 @@ on:
           - plugin-api
           - plugin-typescript
           - plugin-pi-judge
+          - plugin-fast-check
           - registry-check
 
 permissions: {}
@@ -53,7 +54,7 @@ jobs:
             exit 1
           fi
           case "$WORKSPACE" in
-            agents|language|verification|cli|plugin-api|plugin-typescript|plugin-pi-judge) ;;
+            agents|language|verification|cli|plugin-api|plugin-typescript|plugin-pi-judge|plugin-fast-check) ;;
             *) echo 'Unknown workspace.' >&2; exit 1 ;;
           esac
           version=$(node -p 'require(process.argv[1]).version' "./packages/$WORKSPACE/package.json")

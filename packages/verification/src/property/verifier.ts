@@ -1,5 +1,5 @@
 import { pointsEqual, type Point } from "@archeonis/unvibe-language";
-import { fastCheck as fc } from "../bindings/fast-check-runtime.ts";
+import { samplingRuntime, samplingVerifier } from "../bindings/fast-check-runtime.ts";
 import { withSelectedExecutable } from "../bindings/selected-executable.ts";
 import { encodedArguments, evidencePoint, samplingGenerator, verifyCoverageMode, type CoverageMode, type SamplingGenerator } from "../bindings/sampling.ts";
 import { caseLimit, prepareDomain, type SamplingDomain } from "../specification/case-domain.ts";
@@ -32,8 +32,8 @@ export function properties({
   const generator = samplingGenerator(arbitrary);
   const tracked = Object.freeze([...new Set([...inputs, ...(observer?.inputs ?? []), ...(generator?.inputs ?? [])])]);
   const enabled = coverage !== undefined || scope !== undefined || collectionMaxLength !== undefined || generator !== undefined;
-  return {
-    descriptor: { id: "unvibe-properties", version: `4:${pipelineVersion}:${fc.__version}:${process.version}`, inputs: tracked,
+  return samplingVerifier({
+    descriptor: { id: "unvibe-properties", version: `4:${pipelineVersion}:${process.version}`, inputs: tracked,
       capabilities: [{ target: observer?.target ?? "executable", bases: ["empirical"] }],
       settings: { runs, seed, path: path ?? null, numbers, samples, bounds: [limits.min.toString(), limits.max.toString()],
         coverage: coverage ?? null, domain: scope ?? null, collectionMaxLength: sizes, arbitrary: generator?.identity ?? null,
@@ -43,10 +43,11 @@ export function properties({
       const report = (): Record<string, EvidenceValue> => enabled && progress ? { coverage: { ...progress, domain: { declaration: scope?.declaration ?? null, ...progress.domain }, collectionMaxLength: sizes } } : {};
       try {
         const { claim } = request;
+        const fc = await samplingRuntime(request.projectRoot, "pbt", request.confirmInputs);
         const oracle = pointOracleFromSpecification(claim.model.specification, { entry: claim.entry, declaration: JSON.parse(claim.declarationId) as string[] });
         if (observer && request.subject?.kind !== observer.target) return { verdict: "inconclusive", basis: "none", reason: "The observer does not support the selected subject" };
         const prepared = scope && prepareDomain(request, oracle, scope);
-        const boundaries = deriveArguments && coverage && path === undefined ? boundaryCandidates(oracle.parameters, limits, sizes, seed) : undefined;
+        const boundaries = deriveArguments && coverage && path === undefined ? boundaryCandidates(fc, oracle.parameters, limits, sizes, seed) : undefined;
         function run(attemptSeed: number, attemptPath?: string, replay?: DeterministicPropertyCounterexample) {
           const options = {
             runs: attemptPath === undefined ? runs : 1, seed: attemptSeed, path: attemptPath, numbers, bounds: limits,
@@ -57,10 +58,10 @@ export function properties({
             onProgress: !progress ? (current: PropertyProgress) => { progress = current; } : undefined,
           };
           return observer
-            ? runPointProperties(oracle, { ...options, observe: (args) => readPointObservation(observer, request, args) })
+            ? runPointProperties(oracle, { ...options, observe: (args) => readPointObservation(observer, request, args) }, fc)
             : withSelectedExecutable(request, async (implementation) => {
               if (!implementation) throw new OracleError("Selected export is not callable");
-              await runPointProperties(oracle, { ...options, implementation });
+              await runPointProperties(oracle, { ...options, implementation }, fc);
             }, tracked);
         }
         try { await run(seed, path); }
@@ -96,5 +97,5 @@ export function properties({
         throw error;
       }
     },
-  };
+  }, "pbt");
 }

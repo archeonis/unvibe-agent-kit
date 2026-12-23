@@ -1,0 +1,8 @@
+{
+  "apiVersion": 4,
+  "entry": "sample.mjs",
+  "tools": ["fast-check"],
+  "capabilities": [
+    { "kind": "sampling", "id": "fast-check", "protocol": "fast-check", "families": ["pbt", "mbt"] }
+  ]
+}

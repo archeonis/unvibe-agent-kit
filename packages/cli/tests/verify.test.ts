@@ -1,6 +1,7 @@
 import { runEvidencePluginScenario, runExecutionBindingScenario } from "../../../scripts/runtime-plugin-scenarios.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, writeFile, readFile, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -294,12 +295,42 @@ test("T11-01–04: example dependencies, JSON logs and independent selection",as
 test("coverage evidence and generator freshness round-trip through the public CLI", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "uv-cli-sampling-"));
   t.after(() => rm(root, { recursive: true, force: true }));
+  const plugin = join(root, "node_modules/fixture-sampler");
+  await mkdir(plugin, { recursive: true });
+  await writeFile(join(root, "package.json"), JSON.stringify({ type: "module", unvibe: { plugins: ["fixture-sampler"] } }));
+  await writeFile(join(plugin, "package.json"), JSON.stringify({
+    name: "fixture-sampler", version: "1.0.0", exports: { "./unvibe-plugin.json": "./unvibe-plugin.json" },
+  }));
+  await writeFile(join(plugin, "unvibe-plugin.json"), JSON.stringify({
+    apiVersion: 4, entry: "plugin.mjs",
+    capabilities: [{ kind: "sampling", id: "fixture", protocol: "fast-check", families: ["pbt", "mbt"] }],
+  }));
+  const backend = new URL("../../plugin-fast-check/sample.mjs", import.meta.url).href;
+  await writeFile(join(plugin, "plugin.mjs"), `
+import { appendFileSync } from "node:fs";
+import fastCheck from ${JSON.stringify(backend)};
+export default { run(invocation) {
+  appendFileSync("sampler.calls", invocation.family + String.fromCharCode(10));
+  return fastCheck.run({ ...invocation, capability: "fast-check" });
+}};
+`);
+  let sawFirstInventory = false;
   const { runSamplingScenario } = await import("../../../scripts/sampling-scenario.mjs");
   const stdlib = fileURLToPath(new URL("../../language/stdlib/", import.meta.url));
   runSamplingScenario({
     root, stdlib, packagePath: (subpath: string) => import.meta.resolve(pkg + subpath),
-    verify: (...args: string[]) => spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: root, encoding: "utf8", timeout: 30_000 }),
+    verify: (...args: string[]) => {
+      const result = spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: root, encoding: "utf8", timeout: 30_000 });
+      if (!sawFirstInventory && args.includes("--list")) {
+        sawFirstInventory = true;
+        assert.throws(() => readFileSync(join(root, "sampler.calls")), { code: "ENOENT" });
+      }
+      return result;
+    },
   });
+  assert.ok(sawFirstInventory);
+  const families = new Set((await readFile(join(root, "sampler.calls"), "utf8")).trim().split("\n"));
+  assert.deepEqual(families, new Set(["pbt", "mbt"]));
 });
 
 test("installed TypeScript observation plugin applies a new .uv-only AST rule", async (t) => {
