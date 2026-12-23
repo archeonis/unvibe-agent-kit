@@ -12,6 +12,8 @@ import { concreteOperationVerifier } from "./concrete-operation.ts";
 import { loadConcreteModel } from "./concrete-model.ts";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import { confinedPath } from "./plugin-registry.ts";
+import { semanticVerifier } from "./semantic-verifier.ts";
+import { selectRefinementVerifier } from "./select-verifier.ts";
 
 export async function buildConcreteObligations(root: string, options: BindingPlanOptions): Promise<readonly PlannedObligation[]> {
   const obligations: PlannedObligation[] = [];
@@ -29,6 +31,16 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       seen.add(identity);
       const formed = formRefinement(model.specification,refinement);
       if (formed.kind !== "formed") throw new TypeError(`${file.path}:${formed.span.start.line}: ${formed.reason}`);
+      const bindingDigest = file.sourceDigest ?? createHash("sha256").update(await readFile(resolve(root,file.path))).digest("hex");
+      if (refinement.mode === "truth") {
+        const declarationId = selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id;
+        const selection = selectRefinementVerifier({kind:"semantic"});
+        const verifier = semanticVerifier({judgment:"truth"});
+        obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,
+          claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
+          verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
+        continue;
+      }
       const manifest = await readConcreteManifest(root,file.path,refinement.concrete.path);
       const data = manifest.data;
       if (refinement.mode === "predicate" && isObservationManifest(data)) {
@@ -36,7 +48,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
         continue;
       }
       if (isObservationManifest(data) || !manifest.artifactRequested ||
-          refinement.mode === "traces" && !isTraceManifest(data) || refinement.mode === "operation" && !isOperationManifest(data) ||
+          (refinement.mode === "traces" || refinement.mode === "behavior") && !isTraceManifest(data) || refinement.mode === "operation" && !isOperationManifest(data) ||
           refinement.mode === "predicate") {
         throw new TypeError(`Concrete kind ${data.sut.kind} cannot supply ${refinement.mode} for ${key}`);
       }
@@ -52,11 +64,10 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       ])].map(async (source)=>[source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
       const checks = isTraceManifest(data)
         ? concreteTraceVerifier(model,refinement,data,options.traceSampling,authority && sourceDigests ? {authority,sourceDigests,manifestDigest:manifest.digest} : undefined)
-        : [await concreteOperationVerifier(model,file.path,refinement.mode === "operation" ? refinement.claim.segments : neverOperation(),
-          data,options.traceSampling)];
+        : await concreteOperationVerifier(model,file.path,refinement.mode === "operation" ? refinement.claim.segments : neverOperation(),
+          data,options.traceSampling);
       const declarationId = refinement.mode === "operation"
         ? selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id : refinement.id;
-      const bindingDigest = file.sourceDigest ?? createHash("sha256").update(await readFile(resolve(root,file.path))).digest("hex");
       obligations.push({id:identity,file:file.path,key,kind:"implementation",bindingDigest,subject,trackObservedSources:true,
         bindingLookups:[[manifest.requested,manifest.file]],bindingInputs:[[manifest.file,manifest.digest]],
         claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},

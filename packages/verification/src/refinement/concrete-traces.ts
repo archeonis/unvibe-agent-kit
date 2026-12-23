@@ -1,4 +1,4 @@
-import { CollectionPoint, compileDeclaration, encodePoint, findDeclaration, formRefinement, pointKey, RecordPoint,
+import { CollectionPoint, compileDeclaration, encodePoint, findDeclaration, formRefinement, pointKey, RecordPoint, setPoint,
   unit, variantPoint, type AstRefinement, type Point, type ResolvedModel, type VariantPoint } from "@archeonis/unvibe-language";
 import { decode, encode } from "../bindings/host-points.ts";
 import { withSelectedExecutable } from "../bindings/selected-executable.ts";
@@ -6,6 +6,7 @@ import { OracleError } from "../specification/point-oracle.ts";
 import type { TraceManifest } from "./concrete-manifest.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import type { Verifier, VerifierRequest, VerifierResult } from "./verifier-kernel.ts";
+import { behaviorCanEmit, behaviorCommands, behaviorSuccessors, passiveReachable, resolveBehavior } from "./concrete-behavior.ts";
 
 export type TraceSampling = Readonly<{ seed: number; path?: string }>;
 /** Configured by a trusted embedding host. Project manifests cannot designate a coverage authority. */
@@ -43,7 +44,7 @@ function method(receiver: unknown, name: string) {
   if (typeof entry !== "function") throw new OracleError(`The SUT does not have method ${name}`);
   return (...args: unknown[]) => Reflect.apply(entry,receiver,args) as unknown;
 }
-type Failure = Readonly<{ failure: "gluing" | "output"; index: number; expected: string; observed: string; actualOutput?: string }>;
+type Failure = Readonly<{ failure: "gluing" | "output" | "event"; index: number; expected: string; observed: string; actualOutput?: string }>;
 type Target = Readonly<{state: Point; indices: readonly number[]}>;
 class TraceMismatch extends Error {
   constructor(readonly evidence: Failure) { super("Observed trace violates the refinement"); }
@@ -53,10 +54,10 @@ const different = (failure: Failure["failure"], index: number, expected: Point, 
   ({failure,index,expected:encodePoint(expected),observed:encodePoint(observed)});
 
 /** Retain a shortest admitted prefix per abstract state and target each outgoing command once. */
-function traceTargets(initial: Point, commands: readonly VariantPoint[], maximum: number,
+function traceTargets(initial: readonly Point[], commands: readonly VariantPoint[], maximum: number,
   successors: (states: readonly Point[], command: VariantPoint) => readonly {next: Point}[]) {
-  const queue = [{state:initial,prefix:[] as readonly number[]}];
-  const visited = new Set([pointKey(initial)]);
+  const queue = initial.map((state)=>({state,prefix:[] as readonly number[]}));
+  const visited = new Set(initial.map(pointKey));
   const cases: Target[] = [];
   let probes = 0;
   for (const {state,prefix} of queue) {
@@ -81,18 +82,50 @@ function traceTargets(initial: Point, commands: readonly VariantPoint[], maximum
 
 export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefinement, data: TraceManifest,
   sampling: TraceSampling = {seed:41}, authorization?: TraceAuthorization) {
-  const formed = formRefinement(model.specification,refinement);
-  if (formed.kind !== "formed") throw new TypeError(`Invalid refinement ${refinement.id}: ${formed.reason}`);
-  if (formed.mode !== "traces") throw new TypeError("Expected a trace refinement");
-  const { initial: abstractInitial, step, gluing } = formed;
   const carrier = resolveConcreteValue(model,refinement.span.file,data.carrier);
   const scope = resolveConcreteValue(model,refinement.span.file,data.scope);
   if (!(carrier instanceof RecordPoint) || !(scope instanceof RecordPoint) || scope.fields.kind !== "traces" ||
       typeof scope.fields.maxSteps !== "bigint" || scope.fields.maxSteps < 0n) throw new TypeError("Invalid trace carrier or scope");
   const maximum = scope.fields.maxSteps;
-  const abstractStates = new Set(items(carrier.fields.abstractStates,"abstractStates").map(pointKey));
+  const carrierPoint = encodePoint(carrier), scopePoint = encodePoint(scope);
+  const observations = data.sut.poll ? ["commands","state","passive-events"] : ["commands","state"];
+  if (scope.fields.evaluationCarrier !== undefined && refinement.mode !== "behavior") {
+    throw new TypeError("An evaluation carrier requires a behavior model");
+  }
+  const evaluationScope = scope.fields.evaluationCarrier === undefined ? undefined
+    : {carrier:setPoint(items(scope.fields.evaluationCarrier,"evaluationCarrier")),provenance:"concrete trace manifest"};
+  const formed = formRefinement(model.specification,refinement,evaluationScope);
+  if (formed.kind !== "formed") throw new TypeError(`Invalid refinement ${refinement.id}: ${formed.reason}`);
+  if (formed.mode !== "traces" && formed.mode !== "behavior") throw new TypeError("Expected a trace or behavior refinement");
+  const {gluing} = formed;
+  const step = formed.mode === "traces" ? formed.step : undefined;
+  const projection = formed.mode === "behavior" ? resolveBehavior(model,formed.claim,evaluationScope) : undefined;
+  if (projection?.kind === "open") {
+    const selection = {...selectRefinementVerifier({kind:"open",reason:projection.reason}),scope:scopePoint,observations};
+    const verifier: Verifier = {
+      descriptor:{id:"unvibe-concrete-open",version:"1",inputs:data.sut.inputs ?? [],
+        capabilities:[{target:"executable",bases:[selection.basis]}],
+        settings:{reason:selection.reason,carrier:carrierPoint,scope:scopePoint,observations}},
+      async verify() { return {verdict:"inconclusive",basis:"none",reason:selection.reason}; },
+    };
+    return [{selection,verifier}];
+  }
+  const behavior = projection?.kind === "model" ? projection : undefined;
+  if (behavior && Object.keys(carrier.fields).some((field)=>field !== "concreteStates")) {
+    throw new TypeError("Behavior defines its abstract states and commands in the model");
+  }
+  const abstractStates = new Set((behavior?.nodes ?? items(carrier.fields.abstractStates,"abstractStates")).map(pointKey));
   const concreteStates = new Set(items(carrier.fields.concreteStates,"concreteStates").map(pointKey));
-  const commands = items(carrier.fields.commands,"commands").map((command)=>{
+  const bindings = new Map<string,string>();
+  for (const [name,binding] of Object.entries(data.sut.commands)) {
+    if (!binding.label) continue;
+    if (!behavior) throw new TypeError("A command label declaration requires a behavior model");
+    const key = pointKey(resolveConcreteValue(model,refinement.span.file,binding.label));
+    if (bindings.has(key)) throw new TypeError("Duplicate concrete binding for a behavior input label");
+    bindings.set(key,name);
+  }
+  const offered = behavior && behaviorCommands(behavior,bindings);
+  const commands = offered ? offered.commands : items(carrier.fields.commands,"commands").map((command)=>{
     if (!(command instanceof RecordPoint) || typeof command.fields.tag !== "string" ||
         !Object.hasOwn(data.sut.commands,command.fields.tag)) throw new TypeError("A carrier command needs a SUT command binding");
     const payload = Object.hasOwn(command.fields,"payload") ? command.fields.payload : unit;
@@ -103,15 +136,15 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   });
   const distinct = new Set(commands.map(pointKey));
   if (distinct.size !== commands.length) throw new TypeError("Duplicate carrier command");
-  const point = (descriptor: typeof abstractInitial, args: readonly Point[]): Point => {
+  const point = (descriptor: typeof gluing, args: readonly Point[]): Point => {
     const result = descriptor.verifyAnnotation(args);
     if (result.kind !== "contract" || !result.satisfied || result.observation === undefined) {
       throw new OracleError("An abstract operation could not supply an admitted point");
     }
     return result.observation;
   };
-  const initial = point(abstractInitial,[]);
-  if (!abstractStates.has(pointKey(initial))) throw new TypeError("Carrier omits the abstract initial state");
+  const initial = formed.mode === "traces" ? [point(formed.initial,[])] : [...behavior!.initial].map((index)=>behavior!.nodes[index]);
+  if (initial.some((state)=>!abstractStates.has(pointKey(state)))) throw new TypeError("Carrier omits an abstract initial state");
   function glued(expected: Point, observed: Point, index: number) {
     const admitted = gluing.admits([expected,observed]);
     if (admitted.kind !== "admission") throw new OracleError(admitted.reason);
@@ -122,6 +155,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
     if (!result.value) return different("gluing",index,expected,observed);
   }
   function successors(states: readonly Point[], command: VariantPoint) {
+    if (!step) return behaviorSuccessors(behavior!,states,{label:offered!.labels.get(command.tag)!,input:command.payload},true);
     return states.flatMap((state)=>{
       const admission = step.admits([state,command]);
       if (admission.kind !== "admission") throw new OracleError(admission.reason);
@@ -137,21 +171,20 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
       });
     });
   }
-  const carrierPoint = encodePoint(carrier), scopePoint = encodePoint(scope);
   const authority = authorization?.authority;
   if (authority && (!authority.id.trim() || !authority.digest.trim())) throw new TypeError("Expected a pinned coverage authority");
   const justification = authorization && authority?.justifyDeterminism({claim:refinement.id,carrier:carrierPoint,scope:scopePoint,
     sourceDigests:Object.freeze(authorization.sourceDigests),symbol:data.sut.symbol,artifact:data.sut.artifact,
     manifestDigest:authorization.manifestDigest});
   const canEnumerate = maximum <= 128n && BigInt(commands.length) ** maximum <= 10_000n;
-  const complete = canEnumerate && !!justification?.trim() && sampling.path === undefined;
-  const traceSelection = selectRefinementVerifier({kind:"traces",completeOutcomes:complete});
-  const propertySelection = selectRefinementVerifier({kind:"traces",targeted:true});
+  const complete = !behavior && canEnumerate && !!justification?.trim() && sampling.path === undefined;
+  const traceSelection = {...selectRefinementVerifier({kind:"traces",completeOutcomes:complete}),scope:scopePoint,observations};
+  const propertySelection = {...selectRefinementVerifier({kind:"traces",targeted:true}),scope:scopePoint,observations};
   const {seed} = sampling;
   function verifier(selection: typeof traceSelection, replay?: string): Verifier {
     const strategy = selection.key;
     const path = strategy === "pbt" ? replay?.slice("pbt:".length) : replay;
-    const descriptor: Verifier["descriptor"] = {id:`unvibe-concrete-${strategy}`,version:"3",inputs:data.sut.inputs ?? [],
+    const descriptor: Verifier["descriptor"] = {id:`unvibe-concrete-${strategy}`,version:"4",inputs:data.sut.inputs ?? [],
       capabilities:[{target:"executable",bases:[selection.basis]}],
       settings:{strategy,reason:selection.reason,carrier:carrierPoint,scope:scopePoint,seed,path:replay ?? null,
         ...(complete && authority ? {authority:{id:authority.id,digest:authority.digest,justification:justification!}} : {})}};
@@ -159,6 +192,13 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
 
     async function verify(request: VerifierRequest): Promise<VerifierResult> {
       if (path?.startsWith("custom:")) return {verdict:"inconclusive",basis:"none",reason:"The replay path belongs to a property generator"};
+      if (behavior && behaviorCanEmit(behavior) && !data.sut.poll) {
+        return {verdict:"inconclusive",basis:"none",reason:"The concrete binding cannot observe passive visible events"};
+      }
+      if (commands.some((command)=>!Object.hasOwn(data.sut.commands,command.tag) ||
+          data.sut.commands[command.tag].args === "none" && command.payload !== unit)) {
+        return {verdict:"inconclusive",basis:"none",reason:"The concrete binding cannot invoke every modeled input"};
+      }
       if (maximum > 128n) return {verdict:"inconclusive",basis:"none",reason:"The trace scope exceeds the MBT step budget"};
       if (complete && Object.entries(authorization!.sourceDigests).some(([file,digest])=>request.sourceDigests?.[file] !== digest)) {
         request.reportInputDrift?.();
@@ -180,10 +220,35 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             const instance = await create();
             attempts++;
             const snapshot = method(instance,data.sut.readState.method);
-            const first = glued(initial,observation(await snapshot()),-1);
-            if (first === "invalid") throw new InvalidTraceObservation("Observed initial state does not belong to the gluing domain");
-            if (first) return {failure:first};
-            let states = [initial];
+            const poll = behavior && data.sut.poll ? method(instance,data.sut.poll.method) : undefined;
+            let events = 0;
+            async function observe(states: readonly Point[], index: number) {
+              while (poll && behavior) {
+                const raw = await poll();
+                if (raw === undefined) break;
+                if (++events > 100) throw new OracleError("The passive event budget was exhausted");
+                const event = observation(raw);
+                if (!(event instanceof RecordPoint)) throw new InvalidTraceObservation("Expected a passive event record");
+                const {label,input,output} = event.fields;
+                if (label === undefined || input === undefined || output === undefined) {
+                  throw new InvalidTraceObservation("A passive event requires label, input and output");
+                }
+                const permitted = behaviorSuccessors(behavior,states,{label,input},false);
+                states = permitted.filter((edge)=>pointKey(output) === pointKey(edge.output)).map(({next})=>next);
+                if (!states.length) return {states,failure:{failure:"event" as const,index,
+                  expected:permitted.length ? encodePoint(permitted[0].output) : "No matching passive event",observed:encodePoint(event)}};
+              }
+              const observed = observation(await snapshot());
+              const results = states.map((state)=>({state,failed:glued(state,observed,index)}));
+              const compatible = [...new Map(results.filter(({failed})=>!failed).map(({state})=>[pointKey(state),state])).values()];
+              if (compatible.length) return {states:compatible};
+              const failure = results.find(({failed})=>failed !== "invalid")?.failed;
+              if (!failure || failure === "invalid") throw new InvalidTraceObservation("Observed state does not belong to any compatible gluing domain");
+              return {states:compatible,failure};
+            }
+            const start = await observe(initial,-1);
+            if (start.failure) return {failure:start.failure};
+            let states = start.states;
             let targeted: "confirmed" | "ambiguous" | undefined;
             for (const [index, command] of trace.entries()) {
               if (target && index === trace.length-1) {
@@ -198,14 +263,9 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
               const output = observation(await (binding.args === "none" ? invoke() : invoke(encode(command.payload,false))));
               const compatible = expected.filter((item)=>pointKey(output) === pointKey(item.output));
               if (!compatible.length) return {failure:different("output",index,expected[0].output,output)};
-              const observed = observation(await snapshot());
-              const results = compatible.map(({next})=>({next,failed:glued(next,observed,index)}));
-              states = [...new Map(results.filter(({failed})=>!failed).map(({next})=>[pointKey(next),next])).values()];
-              if (!states.length) {
-                const failed = results.find(({failed})=>failed !== "invalid")?.failed;
-                if (!failed || failed === "invalid") throw new InvalidTraceObservation("Observed state does not belong to any compatible gluing domain");
-                return {failure:{...failed,actualOutput:encodePoint(output)}};
-              }
+              const next = await observe(compatible.map((item)=>item.next),index);
+              if (next.failure) return {failure:{...next.failure,actualOutput:encodePoint(output)}};
+              states = next.states;
             }
             return {targeted};
           }
@@ -229,12 +289,17 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             return {verdict:"passed",basis:"exhaustive",detail:{strategy:selection.key,scope:scopePoint,traces,prefixes:prefixes.size,attempts}};
           }
           const {fastCheck:fc} = await import("../bindings/fast-check-runtime.ts");
-          const targets = strategy === "pbt" ? traceTargets(initial,commands,cap,successors) : undefined;
+          const targets = strategy === "pbt"
+            ? traceTargets(behavior ? passiveReachable(behavior,initial) : initial,commands,cap,(states,command)=>{
+              const next = successors(states,command);
+              return behavior ? passiveReachable(behavior,next.map(({next})=>next)).map((next)=>({next})) : next;
+            }) : undefined;
           if (targets && !targets.cases.length) {
             return {verdict:"inconclusive",basis:"none",reason:"No reachable state-command pair within the selected scope",
               detail:{strategy,targets:0,planningLimited:targets.limited}};
           }
           const arbitrary = targets ? fc.integer({min:0,max:targets.cases.length-1}).map((index)=>[index])
+            : !commands.length ? fc.constant([] as number[])
             : fc.array(fc.integer({min:0,max:commands.length-1}),{maxLength:cap});
           const examples = targets
             ? targets.cases.slice(0,targets.cases.length <= 100 ? 100 : 32).map((_,index)=>[index])

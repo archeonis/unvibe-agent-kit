@@ -210,7 +210,7 @@ observed output and the observed state.
 
 For empirical verification, the same stateful refinement produces two checks.
 `mbt` samples command histories. `pbt` finds reachable abstract
-state–command pairs from `Step` within the trace scope. It retains a shortest
+state–command pairs from the abstract model within the trace scope. It retains a shortest
 admitted prefix for each reachable state, opens a fresh SUT instance, and
 runs that prefix before the targeted command. It uses the same output and
 gluing checks as MBT. If the observations leave several abstract states
@@ -218,12 +218,36 @@ possible, the targeted check reports the pair as ambiguous unless a sample
 confirms it. Reports include the number of targeted pairs and whether
 planning hit its exploration limit. Both checks use the same manifest.
 
+Use `abstract behavior Module.Model end abstract` with a parameterless
+point of type `Behavior.ValidMachine` or `Behavior.ValidLTS`, including a
+linked type alias. The verifier evaluates `Behavior.Project` for machines.
+The behavior provides all initial states, transitions, command inputs and
+outputs. Use only `concreteStates` in the manifest carrier. For a structured
+input label, give its command binding a `label` declaration reference, such
+as `"label": { "declaration": "Receiver.Accept" }`. The point returned
+by that declaration identifies the modeled label.
+
+The optional `sut.poll` method returns a pending passive event as
+`{ label, input, output }` or returns `undefined` when no event is available.
+Use a property value of `undefined` to represent a Unit input or output. The
+verifier matches passive events without calling them as commands. A binding
+that cannot observe a modeled passive event leaves the result open.
+`Session.ToLTS`, `Role.ToLTS` and `Composition.ToLTS` supply behavior
+models. A trace scope's optional `evaluationCarrier` supplies the exact
+finite candidate set for model expressions such as `Members`. A successful
+model evaluation within this carrier provides no coverage attestation about
+the implementation.
+
+`abstract truth Module.Claim end abstract` selects semantic evaluation
+of a parameterless truth declaration and needs no manifest. Its evidence
+concerns the selected specification.
+
 `abstract operation Module.Contract end abstract` binds a point contract to a
 function export and selects property-based testing. Use `{ "kind": "function",
 "artifact": "../src/fn.mjs", "symbol": "fn" }` as `sut`. An empty carrier draws
 from the declared types, an explicit `cases` array supplies candidate argument
 tuples, and `{ "declaration": "Module.Cases" }` supplies a set of admitted input
-cases. An `inputs` scope accepts `runs`, `seed` and `maxLength`. The latter
+cases. Explicit cases also select an examples check. An `inputs` scope accepts `runs`, `seed` and `maxLength`. The latter
 sets the generated list, set and map maxima. The default Node representation
 for `Int` is `bigint`. Choose `"integers": "number"` to use safe JavaScript
 numbers for an operation's input and output. In an executable SUT, list
@@ -288,16 +312,14 @@ rows. Incomplete source selection or evidence keeps the check open.
 | --- | --- | --- |
 | `@archeonis/unvibe-plugin-typescript` | `typescript.ast`, `typescript.keywords`, `typescript.controlBodies`, `typescript.dependencies`, `typescript.functions`, `typescript.memberCalls` | |
 | `@archeonis/unvibe-plugin-typescript` | `typescript.projectDependencies` | `Dependency.Scope` |
-| `@archeonis/unvibe-plugin-cli` | `cli.steps` | `Cli.Invocation` |
-| `@archeonis/unvibe-plugin-node` | `node.tests` | `NodeTest.Selection` |
 | `@archeonis/unvibe-plugin-pi-judge` | `pi.assessment` | `Judge.Rubric` |
 
 For observations that take an argument, set the carrier to
 `{ "declaration": "Module.Arguments" }` and define that point in the model.
 The kernel checks membership in the observer's declared argument type before
-running it. A CLI invocation can supply several commands in one isolated
-session. Node test selections name exact tests and distinguish assertion
-violations, missing or skipped tests, and runner failures.
+running it. Use TypeScript refinement bindings with `examples` and
+`nativeNodeTests` for named Node tests, and `cliObserver` or `cliSession`
+for process observations of a CLI SUT. Define the application's expected behavior in its own .uv types.
 
 Pi requires the pinned Pi SDK in the consumer project and explicit
 authorization from a setup module that exports `PiJudgeOptions`. Set
@@ -318,5 +340,4 @@ metric policies. To compare exact diagnostics, set `scope.expect` to
 `scope.message`. Use an empty list for a clean fixture.
 
 To migrate the previous registry, move each observation selector to a concrete
-manifest and each rule to a `refinement` using its existing predicate. The
-`Cli`, `NodeTest` and `Judge` types are bundled in Language.
+manifest and each rule to a `refinement` using its existing predicate. `Judge` is bundled in Language.
