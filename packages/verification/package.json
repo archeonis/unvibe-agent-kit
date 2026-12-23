@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-verification",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "license": "Apache-2.0",
   "description": "Artifact refinement, verification and evidence workflows for Unvibe.",
   "type": "module",
@@ -20,7 +20,7 @@
   },
   "files": ["dist/", "schema/", "examples/", "tests/examples.test.ts", "tests/challenge.test.ts"],
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
-  "dependencies": { "@archeonis/unvibe-plugin-api": "0.1.0", "@archeonis/unvibe-language": "0.6.0", "ajv": "8.17.1", "oxc-parser": "0.127.0" },
+  "dependencies": { "@archeonis/unvibe-plugin-api": "0.1.1", "@archeonis/unvibe-language": "0.7.0", "ajv": "8.17.1", "oxc-parser": "0.127.0" },
   "devDependencies": { "@types/node": "26.6.12", "fast-check": "4.11.0", "typescript": "7.0.2" },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node scripts/copy-grammar.mjs",

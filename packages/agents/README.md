@@ -16,19 +16,19 @@ npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=l
 Use your GitHub username and a personal access token (classic) with
 `read:packages` as the password. Your account must have access to this package.
 Do not commit the token. To verify access, run
-`npm view @archeonis/unvibe-agents@0.11.5 version` once published.
+`npm view @archeonis/unvibe-agents@0.11.6 version` once published.
 
-Pi, with nicobailon/pi-subagents (replace `0.11.5` with the desired published version):
+Pi, with nicobailon/pi-subagents (replace `0.11.6` with the desired published version):
 
 ```sh
 pi install npm:pi-subagents
-pi install npm:@archeonis/unvibe-agents@0.11.5
+pi install npm:@archeonis/unvibe-agents@0.11.6
 ```
 
 Claude Code: once the matching package is available, add the Archeonis marketplace at a tag or commit that pins the published package version and install Unvibe.
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.11.5'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.11.6'
 claude plugin install unvibe@archeonis
 ```
 
@@ -43,12 +43,12 @@ workaround was verified on Pi 1.10.0 with pi-subagents 0.90.0.
 ### Codex
 
 From the repository root, run `npm run pack:codex` (requires `zip` and writes
-`packages/agents/dist/unvibe-codex-0.11.5.zip` for this version). Extract the ZIP
+`packages/agents/dist/unvibe-codex-0.11.6.zip` for this version). Extract the ZIP
 into a directory you will keep, register that directory as a local marketplace,
 and install the plugin:
 
 ```sh
-unzip packages/agents/dist/unvibe-codex-0.11.5.zip -d ./unvibe-codex
+unzip packages/agents/dist/unvibe-codex-0.11.6.zip -d ./unvibe-codex
 codex plugin marketplace add ./unvibe-codex
 codex plugin add unvibe@archeonis-unvibe
 ```
@@ -69,7 +69,7 @@ permissions rather than running in its own read-only sandbox.
 ### ChatGPT ZIP import
 
 The same `npm run pack:codex` command also writes
-`packages/agents/dist/unvibe-chatgpt-0.11.5.zip`. Select that one ZIP in the
+`packages/agents/dist/unvibe-chatgpt-0.11.6.zip`. Select that one ZIP in the
 ChatGPT plugin importer. It contains only the portable manifest, skills, and
 license. Do not select the Codex ZIP, which includes a local marketplace and
 standalone Codex agent profiles. ChatGPT ZIP import does not register those roles

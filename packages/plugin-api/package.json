@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-plugin-api",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Node observation contracts for Unvibe verification plugins.",
   "type": "module",
   "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/plugin-api" },
