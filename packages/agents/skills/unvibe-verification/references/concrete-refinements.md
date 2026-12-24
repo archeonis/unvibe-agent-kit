@@ -14,6 +14,28 @@ Use the [model-checking forms](finite-model-checks.md) for safety, deadlock, lea
 
 Use a TypeScript refinement binding when a project needs explicit verifier configuration or custom host integration, such as a named Node test, a CLI process session or a custom property generator. Keep allowed outcomes in `.uv` and preserve the declaration identity when moving an existing binding. See the [standalone and TypeScript APIs](verification-api.md).
 
+## Bind an initial/step specification directly
+
+Use a Node module path relative to the declaring `.uv` file. Link the carrier and scope as parameterless point declarations. The carrier contains `abstractStates`, `concreteStates` and `commands` as sets. Use the same command variants as the step contract. The scope is a record with `kind: "traces"` and `maxSteps`.
+
+```uv
+  refinement Implementation
+    abstract initial Counter.Initial step Counter.Step end abstract
+    concrete "../src/counter.mjs"
+    gluing Counter.Gluing
+    carrier Counter.Carrier
+    scope Counter.TraceScope
+  end refinement
+```
+
+Generate the factory and instance types from this declaration.
+
+```sh
+unvibe generate-sut --entry spec/counter.uv --refinement Counter.Implementation > src/counter.generated.ts
+```
+
+The concrete module exports the factory as its default export. Each instance implements `step({ tag, payload })` and the `observeState` symbol from `@archeonis/unvibe-sut-api`. Return a fresh instance from the factory. The state hook returns the concrete snapshot that the gluing predicate expects. The verifier derives PBT and MBT from the same step, carrier and scope. Use `unvibe verify --list` to see the selected methods without importing the implementation, and `unvibe verify --seed N --path PATH` to replay the reported counterexample.
+
 ## One function call
 
 Save the following as `spec/next.uv`. The point family supplies both admissible inputs and the expected return value.

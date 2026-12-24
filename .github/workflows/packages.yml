@@ -17,6 +17,7 @@ on:
           - verification
           - cli
           - plugin-api
+          - sut-api
           - plugin-typescript
           - plugin-pi-judge
           - plugin-fast-check
@@ -57,7 +58,7 @@ jobs:
             exit 1
           fi
           case "$WORKSPACE" in
-            agents|language|verification|cli|plugin-api|plugin-typescript|plugin-pi-judge|plugin-fast-check|plugin-alloy|plugin-tlc|release-set) ;;
+            agents|language|verification|cli|plugin-api|sut-api|plugin-typescript|plugin-pi-judge|plugin-fast-check|plugin-alloy|plugin-tlc|release-set) ;;
             *) echo 'Unknown workspace.' >&2; exit 1 ;;
           esac
           if [[ "$WORKSPACE" == release-set ]]; then
@@ -128,7 +129,7 @@ jobs:
           shopt -s nullglob
           tarballs=("$RUNNER_TEMP"/unvibe-package/*.tgz)
           if [[ "$WORKSPACE" == release-set ]]; then
-            workspaces=(plugin-api language agents verification plugin-typescript plugin-pi-judge plugin-fast-check plugin-alloy plugin-tlc cli)
+            workspaces=(plugin-api sut-api language agents verification plugin-typescript plugin-pi-judge plugin-fast-check plugin-alloy plugin-tlc cli)
           else
             workspaces=("$WORKSPACE")
           fi

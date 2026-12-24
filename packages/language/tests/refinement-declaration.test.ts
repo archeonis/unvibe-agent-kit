@@ -43,3 +43,26 @@ test("refinement clause, linkage and formation failures remain separate", async 
   assert.match(validateFormation(wrongState).diagnostics[0].diagnostic.reason,/incompatible state sorts/);
   await assert.rejects(load(source.replace(declaration, `${declaration}\n${declaration}`)),/Duplicate declaration/);
 });
+
+test("the artifact bounds are linked declarations with located errors", async () => {
+  const withBounds = source.replace(
+    declaration,
+    `type Carrier:point product sample:Set(Int) end product = record sample:set[0] end record end type
+     type Scope:point product maxSteps:Int end product = record maxSteps:1 end record end type
+     ${declaration.replace('./counter.concrete.json','./counter.mjs').replace('end refinement','carrier Counter.Carrier scope Counter.Scope end refinement')}`,
+  );
+  const spec = await load(withBounds);
+  const [refinement] = spec.files[0].ast.modules[0].refinements ?? [];
+  assert.equal(refinement.mode,"traces");
+  assert.equal(refinement.concrete.kind,"concrete-artifact");
+  assert.equal(refinement.concrete.path,"./counter.mjs");
+  const {carrier,scope} = refinement.concrete;
+  assert.equal(carrier.segments.join("."),"Counter.Carrier");
+  assert.equal(scope.segments.join("."),"Counter.Scope");
+  assert.ok(spec.references.some(({ targetId,span }) => targetId === '["Counter","Scope"]' && span.start.offset === scope.span.start.offset));
+  assert.deepEqual(validateFormation(spec),{formed:6,diagnostics:[]});
+  assert.throws(() => parseSpecification(withBounds.replace("scope Counter.Scope","scope Counter.Scope scope Counter.Scope"),file), /Duplicate «scope»/);
+  await assert.rejects(load(withBounds.replace("scope Counter.Scope","scope Counter.Missing")),/Unknown declaration/);
+  const invalidBound = await load(withBounds.replace("scope Counter.Scope","scope Counter.Initial"));
+  assert.match(validateFormation(invalidBound).diagnostics[0].diagnostic.reason,/parameterless record point/);
+});

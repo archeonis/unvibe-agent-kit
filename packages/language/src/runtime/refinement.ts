@@ -64,6 +64,15 @@ export function formRefinement(spec: Specification, declaration: AstRefinement, 
     }
     return {kind:"formed" as const,mode:declaration.mode,claim};
   }
+  if (declaration.concrete.kind === "concrete-artifact") {
+    for (const reference of [declaration.concrete.carrier,declaration.concrete.scope]) {
+      const bound = compile(reference);
+      if (bound.kind !== "formed") return bound;
+      if (bound.parameters.length || bound.annotationKind !== "point" || bound.resultSort !== "Record") {
+        return invalid("Concrete bounds require a parameterless record point",reference);
+      }
+    }
+  }
   const initial = compile(declaration.initial);
   const step = compile(declaration.step);
   const gluing = compile(declaration.gluing);

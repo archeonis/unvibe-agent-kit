@@ -6,6 +6,7 @@ const help = `Usage: unvibe <command>
   validate [--semantics] [--json] [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
   verify [--list] [--json] [--root DIR] [--binding FILE ...] [--obligation KEY_OR_ID ...] [--seed N [--path PATH] | --trace-coverage FILE]
   verify --entry FILE --request FILE.json [--root DIR] [--module-source MODULE=FILE ...]
+  generate-sut --entry FILE --refinement MODULE.NAME [--root DIR]
   parse FILE ...  (syntax only)
 
 Binding modules are trusted project code. Use verify --list to inspect obligations without running checks.`;
@@ -58,6 +59,17 @@ try {
   } else if (command === "verify") {
     if (args.includes("--help") || args.includes("-h")) console.log(help);
     else await (await import("./verify.mjs")).verify(args);
+  } else if (command === "generate-sut") {
+    const { values } = parseArgs({args,options:{
+      entry:{type:"string"},refinement:{type:"string"},root:{type:"string"},
+      help:{type:"boolean",short:"h"},
+    }});
+    if (values.help) console.log(help);
+    else {
+      if (!values.entry || !values.refinement) throw new Error("generate-sut requires --entry and --refinement");
+      const { generateSut } = await import("./generate-sut.mjs");
+      process.stdout.write(await generateSut(values));
+    }
   } else if (command === "parse") {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { help: { type: "boolean", short: "h" } } });
     if (values.help) console.log(help);

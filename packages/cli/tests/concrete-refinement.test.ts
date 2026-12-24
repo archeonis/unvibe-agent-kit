@@ -5,8 +5,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runManifestlessCounterScenario } from "../../../scripts/manifestless-counter-scenario.mjs";
 import { runConcreteOperationScenario } from "../../../scripts/concrete-operation-scenario.mjs";
 import { runConcreteCounterScenario, runExhaustiveTraceScenario, verifyTrustedCounter } from "../../../scripts/concrete-counter-scenario.mjs";
+
+test("a manifestless Step derives and replays PBT and MBT on the same SUT", async (t) => {
+  const root = await mkdtemp(join(tmpdir(),"uv-counter-direct-"));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
+  await runManifestlessCounterScenario({root,cli});
+});
 
 test("one concrete refinement derives and replays both MBT and targeted PBT counterexamples", async (t) => {
   const root = await mkdtemp(join(tmpdir(),"uv-counter-concrete-"));

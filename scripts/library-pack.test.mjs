@@ -12,6 +12,7 @@ import { runTypeScriptPolicyScenario } from "./typescript-policy-scenario.mjs";
 import { runStaticPluginScenario } from "./static-plugin-scenario.mjs";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
 import { runConcreteCounterScenario, runExhaustiveTraceScenario } from "./concrete-counter-scenario.mjs";
+import { runManifestlessCounterScenario } from "./manifestless-counter-scenario.mjs";
 import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs";
 import { runSharedPaths } from "./shared-paths-scenario.mjs";
 
@@ -89,7 +90,7 @@ test("install the public packages and validate and check canonical entries in a 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
     join(packs, sampler), ...consumerTools.filter((tool) => !tool.startsWith("fast-check@")), ...localParser);
   const lock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
-  for (const name of ["@archeonis/unvibe-verification", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli"]) {
+  for (const name of ["@archeonis/unvibe-verification", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli", "@archeonis/unvibe-sut-api"]) {
     const installed = lock.packages[`node_modules/${name}`];
     assert.match(installed.resolved, /^file:.*\.tgz$/);
     assert.ok(installed.integrity);
@@ -495,6 +496,8 @@ test("install the public packages and validate and check canonical entries in a 
   runSharedPaths({ consumer, unified, compiler: compilerRoot });
   runSamplingScenario({ root: consumer, verify: unified, stdlib: join(consumer, "node_modules/@archeonis/unvibe-language/stdlib") });
   const counterCli = join(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs");
+  await runManifestlessCounterScenario({root:join(consumer,"manifestless-counter"),cli:counterCli,installedApi:true,
+    compiler:join(compilerRoot,"lib/tsc.js")});
   for (const behavior of [undefined,"machine"]) {
     const root = join(consumer,behavior ?? "concrete-counter");
     runConcreteCounterScenario({root,behavior,verify:(...args)=>spawnSync(process.execPath,[

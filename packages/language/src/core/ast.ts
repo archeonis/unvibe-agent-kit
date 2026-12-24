@@ -33,7 +33,11 @@ export type AstRefinement = AstNode<"refinement", {
   trigger: RefinementReference;
   response: RefinementReference;
 }) | ({
-  concrete: AstNode<"concrete-manifest", { path: string }>;
+  concrete: AstNode<"concrete-manifest", { path: string }> | AstNode<"concrete-artifact", {
+    path: string;
+    carrier: RefinementReference;
+    scope: RefinementReference;
+  }>;
 } & ({
   mode: "traces";
   initial: RefinementReference;

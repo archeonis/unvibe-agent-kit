@@ -15,6 +15,7 @@ const manifests = new Map([
   ['packages/plugin-pi-judge/package.json', ['test']],
   ['packages/plugin-tlc/package.json', []],
   ['packages/plugin-typescript/package.json', []],
+  ['packages/sut-api/package.json', []],
   ['packages/verification/package.json', ['test']],
 ]);
 const suites = [

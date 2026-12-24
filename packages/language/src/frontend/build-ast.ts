@@ -97,7 +97,9 @@ function expression(start: RuleNode): Expression {
 }
 
 function refinement(moduleName: string, node: RuleNode): AstRefinement {
-  const [abstract, concrete, gluing] = children(node);
+  const alternatives = children(node).filter(({rule}) => rule !== "refinementBound");
+  const [abstract, concrete, gluing] = alternatives;
+  const bounds = rules(node,"refinementBound");
   function expect(token: TokenNode, text: string) {
     if (token.text !== text) throw new SpecificationSyntaxError(`Expected «${text}» in refinement declaration`,token.span);
   }
@@ -112,6 +114,9 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
   const targets = rules(abstract,"qualifiedSymbol");
   if (abstract.rule === "refinementClaim" && tokens(abstract)[1].text !== "leadsTo" && targets.length !== 1) {
     throw new SpecificationSyntaxError("Only a leadsTo claim takes three references",abstract.span);
+  }
+  if (bounds.length && (abstract.rule !== "refinementAbstract" || !concrete)) {
+    throw new SpecificationSyntaxError("Artifact bounds require an initial/step refinement",bounds[0].span);
   }
   if (!concrete && abstract.rule === "refinementClaim") {
     const [opening,mode,,ending] = tokens(abstract);
@@ -136,8 +141,27 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
     throw new SpecificationSyntaxError("Expected safety, simulation, deadlock, inhabitation, constructive, or leadsTo with model, trigger and response references",mode.span);
   }
   expect(concreteKeyword,"concrete");
-  const binding = {...identity,
-    concrete:{kind:"concrete-manifest" as const,path:tokenValue(path),span:path.span}};
+  const source = tokenValue(path);
+  const declaredBounds = new Map<string,ReturnType<typeof reference>>();
+  for (const bound of bounds) {
+    const [keyword] = tokens(bound);
+    if (keyword.text !== "carrier" && keyword.text !== "scope") {
+      throw new SpecificationSyntaxError("Expected «carrier» or «scope»",keyword.span);
+    }
+    if (declaredBounds.has(keyword.text)) throw new SpecificationSyntaxError(`Duplicate «${keyword.text}» clause`,keyword.span);
+    declaredBounds.set(keyword.text,reference(child(bound,"qualifiedSymbol")));
+  }
+  const carrier = declaredBounds.get("carrier"), scope = declaredBounds.get("scope");
+  const isArtifact = /\.[cm]?[jt]s$/u.test(source);
+  if (isArtifact && (!carrier || !scope)) {
+    throw new SpecificationSyntaxError("A concrete artifact requires «carrier» and «scope» declarations",path.span);
+  }
+  if (!isArtifact && bounds.length) {
+    throw new SpecificationSyntaxError("Declare bounds on a concrete artifact",bounds[0].span);
+  }
+  const binding = {...identity,concrete:carrier && scope
+    ? {kind:"concrete-artifact" as const,path:source,span:path.span,carrier,scope}
+    : {kind:"concrete-manifest" as const,path:source,span:path.span}};
   if (abstract.rule === "refinementClaim") {
     const [opening, mode, , closing] = tokens(abstract);
     expect(opening,"abstract");
