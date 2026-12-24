@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, realpath } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep, posix, win32 } from "node:path";
 import { atStart, SpecificationError, SpecificationSyntaxError, type Import, type LoadedDocument, type Span, type Specification } from "../core/model.ts";
 import { parseSpecification } from "./parse.ts";
@@ -86,9 +86,13 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
     await onResolvedFile?.(requestedPath,path);
     return { id: path, async text() {
       const override = sourceOverrides?.get(path);
-      if (override !== undefined) return override;
-      try { return await readFile(replacement?.replaces === path ? replacement.file : absolute, "utf8"); }
-      catch (error) { throw new SpecificationError(`Cannot read specification ${JSON.stringify(path)}`, span, { cause: error }); }
+      try {
+        if (override !== undefined) {
+          if (!(await stat(absolute)).isFile()) throw new Error("Editor buffers require a regular file");
+          return override;
+        }
+        return await readFile(replacement?.replaces === path ? replacement.file : absolute, "utf8");
+      } catch (error) { throw new SpecificationError(`Cannot read specification ${JSON.stringify(path)}`, span, { cause: error }); }
     } };
   }
   const graph = await loadGraph(roots, (entry) => requestedSource(resolve(root, entry), atStart(entry)), async (id, imported) => {
