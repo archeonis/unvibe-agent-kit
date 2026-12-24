@@ -41,8 +41,10 @@ function requireInventory(actual, expected, label) {
 
 requireInventory([...new Set(files.map((file) => file.split('/')[0]))], [
   '.agents', '.claude-plugin', '.gitattributes', '.github', '.gitignore',
+  '.release-please-manifest.json',
   'AGENTS.md', 'LICENSE', 'PUBLISHING.md', 'README.md', 'REFINEMENT-VERIFIER-CONTRACT.md',
-  'evals', 'examples', 'package-lock.json', 'package.json', 'packages', 'scripts', 'spec',
+  'evals', 'examples', 'package-lock.json', 'package.json', 'packages',
+  'release-please-config.json', 'scripts', 'spec',
 ], 'Root entries');
 requireInventory(files.filter((file) => /(?:^|\/)package\.json$/.test(file)), manifests.keys(), 'Package manifests');
 for (const [path, expected] of manifests) {
