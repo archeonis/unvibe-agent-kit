@@ -1,5 +1,9 @@
 # Changelog
 
+## Language package 0.10.0
+
+- Scoped refinements support deadlock freedom, leads-to, finite inhabitation and point construction.
+
 ## Language package 0.9.0
 
 - Finite model refinement declarations can select safety for an LTS or Machine and simulation for a mapped refinement. An external scope selects the bounded analysis and evidence inputs.

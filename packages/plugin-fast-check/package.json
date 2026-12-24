@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-plugin-fast-check",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fast-check sampling for Unvibe property and model-based verification.",
   "type": "module",
   "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/plugin-fast-check" },
@@ -9,7 +9,7 @@
   "exports": { "./unvibe-plugin.json": "./unvibe-plugin.json" },
   "files": ["unvibe-plugin.json", "sample.mjs"],
   "dependencies": {
-    "@archeonis/unvibe-plugin-api": "0.1.1",
+    "@archeonis/unvibe-plugin-api": "0.2.0",
     "fast-check": "4.11.0"
   },
   "publishConfig": { "registry": "https://npm.pkg.github.com" }

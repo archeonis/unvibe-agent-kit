@@ -22,6 +22,7 @@ on:
           - plugin-fast-check
           - plugin-alloy
           - plugin-tlc
+          - release-set
           - registry-check
 
 permissions: {}
@@ -56,15 +57,21 @@ jobs:
             exit 1
           fi
           case "$WORKSPACE" in
-            agents|language|verification|cli|plugin-api|plugin-typescript|plugin-pi-judge|plugin-fast-check|plugin-alloy|plugin-tlc) ;;
+            agents|language|verification|cli|plugin-api|plugin-typescript|plugin-pi-judge|plugin-fast-check|plugin-alloy|plugin-tlc|release-set) ;;
             *) echo 'Unknown workspace.' >&2; exit 1 ;;
           esac
-          version=$(node -p 'require(process.argv[1]).version' "./packages/$WORKSPACE/package.json")
-          stable_version='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
-          if [[ ! "$version" =~ $stable_version ]]; then
-            echo "Expected a stable package version, got $version." >&2
-            exit 1
+          if [[ "$WORKSPACE" == release-set ]]; then
+            manifests=(packages/*/package.json)
+          else
+            manifests=("packages/$WORKSPACE/package.json")
           fi
+          for manifest in "${manifests[@]}"; do
+            version=$(node -p 'require(process.argv[1]).version' "./$manifest")
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Expected a stable package version in $manifest, got $version." >&2
+              exit 1
+            fi
+          done
           printf 'workspace=%s\n' "$WORKSPACE" >> "$GITHUB_OUTPUT"
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -79,7 +86,8 @@ jobs:
           npm test | tee "$RUNNER_TEMP/unvibe-workspace-tests.log"
           node scripts/audit-test-run.mjs "$RUNNER_TEMP/unvibe-workspace-tests.log"
           npm run pack:check
-      - name: Prepare real Alloy and TLC backends
+      - &prepare-model-engines
+        name: Prepare real Alloy and TLC backends
         shell: bash
         run: |
           set -euo pipefail
@@ -107,7 +115,12 @@ jobs:
           WORKSPACE: ${{ steps.release.outputs.workspace }}
         run: |
           mkdir -p "$RUNNER_TEMP/unvibe-package"
-          npm pack --workspace "packages/$WORKSPACE" --ignore-scripts --offline --pack-destination "$RUNNER_TEMP/unvibe-package"
+          if [[ "$WORKSPACE" == release-set ]]; then
+            selection=(--workspaces)
+          else
+            selection=(--workspace "packages/$WORKSPACE")
+          fi
+          npm pack "${selection[@]}" --ignore-scripts --offline --pack-destination "$RUNNER_TEMP/unvibe-package"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: github.event_name == 'workflow_dispatch'
         with:
@@ -125,7 +138,7 @@ jobs:
     permissions:
       packages: write
     concurrency:
-      group: unvibe-package-${{ needs.verify.outputs.workspace }}
+      group: unvibe-package-publication
       cancel-in-progress: false
     steps:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -139,41 +152,59 @@ jobs:
           name: unvibe-package
           path: ${{ runner.temp }}/unvibe-package
           digest-mismatch: error
-      - name: Verify published Unvibe dependencies
+      - name: Publish verified packages in dependency order
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKSPACE: ${{ needs.verify.outputs.workspace }}
         shell: bash
         run: |
-          tarball=$(find "$RUNNER_TEMP/unvibe-package" -maxdepth 1 -name '*.tgz' -print -quit)
-          dependencies=$(tar -xOf "$tarball" package/package.json | node -e '
-            const metadata = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-            for (const [name, version] of Object.entries(metadata.dependencies ?? {})) {
-              if (name.startsWith("@archeonis/")) console.log(name + " " + version);
-            }')
-          while read -r name version; do
-            [[ -z "$name" ]] && continue
-            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-            [[ $(npm view "$name@$version" version --registry https://npm.pkg.github.com) == "$version" ]]
-          done <<< "$dependencies"
-      - name: Publish verified tarball
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
+          set -euo pipefail
           shopt -s nullglob
           tarballs=("$RUNNER_TEMP"/unvibe-package/*.tgz)
-          if (( ${#tarballs[@]} != 1 )); then
-            echo "Expected exactly one verified tarball." >&2
+          if [[ "$WORKSPACE" == release-set ]]; then
+            workspaces=(plugin-api language agents verification plugin-typescript plugin-pi-judge plugin-fast-check plugin-alloy plugin-tlc cli)
+          else
+            workspaces=("$WORKSPACE")
+          fi
+          if (( ${#tarballs[@]} != ${#workspaces[@]} )); then
+            echo "Unexpected number of verified tarballs." >&2
             exit 1
           fi
-          npm publish "${tarballs[0]}" --registry https://npm.pkg.github.com --ignore-scripts
+          registry=https://npm.pkg.github.com
+          for workspace in "${workspaces[@]}"; do
+            candidates=("$RUNNER_TEMP"/unvibe-package/archeonis-unvibe-"$workspace"-[0-9]*.tgz)
+            (( ${#candidates[@]} == 1 ))
+            tarball=${candidates[0]}
+            manifest=$(tar -xOf "$tarball" package/package.json)
+            coordinates=$(node -e 'const p=JSON.parse(process.argv[1]); console.log(p.name+"@"+p.version)' "$manifest")
+            dependencies=$(node -e '
+              for (const [name, version] of Object.entries(JSON.parse(process.argv[1]).dependencies ?? {})) {
+                if (name.startsWith("@archeonis/")) console.log(name + " " + version);
+              }' "$manifest")
+            while read -r name version; do
+              [[ -z "$name" ]] && continue
+              [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+              [[ $(npm view "$name@$version" version --registry "$registry") == "$version" ]]
+            done <<< "$dependencies"
+
+            integrity=$(node -e 'const fs=require("node:fs"), c=require("node:crypto"); console.log("sha512-"+c.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64"))' "$tarball")
+            if published=$(npm view "$coordinates" dist.integrity --registry "$registry" 2>"$RUNNER_TEMP/registry-view.log") && [[ -n "$published" ]]; then
+              [[ "$published" == "$integrity" ]]
+            else
+              if [[ -s "$RUNNER_TEMP/registry-view.log" ]] && ! grep -q 'E404' "$RUNNER_TEMP/registry-view.log"; then
+                cat "$RUNNER_TEMP/registry-view.log" >&2
+                exit 1
+              fi
+              npm publish "$tarball" --registry "$registry" --ignore-scripts
+            fi
+          done
 
   verify-published-sampling:
     name: Verify published packages and model evidence
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.package == 'registry-check' || (inputs.package == 'cli' && needs.publish.result == 'success')) }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.package == 'registry-check' || ((inputs.package == 'cli' || inputs.package == 'release-set') && needs.publish.result == 'success')) }}
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: read
@@ -187,6 +218,7 @@ jobs:
           registry-url: https://npm.pkg.github.com
           scope: '@archeonis'
           package-manager-cache: false
+      - *prepare-model-engines
       - name: Run verifiers and replay evidence in a clean registry consumer
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
