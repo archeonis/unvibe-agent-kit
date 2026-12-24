@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
-import { runConcreteCounterScenario, verifyTrustedCounter } from "./concrete-counter-scenario.mjs";
+import { runConcreteCounterScenario, runExhaustiveTraceScenario, verifyTrustedCounter } from "./concrete-counter-scenario.mjs";
 import { runCommunicationScenario } from "./communication-scenario.mjs";
 import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs";
 
@@ -14,6 +14,9 @@ const cli = workspaceManifest("cli");
 const verification = workspaceManifest("verification");
 const sampler = workspaceManifest("plugin-fast-check");
 assert.equal(cli.dependencies[verification.name], verification.version);
+for (const name of ["UNVIBE_ALLOY_JAR","UNVIBE_TLC_JAR"]) {
+  assert.ok(process.env[name],name+" must point to a compatible JAR");
+}
 
 const scratch = mkdtempSync(join(tmpdir(), "unvibe-published-sampling-"));
 const consumer = join(scratch, "consumer");
@@ -64,22 +67,23 @@ try {
   runConcreteCounterScenario({root:machine,behavior:"machine",verify:verifyFrom(machine)});
   const handshake = join(consumer, "handshake");
   runCommunicationScenario(handshake, (cwd)=>verifyFrom(cwd)(), join(stdlib,"../examples/handshake.uv"));
-  if (env.UNVIBE_ALLOY_JAR && env.UNVIBE_TLC_JAR) {
-    const backends = ["plugin-alloy","plugin-tlc"].map(workspaceManifest);
-    install(...backends.map(({name,version})=>`${name}@${version}`));
-    for (const {name,version} of backends) {
-      const entry = lock()[`node_modules/${name}`];
-      assert.equal(entry.version,version);
-      assert.equal(new URL(entry.resolved).origin,"https://npm.pkg.github.com");
-      assert.ok(entry.integrity);
-    }
-    const engines = spawnSync(process.execPath,["--test",fileURLToPath(new URL("model-check-engines.test.mjs",import.meta.url))],{
-      cwd:consumer,encoding:"utf8",env:{...env,UNVIBE_MODEL_PLUGIN_CONSUMER:consumer},timeout:720_000,
-    });
-    assert.ifError(engines.error);
-    assert.equal(engines.status,0,engines.stdout+engines.stderr);
-    console.log("Published model plugins passed counter, handshake, simulation and replay checks.");
+  const exhaustive = join(consumer,"exhaustive-counter");
+  runExhaustiveTraceScenario(exhaustive,verifyFrom(exhaustive));
+  console.log("Published CLI exhausts the admitted prefixes with --trace-coverage.");
+  const backends = ["plugin-alloy","plugin-tlc"].map(workspaceManifest);
+  install(...backends.map(({name,version})=>`${name}@${version}`));
+  for (const {name,version} of backends) {
+    const entry = lock()[`node_modules/${name}`];
+    assert.equal(entry.version,version);
+    assert.equal(new URL(entry.resolved).origin,"https://npm.pkg.github.com");
+    assert.ok(entry.integrity);
   }
+  const engines = spawnSync(process.execPath,["--test",fileURLToPath(new URL("model-check-engines.test.mjs",import.meta.url))],{
+    cwd:consumer,encoding:"utf8",env:{...env,UNVIBE_MODEL_PLUGIN_CONSUMER:consumer},timeout:720_000,
+  });
+  assert.ifError(engines.error);
+  assert.equal(engines.status,0,engines.stdout+engines.stderr);
+  console.log("Published model plugins passed counter, handshake, simulation and replay checks.");
   const operation = join(consumer, "operation");
   await runConcreteOperationScenario({root:operation,verify:verifyFrom(operation)});
   console.log("Published PBT and MBT passed the coverage, replay, spec-change and lock-freshness checks.");

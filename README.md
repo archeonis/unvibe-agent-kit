@@ -1,4 +1,4 @@
-# Unvibe Agent Kit 0.11.9
+# Unvibe Agent Kit 0.12.0
 
 Unvibe Agent Kit helps developers use coding agents in Pi, Claude Code, and Codex
 without leaving the intended behavior implicit in a chat thread or in generated
@@ -70,7 +70,7 @@ unvibe-agent-kit/
 and three specialist roles for Pi and Claude Code. Use
 [`unvibe-syntax`](packages/agents/skills/unvibe-syntax/SKILL.md) for `.uv` syntax
 examples and parser errors without starting the development workflow. The skills
-reference Verification 0.19.0 and Language 0.9.0, as recorded in
+reference Verification 0.20.0 and Language 0.10.0, as recorded in
 [`compatibility.json`](packages/agents/compatibility.json). See the
 [specification layout](packages/agents/skills/unvibe-specification/references/project-layout.md)
 and [test layout](packages/agents/skills/unvibe-verification/references/test-layout.md)
@@ -118,7 +118,7 @@ Verify the registry and package access before installing:
 
 ```sh
 npm config get @archeonis:registry
-npm view @archeonis/unvibe-agents@0.11.9 version
+npm view @archeonis/unvibe-agents@0.12.0 version
 ```
 
 See [Publishing](PUBLISHING.md) for the release workflow.
@@ -131,11 +131,11 @@ project, after the corresponding versions have been published:
 
 ```sh
 # For static validation and refinement verification through the CLI
-npm install --save-dev --save-exact @archeonis/unvibe-cli@0.7.0
+npm install --save-dev --save-exact @archeonis/unvibe-cli@0.8.0
 npm exec -- unvibe validate --root .
 
 # For specification-linked Node tests
-npm install --save-dev --save-exact @archeonis/unvibe-verification@0.19.0
+npm install --save-dev --save-exact @archeonis/unvibe-verification@0.20.0
 ```
 
 With npm on Windows, use the same `npm exec` syntax.
@@ -167,7 +167,7 @@ pi install "$PWD/packages/agents"
 To install a published version, first complete [GitHub Packages authentication](#github-packages-authentication):
 
 ```sh
-pi install npm:@archeonis/unvibe-agents@0.11.9
+pi install npm:@archeonis/unvibe-agents@0.12.0
 ```
 
 For automatic specialist delegation on Unvibe tasks, add this instruction to
@@ -200,10 +200,10 @@ claude --plugin-dir /absolute/path/to/unvibe-agent-kit/packages/agents
 
 After the matching package version is available in GitHub Packages, add the
 marketplace at a ref whose manifest pins that version. Use the matching release
-tag if it exists (here `v0.11.9`), or replace `v0.11.9` with the published commit SHA:
+tag if it exists (here `v0.12.0`), or replace `v0.12.0` with the published commit SHA:
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.11.9'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#v0.12.0'
 claude plugin install unvibe@archeonis
 ```
 
