@@ -118,7 +118,7 @@ test("install the public packages and validate and check canonical entries in a 
   const toolingGuide = readFileSync(join(skillsDir, "unvibe-specification/references/tooling.md"), "utf8");
   assert.equal(toolingGuide.match(/language package version \((\d+\.\d+\.\d+)\)/u)?.[1], languageVersion);
   const agentGuide = readFileSync(join(consumer, "node_modules/@archeonis/unvibe-agents/README.md"), "utf8");
-  assert.match(agentGuide, /^claude plugin marketplace add 'archeonis\/unvibe-agent-kit#v\d+\.\d+\.\d+'$/m);
+  assert.match(agentGuide, /^claude plugin marketplace add 'archeonis\/unvibe-agent-kit#(?:v\d+\.\d+\.\d+|[0-9a-f]{40})'$/m);
   assert.match(agentGuide, /^claude plugin install unvibe@archeonis$/m);
 
   mkdirSync(join(consumer, "spec"));
