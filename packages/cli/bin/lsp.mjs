@@ -83,12 +83,13 @@ export function runLanguageServer({ root, moduleSources }) {
     const sourceOverrides = new Map(sources.filter(({ existing }) => existing).map(({ path, text }) => [path, text]));
     const diagnostics = new Map();
     const graphs = new Map();
+    const external = new Map();
 
     function record(error) {
       if (!(error instanceof SpecificationError)) throw error;
       const { span, message } = error;
       const source = open.get(span.file);
-      const uri = source?.uri ?? pathToFileURL(resolve(projectRoot, span.file)).href;
+      const uri = source?.uri ?? pathToFileURL(external.get(span.file) ?? resolve(projectRoot, span.file)).href;
       const bucket = diagnostics.get(uri) ?? { version: source?.version, items: new Map() };
       bucket.items.set(message, { message, range: range(span), severity: DiagnosticSeverity.Error, source: "unvibe" });
       diagnostics.set(uri, bucket);
@@ -97,12 +98,13 @@ export function runLanguageServer({ root, moduleSources }) {
     for (const { path, text, existing } of sources) {
       try {
         if (existing) {
-          const graph = await loadSpecification({ projectRoot, specification: path, moduleSources, sourceOverrides });
+          const graph = await loadSpecification({ projectRoot, specification: path, moduleSources, sourceOverrides,
+            onExternalFile(id, absolute) { external.set(id, absolute); } });
           graphs.set(path, graph);
         } else parseSpecification(text, path);
       } catch (error) { record(error); }
     }
-    return { sources, open, graphs, diagnostics };
+    return { sources, open, graphs, diagnostics, external };
   }
 
   function refresh() {
@@ -163,7 +165,7 @@ export function runLanguageServer({ root, moduleSources }) {
     const id = graph.lexicalReferences.find(contains)?.bindingId ?? graph.references.find(contains)?.targetId;
     const target = id && graph.symbols.find(({ id: symbolId }) => symbolId === id);
     if (!target) return null;
-    return Location.create(result.open.get(target.span.file)?.uri ?? pathToFileURL(resolve(projectRoot, target.span.file)).href, range(target.span));
+    return Location.create(result.open.get(target.span.file)?.uri ?? pathToFileURL(result.external.get(target.span.file) ?? resolve(projectRoot, target.span.file)).href, range(target.span));
   });
 
   documents.listen(connection);
