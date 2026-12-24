@@ -23,7 +23,7 @@ For Pi release verification, use a user-level agent-package registration
 (`pi install /absolute/path/to/packages/agents`, without `-l`) if a project-local
 registration lists roles but fails launch with `Unknown agent`. This difference
 was observed on Pi 1.10.0 with pi-subagents 0.90.0. Record discovery and actual
-launch separately; see the [Pi installation instructions](README.md#pi-nicobailonpi-subagents).
+launch separately; see the [Pi installation instructions](packages/agents/README.md#pi-with-pi-subagents).
 
 ## Optional tools are not peer dependencies
 
@@ -31,7 +31,7 @@ GitHub Packages serves the `peerDependencies` of a package but not its `peerDepe
 
 ## Prepare a release
 
-1. Confirm that the `archeonis` scope and repository are authorized to distribute the included references. Review applicable licenses. For agents, also run the [runtime smoke tests](README.md#smoke-test-after-installing) and behavioral evals separately from CI.
+1. Confirm that the `archeonis` scope and repository are authorized to distribute the included references. Review applicable licenses. For agents, also run the [runtime smoke tests](packages/agents/README.md#runtime-smoke-tests) and behavioral evals separately from CI.
 2. Set the intended stable version in the relevant manifest. If the language version changes, update the exact language dependency in Verification and CLI. If a library dependency changes, bump the dependent package's version before releasing it. Keep the installation examples and skill API reference versions current; when the Verification version changes, update `verificationApiReferenceVersion` in `packages/agents/compatibility.json` to match and verify the referenced API. Refresh `package-lock.json` with `npm install --package-lock-only`, then verify with Node.js 26.15.0 or later:
 
    ```sh

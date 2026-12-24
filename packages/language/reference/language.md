@@ -153,10 +153,17 @@ clause. The host chooses how to obtain evidence from the bound concrete
 implementation.
 
 
-A finite-model refinement uses `abstract safety Module.Model end abstract`
-or `abstract simulation Module.Mapping end abstract`. Its `scope` clause
-names a model manifest relative to the declaring file. The model or mapping is
-a parameterless point contract. The manifest selects the finite scope and, for
-safety, a state invariant. Verification can generate evidence or check a
-selected witness. The same grammar recognizes the model declarations in ordinary
-modules.
+A scoped model refinement has a `scope` clause naming a JSON model manifest
+relative to the declaring file.
+
+| Abstract clause | Governed declaration |
+| --- | --- |
+| `abstract safety Module.Model end abstract` | A parameterless behavior point. The manifest supplies the state invariant and scope |
+| `abstract deadlock Module.Model end abstract` | A parameterless behavior point |
+| `abstract leadsTo Module.Model Module.Pending Module.Done end abstract` | A parameterless behavior point and two unary truth predicates. The manifest can supply fairness |
+| `abstract simulation Module.Mapping end abstract` | A parameterless `Behavior.MappedRefinement` point with a finite scope |
+| `abstract inhabitation Module.Domain end abstract` | A parameterless domain with a finite scope |
+| `abstract constructive Module.Result end abstract` | A point contract with finite argument cases declared by the manifest |
+
+The host selects compatible plugins and reports the available evidence at the
+chosen scope. See [TypeScript API and verification boundary](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/reference/typescript-api.md) for the host API.
