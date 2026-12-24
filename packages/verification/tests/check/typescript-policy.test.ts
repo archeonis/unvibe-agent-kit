@@ -18,14 +18,12 @@ test("TypeScript cannot record a transient clean source in place of the prepared
   const require = createRequire(new URL("package.json",plugin));
   await symlink(dirname(require.resolve("typescript/package.json")),join(root,"node_modules/typescript"),"dir");
   await mkdir(join(root,"spec"));
-  await writeFile(join(root,"spec/debugger.concrete.json"),JSON.stringify({
-    sut:{kind:"observer",package:"@archeonis/unvibe-plugin-typescript",observation:"typescript.ast"},
-    carrier:{},scope:{kind:"each",sources:"value.ts"},
-  }));
+  await writeFile(join(root,"package.json"),JSON.stringify({unvibe:{plugins:["@archeonis/unvibe-plugin-typescript"]}}));
   await writeFile(join(root,"spec/static.uv"), `import Ast.*
 module StaticChecks requires Ast.* end requires
   type Check(node: Ast.Node) = node.kind != "DebuggerStatement" end type
-  refinement debugger abstract predicate StaticChecks.Check end abstract concrete "./debugger.concrete.json" end refinement
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:"value.ts" end record end type
+  refinement debugger abstract predicate StaticChecks.Check end abstract observation Ast.Node scope StaticChecks.Scope end refinement
 end module`);
   const source = join(root,"value.ts");
   await writeFile(source,"debugger; export {};");

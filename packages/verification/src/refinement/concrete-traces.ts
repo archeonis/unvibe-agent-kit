@@ -120,6 +120,9 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
     return [{selection,verifier}];
   }
   const behavior = projection?.kind === "model" ? projection : undefined;
+  const passive = behavior && behaviorCanEmit(behavior);
+  const pollMethod = legacy ? legacy.poll?.method : passive ? "poll" : undefined;
+  if (!legacy && pollMethod) observations.push("passive-events");
   if (behavior && Object.keys(carrier.fields).some((field)=>field !== "concreteStates")) {
     throw new TypeError("Behavior defines its abstract states and commands in the model");
   }
@@ -223,7 +226,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
 
     async function verify(request: VerifierRequest): Promise<VerifierResult> {
       if (path?.startsWith("custom:")) return {verdict:"inconclusive",basis:"none",reason:"The replay path belongs to a property generator"};
-      if (behavior && behaviorCanEmit(behavior) && !legacy?.poll) {
+      if (passive && !pollMethod) {
         return {verdict:"inconclusive",basis:"none",reason:"The concrete binding cannot observe passive visible events"};
       }
       if (legacy && commands.some((command)=>!Object.hasOwn(legacy.commands,command.tag) ||
@@ -252,7 +255,11 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             const instance = await create();
             attempts++;
             const snapshot = method(instance,legacy?.readState.method ?? observeState);
-            const poll = behavior && legacy?.poll ? method(instance,legacy?.poll.method) : undefined;
+            let poll: ReturnType<typeof method> | undefined;
+            if (behavior && pollMethod) {
+              try { poll = method(instance,pollMethod); }
+              catch (error) { throw new OracleError("The concrete binding cannot observe passive visible events",{cause:error}); }
+            }
             let events = 0;
             async function observe(states: readonly Point[], index: number) {
               while (poll && behavior) {
@@ -294,7 +301,8 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
               const binding = legacy?.commands[command.tag];
               const output = observation(await (binding
                 ? method(instance,binding.method)(...(binding.args === "none" ? [] : [payload]))
-                : method(instance,"step")({tag:command.tag,payload})));
+                : method(instance,"step")({tag:command.tag,payload,
+                  ...(offered ? {label:encode(offered.labels.get(command.tag)!,false)} : {})})));
               const compatible = expected.filter((item)=>pointKey(output) === pointKey(item.output));
               if (!compatible.length) return {failure:different("output",index,expected[0].output,output)};
               const next = await observe(compatible.map((item)=>item.next),index);

@@ -1,8 +1,10 @@
 import { compileDeclaration, encodePoint, findDeclaration,
-  type AstRefinement, type EvaluationScope, type Point, type ResolvedModel, CollectionPoint } from "@archeonis/unvibe-language";
+  type AstRefinement, type RefinementReference, type EvaluationScope, type Point, type ResolvedModel, CollectionPoint, RecordPoint } from "@archeonis/unvibe-language";
 import type { ModelCheckQuery, ModelCheckScope } from "@archeonis/unvibe-plugin-api";
 import { contracted, InvalidEvidence } from "../model/simulation-projection.ts";
-import { readModelManifest } from "./finite-model-manifest.ts";
+import { readModelEvidence, readModelManifest, validatedModelOptions } from "./finite-model-manifest.ts";
+import { encode } from "../bindings/host-points.ts";
+import { resolveConcreteValue } from "./concrete-traces.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import type { PluginRegistry } from "./plugin-registry.ts";
@@ -10,9 +12,48 @@ import type { Verifier } from "./verifier-kernel.ts";
 
 const version = "1";
 
-export async function planFiniteModel(root:string, model:ResolvedModel, refinement:Extract<AstRefinement,{scope:unknown}>, plugins: PluginRegistry) {
+type ScopedRefinement = Extract<AstRefinement,{scope:unknown}>;
+
+async function modelOptions(root:string, model:ResolvedModel, refinement:ScopedRefinement, replayPath?:string) {
   const entry = refinement.span.file;
-  const {data,manifest,digest,replay} = await readModelManifest(root,entry,refinement.scope.path);
+  const {scope} = refinement;
+  if (scope.kind === "model-manifest") {
+    if (replayPath !== undefined) throw new TypeError("Use direct model scope with explicit evidence replay");
+    const {data,manifest,digest,replay} = await readModelManifest(root,entry,scope.path);
+    return {data,source:manifest.file,replay:replay?.evidence,tracked:{
+      bindingInputs:[[manifest.file,digest],...(replay ? [[replay.file,replay.digest] as const] : [])] as readonly (readonly [string,string])[],
+      bindingLookups:[[manifest.requested,manifest.file],...(replay ? [[replay.requested,replay.file] as const] : [])] as readonly (readonly [string,string])[],
+    }};
+  }
+  const settings = resolveConcreteValue(model,entry,{declaration:scope.settings.segments.join(".")});
+  if (!(settings instanceof RecordPoint)) throw new TypeError("Expected a model scope record");
+  const {requireProgress,stuttering,fairness,...bounds} = encode(settings,true) as Record<string,unknown>;
+  if ("evaluationCarrier" in bounds) throw new TypeError("Use a linked carrier declaration");
+  function named(reference: RefinementReference) {
+    const declaration = reference.segments.join(".");
+    return {declaration,provenance:`Linked .uv declaration ${declaration}`};
+  }
+  const data = validatedModelOptions({
+    scope:{...bounds,...(scope.carrier ? {evaluationCarrier:named(scope.carrier)} : {})},
+    ...(scope.invariant ? {invariant:scope.invariant.segments.join(".")} : {}),
+    ...(scope.witness ? {witness:scope.witness.segments.join(".")} : {}),
+    ...(scope.cases ? {argumentCases:named(scope.cases)} : {}),
+    ...(requireProgress === undefined ? {} : {requireProgress}),
+    ...(stuttering === undefined ? {} : {stuttering}),
+    ...(fairness === undefined ? {} : {fairness}),
+  });
+  if (replayPath === undefined) return {data,source:entry,replay:undefined,tracked:{}};
+  if (scope.witness) throw new TypeError("Model evidence replay cannot be combined with a witness declaration");
+  const replay = await readModelEvidence(root,root,replayPath);
+  return {data,source:entry,replay:replay.evidence,tracked:{
+    bindingInputs:[[replay.file,replay.digest] as const],
+    bindingLookups:[[replay.requested,replay.file] as const],
+  }};
+}
+
+export async function planFiniteModel(root:string, model:ResolvedModel, refinement:Extract<AstRefinement,{scope:unknown}>, plugins: PluginRegistry, replayPath?:string) {
+  const entry = refinement.span.file;
+  const {data,source,replay,tracked} = await modelOptions(root,model,refinement,replayPath);
   const isSafety = refinement.mode === "safety";
   const isSimulation = refinement.mode === "simulation";
   const isLiveness = refinement.mode === "leadsTo";
@@ -25,7 +66,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
       (isLiveness || isDeadlock || isInhabitation || isConstructive) && data.witness !== undefined ||
       (isInhabitation || isConstructive) && (data.scope.kind !== "finite" || data.replay !== undefined) ||
       isConstructive !== (data.argumentCases !== undefined)) {
-    throw new TypeError(`${manifest.file}: model manifest fields do not match the refinement mode`);
+    throw new TypeError(`${source}: model settings do not match the refinement mode`);
   }
 
   const spec = model.specification;
@@ -43,19 +84,19 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   for (const id of [isInhabitation || isConstructive ? undefined : target,witness,carrier,caseDeclaration]) if (id !== undefined) {
     const declaration = form(id);
     if (declaration.annotationKind !== "point" || declaration.parameters.length) {
-      throw new TypeError(`${manifest.file}: ${id} must be a parameterless point contract`);
+      throw new TypeError(`${source}: ${id} must be a parameterless point contract`);
     }
   }
   if (invariant !== undefined) {
     const declaration = form(invariant);
     if (declaration.parameters.length !== 1 || !declaration.truthDomain) {
-      throw new TypeError(`${manifest.file}: invariant must take one state and return truth`);
+      throw new TypeError(`${source}: invariant must take one state and return truth`);
     }
     const modelShape = form(target).resultShape;
     const stateShape = modelShape?.fields?.find(({name})=>name === "nodes" || name === "states")?.shape.element;
     const parameter = declaration.parameters[0];
     if (stateShape && ![stateShape.sort,parameter.sort].includes("Dynamic") && stateShape.sort !== parameter.sort) {
-      throw new TypeError(`${manifest.file}: invariant state sort does not match the model`);
+      throw new TypeError(`${source}: invariant state sort does not match the model`);
     }
   }
 
@@ -63,10 +104,6 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     evaluationCarrier:data.scope.evaluationCarrier ?? null,requireProgress:data.requireProgress ?? false};
   const scopeIdentity = JSON.stringify(scopeSummary);
   const selection = {...selectRefinementVerifier({kind:refinement.mode}),scope:scopeIdentity};
-  const tracked = {
-    bindingInputs:[[manifest.file,digest],...(replay ? [[replay.file,replay.digest] as const] : [])] as readonly (readonly [string,string])[],
-    bindingLookups:[[manifest.requested,manifest.file],...(replay ? [[replay.requested,replay.file] as const] : [])] as readonly (readonly [string,string])[],
-  };
   const property = refinement.mode === "leadsTo"
     ? { kind: "leads-to" as const, trigger: lookup(refinement.trigger.segments), response: lookup(refinement.response.segments) }
     : isDeadlock ? { kind: "deadlock-free" as const }
@@ -75,13 +112,13 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     const id = lookup(action);
     const predicate = form(id);
     if (predicate.parameters.length !== 2 || !predicate.truthDomain) {
-      throw new TypeError(`${manifest.file}: fairness action must take two states and return truth`);
+      throw new TypeError(`${source}: fairness action must take two states and return truth`);
     }
     return { kind, action:id };
   });
   const required = isSimulation ? "simulation" : isInhabitation ? "inhabitation" : isConstructive ? "constructive" : property.kind;
   const capability = await plugins.modelCheck(required, data.scope.kind);
-  const proofOptions = {claimId:refinement.id,replay:replay?.evidence};
+  const proofOptions = {claimId:refinement.id,replay};
   const query = (): ModelCheckQuery => {
     const evaluation = carrier === undefined ? undefined : modelScope(contracted(form(carrier)),data.scope.evaluationCarrier!.provenance);
     const scope: ModelCheckScope = {

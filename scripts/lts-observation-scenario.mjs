@@ -23,18 +23,22 @@ module Process requires Behavior.ValidLTS end requires
     end record
   end type
   type Gluing(a:Int,c:Int) = a=c end type
+  type Carrier:point product concreteStates:Set(Int) end product =
+    record concreteStates:set[1,4,11,14] end record end type
+  type Scope:point product kind:String,maxSteps:Int end product = record kind:"traces",maxSteps:3 end record end type
   refinement Implementation abstract behavior Process.Model end abstract
-    concrete "../process.concrete.json" gluing Process.Gluing end refinement
+    concrete "../process.mjs" gluing Process.Gluing carrier Process.Carrier scope Process.Scope end refinement
 end module`);
   const correct = `import {appendFileSync} from "node:fs";
 let serial = 0;
 const note = (event) => appendFileSync("process.calls",event+"\\n");
-export function open() {
+export default function open() {
   const base = serial++ % 2 === 0 ? 0n : 10n;
   let state = base + 1n, pending = false;
   note("initial "+state);
   return {
-    snapshot() { return state; },
+    [Symbol.for("@archeonis/unvibe-sut-api/v1/observe-state")]() { return state; },
+    step({tag}) { return this[tag.toLowerCase()](); },
     go() { note("go"); state = base + 2n; pending = true; return 9n; },
     read() { note("read"); return state; },
     ghost() { throw new Error("An unavailable command was invoked"); },
@@ -48,9 +52,6 @@ export function open() {
   };
 }`;
   write("process.mjs",correct);
-  const manifest = {sut:{kind:"node",artifact:"./process.mjs",symbol:"open",readState:{method:"snapshot"},
-    poll:{method:"poll"},commands:{Go:{method:"go",args:"none"},Read:{method:"read",args:"none"},Ghost:{method:"ghost",args:"none"}}},
-    carrier:{concreteStates:[1,4,11,14]},scope:{kind:"traces",maxSteps:3}};
   const run = () => {
     const child = verify();
     assert.ifError(child.error);
@@ -59,7 +60,6 @@ export function open() {
     assert.ok(report.obligations,child.stdout+child.stderr);
     return report.obligations[0].checks.map(({result})=>result);
   };
-  write("process.concrete.json",JSON.stringify(manifest));
   const results = run();
   assert.ok(results.every(({verdict,basis})=>verdict === "inconclusive" && basis === "empirical"),JSON.stringify(results));
   const calls = readFileSync(join(root,"process.calls"),"utf8");
@@ -69,8 +69,7 @@ export function open() {
   write("process.mjs",correct.replace('output:9n','output:8n'));
   assert.ok(run().every(({verdict,detail})=>verdict === "refuted" && detail.failure === "event"));
   const before = readFileSync(join(root,"process.calls"),"utf8");
-  const {poll,...sut} = manifest.sut;
-  write("process.concrete.json",JSON.stringify({...manifest,sut}));
+  write("process.mjs",correct.replace("poll() {","notObserved() {"));
   assert.ok(run().every(({verdict,basis,reason})=>verdict === "inconclusive" && basis === "none" && /passive visible events/u.test(reason)));
-  assert.equal(readFileSync(join(root,"process.calls"),"utf8"),before);
+  assert.doesNotMatch(readFileSync(join(root,"process.calls"),"utf8").slice(before.length),/go|done|read/u);
 }

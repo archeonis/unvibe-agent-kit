@@ -13,14 +13,9 @@ export function runTypeScriptPolicyScenario({ root, verify }) {
     ["clean_fixture","directCalls","NoTodo",undefined,"fixtures/clean.mjs","Clean"],
     ["negative_fixture","directCalls","NoTodo",undefined,"fixtures/negative.mjs","TodoWitness"],
   ];
-  for (const [id,observation,,argument,sources,expect] of bindings) {
-    put(`spec/${id}.concrete.json`,JSON.stringify({
-      sut:{kind:"observer",package:"@archeonis/unvibe-plugin-typescript",observation:`typescript.${observation}`},
-      carrier:argument ? {declaration:`StaticChecks.${argument}`} : {},
-      scope:{kind:"each",sources:sources ?? {declaration:"StaticChecks.sources"},
-        ...(expect ? {expect:{declaration:`StaticChecks.${expect}`},message:"Avoid todo calls"} : {})},
-    }));
-  }
+  const types = { ast:"Ast.Node", keywords:"Ast.Keyword", identifiers:"Ast.Identifier", functions:"Metrics.Function",
+    imports:"Dependency.Specifier", projectDependencies:"Dependency.ScopedEdge", directCalls:"Call.Direct" };
+  put("package.json",JSON.stringify({unvibe:{plugins:["@archeonis/unvibe-plugin-typescript"]}}));
   put("tsconfig.json",'{"compilerOptions":{"module":"ESNext","moduleResolution":"Bundler","allowJs":true},"include":["src/**/*","fixtures/**/*"]}');
   const entry = "spec/static.uv";
   const source = `import Ast.* import Call.* import Dependency.* import Metrics.* import StaticRules.*
@@ -41,9 +36,12 @@ module StaticChecks
   type TodoWitness: point List(StaticRules.ExpectedFinding) = [
     record file:"fixtures/negative.mjs",line:1,column:1,message:"Avoid todo calls" end record,
     record file:"fixtures/negative.mjs",line:1,column:9,message:"Avoid todo calls" end record] end type
-  ${bindings.map(([id,,predicate])=>`refinement ${id}
+  ${bindings.map(([id,observation,predicate,argument,sources,expect])=>`
+  type ${id}Scope:point product kind:String,sources:String${expect ? ",expect:product declaration:String end product,message:String" : ""} end product =
+    record kind:"each",sources:${sources ? JSON.stringify(sources) : "sources"}${expect ? `,expect:record declaration:"StaticChecks.${expect}" end record,message:"Avoid todo calls"` : ""} end record end type
+  refinement ${id}
     abstract predicate StaticChecks.${predicate} end abstract
-    concrete "./${id}.concrete.json"
+    observation ${types[observation]} scope StaticChecks.${id}Scope${argument ? ` carrier StaticChecks.${argument}` : ""}
   end refinement`).join("\n  ")}
 end module`;
   put(entry,source);

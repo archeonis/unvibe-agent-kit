@@ -57,7 +57,8 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       }
       if ("scope" in refinement) {
         try {
-          const {selection,verifier,tracked} = await planFiniteModel(root,model,refinement,plugins);
+          const replay = options.modelReplay && [key,identity].includes(options.modelReplay.obligation) ? options.modelReplay.path : undefined;
+          const {selection,verifier,tracked} = await planFiniteModel(root,model,refinement,plugins,replay);
           obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,...tracked,
             claim:{model,entry:file.path,declarationId:refinement.id,externalSources,sourceOrigins:localSources},
             verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
@@ -66,24 +67,35 @@ export async function buildConcreteObligations(root: string, options: BindingPla
         }
         continue;
       }
+      if (refinement.concrete.kind === "observation-refinement" && refinement.mode === "predicate") {
+        const {observation,scope,carrier} = refinement.concrete;
+        obligations.push(await planConcreteObservation(root,refinement,context,{type:observation.segments.join("."),
+          scope:{declaration:scope.segments.join(".")},carrier:carrier && {declaration:carrier.segments.join(".")}},key,cache));
+        continue;
+      }
       if (refinement.concrete.kind === "concrete-artifact") {
         const {path,carrier,scope} = refinement.concrete;
         const artifact = await resolveFile(root,dirname(resolve(root,file.path)),path,"concrete artifact");
-        const selected = await resolveSubjectExport(root,artifact.requested,"default",true);
+        const selected = await resolveSubjectExport(root,artifact.requested,"default",true,true);
         const subject = {kind:"executable" as const,path:selected.file,requested:artifact.requested,
-          export:"default",files:selected.files,lookups:selected.lookups,substitutedExport:selected.substitutedExport};
-        const authority = options.traceCoverage;
+          export:"default",discoverInputs:true as const,files:selected.files,lookups:selected.lookups,substitutedExport:selected.substitutedExport};
+        const authority = refinement.mode !== "operation" && options.traceCoverage;
         const sourceDigests = authority && Object.fromEntries(await Promise.all(selected.files.map(async (source) =>
           [source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
-        const checks = concreteTraceVerifier(model,refinement,
-          {artifact:path,carrier:{declaration:carrier.segments.join(".")},scope:{declaration:scope.segments.join(".")}},
-          options.traceSampling,authority && sourceDigests ? {authority,sourceDigests,manifestDigest:bindingDigest} : undefined,
-          options.requireTraceCoverage);
+        const bounds = {carrier:{declaration:carrier.segments.join(".")},scope:{declaration:scope.segments.join(".")}};
+        const checks = refinement.mode === "operation"
+          ? await concreteOperationVerifier(model,file.path,refinement.claim.segments,bounds,options.traceSampling)
+          : concreteTraceVerifier(model,refinement,{artifact:path,...bounds},options.traceSampling,
+            authority && sourceDigests ? {authority,sourceDigests,manifestDigest:bindingDigest} : undefined,
+            options.requireTraceCoverage);
+        const declarationId = refinement.mode === "operation"
+          ? selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id : refinement.id;
         obligations.push({id:identity,file:file.path,key,kind:"implementation",bindingDigest,subject,trackObservedSources:true,
-          claim:{model,entry:file.path,declarationId:refinement.id,externalSources,sourceOrigins:localSources},
+          claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
           verifiers:await prepareChecks(checks)});
         continue;
       }
+      if (refinement.concrete.kind !== "concrete-manifest") throw new TypeError("Invalid observation refinement");
       const manifest = await readConcreteManifest(root,file.path,refinement.concrete.path);
       const data = manifest.data;
       if (refinement.mode === "predicate" && isObservationManifest(data)) {
@@ -115,6 +127,13 @@ export async function buildConcreteObligations(root: string, options: BindingPla
         bindingLookups:[[manifest.requested,manifest.file]],bindingInputs:[[manifest.file,manifest.digest]],
         claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
         verifiers:await prepareChecks(checks)});
+    }
+  }
+  if (options.modelReplay) {
+    const {obligation:target} = options.modelReplay;
+    if (!obligations.some(({id,key,verifiers}) => (id === target || key === target) &&
+      verifiers.some(({key}) => ["safety","simulation","deadlock","leadsTo"].includes(key)))) {
+      throw new TypeError("Model evidence replay requires a scoped model obligation");
     }
   }
   return obligations;

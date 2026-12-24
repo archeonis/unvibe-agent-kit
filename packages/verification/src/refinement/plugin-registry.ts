@@ -224,6 +224,15 @@ export function pluginRegistry(root: string) {
         if (capability.kind === "observation" && capability.id === id) return capability;
       }
     },
+    async observationByType(type: string, requiresArgument: boolean): Promise<{capability?:RegisteredObservation;ambiguous?:true}> {
+      let selected: RegisteredObservation | undefined;
+      for await (const capabilities of configured()) for (const capability of capabilities) {
+        if (capability.kind !== "observation" || capability.type !== type || Boolean(capability.argumentType) !== requiresArgument) continue;
+        if (selected) return {ambiguous:true};
+        selected = capability;
+      }
+      return {capability:selected};
+    },
     async sampling(family: SamplingFamily): Promise<RegisteredSampling | undefined> {
       const matches = (capability: Capability): capability is RegisteredSampling =>
         capability.kind === "sampling" && capability.families.includes(family);

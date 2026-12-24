@@ -353,25 +353,24 @@ test("TypeScript replaces lint rules, architecture scopes, and exact rule fixtur
   }) });
 });
 
-test("observation manifests are listed without import and incomplete or wrong-type evidence cannot pass", async (t) => {
+test("observers are listed without import and incomplete or wrong-type evidence cannot pass", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "uv-cli-observation-contract-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const plugin = join(root, "node_modules/fixture-observer");
   await mkdir(plugin, { recursive: true });
   await mkdir(join(root, "spec"));
   await writeFile(join(root, "subject.ts"), "const value = 1;");
-  await writeFile(join(root,"spec/facts.concrete.json"),JSON.stringify({
-    sut:{kind:"observer",package:"fixture-observer",observation:"fixture.values"},carrier:{},scope:{kind:"each",sources:"subject.ts"},
-  }));
+  await writeFile(join(root,"package.json"),JSON.stringify({unvibe:{plugins:["fixture-observer"]}}));
   await writeFile(join(plugin, "package.json"), '{"name":"fixture-observer","version":"1.0.0","exports":{"./unvibe-plugin.json":"./unvibe-plugin.json"}}');
-  const manifest = (apiVersion: number) => writeFile(join(plugin, "unvibe-plugin.json"), JSON.stringify({
-    apiVersion, entry: "plugin.mjs", capabilities: [{ kind: "observation", id: "fixture.values", type: "Facts.Value" }],
+  const manifest = (apiVersion: number, ids = ["fixture.values"]) => writeFile(join(plugin, "unvibe-plugin.json"), JSON.stringify({
+    apiVersion, entry: "plugin.mjs", capabilities: ids.map(id=>({kind:"observation",id,type:"Facts.Value"})),
   }));
   await writeFile(join(root,"spec/facts.uv"),"module Facts type Value = Int end type provides Value end provides end module");
   await writeFile(join(root,"spec/static.uv"),`import "./facts.uv"
 module StaticChecks requires Facts.* end requires
   type Accept(n: Facts.Value) = n = 1 end type
-  refinement facts abstract predicate StaticChecks.Accept end abstract concrete "./facts.concrete.json" end refinement
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:"subject.ts" end record end type
+  refinement facts abstract predicate StaticChecks.Accept end abstract observation Facts.Value scope StaticChecks.Scope end refinement
 end module`);
   const marker = join(root, "loaded");
   const body = (result: unknown) => writeFile(join(plugin, "plugin.mjs"), `import { appendFileSync } from "node:fs";
@@ -393,6 +392,12 @@ export default { run({kind}) { return { kind, batch: ${JSON.stringify(result)} }
   await assert.rejects(stat(marker), { code: "ENOENT" });
   assert.equal(run(0).obligations[0].checks[0].result.detail.observed, 0);
   assert.equal(await readFile(marker, "utf8"), "x");
+  await manifest(4,["fixture.values","fixture.second"]);
+  const ambiguous = run(0,"--list").obligations[0].checks[0];
+  assert.equal(ambiguous.selection.key,"open");
+  assert.match(ambiguous.selection.reason,/Multiple registered providers/u);
+  assert.equal(await readFile(marker,"utf8"),"x");
+  await manifest(4);
   await body({ status: "incomplete", reason: "fixture omitted an input" });
   assert.equal(run(0, "--list").obligations[0].checks[0].freshness, "stale");
   assert.equal(await readFile(marker, "utf8"), "x");

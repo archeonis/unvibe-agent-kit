@@ -1,4 +1,4 @@
-import type { AstModule, AstRefinement, BinaryOperator, CallArgument, Expression, Identifier, IterationBinding, MapEntry, ModuleClause, Pattern, SourceAst } from "../core/ast.ts";
+import type { AstModule, AstRefinement, ModelRefinementScope, BinaryOperator, CallArgument, Expression, Identifier, IterationBinding, MapEntry, ModuleClause, Pattern, SourceAst } from "../core/ast.ts";
 import { declarationId, rules, SpecificationSyntaxError, tokens, tokenValue, type Document, type RuleNode, type TokenNode } from "../core/model.ts";
 
 const children = (node: RuleNode) => node.children.filter((child) => child.kind === "rule");
@@ -98,8 +98,12 @@ function expression(start: RuleNode): Expression {
 
 function refinement(moduleName: string, node: RuleNode): AstRefinement {
   const alternatives = children(node).filter(({rule}) => rule !== "refinementBound");
-  const [abstract, concrete, gluing] = alternatives;
-  const bounds = rules(node,"refinementBound");
+  const [abstract, concrete, firstClause] = alternatives;
+  // A claim's optional gluing clause and a named bound have the same token shape.
+  const firstIsBound = firstClause && abstract.rule === "refinementClaim" &&
+    ["carrier","scope"].includes(tokens(firstClause)[0].text);
+  const gluing = firstIsBound ? undefined : firstClause;
+  const bounds = [...(firstIsBound ? [firstClause] : []),...rules(node,"refinementBound")];
   function expect(token: TokenNode, text: string) {
     if (token.text !== text) throw new SpecificationSyntaxError(`Expected «${text}» in refinement declaration`,token.span);
   }
@@ -115,23 +119,21 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
   if (abstract.rule === "refinementClaim" && tokens(abstract)[1].text !== "leadsTo" && targets.length !== 1) {
     throw new SpecificationSyntaxError("Only a leadsTo claim takes three references",abstract.span);
   }
-  if (bounds.length && (abstract.rule !== "refinementAbstract" || !concrete)) {
-    throw new SpecificationSyntaxError("Artifact bounds require an initial/step refinement",bounds[0].span);
+  function boundReferences(allowed: readonly string[]) {
+    const references = new Map<string,ReturnType<typeof reference>>();
+    for (const bound of bounds) {
+      const [keyword] = tokens(bound);
+      if (!allowed.includes(keyword.text)) throw new SpecificationSyntaxError(`Unexpected «${keyword.text}» clause`,keyword.span);
+      if (references.has(keyword.text)) throw new SpecificationSyntaxError(`Duplicate «${keyword.text}» clause`,keyword.span);
+      references.set(keyword.text,reference(child(bound,"qualifiedSymbol")));
+    }
+    return references;
   }
-  if (!concrete && abstract.rule === "refinementClaim") {
-    const [opening,mode,,ending] = tokens(abstract);
-    expect(opening,"abstract");
-    expect(mode,"truth");
-    expect(ending,"abstract");
-    return {...identity,mode:"truth",claim:reference(child(abstract,"qualifiedSymbol"))};
-  }
-  const [concreteKeyword,path] = tokens(concrete);
-  if (abstract.rule === "refinementClaim" && concreteKeyword.text === "scope") {
+  function modelRefinement(scope: ModelRefinementScope): AstRefinement {
     const [opening, mode, , closing] = tokens(abstract);
     expect(opening,"abstract");
     expect(closing,"abstract");
-    const scoped = {...identity,claim:reference(targets[0]),
-      scope:{kind:"model-manifest" as const,path:tokenValue(path),span:path.span}};
+    const scoped = {...identity,claim:reference(targets[0]),scope};
     if (!gluing && mode.text === "leadsTo" && targets.length === 3) {
       return {...scoped,mode:"leadsTo",trigger:reference(targets[1]),response:reference(targets[2])};
     }
@@ -140,21 +142,49 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
     }
     throw new SpecificationSyntaxError("Expected safety, simulation, deadlock, inhabitation, constructive, or leadsTo with model, trigger and response references",mode.span);
   }
+  if (!concrete && abstract.rule === "refinementClaim") {
+    if (bounds.length && tokens(abstract)[1].text === "predicate") {
+      const [opening,,,closing] = tokens(abstract);
+      expect(opening,"abstract");
+      expect(closing,"abstract");
+      const references = boundReferences(["observation","scope","carrier"]);
+      const observation = references.get("observation"), scope = references.get("scope");
+      if (!observation || !scope) {
+        throw new SpecificationSyntaxError("An observation refinement requires «observation» and «scope» declarations",bounds[0].span);
+      }
+      return {...identity,mode:"predicate",claim:reference(targets[0]),concrete:{
+        kind:"observation-refinement",span:observation.span,observation,scope,carrier:references.get("carrier"),
+      }};
+    }
+    if (bounds.length) {
+      const references = boundReferences(["scope","carrier","invariant","witness","cases"]);
+      const settings = references.get("scope");
+      if (!settings) throw new SpecificationSyntaxError("A model refinement requires a «scope» declaration",bounds[0].span);
+      return modelRefinement({kind:"model-scope",span:settings.span,settings,carrier:references.get("carrier"),
+        invariant:references.get("invariant"),witness:references.get("witness"),cases:references.get("cases")});
+    }
+    const [opening,mode,,ending] = tokens(abstract);
+    expect(opening,"abstract");
+    expect(mode,"truth");
+    expect(ending,"abstract");
+    return {...identity,mode:"truth",claim:reference(child(abstract,"qualifiedSymbol"))};
+  }
+  const [concreteKeyword,path] = tokens(concrete);
+  if (abstract.rule === "refinementClaim" && concreteKeyword.text === "scope") {
+    if (bounds.length) throw new SpecificationSyntaxError("Use either linked model bounds or a model manifest",bounds[0].span);
+    return modelRefinement({kind:"model-manifest",path:tokenValue(path),span:path.span});
+  }
   expect(concreteKeyword,"concrete");
   const source = tokenValue(path);
-  const declaredBounds = new Map<string,ReturnType<typeof reference>>();
-  for (const bound of bounds) {
-    const [keyword] = tokens(bound);
-    if (keyword.text !== "carrier" && keyword.text !== "scope") {
-      throw new SpecificationSyntaxError("Expected «carrier» or «scope»",keyword.span);
-    }
-    if (declaredBounds.has(keyword.text)) throw new SpecificationSyntaxError(`Duplicate «${keyword.text}» clause`,keyword.span);
-    declaredBounds.set(keyword.text,reference(child(bound,"qualifiedSymbol")));
-  }
+  const declaredBounds = boundReferences(["carrier","scope"]);
   const carrier = declaredBounds.get("carrier"), scope = declaredBounds.get("scope");
   const isArtifact = /\.[cm]?[jt]s$/u.test(source);
-  if (isArtifact && (!carrier || !scope)) {
-    throw new SpecificationSyntaxError("A concrete artifact requires «carrier» and «scope» declarations",path.span);
+  if (isArtifact) {
+    const mode = tokens(abstract)[1].text;
+    if (abstract.rule !== "refinementAbstract" && mode !== "operation" && mode !== "behavior") {
+      throw new SpecificationSyntaxError("Only initial/step, operation, and behavior refinements bind a concrete artifact",path.span);
+    }
+    if (!carrier || !scope) throw new SpecificationSyntaxError("A concrete artifact requires «carrier» and «scope» declarations",path.span);
   }
   if (!isArtifact && bounds.length) {
     throw new SpecificationSyntaxError("Declare bounds on a concrete artifact",bounds[0].span);
@@ -182,6 +212,7 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
   expect(initialKeyword,"initial");
   expect(stepKeyword,"step");
   expect(endAbstract,"abstract");
+  if (!gluing) throw new SpecificationSyntaxError("Expected «gluing» in an initial/step refinement",node.span);
   expect(tokens(gluing)[0],"gluing");
   const [initial,step] = rules(abstract,"qualifiedSymbol");
   return { ...binding,mode:"traces",initial:reference(initial),step:reference(step),

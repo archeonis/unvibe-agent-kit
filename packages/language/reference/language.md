@@ -117,17 +117,19 @@ A result annotation `: T` asserts inclusion in T for admitted argument assignmen
 
 ### Refinement declarations
 
-A module can declare how an external concrete implementation relates to
-named model declarations. The concrete path points to a manifest relative to
-the declaring file. Linking resolves the model declarations under the normal
-module visibility rules. Formation checks their signatures and leaves
-resolution of the manifest to the verification host.
+A module can link an external implementation to named model declarations. For
+a direct artifact refinement, the `concrete` path resolves relative to the
+declaring file and selects the module's default export. Link the `carrier` and
+`scope` point declarations under normal module visibility rules. Formation
+checks their signatures without loading the artifact.
 
 ~~~unvibe
 refinement ImplementationRefines
   abstract initial Counter.Initial step Counter.Step end abstract
-  concrete "./counter.concrete.json"
+  concrete "../src/counter.mjs"
   gluing Counter.Gluing
+  carrier Counter.Carrier
+  scope Counter.Scope
 end refinement
 ~~~
 
@@ -147,23 +149,26 @@ concrete clause.
 
 For an observation predicate, use `abstract predicate Module.Allowed end
 abstract`. The declaration takes one point and returns truth or a point
-`Bool`. For a point contract on a single call, use `abstract operation
-Module.Contract end abstract`. Both declarations use the same `concrete`
-clause. The host chooses how to obtain evidence from the bound concrete
-implementation.
+`Bool`. Link the observation type and its `scope` point. When the type requires
+an observation argument, link it through `carrier`. The host selects a
+registered provider of the linked observation type.
+
+For a point contract on a single call, use `abstract operation
+Module.Contract end abstract` with `concrete`, an input set in `carrier` and the
+sampling controls in `scope`.
 
 
-A scoped model refinement has a `scope` clause naming a JSON model manifest
-relative to the declaring file.
+A scoped model refinement links a `scope` record point and any `carrier`,
+`invariant`, `witness` or `cases` declarations needed by the claim.
 
 | Abstract clause | Governed declaration |
 | --- | --- |
-| `abstract safety Module.Model end abstract` | A parameterless behavior point. The manifest supplies the state invariant and scope |
+| `abstract safety Module.Model end abstract` | A parameterless behavior point. The refinement links the state invariant and scope |
 | `abstract deadlock Module.Model end abstract` | A parameterless behavior point |
-| `abstract leadsTo Module.Model Module.Pending Module.Done end abstract` | A parameterless behavior point and two unary truth predicates. The manifest can supply fairness |
+| `abstract leadsTo Module.Model Module.Pending Module.Done end abstract` | A parameterless behavior point and two unary truth predicates. The scope can supply fairness |
 | `abstract simulation Module.Mapping end abstract` | A parameterless `Behavior.MappedRefinement` point with a finite scope |
 | `abstract inhabitation Module.Domain end abstract` | A parameterless domain with a finite scope |
-| `abstract constructive Module.Result end abstract` | A point contract with finite argument cases declared by the manifest |
+| `abstract constructive Module.Result end abstract` | A point contract with finite argument cases supplied by the linked point |
 
 The host selects compatible plugins and reports the available evidence at the
 chosen scope. See [TypeScript API and verification boundary](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/reference/typescript-api.md) for the host API.

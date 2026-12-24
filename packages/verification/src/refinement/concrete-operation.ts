@@ -3,7 +3,7 @@ import { RecordPoint, encodePoint, type ResolvedModel } from "@archeonis/unvibe-
 import { decode } from "../bindings/host-points.ts";
 import { pointOracleFromSpecification } from "../specification/point-oracle.ts";
 import { examples } from "../examples.ts";
-import type { OperationManifest } from "./concrete-manifest.ts";
+import type { DeclarationValue, OperationManifest } from "./concrete-manifest.ts";
 import { resolveConcreteValue, type TraceSampling } from "./concrete-traces.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import type { Verifier } from "./verifier-kernel.ts";
@@ -15,7 +15,8 @@ function numericSetting(value: unknown, min: number, max: number, name: string) 
 }
 
 export async function concreteOperationVerifier(model: ResolvedModel, entry: string, declaration: readonly [string,string],
-  data: OperationManifest, replay?: TraceSampling) {
+  data: OperationManifest | Readonly<{ carrier: DeclarationValue; scope: DeclarationValue }>, replay?: TraceSampling) {
+  const sut = "sut" in data ? data.sut : undefined;
   const oracle = pointOracleFromSpecification(model.specification,{entry,declaration});
   const scope = resolveConcreteValue(model,entry,data.scope);
   if (!(scope instanceof RecordPoint) || scope.fields.kind !== "inputs") throw new TypeError("Expected an operation input scope");
@@ -29,7 +30,7 @@ export async function concreteOperationVerifier(model: ResolvedModel, entry: str
   const selection = {...selectRefinementVerifier({kind:"operation"}),scope:scopeIdentity,observations};
   // Delay loading fast-check during inventory so projects without it can still list their checks.
   const verifier: Verifier = samplingVerifier({
-    descriptor:{id:"unvibe-concrete-pbt",version:"1",inputs:data.sut.inputs ?? [],capabilities:[{target:"executable",bases:["empirical"]}],
+    descriptor:{id:"unvibe-concrete-pbt",version:"1",inputs:sut?.inputs ?? [],capabilities:[{target:"executable",bases:["empirical"]}],
       settings:{strategy:selection.key,reason:selection.reason,scope:scopeIdentity,seed:seed ?? null,path:replay?.path ?? null}},
     async verify(request) {
       if (replay?.path?.startsWith("pbt:")) {
@@ -37,7 +38,7 @@ export async function concreteOperationVerifier(model: ResolvedModel, entry: str
       }
       const {properties} = await import("../property/verifier.ts");
       const property = properties({
-        runs,seed,path:replay?.path,numbers:data.sut.integers === "number",inputs:data.sut.inputs,
+        runs,seed,path:replay?.path,numbers:sut?.integers === "number",inputs:sut?.inputs,
         collectionMaxLength:maxLength === undefined ? undefined : {list:maxLength,set:maxLength,map:maxLength},
         domain:"declaration" in data.carrier ? {declaration:data.carrier.declaration} : undefined,
         arbitrary:cases && {id:"concrete-carrier",version:"1",create(fc){ return fc.constantFrom(...cases); }},
@@ -54,7 +55,7 @@ export async function concreteOperationVerifier(model: ResolvedModel, entry: str
   if (replay?.path === undefined && exampleCases) {
     checks.push({selection:{...selectRefinementVerifier({kind:"examples"}),scope:scopeIdentity,observations},verifier:examples({
       cases:exampleCases,
-      numbers:data.sut.integers === "number",inputs:data.sut.inputs,
+      numbers:sut?.integers === "number",inputs:sut?.inputs,
     })});
   }
   return checks;

@@ -46,10 +46,17 @@ function parseEvidence(text:string) {
   return data;
 }
 
+export function validatedModelOptions(value: unknown): ModelManifest {
+  const check = validateManifest ??= ajv.compile<ModelManifest>(JSON.parse(readFileSync(new URL("../../schema/model.schema.json",import.meta.url),"utf8")));
+  if (!check(value)) throw new TypeError(ajv.errorsText(check.errors));
+  return value;
+}
+
+const digest = (data:Buffer)=>createHash("sha256").update(data).digest("hex");
+
 export async function readModelManifest(root:string, entry:string, path:string) {
   const manifest = await resolveFile(root,dirname(resolve(root,entry)),path,"model manifest");
   const bytes = await readFile(resolve(root,manifest.file));
-  const digest = (data:Buffer)=>createHash("sha256").update(data).digest("hex");
   let data: ModelManifest;
   try {
     const value = parseStrictJson(bytes.toString("utf8"),function(_key,value,context) {
@@ -58,17 +65,20 @@ export async function readModelManifest(root:string, entry:string, path:string) 
       }
       return value;
     });
-    const check = validateManifest ??= ajv.compile<ModelManifest>(JSON.parse(readFileSync(new URL("../../schema/model.schema.json",import.meta.url),"utf8")));
-    if (!check(value)) throw new TypeError(ajv.errorsText(check.errors));
-    data = value;
+    data = validatedModelOptions(value);
   } catch (error) {
     throw new TypeError(`${manifest.file}: invalid model manifest: ${error instanceof Error ? error.message : String(error)}`,{cause:error});
   }
   if (data.replay === undefined) return {data,manifest,digest:digest(bytes)};
-  const file = await resolveFile(root,dirname(resolve(root,manifest.requested)),data.replay,"model evidence");
+  const replay = await readModelEvidence(root,dirname(resolve(root,manifest.requested)),data.replay);
+  return {data,manifest,digest:digest(bytes),replay};
+}
+
+export async function readModelEvidence(root:string, base:string, path:string) {
+  const file = await resolveFile(root,base,path,"model evidence");
   const saved = await readFile(resolve(root,file.file));
   let evidence: ModelEvidence;
   try { evidence = parseEvidence(saved.toString("utf8")); }
   catch (error) { throw new TypeError(`${file.file}: ${error instanceof Error ? error.message : String(error)}`,{cause:error}); }
-  return {data,manifest,digest:digest(bytes),replay:{...file,digest:digest(saved),evidence}};
+  return {...file,digest:digest(saved),evidence};
 }

@@ -8,13 +8,14 @@ import { fileURLToPath } from "node:url";
 import { buildVerificationPlan, executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-verification";
 
 type Rule = Readonly<{id:string;observation:string;predicate:string;argument?:string;message?:string;expect?:string;sources?:string}>;
-export const debuggerRule = {id:"debugger",observation:"typescript.ast",predicate:"StaticChecks.NoDebugger"};
-export const literalRule = {id:"literal",observation:"typescript.imports",predicate:"StaticChecks.Import"};
-export const graphRule = {id:"layer",observation:"typescript.projectDependencies",argument:"StaticChecks.Layer",predicate:"StaticChecks.Allowed"};
-export const directCallRule = {id:"todo",observation:"typescript.directCalls",predicate:"StaticChecks.NoTodo"};
+export const debuggerRule = {id:"debugger",observation:"Ast.Node",predicate:"StaticChecks.NoDebugger"};
+export const literalRule = {id:"literal",observation:"Dependency.Specifier",predicate:"StaticChecks.Import"};
+export const graphRule = {id:"layer",observation:"Dependency.ScopedEdge",argument:"StaticChecks.Layer",predicate:"StaticChecks.Allowed"};
+export const directCallRule = {id:"todo",observation:"Call.Direct",predicate:"StaticChecks.NoTodo"};
 
-export const ruleDeclaration = ({id,predicate}: Rule) =>
-  `refinement ${id} abstract predicate ${predicate} end abstract concrete "./${id}.concrete.json" end refinement`;
+export const ruleDeclaration = ({id,predicate,observation,argument,expect,sources}: Rule) =>
+  `refinement ${id} abstract predicate ${predicate} end abstract observation ${observation}
+    scope StaticChecks.${expect || sources ? id+"Scope" : "Scope"}${argument ? " carrier "+argument : ""} end refinement`;
 
 export async function policyProject(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(),"uv-ts-policy-"));
@@ -30,16 +31,13 @@ export async function policyProject(t: TestContext) {
     await mkdir(dirname(file),{recursive:true});
     await writeFile(file,value);
   };
+  await put("package.json",JSON.stringify({unvibe:{plugins:["@archeonis/unvibe-plugin-typescript"]}}));
   await put("tsconfig.json",'{"compilerOptions":{"module":"ESNext","moduleResolution":"Bundler","allowJs":true},"include":["src/**/*","fixtures/**/*"]}');
   const spec = async (rules: Rule | readonly Rule[], { sources = "src/**/*", from = "src/domain/**", forbidden = "src/http/**", literal = "blocked", extra = "" } = {}) => {
     const declarations = Array.isArray(rules) ? rules as readonly Rule[] : [rules as Rule];
-    for (const {id,observation,argument,expect,message,sources} of declarations) {
-      await put(`spec/${id}.concrete.json`,JSON.stringify({
-        sut:{kind:"observer",package:"@archeonis/unvibe-plugin-typescript",observation},
-        carrier:argument ? {declaration:argument} : {},
-        scope:{kind:"each",sources:sources ?? {declaration:"StaticChecks.sources"},...(expect ? {expect:{declaration:expect},message} : {})},
-      }));
-    }
+    const bounds = declarations.filter(({sources,expect})=>sources || expect).map(({id,expect,message,sources})=>`
+  type ${id}Scope:point product kind:String,sources:String${expect ? ",expect:product declaration:String end product,message:String" : ""} end product =
+    record kind:"each",sources:${sources ? JSON.stringify(sources) : "sources"}${expect ? `,expect:record declaration:${JSON.stringify(expect)} end record,message:${JSON.stringify(message ?? "")}` : ""} end record end type`);
     await put("spec/static.uv", `import Ast.* import Call.* import Dependency.* import Metrics.* import StaticRules.*
 module StaticChecks
   requires Ast.* Call.* Dependency.* Metrics.* StaticRules.* end requires
@@ -49,6 +47,8 @@ module StaticChecks
   type Import(edge: Dependency.Specifier) = edge.specifier != ${JSON.stringify(literal)} end type
   type NoDebugger(node: Ast.Node) = node.kind != "DebuggerStatement" end type
   type NoTodo(call: Call.Direct) = call.name != "todo" end type
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:sources end record end type
+  ${bounds.join("\n")}
   ${extra}
   ${declarations.map(ruleDeclaration).join("\n  ")}
 end module`);

@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 const help = `Usage: unvibe <command>
 
   validate [--semantics] [--json] [--root DIR] [--entry FILE ...] [--module-source MODULE=FILE ...]
-  verify [--list] [--json] [--root DIR] [--binding FILE ...] [--obligation KEY_OR_ID ...] [--seed N [--path PATH] | --trace-coverage FILE]
+  verify [--list] [--json] [--root DIR] [--binding FILE ...] [--obligation KEY_OR_ID ...] [--seed N [--path PATH] | --trace-coverage FILE | --model-replay FILE]
   verify --entry FILE --request FILE.json [--root DIR] [--module-source MODULE=FILE ...]
   generate-sut --entry FILE --refinement MODULE.NAME [--root DIR]
   parse FILE ...  (syntax only)
@@ -67,8 +67,8 @@ try {
     if (values.help) console.log(help);
     else {
       if (!values.entry || !values.refinement) throw new Error("generate-sut requires --entry and --refinement");
-      const { generateSut } = await import("./generate-sut.mjs");
-      process.stdout.write(await generateSut(values));
+      const { generateSutContract } = await import("@archeonis/unvibe-verification");
+      process.stdout.write(await generateSutContract(values));
     }
   } else if (command === "parse") {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { help: { type: "boolean", short: "h" } } });

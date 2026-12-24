@@ -1,0 +1,90 @@
+import { realpath } from "node:fs/promises";
+import { relative, resolve, sep } from "node:path";
+import { formRefinement, type PointShape } from "@archeonis/unvibe-language";
+import { loadConcreteModel } from "./concrete-model.ts";
+
+const scalars = new Map([
+  ["Int","bigint"],["String","string"],["Bool","boolean"],["Null","null"],["Unit","undefined"],
+]);
+
+function typescript(shape: PointShape | undefined): string {
+  if (!shape) throw new TypeError("The refinement does not specify a TypeScript point shape");
+  const scalar = scalars.get(shape.sort);
+  if (scalar) return scalar;
+  switch (shape.sort) {
+    case "Record": return `{ ${(shape.fields ?? []).map(({name,shape}) =>
+      `readonly ${JSON.stringify(name)}: ${typescript(shape)};`).join(" ")} }`;
+    case "List": return `ReadonlyArray<${typescript(shape.element)}>`;
+    case "Set": return `ReadonlySet<${typescript(shape.element)}>`;
+    case "Map": return `ReadonlyMap<${typescript(shape.key)}, ${typescript(shape.element)}>`;
+    // A union with no single public host shape is represented as unknown.
+    case "Dynamic":
+    case "Sum":
+    case "Quote": return "unknown";
+    default: throw new TypeError(`Unsupported TypeScript point shape: ${shape.sort}`);
+  }
+}
+
+function commandType(shape: PointShape) {
+  if (shape.sort !== "Sum" || !shape.fields?.length) throw new TypeError("Expected a finite set of command variants");
+  return shape.fields.map(({name,shape}) =>
+    `{ readonly tag: ${JSON.stringify(name)}; readonly payload: ${typescript(shape)} }`).join("\n  | ");
+}
+
+const field = (shape: PointShape | undefined, name: string) =>
+  shape?.fields?.find((field) => field.name === name)?.shape;
+
+function statefulInterface({command,state,output,poll}: {
+  command: string; state: string; output: string; poll?: string;
+}) {
+  return `import type { StateObservable } from "@archeonis/unvibe-sut-api";
+
+export type Command = ${command};
+export type State = ${state};
+export type Output = ${output};
+
+export interface Sut extends StateObservable<State> {
+  step(command: Command): Output | Promise<Output>;${poll ? `\n  poll?(): ${poll};` : ""}
+}
+
+export type CreateSut = () => Sut | Promise<Sut>;
+`;
+}
+
+export async function generateSutContract({root = process.cwd(),entry,refinement}: {root?:string;entry:string;refinement:string}) {
+  const path = relative(root,resolve(root,entry)).split(sep).join("/");
+  const {model:{specification}} = await loadConcreteModel(await realpath(root),path);
+  const matches = specification.files.flatMap(({ast}) =>
+    ast.modules.flatMap((module) => (module.refinements ?? []).filter(({name}) => `${module.name.name}.${name.name}` === refinement)));
+  if (matches.length !== 1) throw new TypeError(`${matches.length ? "Ambiguous" : "Unknown"} refinement: ${refinement}`);
+  const declaration = matches[0];
+  if (!("concrete" in declaration) || declaration.concrete.kind !== "concrete-artifact") {
+    throw new TypeError("generate-sut requires a direct artifact refinement");
+  }
+  const formed = formRefinement(specification,declaration);
+  if (formed.kind !== "formed") throw new TypeError(formed.reason);
+  if (formed.mode === "operation" && formed.claim) {
+    const args = formed.claim.parameters.map((shape,index) => `arg${index}: ${typescript(shape)}`).join(", ");
+    const output = typescript(formed.claim.resultShape);
+    return `export type Sut = (${args}) => ${output} | Promise<${output}>;\n`;
+  }
+  if (formed.mode === "behavior" && formed.claim && formed.gluing) {
+    const shape = formed.claim.resultShape;
+    const actions = field(shape,"actions");
+    const contract = field(actions?.element,"contract");
+    const visible = field(field(field(shape,"edges")?.element,"observation"),"Visible");
+    const label = typescript(actions?.key ?? field(visible,"label"));
+    const payload = typescript(field(field(contract,"domain")?.element,"input") ?? field(visible,"input"));
+    const output = typescript(field(field(field(contract,"outcomes")?.element,"second"),"output") ?? field(visible,"output"));
+    const passive = `{ readonly label: ${label}; readonly input: ${payload}; readonly output: ${output} }`;
+    return statefulInterface({
+      command:`{ readonly tag: string; readonly label: ${label}; readonly payload: ${payload} }`,
+      state:typescript(formed.gluing.parameters[1]),output,poll:`${passive} | undefined | Promise<${passive} | undefined>`,
+    });
+  }
+  if (formed.mode !== "traces" || !formed.step || !formed.gluing) throw new TypeError("generate-sut requires a callable or stateful artifact refinement");
+  const {gluing,step} = formed;
+  const result = step.resultShape?.sort === "Set" ? step.resultShape.element : step.resultShape;
+  return statefulInterface({command:`\n  | ${commandType(step.parameters[1])}`,
+    state:typescript(gluing.parameters[1]),output:typescript(field(result,"output"))});
+}

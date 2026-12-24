@@ -14,16 +14,17 @@ test("an observation's aggregate material limit is enforced before reading eithe
   await mkdir(pkg,{recursive:true});
   await mkdir(join(root,"spec"));
   await writeFile(join(pkg,"package.json"), '{"name":"observer-fixture","version":"1.0.0","exports":{"./unvibe-plugin.json":"./unvibe-plugin.json"}}');
+  await writeFile(join(root,"package.json"),JSON.stringify({unvibe:{plugins:["observer-fixture"]}}));
   const manifest = {
     apiVersion: pluginApiVersion, entry:"observer.mjs",
     capabilities:[
-      {kind:"observation",id:"fixture.bounded",type:"Facts.Row",subjectByteLimit:32},
+      {kind:"observation",id:"fixture.bounded",type:"Facts.BoundedRow",subjectByteLimit:32},
       {kind:"observation",id:"fixture.sibling",type:"Facts.Row"},
     ],
   };
   const writeManifest = (apiVersion: number) => writeFile(join(pkg,"unvibe-plugin.json"), JSON.stringify({ ...manifest, apiVersion }));
   await writeManifest(3);
-  await writeFile(join(root,"spec/facts.uv"),"module Facts provides Row end provides type Row = Int end type end module");
+  await writeFile(join(root,"spec/facts.uv"),"module Facts provides Row BoundedRow end provides type Row = Int end type type BoundedRow = Int end type end module");
   await writeFile(join(pkg,"observer.mjs"), `export default { run({kind, request: {capability,sourceDigests}, host}) {
     if (capability === "fixture.sibling") {
       const row = host.recordValue({items: host.listValue([1n])});
@@ -37,14 +38,12 @@ test("an observation's aggregate material limit is enforced before reading eithe
     }
     return {kind,batch:{status:"incomplete",reason:"Over aggregate budget"}};
   }};`);
-  for (const [glob,id,observation] of [["*.large","budget","fixture.bounded"],["independent.txt","sibling","fixture.sibling"]]) {
-    await writeFile(join(root,`spec/${id}.concrete.json`),JSON.stringify({
-      sut:{kind:"observer",package:"observer-fixture",observation},carrier:{},scope:{kind:"each",sources:glob},
-    }));
+  for (const [glob,id,observation] of [["*.large","budget","Facts.BoundedRow"],["independent.txt","sibling","Facts.Row"]]) {
     await writeFile(join(root,`spec/${id}.uv`),`import "./facts.uv"
 module ${id} requires Facts.* end requires
-  type Accept(row: Facts.Row) = row = 1 end type
-  refinement Check abstract predicate ${id}.Accept end abstract concrete "./${id}.concrete.json" end refinement
+  type Accept(row: ${observation}) = row = 1 end type
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:"${glob}" end record end type
+  refinement Check abstract predicate ${id}.Accept end abstract observation ${observation} scope ${id}.Scope end refinement
 end module`);
   }
   await assert.rejects(() => buildVerificationPlan({projectRoot:root}), /Incompatible plugin API.*expected 4/);

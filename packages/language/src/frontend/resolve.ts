@@ -181,6 +181,15 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
       if ("concrete" in refinement && refinement.concrete.kind === "concrete-artifact") {
         roles.push(refinement.concrete.carrier,refinement.concrete.scope);
       }
+      if ("concrete" in refinement && refinement.concrete.kind === "observation-refinement") {
+        const {observation,scope,carrier} = refinement.concrete;
+        roles.push(observation,scope);
+        if (carrier) roles.push(carrier);
+      }
+      if ("scope" in refinement && refinement.scope.kind === "model-scope") {
+        const {settings,carrier,invariant,witness,cases} = refinement.scope;
+        for (const role of [settings,carrier,invariant,witness,cases]) if (role) roles.push(role);
+      }
       for (const {segments,span} of roles) {
         const target = member(segments,span);
         if (target.ownerId !== module.id && !required.has(target.id)) {

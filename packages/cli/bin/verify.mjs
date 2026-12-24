@@ -9,7 +9,7 @@ export async function verify(args) {
     "module-source": { type: "string", multiple: true },
     list: { type: "boolean" }, json: { type: "boolean" },
     binding: { type: "string", multiple: true }, obligation: { type: "string", multiple: true },
-    seed: { type: "string" }, path: { type: "string" }, "trace-coverage": { type: "string" },
+    seed: { type: "string" }, path: { type: "string" }, "trace-coverage": { type: "string" }, "model-replay": { type: "string" },
   } });
   if (values.entry === undefined && values.request === undefined) {
     const write = process.stdout.write;
@@ -25,7 +25,7 @@ export async function verify(args) {
     } finally { if (values.json) process.stdout.write = write; }
     return;
   }
-  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values["trace-coverage"] !== undefined) {
+  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values["trace-coverage"] !== undefined || values["model-replay"] !== undefined) {
     throw new Error("Binding workflow options cannot be combined with --entry or --request");
   }
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
@@ -69,7 +69,12 @@ async function verifyBindings(values,output) {
   }
   const coverage = values["trace-coverage"];
   if (coverage !== undefined && seed !== undefined) throw new Error("Exhaustive trace checking does not use a sampling seed or replay path");
+  const replay = values["model-replay"];
+  if (replay !== undefined && (values.obligation?.length !== 1 || seed !== undefined || coverage !== undefined || values.list)) {
+    throw new Error("--model-replay requires one scoped --obligation and no other replay or trace settings");
+  }
   const options = {projectRoot:values.root,bindingFiles:values.binding,
+    ...(replay === undefined ? {} : {modelReplay:{path:replay,obligation:values.obligation[0]}}),
     ...(seed === undefined ? {} : {traceSampling:{seed,path:values.path}})};
   function select(plan) {
     if (!values.obligation) return plan.obligations;
