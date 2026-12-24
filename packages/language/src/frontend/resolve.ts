@@ -177,6 +177,9 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
       names.add(refinement.id);
       const roles = refinement.mode === "traces" ? [refinement.initial,refinement.step,refinement.gluing]
         : refinement.mode === "leadsTo" ? [refinement.claim,refinement.trigger,refinement.response]
+        : refinement.mode === "reachability" ? [refinement.claim,refinement.target]
+        : refinement.mode === "precedence" || refinement.mode === "neverAfter" ? [refinement.claim,refinement.first,refinement.second]
+        : refinement.mode === "atMostOnce" ? [refinement.claim,refinement.first]
         : refinement.mode === "behavior" ? [refinement.claim,refinement.gluing] : [refinement.claim];
       if ("concrete" in refinement && refinement.concrete.kind === "concrete-artifact") {
         roles.push(refinement.concrete.carrier,refinement.concrete.scope);
@@ -187,8 +190,8 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
         if (carrier) roles.push(carrier);
       }
       if ("scope" in refinement && refinement.scope.kind === "model-scope") {
-        const {settings,carrier,invariant,witness,cases} = refinement.scope;
-        for (const role of [settings,carrier,invariant,witness,cases]) if (role) roles.push(role);
+        const {settings,carrier,invariant,witness,cases,key} = refinement.scope;
+        for (const role of [settings,carrier,invariant,witness,cases,key]) if (role) roles.push(role);
       }
       for (const {segments,span} of roles) {
         const target = member(segments,span);

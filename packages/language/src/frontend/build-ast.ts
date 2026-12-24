@@ -116,8 +116,11 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
   }
   const identity = {kind:"refinement" as const,id:declarationId([moduleName,selected.text]),name:id(selected),span:node.span};
   const targets = rules(abstract,"qualifiedSymbol");
-  if (abstract.rule === "refinementClaim" && tokens(abstract)[1].text !== "leadsTo" && targets.length !== 1) {
-    throw new SpecificationSyntaxError("Only a leadsTo claim takes three references",abstract.span);
+  if (abstract.rule === "refinementClaim") {
+    const mode = tokens(abstract)[1].text;
+    const count = ["leadsTo","precedence","neverAfter"].includes(mode) ? 3
+      : ["reachability","atMostOnce"].includes(mode) ? 2 : 1;
+    if (targets.length !== count) throw new SpecificationSyntaxError(`Expected ${count} claim reference(s) for ${mode}`,abstract.span);
   }
   function boundReferences(allowed: readonly string[]) {
     const references = new Map<string,ReturnType<typeof reference>>();
@@ -137,10 +140,17 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
     if (!gluing && mode.text === "leadsTo" && targets.length === 3) {
       return {...scoped,mode:"leadsTo",trigger:reference(targets[1]),response:reference(targets[2])};
     }
+    if (!gluing && mode.text === "reachability") {
+      return {...scoped,mode:"reachability",target:reference(targets[1])};
+    }
+    if (!gluing && (mode.text === "precedence" || mode.text === "neverAfter")) {
+      return {...scoped,mode:mode.text,first:reference(targets[1]),second:reference(targets[2])};
+    }
+    if (!gluing && mode.text === "atMostOnce") return {...scoped,mode:mode.text,first:reference(targets[1])};
     if (!gluing && (mode.text === "safety" || mode.text === "simulation" || mode.text === "deadlock" || mode.text === "inhabitation" || mode.text === "constructive")) {
       return {...scoped,mode:mode.text};
     }
-    throw new SpecificationSyntaxError("Expected safety, simulation, deadlock, inhabitation, constructive, or leadsTo with model, trigger and response references",mode.span);
+    throw new SpecificationSyntaxError("Unknown scoped model claim: " + mode.text,mode.span);
   }
   if (!concrete && abstract.rule === "refinementClaim") {
     if (bounds.length && tokens(abstract)[1].text === "predicate") {
@@ -157,11 +167,11 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
       }};
     }
     if (bounds.length) {
-      const references = boundReferences(["scope","carrier","invariant","witness","cases"]);
+      const references = boundReferences(["scope","carrier","invariant","witness","cases","key"]);
       const settings = references.get("scope");
       if (!settings) throw new SpecificationSyntaxError("A model refinement requires a «scope» declaration",bounds[0].span);
       return modelRefinement({kind:"model-scope",span:settings.span,settings,carrier:references.get("carrier"),
-        invariant:references.get("invariant"),witness:references.get("witness"),cases:references.get("cases")});
+        invariant:references.get("invariant"),witness:references.get("witness"),cases:references.get("cases"),key:references.get("key")});
     }
     const [opening,mode,,ending] = tokens(abstract);
     expect(opening,"abstract");

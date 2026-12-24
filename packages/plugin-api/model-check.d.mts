@@ -71,6 +71,9 @@ export type ModelSystem =
   | Readonly<{ kind: "symbolic"; state: DeclarationId; initial: DeclarationId; next: DeclarationId; terminal?: DeclarationId }>;
 export type ModelProperty =
   | Readonly<{ kind: "invariant"; predicate: DeclarationId }>
+  | Readonly<{ kind: "reachability"; target: DeclarationId }>
+  | Readonly<{ kind: "precedence" | "never-after"; first: DeclarationId; second: DeclarationId; key: DeclarationId }>
+  | Readonly<{ kind: "at-most-once"; first: DeclarationId; key: DeclarationId }>
   /** Every reachable nonterminal state has at least one outgoing model transition. */
   | Readonly<{ kind: "deadlock-free" | "no-silent-divergence" | "no-preterminal-cycles" }>
   /** Whenever trigger holds, response holds at that or a later state on each admitted execution. */
@@ -132,6 +135,7 @@ export interface ModelCheckHost extends ObservationHost {
   readonly readSet: (value: ObservationValue) => readonly ObservationValue[] | undefined;
   readonly readSimulation: (declaration: DeclarationId, witness?: EncodedObservationValue) => ModelEvaluation<ModelSimulation>;
   readonly evaluateTruth: (declaration: DeclarationId, args: readonly EncodedObservationValue[]) => ModelEvaluation<boolean>;
+  readonly evaluatePoint: (declaration: DeclarationId, args: readonly EncodedObservationValue[]) => ModelEvaluation<EncodedObservationValue>;
 }
 
 export type ConstructionCase = Readonly<{args:readonly EncodedObservationValue[]; outcome?:EncodedObservationValue; failure?:"undefined-result" | "inadmissible-result"}>;

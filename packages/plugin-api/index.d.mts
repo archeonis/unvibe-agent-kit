@@ -9,7 +9,7 @@ export type ObservationCapability = Readonly<{
   subjectByteLimit?: number;
   basis?: ObservationBasis;
 }>;
-export const modelCheckClaims: readonly ["truth", "inhabitation", "invariant", "deadlock-free", "leads-to", "simulation", "no-silent-divergence", "no-preterminal-cycles", "constructive"];
+export const modelCheckClaims: readonly ["truth", "inhabitation", "invariant", "deadlock-free", "leads-to", "simulation", "no-silent-divergence", "no-preterminal-cycles", "constructive", "reachability", "precedence", "never-after", "at-most-once"];
 export type ModelCheckClaim = typeof modelCheckClaims[number];
 export type ModelCheckCapability = Readonly<{
   kind: "model-check";

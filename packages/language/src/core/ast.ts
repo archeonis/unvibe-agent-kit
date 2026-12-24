@@ -28,6 +28,7 @@ export type ModelRefinementScope = AstNode<"model-scope", {
   invariant?: RefinementReference;
   witness?: RefinementReference;
   cases?: RefinementReference;
+  key?: RefinementReference;
 }>;
 export type AstRefinement = AstNode<"refinement", {
   id: string;
@@ -39,6 +40,16 @@ export type AstRefinement = AstNode<"refinement", {
   mode: "leadsTo";
   trigger: RefinementReference;
   response: RefinementReference;
+} | {
+  mode: "reachability";
+  target: RefinementReference;
+} | {
+  mode: "precedence" | "neverAfter";
+  first: RefinementReference;
+  second: RefinementReference;
+} | {
+  mode: "atMostOnce";
+  first: RefinementReference;
 }) | ({
   concrete: AstNode<"concrete-artifact", {
     path: string;

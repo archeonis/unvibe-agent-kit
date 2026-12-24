@@ -64,7 +64,7 @@ export function checkSafetyWitness(graph, scope, proof, accepted, charge) {
   return proof;
 }
 
-export function recheckTrace(graph, scope, claim, proof, accepted, temporal, charge) {
+export function recheckTrace(graph, scope, claim, proof, accepted, temporal, charge, monitor) {
   if (!proof.states.length || !proof.transitions) throw new InvalidWitness("Expected a trace with transition identities");
   const states = proof.states.map(value => stateIndex(graph,value));
   const loop = proof.loopStart;
@@ -83,7 +83,12 @@ export function recheckTrace(graph, scope, claim, proof, accepted, temporal, cha
     return edge;
   });
   if (!temporal) {
-    if (accepted.has(states.at(-1))) throw new InvalidWitness("Trace ends at a safe state");
+    if (monitor) {
+      if (!monitor.violates(selected)) throw new InvalidWitness("Trace does not violate the event rule");
+      return proof;
+    }
+    if (accepted.has(states.at(-1))) throw new InvalidWitness(claim.property.kind === "reachability"
+      ? "Trace does not end at a target state" : "Trace ends at a safe state");
     return proof;
   }
   if (!Number.isSafeInteger(loop) || loop < 0 || loop >= states.length) throw new InvalidWitness("Invalid temporal loop");

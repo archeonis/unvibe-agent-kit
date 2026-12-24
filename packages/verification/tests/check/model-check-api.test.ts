@@ -29,6 +29,10 @@ test("portable paths identify events independently of edge numbering and keep ex
   assert.throws(() => projectModelTrace({...graph,transitions:graph.transitions.slice(1)},trace),/unique transition/);
   assert.throws(() => projectModelTrace(graph,{...trace,states:states.toReversed()}),/initial state/);
   assert.throws(() => projectModelTrace(graph,{...trace,loopStart:1}),/shape/);
+  assert.throws(() => projectModelTrace(graph,trace,graph.transitions.length),/work limit/);
+  const indistinguishable = {...graph,transitions:[...graph.transitions,{...graph.transitions[0],id:3}]};
+  assert.equal(portableModelTrace(indistinguishable,{kind:"trace",states,transitions:[0]}),undefined);
+  assert.throws(() => projectModelTrace(indistinguishable,trace),/unique transition/);
   assert.equal(portableModelTrace(graph,{kind:"trace",states:[states[0]],loopStart:0,transitions:[null]})?.transitions[0],null);
   const explicit = portableModelTrace(graph,{kind:"trace",states:[states[0]],loopStart:0,transitions:[2]});
   assert.equal(typeof explicit?.transitions[0],"string");

@@ -98,7 +98,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
   if (options.modelReplay) {
     const {obligation:target} = options.modelReplay;
     if (!obligations.some(({id,key,verifiers}) => (id === target || key === target) &&
-      verifiers.some(({key}) => ["safety","simulation","deadlock","leadsTo"].includes(key)))) {
+      verifiers.some(({key}) => ["safety","simulation","deadlock","leadsTo","reachability","precedence","neverAfter","atMostOnce"].includes(key)))) {
       throw new TypeError("Model evidence replay requires a scoped model obligation");
     }
   }

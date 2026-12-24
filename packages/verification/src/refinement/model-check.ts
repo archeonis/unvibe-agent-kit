@@ -102,6 +102,11 @@ export async function runModelCheck(
       if (system.terminal !== undefined) required.push(system.terminal);
     }
     if (property.kind === "invariant") required.push(property.predicate);
+    if (property.kind === "reachability") required.push(property.target);
+    if (property.kind === "precedence" || property.kind === "never-after" || property.kind === "at-most-once") {
+      required.push(property.first,property.key);
+      if ("second" in property) required.push(property.second);
+    }
     if (property.kind === "leads-to") required.push(property.trigger, property.response);
     required.push(...(selected.fairness ?? []).map(({ action }) => action));
   }
@@ -220,6 +225,14 @@ export async function runModelCheck(
       return result.kind === "truth" ? { status: "available", value: result.value }
         : { status: "inconclusive", reason: result.reason };
     },
+    evaluatePoint(id,args) {
+      const formed = compileDeclaration(specification,id,undefined,scope);
+      if (formed.kind !== "formed") return {status:"inconclusive",reason:formed.reason};
+      const result = formed.verifyAnnotation(args.map(decode));
+      if (result.kind !== "contract") return {status:"inconclusive",reason:result.reason};
+      if (!result.satisfied || result.observation === undefined) return {status:"invalid",reason:"The point contract did not produce an admitted value"};
+      return {status:"available",value:encodePoint(result.observation)};
+    },
   });
 
   function traceGraph() {
@@ -262,7 +275,7 @@ export async function runModelCheck(
 
   if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
   try {
-    const replay = portableReplay && projectModelTrace(traceGraph(),portableReplay);
+    const replay = portableReplay && projectModelTrace(traceGraph(),portableReplay,query.scope.workLimit);
     const invocation = replay ? freezeSnapshot({...request,replay}) : request;
     const response = await plugin.run({ kind: "model-check", capability, request:invocation, host, signal });
     if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
@@ -270,7 +283,10 @@ export async function runModelCheck(
     const { result } = response;
     if (result?.status === "refuted") {
       if (result.counterexample.kind === "absence") {
-        if (selected.kind !== "inhabitation" && selected.kind !== "simulation" && selected.kind !== "constructive") throw new TypeError("Absence evidence does not apply to the selected claim");
+        if (selected.kind !== "inhabitation" && selected.kind !== "simulation" && selected.kind !== "constructive" &&
+            !(selected.kind === "behavior" && selected.property.kind === "reachability")) {
+          throw new TypeError("Absence evidence does not apply to the selected claim");
+        }
       } else validateWitness(result.counterexample);
     } else if (result?.status === "verified") {
       if (result.witness) validateWitness(result.witness);
@@ -278,9 +294,10 @@ export async function runModelCheck(
         typeof result.reason === "string" && result.reason.trim())) {
       throw new TypeError("Invalid model check result");
     }
-    const trace = (traceEvidence || portableReplay) && result.status === "refuted" && result.counterexample.kind === "trace" &&
-      selected.kind === "behavior" && selected.system.kind !== "symbolic" ? portableModelTrace(traceGraph(),result.counterexample) : undefined;
-    if (portableReplay && result.status === "refuted" && (!trace || trace.loopStart !== portableReplay.loopStart ||
+    const proof = result.status === "refuted" ? result.counterexample : result.status === "verified" ? result.witness : undefined;
+    const trace = (traceEvidence || portableReplay) && proof?.kind === "trace" && selected.kind === "behavior" && selected.system.kind !== "symbolic"
+      ? portableModelTrace(traceGraph(),proof,query.scope.workLimit) : undefined;
+    if (portableReplay && (result.status === "refuted" || result.status === "verified") && (!trace || trace.loopStart !== portableReplay.loopStart ||
         JSON.stringify(trace.states) !== JSON.stringify(portableReplay.states) ||
         JSON.stringify(trace.transitions) !== JSON.stringify(portableReplay.transitions))) {
       return invalid("The model check did not confirm the supplied path");

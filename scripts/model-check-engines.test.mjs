@@ -14,6 +14,7 @@ const cli = consumer ? resolve(consumer, "node_modules/@archeonis/unvibe-cli/bin
 const workspace = fileURLToPath(new URL("../",import.meta.url));
 const packageRoot = (name) => consumer ? join(consumer,"node_modules/@archeonis/unvibe-"+name) : join(workspace,"packages",name);
 const { runModelCheck } = await import(join(packageRoot("verification"),"dist/index.js"));
+const { pluginRegistry } = await import(join(packageRoot("verification"),"dist/refinement/plugin-registry.js"));
 const { createPlugin:alloy } = await import(join(packageRoot("plugin-alloy"),"check.mjs"));
 const { createPlugin:tlc } = await import(join(packageRoot("plugin-tlc"),"check.mjs"));
 const id = (name) => JSON.stringify(["Fixture", name]);
@@ -146,6 +147,22 @@ test("installed plugin manifests dispatch finite truth and scoped safety to real
   assert.equal(replay.verdict,"refuted",JSON.stringify(replay));
   assert.equal(replay.detail.mode,"replay");
   assert.deepEqual(replay.detail.evidence,checks.CheckLiveness.result.detail.evidence);
+
+  // Recreate the v2 envelope using its original wire ordering and backend pin.
+  const legacyQuery = {kind:"behavior",system:{kind:"behavior",declaration:id("Graph")},
+    property:{kind:"leads-to",trigger:id("Pending"),response:id("Acked")}};
+  const selected = await pluginRegistry(root).modelCheck("leads-to","finite");
+  assert.ok(selected);
+  const {engine} = await selected.load();
+  const original = checks.CheckLiveness.result.detail;
+  const identity = createHash("sha256").update(JSON.stringify([2,original.model,id("CheckLiveness"),
+    [[selected.identity,legacyQuery,{kind:"finite"},engine]],
+  ])).digest("hex");
+  const legacy = {version:2,identity,step:0,proof:original.result.counterexample};
+  await writeFile(join(root,"spec/legacy.json"),JSON.stringify(legacy));
+  const legacyReplay = verify("--obligation","Fixture.CheckLiveness","--model-replay","spec/legacy.json").CheckLiveness.result;
+  assert.equal(legacyReplay.verdict,"refuted",JSON.stringify(legacyReplay));
+  assert.deepEqual(legacyReplay.detail.evidence,legacy);
 });
 
 test("real backends classify scoped inhabitation, deadlock, liveness and fairness", async (t) => {
@@ -193,6 +210,95 @@ test("real backends classify scoped inhabitation, deadlock, liveness and fairnes
     assert.equal(result.result.status,status,JSON.stringify(result.result));
   }
 
+});
+
+test("reachability distinguishes target paths, exhaustive absence and bounded open searches", async (t) => {
+  const {root} = await inputs(t);
+  const path = join(root,"spec/fixture.uv");
+  const fixture = specification.replace("end module",`
+    type Start(s:Int) = s=0 end type
+    type Finish(s:Int) = s=2 end type
+    type Outside(s:Int) = s=3 end type
+    refinement AtStart abstract reachability Fixture.Graph Fixture.Start end abstract scope Fixture.Depth end refinement
+    refinement AtFinish abstract reachability Fixture.Graph Fixture.Finish end abstract scope Fixture.Finite end refinement
+    refinement TooShort abstract reachability Fixture.Graph Fixture.Finish end abstract scope Fixture.Depth end refinement
+    refinement Absent abstract reachability Fixture.Graph Fixture.Outside end abstract scope Fixture.Finite end refinement
+end module`);
+  await writeFile(path,fixture);
+  const run = (key,status,...options) => {
+    const child = spawnSync(process.execPath,[cli,"verify","--json","--obligation",`Fixture.${key}`,...options],
+      {cwd:root,encoding:"utf8",timeout:180_000});
+    assert.ifError(child.error);
+    assert.equal(child.status,status,child.stdout+child.stderr);
+    const report = JSON.parse(child.stdout);
+    const value = report.obligations.find(({key:selected}) => selected === `Fixture.${key}`).checks[0];
+    assert.equal(value.selection.key,"reachability");
+    assert.doesNotMatch(JSON.stringify(value),/"(?:plugin|capability|engine)"/u);
+    return value.result;
+  };
+  assert.deepEqual(run("AtStart",0).detail.path,["0"]);
+  const found = run("AtFinish",0);
+  assert.equal(found.verdict,"passed");
+  assert.deepEqual(found.detail.path,["0","1","2"]);
+  assert.equal(found.detail.evidence.version,3);
+  assert.match(found.detail.evidence.proof.transitions[0],/^[a-f0-9]{64}$/u);
+  await writeFile(join(root,"saved.json"),JSON.stringify(found.detail.evidence));
+  const replay = run("AtFinish",0,"--model-replay","saved.json");
+  assert.equal(replay.detail.mode,"replay");
+  assert.deepEqual(replay.detail.evidence,found.detail.evidence);
+  assert.equal(run("TooShort",1).verdict,"inconclusive");
+  const absent = run("Absent",1);
+  assert.equal(absent.verdict,"refuted");
+  assert.equal(absent.detail.result.counterexample.kind,"absence");
+});
+
+test("event monitors retain distinct histories at the same state and replay visible self-loops", async (t) => {
+  const {root} = await inputs(t);
+  const link = (from,to,label) => `record source:${from},target:${to},observation:Variant("Visible",
+    record label:${JSON.stringify(label)},input:unit,output:unit end record) end record`;
+  const observed = (name,edges) => model(name,"set[2]",edges).replace('labels:set["Ack"]','labels:set["Request","Ack","Noise","Cancel"]');
+  const request = link(0,1,"Request"), reply = link(1,2,"Ack");
+  await writeFile(join(root,"spec/fixture.uv"),`import Behavior.*
+module Protocol requires Behavior.* end requires
+  ${observed("Good",[request,reply])}
+  ${observed("AmbiguousHistory",[request,link(0,1,"Noise"),reply])}
+  ${observed("Cancelled",[link(0,1,"Cancel"),reply])}
+  ${observed("Repeated",[request,link(1,1,"Ack"),reply])}
+  type Event = product direction:String,label:String,input:Unit,output:Unit end product end type
+  type Request(event:Event) = event.label="Request" end type
+  type Reply(event:Event) = event.label="Ack" end type
+  type Cancel(event:Event) = event.label="Cancel" end type
+  type Key(event:Event):point String = "one request" end type
+  type Finite:point product kind:String end product = record kind:"finite" end record end type
+  refinement GoodOrder abstract precedence Protocol.Good Protocol.Request Protocol.Reply end abstract
+    key Protocol.Key scope Protocol.Finite end refinement
+  refinement BadOrder abstract precedence Protocol.AmbiguousHistory Protocol.Request Protocol.Reply end abstract
+    key Protocol.Key scope Protocol.Finite end refinement
+  refinement AfterCancel abstract neverAfter Protocol.Cancelled Protocol.Cancel Protocol.Reply end abstract
+    key Protocol.Key scope Protocol.Finite end refinement
+  refinement Duplicate abstract atMostOnce Protocol.Repeated Protocol.Reply end abstract
+    key Protocol.Key scope Protocol.Finite end refinement
+end module`);
+  const run = (key,status,...options) => {
+    const child = spawnSync(process.execPath,[cli,"verify","--json","--obligation",`Protocol.${key}`,...options],
+      {cwd:root,encoding:"utf8",timeout:180_000});
+    assert.ifError(child.error);
+    assert.equal(child.status,status,child.stdout+child.stderr);
+    const report = JSON.parse(child.stdout);
+    return report.obligations.find(({key:selected}) => selected === `Protocol.${key}`).checks[0].result;
+  };
+  assert.equal(run("GoodOrder",0).verdict,"passed");
+  for (const key of ["BadOrder","AfterCancel","Duplicate"]) {
+    const broken = run(key,1);
+    assert.equal(broken.verdict,"refuted");
+    assert.equal(broken.detail.path[0],"0");
+    assert.equal(broken.detail.evidence.version,3);
+    if (key === "Duplicate") assert.ok(broken.detail.path.some((state,index) => state === broken.detail.path[index+1]));
+    await writeFile(join(root,"trace.json"),JSON.stringify(broken.detail.evidence));
+    const replay = run(key,1,"--model-replay","trace.json");
+    assert.equal(replay.verdict,"refuted");
+    assert.deepEqual(replay.detail.evidence,broken.detail.evidence);
+  }
 });
 
 for (const name of ["counter","handshake","simulation"]) test(`installed model plugins verify and replay the ${name} scenario`, async (t) => {

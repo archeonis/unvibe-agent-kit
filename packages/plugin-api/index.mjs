@@ -1,5 +1,5 @@
 export const pluginApiVersion = 4;
-export const modelCheckClaims = Object.freeze(["truth", "inhabitation", "invariant", "deadlock-free", "leads-to", "simulation", "no-silent-divergence", "no-preterminal-cycles", "constructive"]);
+export const modelCheckClaims = Object.freeze(["truth", "inhabitation", "invariant", "deadlock-free", "leads-to", "simulation", "no-silent-divergence", "no-preterminal-cycles", "constructive", "reachability", "precedence", "never-after", "at-most-once"]);
 
 export const fastCheckSamplingProtocol = "fast-check";
 export const samplingFunctions = Object.freeze(["array", "asyncProperty", "bigInt", "boolean", "check", "constant",

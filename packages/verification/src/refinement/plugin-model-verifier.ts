@@ -63,8 +63,9 @@ export function pluginModelVerifier(
           if (saved && step < saved.step && result.status === "refuted") {
             throw new InvalidEvidence("An earlier model-check prerequisite no longer holds");
           }
-          if (current && (result.status === "verified" || result.status === "refuted") &&
-              (!proof || result.status !== (current.proof.kind === "trace" ? "refuted" : "verified"))) {
+          const reachability = query.claim.kind === "behavior" && query.claim.property.kind === "reachability";
+          const expected = current?.proof.kind === "trace" && !reachability ? "refuted" : "verified";
+          if (current && (result.status === "verified" || result.status === "refuted") && (!proof || result.status !== expected)) {
             throw new InvalidEvidence("The model check did not confirm the supplied evidence");
           }
           if (result.status === "verified" && step < prepared.length-1) {

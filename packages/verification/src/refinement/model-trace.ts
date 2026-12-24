@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ModelTrace, ModelTransition, ModelTransitionGraph, ModelWitness } from "@archeonis/unvibe-plugin-api";
-import { InvalidEvidence } from "../model/simulation-projection.ts";
+import { InvalidEvidence, ModelUnavailable } from "../model/simulation-projection.ts";
 
 type ProjectedTrace = Extract<ModelWitness,{kind:"trace"}>;
 
@@ -13,21 +13,13 @@ function identity(graph: ModelTransitionGraph, edge: ModelTransition) {
 function path<T extends string | number,U extends string | number>(
   graph: ModelTransitionGraph,
   trace: { states: readonly string[]; transitions: readonly (T | null)[]; loopStart?: number },
-  matches: (edge: ModelTransition, id: T) => boolean,
-  convert: (edge: ModelTransition) => U,
+  indexEdge: (id: T, source: string, target: string) => U | undefined,
 ) {
   const {states,transitions,loopStart} = trace;
   if (!states.length || !graph.initial.some(index => graph.states[index] === states[0]) ||
       loopStart !== undefined && (!Number.isSafeInteger(loopStart) || loopStart < 0 || loopStart >= states.length) ||
       transitions.length !== states.length - Number(loopStart === undefined)) {
     throw new InvalidEvidence("Invalid initial state or shape of the model path");
-  }
-  const bySource = new Map<string,ModelTransition[]>();
-  for (const edge of graph.transitions) {
-    const source = graph.states[edge.from];
-    const outgoing = bySource.get(source) ?? [];
-    outgoing.push(edge);
-    bySource.set(source,outgoing);
   }
   return transitions.map((id,index) => {
     const source = states[index];
@@ -36,24 +28,44 @@ function path<T extends string | number,U extends string | number>(
       if (source !== target) throw new InvalidEvidence("A stutter must keep the same state");
       return null;
     }
-    const edges = (bySource.get(source) ?? []).filter(edge => graph.states[edge.to] === target && matches(edge,id));
-    if (edges.length !== 1) throw new InvalidEvidence("The model path does not identify a unique transition");
-    return convert(edges[0]);
+    const found = indexEdge(id,source,target);
+    if (found === undefined) throw new InvalidEvidence("The model path does not identify a unique transition");
+    return found;
   });
 }
 
-export function portableModelTrace(graph: ModelTransitionGraph, trace: ProjectedTrace): ModelTrace | undefined {
-  if (!trace.transitions) return undefined;
-  const transitions = path(graph,{...trace,transitions:trace.transitions},(edge,id) => edge.id === id,edge => identity(graph,edge));
-  const portable = {...trace,transitions};
-  try { projectModelTrace(graph,portable); }
-  catch (error) {
-    if (error instanceof InvalidEvidence) return undefined;
-    throw error;
+function indexes(graph: ModelTransitionGraph, steps: number, limit: number) {
+  if (graph.transitions.length + steps > limit) throw new ModelUnavailable("Model path exceeded its work limit");
+  const numeric = new Map<number,{edge:ModelTransition;key:string}>();
+  const semantic = new Map<string,ModelTransition | null>();
+  for (const edge of graph.transitions) {
+    const key = identity(graph,edge);
+    numeric.set(edge.id,{edge,key});
+    semantic.set(key,semantic.has(key) ? null : edge);
   }
-  return portable;
+  function between(edge: ModelTransition | null | undefined, source: string, target: string) {
+    return !!edge && graph.states[edge.from] === source && graph.states[edge.to] === target;
+  }
+  return {numeric,semantic,between};
 }
 
-export function projectModelTrace(graph: ModelTransitionGraph, trace: ModelTrace): ProjectedTrace {
-  return {...trace,transitions:path(graph,trace,(edge,id) => identity(graph,edge) === id,edge => edge.id)};
+export function portableModelTrace(graph: ModelTransitionGraph, trace: ProjectedTrace, limit = 500_000): ModelTrace | undefined {
+  if (!trace.transitions) return undefined;
+  const {numeric,semantic,between} = indexes(graph,trace.transitions.length,limit);
+  let ambiguous = false;
+  const transitions = path(graph,{...trace,transitions:trace.transitions},(id,source,target) => {
+    const entry = numeric.get(id);
+    if (!entry || !between(entry.edge,source,target)) return undefined;
+    if (!semantic.get(entry.key)) ambiguous = true;
+    return entry.key;
+  });
+  return ambiguous ? undefined : {...trace,transitions};
+}
+
+export function projectModelTrace(graph: ModelTransitionGraph, trace: ModelTrace, limit = 500_000): ProjectedTrace {
+  const {semantic,between} = indexes(graph,trace.transitions.length,limit);
+  return {...trace,transitions:path(graph,trace,(id,source,target) => {
+    const edge = semantic.get(id);
+    return edge && between(edge,source,target) ? edge.id : undefined;
+  })};
 }

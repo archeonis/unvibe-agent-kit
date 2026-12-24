@@ -46,13 +46,27 @@ An exact witness records each state's shortest distance and a parent at the prec
 
 Set `witness` to `Switch.Exact` to check this witness in either scope. A plain closed set witness applies in the finite scope.
 
-To replay a reported witness or violation path, save the check's `result.detail.evidence` object as JSON and pass its project-relative path with `--model-replay`. Select the exact obligation with `--obligation`. The checker validates the evidence against the same model, invariant and scope. The evidence's numeric node and edge positions refer to the canonical graph under the recorded identity. A violation report also prints the sequence of states. A malformed witness result is invalid. If search reaches the scope's `workLimit` before establishing coverage, the result stays open.
+To replay a reported witness or path, save the check's `result.detail.evidence` object as JSON and pass its project-relative path with `--model-replay`. Select the exact obligation with `--obligation`. The checker validates the evidence against the same model, claim and scope. New path evidence identifies each step by its source, target and event. Identical parallel edges retain the numeric evidence form, which is pinned to the original checker. Reports also include the sequence of states. A malformed witness result is invalid. If search reaches the scope's `workLimit` before establishing coverage, the result stays open.
 
 For models that use scoped enumeration, link a parameterless `.uv` set point with the `carrier` clause. The result is conditional on that declared carrier. The carrier for the bundled handshake contains its wire payload `7`.
 
 For simulation, declare `abstract simulation Module.Mapping end abstract` in the refinement and link a finite scope. The mapping point has the bundled `Behavior.MappedRefinement` type. Name a `witness` declaration of concrete-to-abstract pairs or let Alloy find an accepted relation. Alloy verifies gluing membership, weak transition matches, both initial-state obligations, input preservation and termination correspondence. TLC checks the absence of silent divergence. Set `requireProgress:true` in the scope point to require deadlock freedom as well. Rejection of a supplied relation refutes that proposed witness.
 
 Use `abstract deadlock Switch.Model end abstract` to check reachable nonterminal states for deadlock. Use `abstract leadsTo Switch.Model Switch.Pending Switch.Done end abstract` with a finite scope to check that each pending state is eventually followed by a done state. Set `fairness` in the scope point to a list of records with `kind` and `action`. Each weak or strong action names a two-state predicate in the specification.
+
+Use `abstract reachability Switch.Model Switch.Done end abstract` to find a path to a state satisfying `Switch.Done`. The initial state can itself be the target. An exhaustive finite search can establish that no target is reachable. A depth-limited search that ends without a target leaves the obligation open.
+
+For visible events, declare predicates over the event record with `direction`, `label`, `input` and `output` fields. `direction` is a string with value `input` or `output`. Link a one-event point function with `key` to correlate events by an integer, string or boolean point.
+
+```uv
+  refinement ReplyOrder
+    abstract precedence Protocol.Model Protocol.Request Protocol.Reply end abstract
+    scope Protocol.Scope
+    key Protocol.RequestId
+  end refinement
+```
+
+`precedence` requires a matching first event at an earlier step for every matching second event with the same key. `neverAfter` forbids the second event after the first for that key. `atMostOnce` takes the model and one event predicate and forbids a second match for a key along the same execution. Silent steps leave the recorded event history intact.
 
 A missing plugin leaves the obligation open. To replace evidence in a retired format, rerun the obligation without replay and save the new evidence.
 

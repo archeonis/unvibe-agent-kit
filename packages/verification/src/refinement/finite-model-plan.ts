@@ -69,13 +69,12 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const isSafety = refinement.mode === "safety";
   const isSimulation = refinement.mode === "simulation";
   const isLiveness = refinement.mode === "leadsTo";
-  const isDeadlock = refinement.mode === "deadlock";
   const isInhabitation = refinement.mode === "inhabitation";
   const isConstructive = refinement.mode === "constructive";
   if (isSafety !== (data.invariant !== undefined) ||
       !isSimulation && data.requireProgress !== undefined || isSimulation && data.scope.kind !== "finite" ||
       !isLiveness && (data.fairness !== undefined || data.stuttering !== undefined) ||
-      (isLiveness || isDeadlock || isInhabitation || isConstructive) && data.witness !== undefined ||
+      !isSafety && !isSimulation && data.witness !== undefined ||
       (isInhabitation || isConstructive) && (data.scope.kind !== "finite" || replay !== undefined) ||
       isConstructive !== (data.argumentCases !== undefined)) {
     throw new TypeError(`${source}: model settings do not match the refinement mode`);
@@ -116,9 +115,16 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     evaluationCarrier:data.scope.evaluationCarrier ?? null,requireProgress:data.requireProgress ?? false};
   const scopeIdentity = JSON.stringify(scopeSummary);
   const selection = {...selectRefinementVerifier({kind:refinement.mode}),scope:scopeIdentity};
+  const correlation = refinement.scope.key?.segments;
   const property = refinement.mode === "leadsTo"
     ? { kind: "leads-to" as const, trigger: lookup(refinement.trigger.segments), response: lookup(refinement.response.segments) }
-    : isDeadlock ? { kind: "deadlock-free" as const }
+    : refinement.mode === "reachability" ? {kind:"reachability" as const,target:lookup(refinement.target.segments)}
+    : refinement.mode === "precedence" || refinement.mode === "neverAfter"
+      ? {kind:refinement.mode === "precedence" ? "precedence" as const : "never-after" as const,
+          first:lookup(refinement.first.segments),second:lookup(refinement.second.segments),key:lookup(correlation!)}
+    : refinement.mode === "atMostOnce"
+      ? {kind:"at-most-once" as const,first:lookup(refinement.first.segments),key:lookup(correlation!)}
+    : refinement.mode === "deadlock" ? { kind: "deadlock-free" as const }
       : { kind: "invariant" as const, predicate: invariant! };
   const fairness = data.fairness?.map(({kind,action}) => {
     const id = lookup(action);
