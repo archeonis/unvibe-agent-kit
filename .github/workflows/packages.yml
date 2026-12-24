@@ -101,7 +101,7 @@ jobs:
             https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
           printf '%s  %s\n' \
             6037cbeee0e8423c1c468447ed10f5fcf2f2743a2ffc39cb1c81f2905c0fdb9d "$alloy" \
-            b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7 "$tlc" | sha256sum --check
+            146093074e502bcb04763af8c32bb70d29f7ce7bc1a0f1107b139725385dcf89 "$tlc" | sha256sum --check
           printf 'UNVIBE_ALLOY_JAR=%s\nUNVIBE_TLC_JAR=%s\n' "$alloy" "$tlc" >> "$GITHUB_ENV"
           if [[ -n "${JAVA_HOME_21_X64:-}" ]]; then printf '%s\n' "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"; fi
       - name: Test clean tarball installation
