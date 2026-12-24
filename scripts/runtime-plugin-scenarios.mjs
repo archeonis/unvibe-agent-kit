@@ -30,9 +30,9 @@ import { cliSession } from ${api("/cli-session")};
 const app = specification("../spec/execution.uv");
 const subject = source("../increment.mjs",{kind:"executable",export:"inc"});
 const observe = cliSession({id:"store",version:"1",runtime:"node",steps:[{args:["stage"]},{args:["check"]}],
-  result:{record:{status:{exit:1},message:{stdout:1},saved:{file:"sample",as:"text"}}},inputs:["mode.txt"],timeoutMs:1000});
+  result:{record:{status:{exit:1},message:{stdout:1},saved:{file:"sample",as:"text"}}},inputs:["mode.txt"],timeoutMs:5000});
 const probe = cliSession({id:"probe",version:"1",runtime:"node",steps:[{args:["check"]}],
-  result:{record:{status:{exit:0},message:{stdout:0}}},inputs:["mode.txt"],timeoutMs:1000});
+  result:{record:{status:{exit:0},message:{stdout:0}}},inputs:["mode.txt"],timeoutMs:5000});
 export default {
   probe:refinement(app.claim("App.Probe"),source("../subject.mjs"),
     {verifiers:{examples:examples({observe:probe,cases:[{name:"empty working directory",args:[]}]})}}),

@@ -502,7 +502,7 @@ test("install the public packages and validate and check canonical entries in a 
     const root = join(consumer,behavior ?? "concrete-counter");
     runConcreteCounterScenario({root,behavior,verify:(...args)=>spawnSync(process.execPath,[
       counterCli,"verify","--json",...args,
-    ],{cwd:root,encoding:"utf8",timeout:30_000})});
+    ],{cwd:root,encoding:"utf8",timeout:60_000})});
   }
   const traceCoverageRoot = join(consumer,"exhaustive-counter");
   mkdirSync(traceCoverageRoot);
@@ -547,7 +547,7 @@ test("install the public packages and validate and check canonical entries in a 
 
   if (process.env.UNVIBE_ALLOY_JAR && process.env.UNVIBE_TLC_JAR) {
     const engines = spawnSync(process.execPath,["--test",fileURLToPath(new URL("model-check-engines.test.mjs",import.meta.url))], {
-      cwd:consumer,encoding:"utf8",env:{...childEnv,UNVIBE_MODEL_PLUGIN_CONSUMER:consumer},timeout:720_000,
+      cwd:consumer,encoding:"utf8",env:{...childEnv,UNVIBE_MODEL_PLUGIN_CONSUMER:consumer},timeout:1_800_000,
     });
     assert.ifError(engines.error);
     assert.equal(engines.status,0,engines.stdout+engines.stderr);

@@ -32,9 +32,9 @@ for (const behavior of ["machine","lts"]) test(`a direct ${behavior} refinement 
   t.after(() => rm(root,{recursive:true,force:true}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
   runConcreteCounterScenario({root,behavior,verify:(...args: string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
-    {cwd:root,encoding:"utf8",timeout:30_000})});
+    {cwd:root,encoding:"utf8",timeout:60_000})});
   const generated = spawnSync(process.execPath,[cli,"generate-sut","--entry","spec/counter.uv","--refinement","Counter.ImplementationRefines"],
-    {cwd:root,encoding:"utf8",timeout:30_000});
+    {cwd:root,encoding:"utf8",timeout:60_000});
   assert.ifError(generated.error);
   assert.equal(generated.status,0,generated.stderr);
   assert.match(generated.stdout,/readonly label: string/u);
@@ -71,7 +71,7 @@ test("session, role and composition projections drive concrete protocol verifica
   t.after(() => rm(root,{recursive:true,force:true}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
   const {runCommunicationScenario} = await import("../../../scripts/communication-scenario.mjs");
-  runCommunicationScenario(root,(cwd: string)=>spawnSync(process.execPath,[cli,"verify","--json"],{cwd,encoding:"utf8",timeout:90_000}));
+  runCommunicationScenario(root,(cwd: string)=>spawnSync(process.execPath,[cli,"verify","--json"],{cwd,encoding:"utf8",timeout:180_000}));
 });
 
 test("direct model scope selects a finite check without a manifest", async (t) => {

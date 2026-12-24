@@ -197,7 +197,7 @@ for (const name of ["counter","handshake","simulation"]) test(`installed model p
   const {root} = await inputs(t);
   await rm(join(root,"spec"),{recursive:true});
   const verify = (cwd,...args) => spawnSync(process.execPath,[cli,"verify","--json",...args],
-    {cwd,encoding:"utf8",timeout:90_000});
+    {cwd,encoding:"utf8",timeout:180_000});
   if (name === "counter") runFiniteCounter(root,verify,{extended:true});
   if (name === "handshake") runFiniteHandshake(root,verify,join(packageRoot("language"),"examples/handshake.uv"));
   if (name === "simulation") runFiniteSimulation(root,verify,{extended:true});

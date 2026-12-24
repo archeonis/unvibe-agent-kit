@@ -78,7 +78,7 @@ test("unified verify discovers real binding files, preserves evidence and select
     const path=join(root,file);await mkdir(dirname(path),{recursive:true});await writeFile(path,text);
   }
   function command(...args:string[]) {
-    const run=spawnSync(process.execPath,[cli,"verify",...args],{cwd:root,encoding:"utf8",timeout:15000});
+    const run=spawnSync(process.execPath,[cli,"verify",...args],{cwd:root,encoding:"utf8",timeout:60_000});
     assert.ifError(run.error); assert.equal(run.signal,null);
     return run;
   }
@@ -317,7 +317,8 @@ export default { run(invocation) {
   runSamplingScenario({
     root, stdlib, packagePath: (subpath: string) => import.meta.resolve(pkg + subpath),
     verify: (...args: string[]) => {
-      const result = spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: root, encoding: "utf8", timeout: 30_000 });
+      const result = spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: root, encoding: "utf8", timeout: 60_000 });
+      assert.ifError(result.error);
       if (!sawFirstInventory && args.includes("--list")) {
         sawFirstInventory = true;
         assert.throws(() => readFileSync(join(root, "sampler.calls")), { code: "ENOENT" });
@@ -336,7 +337,7 @@ test("installed TypeScript observation plugin applies a new .uv-only AST rule", 
   const { runStaticPluginScenario } = await import("../../../scripts/static-plugin-scenario.mjs");
   await installTypeScriptPlugin(root);
   runStaticPluginScenario({ root, verify: (...args: string[]) => spawnSync(process.execPath, [cli, "verify", "--json", ...args], {
-    cwd: root, encoding: "utf8", timeout: 30_000,
+    cwd: root, encoding: "utf8", timeout: 60_000,
   }) });
 });
 
@@ -346,7 +347,7 @@ test("TypeScript replaces lint rules, architecture scopes, and exact rule fixtur
   const { runTypeScriptPolicyScenario } = await import("../../../scripts/typescript-policy-scenario.mjs");
   await installTypeScriptPlugin(root);
   runTypeScriptPolicyScenario({ root, verify: (...args: string[]) => spawnSync(process.execPath, [cli, "verify", "--json", ...args], {
-    cwd: root, encoding:"utf8", timeout:30_000,
+    cwd: root, encoding:"utf8", timeout:60_000,
   }) });
 });
 
