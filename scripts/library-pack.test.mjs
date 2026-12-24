@@ -9,7 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import lsp from "vscode-languageserver/node.js";
 import { auditVerifierDistribution } from "./check-verifier-boundary.mjs";
-import { consumerTools, consumerWorkspaces, pluginWorkspaces } from "./pack-consumer-inputs.mjs";
+import { consumerTools, consumerTypeScriptVersion, consumerWorkspaces, pluginWorkspaces } from "./pack-consumer-inputs.mjs";
 import { runEvidencePluginScenario, runExecutionBindingScenario } from "./runtime-plugin-scenarios.mjs";
 import { runTypeScriptPolicyScenario } from "./typescript-policy-scenario.mjs";
 import { runStaticPluginScenario } from "./static-plugin-scenario.mjs";
@@ -499,7 +499,7 @@ import lsp from "vscode-languageserver/node.js";
 
   // TypeScript is installed explicitly by the consumer.
   const compilerRoot = join(consumer, "node_modules/typescript");
-  assert.equal(JSON.parse(readFileSync(join(compilerRoot,"package.json"),"utf8")).version,"5.9.3");
+  assert.equal(JSON.parse(readFileSync(join(compilerRoot,"package.json"),"utf8")).version,consumerTypeScriptVersion);
   runSharedPaths({ consumer, unified, compiler: compilerRoot });
   runSamplingScenario({ root: consumer, verify: unified, stdlib: join(consumer, "node_modules/@archeonis/unvibe-language/stdlib") });
   const counterCli = join(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs");
