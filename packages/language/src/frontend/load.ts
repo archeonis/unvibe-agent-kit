@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, realpath } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, isAbsolute, relative, resolve, sep, posix, win32 } from "node:path";
 import { atStart, SpecificationError, SpecificationSyntaxError, type Document, type Import, type LoadedDocument, type Span, type Specification } from "../core/model.ts";
@@ -29,6 +29,8 @@ export type LoadOptions = Readonly<{
   /** Explicit wildcard import mappings from decoded module names to project-relative paths. */
   moduleSources?: ReadonlyMap<string, string>;
   alternate?: { replaces: string; file: string };
+  /** Replace the contents of existing files by canonical project-relative path. */
+  sourceOverrides?: ReadonlyMap<string, string>;
   /** Trace attempted inputs, including the remaining imports of a readable file after one import fails. */
   onFile?: (path: string) => void | Promise<void>;
   /** Observe the canonical identity selected for each filesystem lookup. */
@@ -46,7 +48,7 @@ function preferSyntaxFailure(first: LoadFailure | undefined, error: unknown): Lo
 }
 
 /** Load canonical source and resolve its declarations and module contracts. */
-export async function loadSpecification({ projectRoot, specification, moduleSources, alternate, onFile, onResolvedFile, onExternalFile }: LoadOptions): Promise<Specification> {
+export async function loadSpecification({ projectRoot, specification, moduleSources, alternate, sourceOverrides, onFile, onResolvedFile, onExternalFile }: LoadOptions): Promise<Specification> {
   const roots = typeof specification === "string" ? [specification] : specification;
   const entrySpan = atStart(roots[0] ?? ".");
   if (!roots.length) throw new SpecificationError("Expected at least one specification entry", entrySpan);
@@ -118,8 +120,14 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
     }
     locations.set(path, { root: owner, absolute });
     return { id: path, singleModule: owner.kind === "package", async text() {
-      try { return await readFile(replacement?.replaces === path ? replacement.file : absolute, "utf8"); }
-      catch (error) { throw new SpecificationError(`Cannot read specification ${JSON.stringify(path)}`, span, { cause: error }); }
+      try {
+        const override = owner.kind === "project" ? sourceOverrides?.get(path) : undefined;
+        if (override !== undefined) {
+          if (!(await stat(absolute)).isFile()) throw new Error("Editor buffers require a regular file");
+          return override;
+        }
+        return await readFile(replacement?.replaces === path ? replacement.file : absolute, "utf8");
+      } catch (error) { throw new SpecificationError(`Cannot read specification ${JSON.stringify(path)}`, span, { cause: error }); }
     } };
   }
   async function standardSource(module: string, span: Span) {

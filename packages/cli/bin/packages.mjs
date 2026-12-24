@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { parseArgs } from "node:util";
 import {
   packageCacheRoot, packageDigest, packageDigestFile, packageLockFile, packageManifestFile,
   readCachedPackage, readPackageLock, readPackageManifest, resolvePackageGraph, sameDependencies, verifyPackageLock,
@@ -64,7 +63,8 @@ async function updateLock(root, lock) {
   } finally { await rm(temporary, { force: true }); }
 }
 
-async function install(root, locked) {
+export async function installPackages(projectRoot, locked) {
+  const root = resolve(projectRoot ?? process.cwd());
   const manifest = await readPackageManifest(root);
   if (!manifest) throw new Error(`Cannot find ${packageManifestFile} in ${root}`);
   const { dependencies } = manifest;
@@ -77,7 +77,8 @@ async function install(root, locked) {
   console.log(`Installed ${packages.size} spec package(s).`);
 }
 
-async function publish(root) {
+export async function publishPackage(projectRoot) {
+  const root = resolve(projectRoot ?? process.cwd());
   if (!(await lstat(join(root, packageManifestFile))).isFile() || !(await lstat(join(root, "spec"))).isDirectory()) {
     throw new Error("Package manifest and spec directory must be local, regular inputs");
   }
@@ -115,14 +116,4 @@ async function publish(root) {
     const { reference, digest } = await pushPackage(manifest.name, manifest.version, stage, sources, temporary);
     console.log(`Published ${reference} (${digest}).`);
   } finally { await rm(temporary, { recursive: true, force: true }); }
-}
-
-export async function packageCommand(command, args) {
-  const { values } = parseArgs({ args, options: {
-    root: { type: "string" },
-    ...(command === "install" ? { locked: { type: "boolean" } } : {}),
-  } });
-  const root = resolve(values.root ?? process.cwd());
-  if (command === "install") await install(root, values.locked);
-  else await publish(root);
 }
