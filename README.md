@@ -102,6 +102,8 @@ Model checkers are optional packages with Java engines configured in the project
 
 ## Repository guides
 
+For repository contributions, follow the [Git workflow](.agents/workflows/git/index.md) to create an isolated task worktree, use Conventional Commits and integrate verified changes into `main`.
+
 - [Language and TypeScript API](packages/language/README.md)
 - [Verification and plugin setup](packages/verification/README.md)
 - [CLI commands and evidence replay](packages/cli/README.md)
