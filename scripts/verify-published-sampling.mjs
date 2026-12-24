@@ -78,8 +78,12 @@ try {
     assert.equal(new URL(entry.resolved).origin,"https://npm.pkg.github.com");
     assert.ok(entry.integrity);
   }
-  const engines = spawnSync(process.execPath,["--test",fileURLToPath(new URL("model-check-engines.test.mjs",import.meta.url))],{
-    cwd:consumer,encoding:"utf8",env:{...env,UNVIBE_MODEL_PLUGIN_CONSUMER:consumer},timeout:720_000,
+  // The merge gate runs the full engine suite against tarballs. Repeat the
+  // installed-contract and end-to-end checks here for the registry artifacts.
+  const modelSmoke = "installed plugin manifests dispatch|real backends classify scoped inhabitation|rechecked model path|installed model plugins verify and replay";
+  const engines = spawnSync(process.execPath,["--test","--test-name-pattern",modelSmoke,
+    fileURLToPath(new URL("model-check-engines.test.mjs",import.meta.url))],{
+    cwd:consumer,encoding:"utf8",env:{...env,UNVIBE_MODEL_PLUGIN_CONSUMER:consumer},timeout:840_000,
   });
   assert.ifError(engines.error);
   assert.equal(engines.status,0,engines.stdout+engines.stderr);

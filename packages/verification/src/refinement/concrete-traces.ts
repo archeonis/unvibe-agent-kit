@@ -9,7 +9,7 @@ import { resolveLinkedPoint, type DeclarationValue } from "./linked-point.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import { snapshotEvidenceData, type Verifier, type VerifierRequest, type VerifierResult } from "./verifier-kernel.ts";
 import { behaviorCanEmit, behaviorCommands, behaviorSuccessors, passiveReachable, resolveBehavior } from "./concrete-behavior.ts";
-import { readModelCase, type ModelCaseSource } from "./model-case.ts";
+import { readModelCase, type ModelPathCase } from "./model-case.ts";
 import { InvalidEvidence, ModelUnavailable } from "../model/simulation-projection.ts";
 
 export type TraceSampling = Readonly<{ seed: number; path?: string }>;
@@ -77,7 +77,7 @@ type DirectTraceBinding = Readonly<{
 }>;
 
 export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefinement, data: DirectTraceBinding,
-  sampling: TraceSampling = {seed:41}, authorization?: TraceAuthorization, requireCoverage = false, modelCase?:ModelCaseSource) {
+  sampling: TraceSampling = {seed:41}, authorization?: TraceAuthorization, requireCoverage = false, modelCase?:ModelPathCase) {
   if (modelCase && (modelCase.model !== model.digest || refinement.mode !== "behavior" ||
       !modelCase.symbolic && findDeclaration(model.specification,refinement.claim.segments,refinement.span.file).id !== modelCase.behavior)) {
     throw new InvalidEvidence("The saved path must refer to the current specification and a compatible concrete behavior");
@@ -278,7 +278,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             if (start.failure) return {failure:start.failure};
             let states = start.states;
             const follows = (states: readonly Point[], offset:number) =>
-              !path || states.length === 1 && encodePoint(states[0]) === path.states[offset];
+              !path || events === 0 && states.length === 1 && encodePoint(states[0]) === path.states[offset];
             if (!follows(states,0)) return {omitted:true};
             let targeted: "confirmed" | "ambiguous" | undefined;
             for (const [index, command] of trace.entries()) {
@@ -306,7 +306,13 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             const {failure,omitted} = await check(derived,undefined,route);
             const detail = {strategy:"examples",scope:scopePoint,trace:derived.map(encodePoint),attempts};
             if (omitted) return {verdict:"inconclusive",basis:"empirical",reason:"The concrete execution could not follow the selected input sequence",detail};
-            if (failure) return {verdict:"refuted",basis:"empirical",detail:{...detail,...failure}};
+            if (failure) {
+              const repeated = await check(derived,undefined,route);
+              if (JSON.stringify(repeated.failure) !== JSON.stringify(failure)) {
+                return {verdict:"inconclusive",basis:"none",reason:"The selected model case failure did not repeat",detail};
+              }
+              return {verdict:"refuted",basis:"empirical",detail:{...detail,attempts,replayed:true,...failure}};
+            }
             return {verdict:"passed",basis:"empirical",detail};
           }
           if (complete) {

@@ -19,6 +19,9 @@ import type { ModelCaseSource } from "./model-case.ts";
 
 export async function buildConcreteObligations(root: string, options: BindingPlanOptions): Promise<readonly PlannedObligation[]> {
   if (options.modelCaseTarget && !options.modelReplay) throw new TypeError("A model case requires saved model evidence");
+  if (options.modelCaseTarget && (options.traceSampling || options.traceCoverage || options.requireTraceCoverage)) {
+    throw new TypeError("A saved model case has its own replay and scope");
+  }
   const obligations: PlannedObligation[] = [];
   const pendingCases: {index:number;checks:(source:ModelCaseSource)=>Promise<PlannedObligation["verifiers"]>}[] = [];
   let caseSource: (ModelCaseSource & {tracked:Pick<PlannedObligation,"bindingInputs"|"bindingLookups">}) | undefined;
@@ -68,9 +71,9 @@ export async function buildConcreteObligations(root: string, options: BindingPla
           const replay = options.modelReplay && [key,identity].includes(options.modelReplay.obligation) ? options.modelReplay.path : undefined;
           const planned = await planFiniteModel(root,model,refinement,plugins,replay);
           const {selection,verifier,tracked} = planned;
-          if (options.modelCaseTarget && "trace" in planned && planned.trace) {
+          if (options.modelCaseTarget && "example" in planned && planned.example) {
             if (caseSource) throw new TypeError("The source model obligation is ambiguous");
-            caseSource = planned.trace;
+            caseSource = {...planned.example,tracked};
           }
           obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,...tracked,
             claim:{model,entry:file.path,declarationId:refinement.id,externalSources,sourceOrigins:localSources},
@@ -97,9 +100,15 @@ export async function buildConcreteObligations(root: string, options: BindingPla
           [source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
         const bounds = {carrier:{declaration:carrier.segments.join(".")},scope:{declaration:scope.segments.join(".")}};
         const caseTarget = options.modelCaseTarget && [key,identity].includes(options.modelCaseTarget);
-        if (caseTarget && refinement.mode !== "behavior") throw new TypeError("A saved path requires a concrete behavior refinement");
-        if (caseTarget) pendingCases.push({index:obligations.length,checks:(source)=>prepareChecks(
-          concreteTraceVerifier(model,refinement,{artifact:path,...bounds},undefined,undefined,false,source))});
+        if (caseTarget) pendingCases.push({index:obligations.length,checks:(source)=>{
+          if (refinement.mode === "operation" && source.kind === "assignment") {
+            return prepareChecks(concreteOperationVerifier(model,file.path,bounds,undefined,source));
+          }
+          if (refinement.mode === "behavior" && source.kind === "trace") {
+            return prepareChecks(concreteTraceVerifier(model,refinement,{artifact:path,...bounds},undefined,undefined,false,source));
+          }
+          throw new TypeError("Select a concrete operation for a model assignment or a concrete behavior for a model path");
+        }});
         const checks = caseTarget ? [] : refinement.mode === "operation"
           ? concreteOperationVerifier(model,file.path,bounds,options.traceSampling)
           : concreteTraceVerifier(model,refinement,{artifact:path,...bounds},options.traceSampling,
@@ -116,8 +125,8 @@ export async function buildConcreteObligations(root: string, options: BindingPla
     }
   }
   if (options.modelCaseTarget) {
-    if (pendingCases.length !== 1) throw new TypeError("Select exactly one concrete behavior for the model case");
-    if (!caseSource) throw new TypeError("A model case requires a version 3 path from a behavior obligation");
+    if (pendingCases.length !== 1) throw new TypeError("Select exactly one concrete refinement for the model case");
+    if (!caseSource) throw new TypeError("A model case requires a version 3 behavior path or inhabitation witness");
     const [{index,checks}] = pendingCases;
     obligations[index] = {...obligations[index],...caseSource.tracked,verifiers:await checks(caseSource)};
   }

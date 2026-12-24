@@ -9,6 +9,7 @@ import { selectRefinementVerifier } from "./select-verifier.ts";
 import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import type { PluginRegistry } from "./plugin-registry.ts";
 import type { Verifier } from "./verifier-kernel.ts";
+import type { ModelCaseSource } from "./model-case.ts";
 
 const version = "1";
 
@@ -160,10 +161,16 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   };
   if (capability && !isSimulation) {
     const planned = pluginModelVerifier(model,capability,selection,query,proofOptions);
-    const trace = replay?.version === 3 && replay.proof.kind === "trace" && !isTruth && !isInhabitation && !isConstructive
-      ? {behavior:target,symbolic:Boolean(symbolic),proof:replay.proof,model:model.digest,verifier:planned.verifier,tracked}
-      : undefined;
-    return {tracked,...planned,trace};
+    let example:ModelCaseSource | undefined;
+    if (replay?.version === 3) {
+      const source = {model:model.digest,verifier:planned.verifier};
+      if (isInhabitation && replay.proof.kind === "assignment") {
+        example = {...source,kind:"assignment",domain:target,proof:replay.proof};
+      } else if (replay.proof.kind === "trace" && !isTruth && !isInhabitation && !isConstructive) {
+        example = {...source,kind:"trace",behavior:target,symbolic:Boolean(symbolic),proof:replay.proof};
+      }
+    }
+    return {tracked,...planned,example};
   }
   let missing: import("@archeonis/unvibe-plugin-api").ModelCheckClaim = required;
   if (capability) {

@@ -98,6 +98,12 @@ matching transition in the concrete behavior. A different admissible route
 leaves this example open. The result covers the selected example and supplies
 empirical evidence for that execution.
 
+Select a concrete operation with `--obligation` and use the same command with
+an `inhabitation` obligation as the source to run a deterministic property
+case. The verified witness must belong to the operation carrier and the
+operation contract must admit it. The expected result comes from the operation
+contract. The report identifies the case and repeats any observed mismatch.
+
 The finite model result has the `selected-specification` evidence basis. An implementation's execution evidence comes from its concrete refinement and observation boundary.
 
 For feasibility, use `abstract inhabitation Module.InitialDomain end abstract`

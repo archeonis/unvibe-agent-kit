@@ -18,6 +18,11 @@ Run `unvibe verify` to discover `refinement` declarations under `spec/` and trus
 
 For a model-check witness or trace, save the JSON report’s `result.detail.evidence` to a file and rerun the source obligation with `--model-replay FILE` using its project-relative path. For a concrete example derived from a finite model path, select the concrete behavior obligation and add `--model-case-from MODEL_OBLIGATION` to the replay command. The source path is rechecked before running the implementation. The example verifies the chosen inputs, outputs and state checkpoints. The path must contain controllable input events throughout.
 
+To run a deterministic property case from a saved inhabitation witness, select
+the concrete operation with `--obligation` and name the inhabitation obligation
+with `--model-case-from`. Unvibe checks witness membership, carrier membership
+and the point contract before importing the implementation.
+
 Repeat `--binding FILE` to replace discovery with explicit project-relative Node binding paths. Use `--json` for machine-readable results on stdout and `--root DIR` to select a project. In JSON binding mode, ordinary project logs written through Node's stdout stream go to stderr. A saved result is shown as stale if confirming its freshness requires a verifier snapshot. A filtered run prepares snapshots only for selected obligations. Both modes validate discovered bindings before filtering. A run exits nonzero unless every selected obligation is accepted. A valid listing exits zero with open obligations.
 
 Use `unvibe verify --entry FILE.uv --request request.json` to select one declaration and judgment (`truth`, `inhabitation`, `inclusion-contract`, or `point-contract`). For scoped inclusion and gluing, select the corresponding formed `.uv` truth claim, not a second CLI-specific evaluator. Example request:
