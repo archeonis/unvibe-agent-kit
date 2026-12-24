@@ -332,7 +332,7 @@ plugin is registered. Scoped model checks stay open when the required
 capability is unavailable. The selected plugins also check authored witnesses
 and replay evidence in the current format. The simulation binding selects
 both the relation checker and the required progress checks.
-`unvibe verify --list` shows the chosen plugin and capability without importing
+`unvibe verify --list --json` shows the chosen check, evidence basis and scope without importing
 the entry or running setup. [Plugin API](../plugin-api/index.d.mts)
 
 PBT and MBT resolve the matching `sampling` capability through this same

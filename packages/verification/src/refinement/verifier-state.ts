@@ -5,6 +5,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { parseStrictJson } from "../core/strict-json.ts";
 import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import { expandSubjectFiles, resolveSubjectExport, type PlannedObligation, type PlannedVerifier, type VerificationPlanInventory } from "./binding-plan.ts";
+import { modelCheckText } from "./model-check.ts";
 import { isVerificationOutput as output, verificationStateFile, verificationWriteMutex as mutexName, verificationTempPrefix as tempPrefix } from "./verification-output.ts";
 import { describeVerifier, hasVerifierSnapshot, identifyVerifier, evidenceBases, runVerifier, snapshotEvidenceData, snapshotVerifierInputs, type EvidenceValue, type VerifierResult } from "./verifier-kernel.ts";
 
@@ -40,6 +41,34 @@ function validRecord(raw:unknown): raw is StateRecord {
     typeof verdict === "string" && verdicts.has(verdict) && typeof basis === "string" && bases.has(basis) &&
     (basis !== "none" || (verdict !== "passed" && verdict !== "refuted")) && (reason === undefined || typeof reason === "string");
 }
+
+function hideStoredModelBackend(result: VerifierResult): VerifierResult {
+  const {detail} = result;
+  if (!plain(detail) || !plain(detail.engine) || typeof detail.engine.name !== "string" ||
+      typeof detail.plugin !== "string" || typeof detail.capability !== "string" || !plain(detail.result)) return result;
+
+  function report({engine,plugin:_plugin,capability:_capability,result,...rest}: Record<string,unknown>) {
+    const name = plain(engine) && typeof engine.name === "string" ? engine.name : undefined;
+    if (!plain(result)) return result === undefined ? rest : {...rest,result};
+    const text = (value: string) => modelCheckText(value,name);
+    const counterexample = result.counterexample;
+    return {...rest,result:{...result,
+      ...(typeof result.evidence === "string" ? {evidence:text(result.evidence)} : {}),
+      ...(typeof result.reason === "string" ? {reason:result.status === "execution-fault" ? "The model check could not complete" : text(result.reason)} : {}),
+      ...(plain(counterexample) && counterexample.kind === "absence" && typeof counterexample.evidence === "string"
+        ? {counterexample:{...counterexample,evidence:text(counterexample.evidence)}} : {}),
+    }};
+  }
+
+  const {prerequisites,...main} = detail;
+  const summary = report(main);
+  return {...result,
+    ...(result.reason === undefined ? {} : {reason:result.verdict === "execution-fault" ? "The model check could not complete" : modelCheckText(result.reason,detail.engine.name)}),
+    detail:snapshotEvidenceData({...summary,
+      ...(Array.isArray(prerequisites) ? {prerequisites:prerequisites.map((step)=>plain(step) ? report(step) : step)} : {}),
+    }),
+  };
+}
 async function readState(root:string): Promise<{text:string|undefined; records:Map<string,StateRecord>}> {
   const path = resolve(root,verificationStateFile);
   let bytes:Buffer;
@@ -58,7 +87,7 @@ async function readState(root:string): Promise<{text:string|undefined; records:M
     const records = new Map<string,StateRecord>();
     for (const [id,entry] of Object.entries(data.records)) {
       if (!checkId(id) || !validRecord(entry)) throw new TypeError();
-      records.set(id,entry);
+      records.set(id,{...entry,result:hideStoredModelBackend(entry.result)});
     }
     return {text,records};
   } catch (error) { throw new TypeError("Invalid or unsupported verification state",{cause:error}); }

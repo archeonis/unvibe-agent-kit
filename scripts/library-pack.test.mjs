@@ -84,7 +84,7 @@ test("install the public packages and validate and check canonical entries in a 
   assert.equal(samplingWithoutPlugin.status, 1, samplingWithoutPlugin.stdout + samplingWithoutPlugin.stderr);
   const unconfiguredSampler = JSON.parse(samplingWithoutPlugin.stdout).obligations[0].checks[0].result;
   assert.equal(unconfiguredSampler.verdict, "inconclusive");
-  assert.match(unconfiguredSampler.reason, /No compatible sampling plugin/);
+  assert.match(unconfiguredSampler.reason, /No compatible sampler/);
   // Keep the remaining consumer scenarios scoped to their own fixtures.
   rmSync(neutral, { recursive: true, force: true });
 

@@ -54,8 +54,7 @@ export async function planConcreteObservation(root: string, refinement: Extract<
   const selection = {...selectRefinementVerifier(ambiguous
     ? {kind:"open",reason:`Multiple registered providers supply observation type ${observation}`}
     : {kind:"predicate",observationBasis:capability?.basis}),
-    scope:encodePoint(value),observations:capability ? [capability.id] : [],
-    ...(capability ? { plugin: capability.plugin, capability: capability.id } : {})};
+    scope:encodePoint(value),observations:[binding.type]};
   const sourceSelection = await expandSubjectFiles(root,pattern);
   const files = new Set(sourceSelection.files);
   const owner = model.sources.find(({id})=>id === entry);

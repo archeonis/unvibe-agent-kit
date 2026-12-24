@@ -25,12 +25,7 @@ export function pluginModelVerifier(
   }> = {},
 ) {
   const steps = [...options.prerequisites ?? [],{capability,query}];
-  const selection = {
-    ...base,
-    reason: "The plugin manifest declares a model check compatible with the selected claim and scope",
-    plugin: capability.plugin,
-    capability: capability.id,
-  } satisfies RefinementSelection;
+  const selection: RefinementSelection = {...base,reason:"The selected claim and scope allow a finite model check"};
   const verifier: Verifier = {
     descriptor: {
       id: "unvibe-plugin-model-check",
@@ -63,15 +58,14 @@ export function pluginModelVerifier(
           }
           if (replay && (result.status === "verified" || result.status === "refuted") &&
               (!proof || result.status !== (replay.kind === "trace" ? "refuted" : "verified"))) {
-            throw new InvalidEvidence("The plugin did not confirm the supplied evidence");
+            throw new InvalidEvidence("The model check did not confirm the supplied evidence");
           }
           if (result.status === "verified" && step < prepared.length-1) {
             checked.push(report);
             continue;
           }
           const detail = snapshotEvidenceData({
-            plugin:capability.plugin, capability:capability.id,
-            model:report.model, query:report.query, engine:report.engine,
+            model:report.model, query:report.query,
             mode:saved ? "replay" : query.witness ? "authored" : "generated",
             result,
             ...(checked.length ? {prerequisites:checked} : {}),

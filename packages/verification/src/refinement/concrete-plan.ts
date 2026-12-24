@@ -33,9 +33,8 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       function prepareChecks(checks: ReturnType<typeof concreteTraceVerifier>) {
         return Promise.all(checks.map(async ({selection,verifier}) => {
           const method = selection.key;
-          const sampler = method === "pbt" || method === "mbt" ? await plugins.sampling(method) : undefined;
-          return {id:JSON.stringify([file.path,key,refinement.id,method]),key:method,required:true,verifier,
-            selection:sampler ? {...selection,plugin:sampler.plugin,capability:sampler.id} : selection};
+          if (method === "pbt" || method === "mbt") await plugins.sampling(method);
+          return {id:JSON.stringify([file.path,key,refinement.id,method]),key:method,required:true,verifier,selection};
         }));
       }
       const formed = formRefinement(model.specification,refinement);
