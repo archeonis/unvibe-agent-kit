@@ -145,12 +145,14 @@ jobs:
             coordinates=$(node -e 'const p=JSON.parse(process.argv[1]); console.log(p.name+"@"+p.version)' "$manifest")
             dependencies=$(node -e '
               for (const [name, version] of Object.entries(JSON.parse(process.argv[1]).dependencies ?? {})) {
-                if (name.startsWith("@archeonis/")) console.log(name + " " + version);
-              }' "$manifest")
+                if (name.startsWith("@archeonis/") || process.argv[2] === "cli") console.log(name + " " + version);
+              }' "$manifest" "$workspace")
             while read -r name version; do
               [[ -z "$name" ]] && continue
               [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-              [[ $(npm view "$name@$version" version --registry "$registry") == "$version" ]]
+              dependency_registry=https://registry.npmjs.org
+              if [[ "$name" == @archeonis/* ]]; then dependency_registry=$registry; fi
+              [[ $(npm view "$name@$version" version --registry "$dependency_registry") == "$version" ]]
             done <<< "$dependencies"
 
             integrity=$(node -e 'const fs=require("node:fs"), c=require("node:crypto"); console.log("sha512-"+c.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64"))' "$tarball")
