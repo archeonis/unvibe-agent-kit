@@ -14,6 +14,7 @@ const cli = consumer ? resolve(consumer, "node_modules/@archeonis/unvibe-cli/bin
 const workspace = fileURLToPath(new URL("../",import.meta.url));
 const packageRoot = (name) => consumer ? join(consumer,"node_modules/@archeonis/unvibe-"+name) : join(workspace,"packages",name);
 const { runModelCheck } = await import(join(packageRoot("verification"),"dist/index.js"));
+const { encodePoint, recordPoint } = await import(join(packageRoot("language"),"dist/index.js"));
 const { pluginRegistry } = await import(join(packageRoot("verification"),"dist/refinement/plugin-registry.js"));
 const { createPlugin:alloy } = await import(join(packageRoot("plugin-alloy"),"check.mjs"));
 const { createPlugin:tlc } = await import(join(packageRoot("plugin-tlc"),"check.mjs"));
@@ -274,6 +275,76 @@ end module`);
     assert.equal(replay.verdict,"refuted");
     assert.deepEqual(replay.detail.evidence,result.detail.evidence);
   }
+});
+
+test("the symbolic state relation drives TLC without projecting a transition graph", async (t) => {
+  const {root,settings} = await inputs(t);
+  const entry = join(root,"spec/fixture.uv");
+  await writeFile(entry,`module Fixture
+    type State = product n:Int end product end type
+    type Initial(s:State) = s.n=0 end type
+    type Next(s:State,t:State) = t.n=s.n+1 end type
+    type IsTwo(s:State) = s.n=2 end type
+    type LessThanTwo(s:State) = s.n<2 end type
+    type Terminal(s:State) = s.n=2 end type
+    type BoolPoint(s:State) = true end type
+    type MixedEquality(s:State) = (0=1)=false end type
+    type BigIntermediate(s:State) = s.n*(1048576*1048576)>=0 end type
+    type Carrier:point Set(State) = set[record n:0 end record,record n:1 end record,record n:2 end record] end type
+    type Scope:point product kind:String end product = record kind:"finite" end record end type
+    refinement Authored
+      abstract reachability Fixture.State Fixture.IsTwo end abstract scope Fixture.Scope carrier Fixture.Carrier
+      initial Fixture.Initial next Fixture.Next terminal Fixture.Terminal
+    end refinement
+  end module`);
+  const base = tlc(settings.tlc);
+  const plugin = {...base,run(invocation) {
+    return base.run({...invocation,host:{...invocation.host,
+      readBehavior:()=>assert.fail("The symbolic backend requested a projected graph"),
+    }});
+  }};
+  const states = [0n,1n,2n].map(n=>encodePoint(recordPoint({n})));
+  const scope = {kind:"finite",carrier:{values:states,provenance:"Independent three-state carrier"}};
+  const system = {kind:"symbolic",state:id("State"),initial:id("Initial"),next:id("Next"),terminal:id("Terminal")};
+  const query = property=>({scope,claim:{kind:"behavior",system,property}});
+  const check = (request,extra) => runModelCheck({projectRoot:root,entry},request,plugin,{capability:"tlc",...extra});
+
+  const goal = query({kind:"reachability",target:id("IsTwo")});
+  const reached = await check(goal,{traceEvidence:true});
+  assert.equal(reached.result.status,"verified",JSON.stringify(reached));
+  assert.deepEqual(reached.trace.states,states);
+  assert.equal(reached.trace.transitions.length,2);
+  const replay = await check(goal,{portableReplay:reached.trace});
+  assert.deepEqual(replay.trace,reached.trace);
+  const forged = {...reached.trace,states:[states[0],states[2],states[2]]};
+  assert.equal((await check(goal,{portableReplay:forged})).result.status,"invalid");
+  const depth = {...goal,scope:{...scope,kind:"depth",maxSteps:1}};
+  assert.equal((await check(depth)).result.status,"inconclusive");
+  const unsafe = await check(query({kind:"invariant",predicate:id("LessThanTwo")}),{traceEvidence:true});
+  assert.equal(unsafe.result.status,"refuted",JSON.stringify(unsafe));
+  assert.deepEqual(unsafe.trace.states,states);
+  assert.equal((await check(query({kind:"deadlock-free"}))).result.status,"verified");
+  const broken = {...query({kind:"deadlock-free"}),claim:{kind:"behavior",system:{...system,terminal:undefined},property:{kind:"deadlock-free"}}};
+  assert.equal((await check(broken)).result.status,"refuted");
+  assert.equal((await check(query({kind:"invariant",predicate:id("MixedEquality")}))).result.status,"refuted");
+  assert.equal((await check(query({kind:"invariant",predicate:id("BoolPoint")}))).result.status,"invalid");
+  assert.equal((await check(query({kind:"invariant",predicate:id("BigIntermediate")}))).result.status,"unsupported");
+  assert.equal((await check({...goal,claim:{...goal.claim,fairness:[{kind:"weak",action:id("Next")}]}},
+    {portableReplay:reached.trace})).result.status,"unsupported");
+
+  const command = (...args) => {
+    const child = spawnSync(process.execPath,[cli,"verify","--json","--obligation","Fixture.Authored",...args],
+      {cwd:root,encoding:"utf8",timeout:180_000});
+    assert.ifError(child.error);
+    assert.equal(child.status,0,child.stdout+child.stderr);
+    return JSON.parse(child.stdout).obligations[0].checks[0].result;
+  };
+  const authored = command();
+  assert.equal(authored.verdict,"passed");
+  assert.equal(authored.detail.evidence.version,3);
+  await writeFile(join(root,"symbolic.json"),JSON.stringify(authored.detail.evidence));
+  const replayed = command("--model-replay","symbolic.json");
+  assert.deepEqual(replayed.detail.evidence,authored.detail.evidence);
 });
 
 test("reachability distinguishes target paths, exhaustive absence and bounded open searches", async (t) => {

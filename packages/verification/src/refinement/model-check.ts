@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { pointKey, recordPoint, compileDeclaration, decodePoint, encodePoint, setPoint,
   type EvaluationScope, type ResolvedModel } from "@archeonis/unvibe-language";
 import { type ConstructionCase, type ModelCheckHost, type ModelCheckQuery, type ModelCheckRequest, type ModelCheckResult,
@@ -132,6 +133,15 @@ export async function runModelCheck(
     return invalid("Invalid encoded value in the selected model scope, arguments or witness");
   }
 
+  const compiled = new Map<string,ReturnType<typeof compileDeclaration>>();
+  function form(id:string) {
+    const previous = compiled.get(id);
+    if (previous) return previous;
+    const declaration = compileDeclaration(specification,id,undefined,scope);
+    compiled.set(id,declaration);
+    return declaration;
+  }
+
   const graphCache = new Map<string,ReturnType<ModelCheckHost["readBehavior"]>>();
   const projectBehavior: ModelCheckHost["readBehavior"] = (id, side) => {
     const formed = compileDeclaration(specification, id, undefined, scope);
@@ -221,11 +231,18 @@ export async function runModelCheck(
       }
     },
     evaluateTruth(id, args) {
-      const formed = compileDeclaration(specification, id, undefined, scope);
+      const formed = form(id);
       if (formed.kind !== "formed") return { status: "inconclusive", reason: formed.reason };
       const result = formed.truth(args.map(decode));
       return result.kind === "truth" ? { status: "available", value: result.value }
         : { status: "inconclusive", reason: result.reason };
+    },
+    evaluateMembership(id,args,value) {
+      const formed = form(id);
+      if (formed.kind !== "formed") return {status:"inconclusive",reason:formed.reason};
+      const result = formed.member(args.map(decode),decode(value));
+      return result.kind === "membership" ? {status:"available",value:result.member}
+        : {status:"inconclusive",reason:result.reason};
     },
     evaluatePoint(id,args) {
       const formed = compileDeclaration(specification,id,undefined,scope);
@@ -327,6 +344,82 @@ export async function runModelCheck(
     return false;
   }
 
+  const symbolic = selected.kind === "behavior" && selected.system.kind === "symbolic" ? selected : undefined;
+  if (symbolic && symbolic.system.kind === "symbolic") {
+    const {system,property} = symbolic;
+    if (!scope || request.scope.bounds?.length || symbolic.fairness?.length || symbolic.stuttering ||
+        !["invariant","reachability","deadlock-free"].includes(property.kind)) {
+      return report({status:"unsupported",reason:"The symbolic fragment requires an explicit state carrier and a safety, reachability or deadlock claim"});
+    }
+    const state = form(system.state);
+    if (state.kind !== "formed") return report({status:"inconclusive",reason:state.reason});
+    if (state.parameters.length || state.annotationKind) return invalid("A symbolic state domain must be a parameterless declaration");
+    const predicates = [[system.initial,1],[system.next,2],[system.terminal,1],
+      [property.kind === "reachability" ? property.target : property.kind === "invariant" ? property.predicate : undefined,1]] as const;
+    for (const [id,arity] of predicates) {
+      if (!id) continue;
+      const predicate = form(id);
+      if (predicate.kind !== "formed") return report({status:"inconclusive",reason:predicate.reason});
+      if (!predicate.truthDomain || predicate.annotationKind || predicate.parameters.length !== arity) {
+        return invalid("A symbolic model requires unannotated state predicates of the expected arity");
+      }
+      const declaration = declarations.find(node=>node.id === id)!;
+      if (declaration.parameters.some(({domain})=>{
+        while (domain.kind === "group") domain = domain.expression;
+        return !request.model.references.some(({span,targetId})=>targetId === system.state &&
+          span.file === domain.span.file && span.start.offset === domain.span.start.offset && span.end.offset === domain.span.end.offset);
+      })) return invalid("Every symbolic predicate parameter must use the selected state domain");
+    }
+  }
+  type SymbolicPath = Extract<ModelWitness,{kind:"trace"}>;
+  function verifySymbolicPath(path: SymbolicPath | ModelTrace, portable: boolean): ModelTrace {
+    if (!symbolic || symbolic.system.kind !== "symbolic") throw new InvalidEvidence("Expected a symbolic model path");
+    const {system,property} = symbolic;
+    const {states,transitions,loopStart} = path;
+    if (!states.length || !transitions || loopStart !== undefined || transitions.length !== states.length - 1 ||
+        request.scope.kind === "depth" && transitions.length > request.scope.maxSteps) {
+      throw new InvalidEvidence("Expected a finite symbolic path within the selected depth");
+    }
+    if (!scope) throw new InvalidEvidence("A symbolic path requires a finite carrier");
+    const allowed = new Set(scope.carrier.items.map(encodePoint));
+    let remaining = request.scope.workLimit ?? 500_000;
+    function charge() {
+      if (--remaining < 0) throw new ModelUnavailable("Symbolic path exceeded its work limit");
+    }
+    function observe(result: ReturnType<ModelCheckHost["evaluateTruth"]>) {
+      if (result.status !== "available") throw new ModelUnavailable(result.reason);
+      return result.value;
+    }
+    for (const state of states) {
+      charge();
+      if (!allowed.has(state) || !observe(host.evaluateMembership(system.state,[],state))) {
+        throw new InvalidEvidence("A path state is outside the admitted carrier");
+      }
+    }
+    if (!observe(host.evaluateTruth(system.initial,[states[0]]))) throw new InvalidEvidence("The path has an invalid initial state");
+    const ids = transitions.map((id,index)=>{
+      charge();
+      const step = states.slice(index,index+2);
+      const identity = createHash("sha256").update(JSON.stringify(["symbolic",...step])).digest("hex");
+      if (id !== (portable ? identity : 0) || !observe(host.evaluateTruth(system.next,step))) {
+        throw new InvalidEvidence("The path has a step outside the declared next-state relation");
+      }
+      return identity;
+    });
+    const last = states.at(-1)!;
+    let confirms;
+    if (property.kind === "reachability") confirms = observe(host.evaluateTruth(property.target,[last]));
+    else if (property.kind === "invariant") confirms = !observe(host.evaluateTruth(property.predicate,[last]));
+    else if (property.kind === "deadlock-free") {
+      confirms = !(system.terminal && observe(host.evaluateTruth(system.terminal,[last]))) && ![...allowed].some(state=>{
+        charge();
+        return observe(host.evaluateMembership(system.state,[],state)) && observe(host.evaluateTruth(system.next,[last,state]));
+      });
+    } else throw new InvalidEvidence("The selected symbolic property cannot be checked by a finite path");
+    if (!confirms) throw new InvalidEvidence("The path does not establish the reported result");
+    return {kind:"trace",states,transitions:ids};
+  }
+
   if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
   try {
     if (assignmentReplay) {
@@ -334,6 +427,12 @@ export async function runModelCheck(
       if (inhabitation === undefined) return invalid("This claim does not support a saved variable assignment");
       return report(inhabitation ? {status:"verified",witness:assignmentReplay}
         : {status:"refuted",counterexample:assignmentReplay},undefined,assignmentReplay);
+    }
+    if (portableReplay && symbolic) {
+      const trace = verifySymbolicPath(portableReplay,true);
+      const witness = {kind:"trace",states:trace.states,transitions:trace.transitions.map(()=>0)} as const;
+      return report(symbolic.property.kind === "reachability" ? {status:"verified",witness}
+        : {status:"refuted",counterexample:witness},trace);
     }
     const replay = portableReplay && projectModelTrace(traceGraph(),portableReplay,query.scope.workLimit);
     const invocation = replay ? freezeSnapshot({...request,replay}) : request;
@@ -388,8 +487,16 @@ export async function runModelCheck(
         assignment = proof;
       }
     }
-    const trace = (traceEvidence || portableReplay || reachability) && proof?.kind === "trace" && selected.kind === "behavior" && selected.system.kind !== "symbolic"
-      ? portableModelTrace(traceGraph(),proof,query.scope.workLimit) : undefined;
+    if (symbolic && (result.status === "verified" || result.status === "refuted")) {
+      if (result.status === "verified" && proof && symbolic.property.kind !== "reachability" ||
+          result.status === "refuted" && symbolic.property.kind !== "reachability" && proof?.kind !== "trace") {
+        return invalid("Unexpected evidence for the selected symbolic property");
+      }
+    }
+    const trace = proof?.kind === "trace" && selected.kind === "behavior"
+      ? symbolic ? verifySymbolicPath(proof,false)
+        : traceEvidence || portableReplay || reachability ? portableModelTrace(traceGraph(),proof,query.scope.workLimit) : undefined
+      : undefined;
     if (portableReplay && (result.status === "refuted" || result.status === "verified") && (!trace || trace.loopStart !== portableReplay.loopStart ||
         JSON.stringify(trace.states) !== JSON.stringify(portableReplay.states) ||
         JSON.stringify(trace.transitions) !== JSON.stringify(portableReplay.transitions))) {

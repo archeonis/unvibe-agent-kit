@@ -80,8 +80,20 @@ export function formRefinement(spec: Specification, declaration: AstRefinement, 
       return {kind:"formed" as const,mode:declaration.mode,claim};
     }
     if ("scope" in declaration) {
-      if (claim.parameters.length || claim.annotationKind !== "point") {
-        return invalid("Finite model verification requires a parameterless point contract",declaration.claim);
+      const {symbolic} = declaration.scope;
+      if (claim.parameters.length || (symbolic ? claim.annotationKind !== undefined : claim.annotationKind !== "point")) {
+        return invalid(symbolic ? "A symbolic state domain must be a parameterless declaration"
+          : "Finite model verification requires a parameterless point contract",declaration.claim);
+      }
+      if (symbolic) {
+        for (const [reference,arity] of [[symbolic.initial,1],[symbolic.next,2],[symbolic.terminal,1]] as const) {
+          if (!reference) continue;
+          const predicate = compile(reference);
+          if (predicate.kind !== "formed") return predicate;
+          if (predicate.parameters.length !== arity || !predicate.truthDomain) {
+            return invalid(`A symbolic model predicate must take ${arity} state values and return truth`,reference);
+          }
+        }
       }
       const monitor = declaration.mode === "precedence" || declaration.mode === "neverAfter" || declaration.mode === "atMostOnce";
       const predicateReferences = declaration.mode === "leadsTo" ? [declaration.trigger,declaration.response]

@@ -190,8 +190,10 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
         if (carrier) roles.push(carrier);
       }
       if ("scope" in refinement && refinement.scope.kind === "model-scope") {
-        const {settings,carrier,invariant,witness,cases,key} = refinement.scope;
-        for (const role of [settings,carrier,invariant,witness,cases,key]) if (role) roles.push(role);
+        const {settings,carrier,invariant,witness,cases,key,symbolic} = refinement.scope;
+        for (const role of [settings,carrier,invariant,witness,cases,key,symbolic?.initial,symbolic?.next,symbolic?.terminal]) {
+          if (role) roles.push(role);
+        }
       }
       for (const {segments,span} of roles) {
         const target = member(segments,span);

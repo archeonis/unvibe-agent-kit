@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { checkSafetyWitness, InvalidWitness, readReachableDump, readWitness, recheckTrace } from "./witness.mjs";
 import { evidence, translate, Unavailable, Unsupported } from "./translate.mjs";
+import { symbolicEvidence, translateSymbolic, SymbolicUnsupported } from "./symbolic.mjs";
 
 const exec = promisify(execFile);
 const response = (result) => ({ kind: "model-check", result });
@@ -27,10 +28,14 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
     engine: { name: "TLC", version: version + "+sha256." + sha256 },
     async run({ kind, capability, request, host, signal }) {
       if (kind !== "model-check" || capability !== "tlc") throw new TypeError("Expected the TLC model-check capability");
+      const symbolic = request.claim.kind === "behavior" && request.claim.system.kind === "symbolic";
+      if (symbolic && (request.witness !== undefined || request.replay !== undefined)) {
+        return response({status:"unsupported",reason:"A symbolic check uses portable path replay"});
+      }
       let translated;
-      try { translated = translate(request, host); }
+      try { translated = symbolic ? translateSymbolic(request,host) : translate(request,host); }
       catch (error) {
-        if (error instanceof Unsupported) return response({ status: "unsupported", reason: error.message });
+        if (error instanceof Unsupported || error instanceof SymbolicUnsupported) return response({ status: "unsupported", reason: error.message });
         if (error instanceof Unavailable) return unavailable(error.message);
         throw error;
       }
@@ -85,6 +90,10 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
         }
         const violated = translated.temporal ? /^Error: Temporal property Claim was violated\./m : /^Error: Invariant Claim is violated(?:\.| by the initial state)/m;
         if (result.status !== 0 && violated.test(result.stdout)) {
+          if (symbolic) {
+            const trace = symbolicEvidence(result.stdout,translated.states);
+            return response(reachability ? {status:"verified",witness:trace} : {status:"refuted",counterexample:trace});
+          }
           const trace = evidence(result.stdout,translated.graph,translated.temporal);
           return reachability || monitor ? checkedTrace(trace) : response({status:"refuted",counterexample:trace});
         }

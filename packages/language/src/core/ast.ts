@@ -29,6 +29,7 @@ export type ModelRefinementScope = AstNode<"model-scope", {
   witness?: RefinementReference;
   cases?: RefinementReference;
   key?: RefinementReference;
+  symbolic?: Readonly<{initial:RefinementReference;next:RefinementReference;terminal?:RefinementReference}>;
 }>;
 export type AstRefinement = AstNode<"refinement", {
   id: string;

@@ -135,6 +135,8 @@ export interface ModelCheckHost extends ObservationHost {
   readonly readSet: (value: ObservationValue) => readonly ObservationValue[] | undefined;
   readonly readSimulation: (declaration: DeclarationId, witness?: EncodedObservationValue) => ModelEvaluation<ModelSimulation>;
   readonly evaluateTruth: (declaration: DeclarationId, args: readonly EncodedObservationValue[]) => ModelEvaluation<boolean>;
+  readonly evaluateMembership: (declaration: DeclarationId, args: readonly EncodedObservationValue[],
+    value: EncodedObservationValue) => ModelEvaluation<boolean>;
   readonly evaluatePoint: (declaration: DeclarationId, args: readonly EncodedObservationValue[]) => ModelEvaluation<EncodedObservationValue>;
 }
 

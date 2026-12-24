@@ -75,7 +75,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   if (isSafety !== (data.invariant !== undefined) ||
       !isSimulation && data.requireProgress !== undefined || isSimulation && data.scope.kind !== "finite" ||
       !isLiveness && (data.fairness !== undefined || data.stuttering !== undefined) ||
-      !isSafety && !isSimulation && data.witness !== undefined ||
+      (!isSafety && !isSimulation || refinement.scope.symbolic) && data.witness !== undefined ||
       (isTruth || isInhabitation || isConstructive) && data.scope.kind !== "finite" || isConstructive && replay !== undefined ||
       isConstructive !== (data.argumentCases !== undefined)) {
     throw new TypeError(`${source}: model settings do not match the refinement mode`);
@@ -84,6 +84,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const spec = model.specification;
   const lookup = (name:string | readonly [string,string])=>findDeclaration(spec,name,entry).id;
   const target = lookup(refinement.claim.segments);
+  const symbolic = refinement.scope.symbolic;
   const invariant = data.invariant === undefined ? undefined : lookup(data.invariant);
   const witness = data.witness === undefined ? undefined : lookup(data.witness);
   const carrier = data.scope.evaluationCarrier === undefined ? undefined : lookup(data.scope.evaluationCarrier.declaration);
@@ -93,7 +94,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     return declaration;
   }
   const caseDeclaration = data.argumentCases && lookup(data.argumentCases.declaration);
-  for (const id of [isTruth || isInhabitation || isConstructive ? undefined : target,witness,carrier,caseDeclaration]) if (id !== undefined) {
+  for (const id of [isTruth || isInhabitation || isConstructive || symbolic ? undefined : target,witness,carrier,caseDeclaration]) if (id !== undefined) {
     const declaration = form(id);
     if (declaration.annotationKind !== "point" || declaration.parameters.length) {
       throw new TypeError(`${source}: ${id} must be a parameterless point contract`);
@@ -104,7 +105,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     if (declaration.parameters.length !== 1 || !declaration.truthDomain) {
       throw new TypeError(`${source}: invariant must take one state and return truth`);
     }
-    const modelShape = form(target).resultShape;
+    const modelShape = symbolic ? undefined : form(target).resultShape;
     const stateShape = modelShape?.fields?.find(({name})=>name === "nodes" || name === "states")?.shape.element;
     const parameter = declaration.parameters[0];
     if (stateShape && ![stateShape.sort,parameter.sort].includes("Dynamic") && stateShape.sort !== parameter.sort) {
@@ -151,7 +152,9 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
       claim = {kind:"constructive",declaration:target,cases:{values:cases.carrier.items.map(encodePoint),provenance:cases.provenance}};
     } else claim = isTruth ? {kind:"truth",declaration:target} : isInhabitation ? {kind:"inhabitation",declaration:target} : isSimulation
       ? { kind: "simulation", declaration: target }
-      : { kind: "behavior", system: { kind: "behavior", declaration: target }, property,...(fairness ? {fairness} : {}),...(data.stuttering ? {stuttering:data.stuttering} : {}) };
+      : { kind: "behavior", system: symbolic ? {kind:"symbolic",state:target,initial:lookup(symbolic.initial.segments),
+          next:lookup(symbolic.next.segments),...(symbolic.terminal ? {terminal:lookup(symbolic.terminal.segments)} : {})}
+          : { kind: "behavior", declaration: target }, property,...(fairness ? {fairness} : {}),...(data.stuttering ? {stuttering:data.stuttering} : {}) };
     return { scope, claim, ...(witness === undefined ? {} : {witness:encodePoint(contracted(form(witness,evaluation)))}) };
   };
   if (capability && !isSimulation) return {tracked,...pluginModelVerifier(model,capability,selection,query,proofOptions)};

@@ -136,6 +136,9 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
     const [opening, mode, , closing] = tokens(abstract);
     expect(opening,"abstract");
     expect(closing,"abstract");
+    if (scope.symbolic && !["safety","deadlock","reachability"].includes(mode.text)) {
+      throw new SpecificationSyntaxError("The selected claim does not support a symbolic state relation",mode.span);
+    }
     const scoped = {...identity,claim:reference(targets[0]),scope};
     if (!gluing && mode.text === "leadsTo" && targets.length === 3) {
       return {...scoped,mode:"leadsTo",trigger:reference(targets[1]),response:reference(targets[2])};
@@ -167,11 +170,16 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
       }};
     }
     if (bounds.length) {
-      const references = boundReferences(["scope","carrier","invariant","witness","cases","key"]);
+      const references = boundReferences(["scope","carrier","invariant","witness","cases","key","initial","next","terminal"]);
       const settings = references.get("scope");
       if (!settings) throw new SpecificationSyntaxError("A model refinement requires a «scope» declaration",bounds[0].span);
+      const initial = references.get("initial"), next = references.get("next"), terminal = references.get("terminal");
+      if ((initial || next || terminal) && (!initial || !next || !references.has("carrier"))) {
+        throw new SpecificationSyntaxError("A symbolic model requires «initial», «next» and «carrier» declarations",settings.span);
+      }
       return modelRefinement({kind:"model-scope",span:settings.span,settings,carrier:references.get("carrier"),
-        invariant:references.get("invariant"),witness:references.get("witness"),cases:references.get("cases"),key:references.get("key")});
+        invariant:references.get("invariant"),witness:references.get("witness"),cases:references.get("cases"),key:references.get("key"),
+        ...(initial && next ? {symbolic:{initial,next,terminal}} : {})});
     }
     const [opening,mode,,ending] = tokens(abstract);
     expect(opening,"abstract");
