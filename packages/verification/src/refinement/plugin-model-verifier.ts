@@ -41,11 +41,11 @@ export function pluginModelVerifier(
         const identity = createHash("sha256").update(JSON.stringify([2,model.digest,options.claimId,
           prepared.map(({capability,query,plugin}) => [capability.identity,query.claim,query.scope,plugin.engine]),
         ])).digest("hex");
-        const traceIdentity = createHash("sha256").update(JSON.stringify([3,model.digest,options.claimId,
+        const portableIdentity = createHash("sha256").update(JSON.stringify([3,model.digest,options.claimId,
           prepared.map(({query}) => [query.claim,query.scope]),
         ])).digest("hex");
         const saved = options.replay;
-        if (saved && (saved.identity !== (saved.version === 2 ? identity : traceIdentity) || saved.step >= prepared.length ||
+        if (saved && (saved.identity !== (saved.version === 2 ? identity : portableIdentity) || saved.step >= prepared.length ||
           saved.step !== prepared.length-1 && saved.proof.kind !== "trace")) {
           throw new InvalidEvidence("Saved evidence belongs to another model, claim, scope or checker");
         }
@@ -53,9 +53,10 @@ export function pluginModelVerifier(
         for (const [step,{capability,query,plugin}] of prepared.entries()) {
           const current = saved?.step === step ? saved : undefined;
           const replay = current?.version === 2 ? current.proof : undefined;
-          const portableReplay = current?.version === 3 ? current.proof : undefined;
+          const portableReplay = current?.version === 3 && current.proof.kind === "trace" ? current.proof : undefined;
+          const assignmentReplay = current?.version === 3 && current.proof.kind === "assignment" ? current.proof : undefined;
           const report = await runModelCheck(model,{...query,...(replay ? {replay} : {})},plugin,{
-            capability:capability.id,traceEvidence:saved?.version !== 2,portableReplay,
+            capability:capability.id,traceEvidence:saved?.version !== 2,portableReplay,assignmentReplay,
           });
           const {result} = report;
           const proof = result.status === "verified" ? result.witness
@@ -64,7 +65,8 @@ export function pluginModelVerifier(
             throw new InvalidEvidence("An earlier model-check prerequisite no longer holds");
           }
           const reachability = query.claim.kind === "behavior" && query.claim.property.kind === "reachability";
-          const expected = current?.proof.kind === "trace" && !reachability ? "refuted" : "verified";
+          const expected = current?.proof.kind === "trace" && !reachability || assignmentReplay && query.claim.kind === "truth"
+            ? "refuted" : "verified";
           if (current && (result.status === "verified" || result.status === "refuted") && (!proof || result.status !== expected)) {
             throw new InvalidEvidence("The model check did not confirm the supplied evidence");
           }
@@ -77,7 +79,7 @@ export function pluginModelVerifier(
             mode:saved ? "replay" : query.witness ? "authored" : "generated",
             result,
             ...(checked.length ? {prerequisites:checked} : {}),
-            ...(report.trace ? {evidence:{version:3,identity:traceIdentity,step,proof:report.trace}}
+            ...(report.trace || report.assignment ? {evidence:{version:3,identity:portableIdentity,step,proof:report.trace ?? report.assignment}}
               : saveable(proof) ? {evidence:{version:2,identity,step,proof}} : {}),
             ...(proof?.kind === "trace" ? {path:proof.states.map(value=>describeValue(decodePoint(value,{models:[model]})))} : {}),
           });

@@ -58,8 +58,8 @@ The clauses below go inside `.uv` refinement declarations. Link a `scope` point 
 
 | What to check | How to state or bind it | What runs |
 | --- | --- | --- |
-| A predicate on the spec | `abstract truth Model.Claim end abstract` | The Unvibe evaluator or a registered model checker such as Alloy for supported finite integer formulas |
-| At least one admissible initial value | `abstract inhabitation Counter.InitialDomain end abstract` | Alloy checks whether the selected finite integer domain is inhabited |
+| A predicate on the spec | `abstract truth Model.Claim end abstract` | The Unvibe evaluator or a registered model checker for supported finite scalar, set and relation formulas |
+| At least one admissible initial value | `abstract inhabitation Counter.InitialDomain end abstract` | The model checker searches the selected finite domain and Unvibe rechecks any witness |
 | A defined and admissible result for admitted inputs | `abstract constructive Next.Expected end abstract` with `argumentCases` | Alloy checks the selected finite argument tuples, including whether any are admitted |
 | An invariant, deadlock freedom, or eventual response | `abstract safety Switch.Model end abstract`, `abstract deadlock Switch.Model end abstract`, or `abstract leadsTo Switch.Model Switch.Pending Switch.Done end abstract` | TLC checks the projected state graph. Leads-to uses a complete finite graph and can include fairness assumptions |
 | Reach a state or check event order | `abstract reachability Switch.Model Switch.Done end abstract` or an event rule using `precedence`, `neverAfter` or `atMostOnce` | The state checker returns a path to the target or a path that violates the event rule. Event rules correlate visible events by a linked `key` point function |
@@ -89,7 +89,7 @@ Model checkers are optional packages with Java engines configured in the project
 ## Scope and limits
 
 - **Model evidence** applies to the selected specification, supported translation, carrier and scope. A depth bound covers paths through that depth. A complete finite graph can establish the configured graph property under its stated assumptions. Feasibility, point construction and refinement preservation are separate claims.
-- **Backend limits** include Alloy’s supported finite integer fragment and exact encodings up to 12 bits for integer truth and inhabitation. TLC consumes a projection of a supported `Behavior.ValidLTS` or `Behavior.ValidMachine` point. A bounded TLC scope can check safety and deadlock freedom. Leads-to requires the complete finite projection.
+- **Backend limits** include Alloy’s supported finite collection fragment and exact encodings up to 12 bits for integer truth and inhabitation. TLC consumes a projection of a supported `Behavior.ValidLTS` or `Behavior.ValidMachine` point. A bounded TLC scope can check safety and deadlock freedom. Leads-to requires the complete finite projection.
 - **Implementation evidence** depends on the actual binding. Examples, PBT and MBT exercise selected calls and traces. A reproducible violation can refute the claim. Scoped exhaustive conformance requires independently justified coverage of reset, determinism and observed inputs and outputs.
 - **Observation evidence** covers the selected material and the facts the configured observer supplies. A resolved TypeScript edge is a static observation. Cited Pi findings support a qualitative assessment. Runtime behavior needs runtime evidence.
 - **Open obligations** include unsupported translations, unavailable observations, missing capabilities for model checks and exceeded budgets. Changes to tracked inputs can make recorded evidence stale. Review the current verdict, scope and basis together.

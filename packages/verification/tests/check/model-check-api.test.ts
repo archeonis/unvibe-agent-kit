@@ -79,6 +79,24 @@ test("a model plugin receives a quantified Alloy query with resolved expressions
   const result = await runModelCheck(model, { scope, claim: { kind: "truth", declaration: id("Claim") } }, backend);
   assert.deepEqual(result.result, { status: "refuted", counterexample: { kind: "assignment", values: { [bound]: encodePoint(10n) } } });
   assert.deepEqual(result.query.scope, scope);
+  const counterexample = { kind:"assignment",values:{[bound]:encodePoint(10n)} } as const;
+  const wrongTruth = await runModelCheck(model,result.query,{
+    ...backend,run:() => ({kind:"model-check",result:{status:"verified",witness:counterexample}}),
+  });
+  assert.equal(wrongTruth.result.status,"invalid");
+  const inhabitation = {scope:{kind:"finite"},claim:{kind:"inhabitation",declaration:id("Allowed")}} as const;
+  const member = {kind:"assignment",values:{[id("Allowed")]:encodePoint(10n)}} as const;
+  const wrongInhabitation = await runModelCheck(model,inhabitation,{
+    ...backend,run:() => ({kind:"model-check",result:{status:"refuted",counterexample:member}}),
+  });
+  assert.equal(wrongInhabitation.result.status,"invalid");
+  const missingInhabitation = await runModelCheck(model,inhabitation,{
+    ...backend,run:() => ({kind:"model-check",result:{status:"verified"}}),
+  });
+  assert.equal(missingInhabitation.result.status,"invalid");
+  const boundedReplay = await runModelCheck(model,{...result.query,scope:{kind:"depth",maxSteps:1}},backend,
+    {assignmentReplay:counterexample});
+  assert.equal(boundedReplay.result.status,"invalid");
   const unsupported = await runModelCheck(model, result.query, {
     ...backend, run: () => ({ kind: "model-check", result: { status: "unsupported", reason: "The required encoding is unavailable" } }),
   });

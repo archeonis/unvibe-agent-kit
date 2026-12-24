@@ -12,6 +12,7 @@ import { loadConcreteModel } from "./concrete-model.ts";
 import { confinedPath, pluginRegistry } from "./plugin-registry.ts";
 import { semanticVerifier } from "./semantic-verifier.ts";
 import { planFiniteModel } from "./finite-model-plan.ts";
+import { readModelEvidence } from "./model-evidence.ts";
 import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 
@@ -40,14 +41,20 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       const formed = formRefinement(model.specification,refinement);
       if (formed.kind !== "formed") throw new TypeError(`${file.path}:${formed.span.start.line}: ${formed.reason}`);
       const bindingDigest = file.sourceDigest ?? createHash("sha256").update(await readFile(resolve(root,file.path))).digest("hex");
-      if (refinement.mode === "truth") {
+      if (refinement.mode === "truth" && !("scope" in refinement)) {
         const declarationId = selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id;
         const base = selectRefinementVerifier({kind:"semantic"});
         const capability = await plugins.modelCheck("truth", "finite");
+        const replayPath = options.modelReplay && [key,identity].includes(options.modelReplay.obligation)
+          ? options.modelReplay.path : undefined;
+        const replay = replayPath === undefined ? undefined : await readModelEvidence(root,root,replayPath);
+        if (replay && !capability) throw new TypeError("No model checker supports this saved truth claim");
         const { selection, verifier } = capability
-          ? pluginModelVerifier(model, capability, base, () => ({ claim: { kind: "truth", declaration: declarationId }, scope: { kind: "finite" } }))
+          ? pluginModelVerifier(model, capability, base, () => ({ claim: { kind: "truth", declaration: declarationId }, scope: { kind: "finite" } }),
+            {claimId:refinement.id,replay:replay?.evidence})
           : { selection: base, verifier: semanticVerifier({judgment:"truth"}) };
         obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,
+          ...(replay ? {bindingInputs:[[replay.file,replay.digest]],bindingLookups:[[replay.requested,replay.file]]} : {}),
           claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
           verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
         continue;
@@ -98,7 +105,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
   if (options.modelReplay) {
     const {obligation:target} = options.modelReplay;
     if (!obligations.some(({id,key,verifiers}) => (id === target || key === target) &&
-      verifiers.some(({key}) => ["safety","simulation","deadlock","leadsTo","reachability","precedence","neverAfter","atMostOnce"].includes(key)))) {
+      verifiers.some(({key}) => ["safety","simulation","deadlock","leadsTo","reachability","precedence","neverAfter","atMostOnce","semantic","inhabitation"].includes(key)))) {
       throw new TypeError("Model evidence replay requires a scoped model obligation");
     }
   }

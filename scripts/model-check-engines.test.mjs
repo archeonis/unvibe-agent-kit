@@ -124,6 +124,16 @@ test("installed plugin manifests dispatch finite truth and scoped safety to real
   const alloy = checks.CheckBad.result;
   assert.equal(alloy.verdict, "refuted", JSON.stringify(alloy));
   assert.deepEqual(Object.values(alloy.detail.result.counterexample.values), ['["unvibe-point-v1",["int","10"]]']);
+  assert.equal(alloy.detail.evidence.version,3);
+  await writeFile(join(root,"spec/assignment.json"),JSON.stringify(alloy.detail.evidence));
+  const assignment = verify("--obligation","Fixture.CheckBad","--model-replay","spec/assignment.json").CheckBad.result;
+  assert.equal(assignment.verdict,"refuted");
+  assert.deepEqual(assignment.detail.evidence,alloy.detail.evidence);
+  const forged = structuredClone(alloy.detail.evidence);
+  const binder = Object.keys(forged.proof.values)[0];
+  forged.proof.values[binder] = '["unvibe-point-v1",["int","9"]]';
+  await writeFile(join(root,"spec/assignment.json"),JSON.stringify(forged));
+  assert.equal(verify("--obligation","Fixture.CheckBad","--model-replay","spec/assignment.json").CheckBad.result.verdict,"invalid");
   const tlc = checks.CheckUnsafe.result;
   assert.equal(tlc.verdict, "refuted", JSON.stringify(tlc));
   assert.deepEqual(tlc.detail.path,["0","1","2"]);
@@ -210,6 +220,60 @@ test("real backends classify scoped inhabitation, deadlock, liveness and fairnes
     assert.equal(result.result.status,status,JSON.stringify(result.result));
   }
 
+});
+
+test("the finite relational fragment searches set-valued assignments and rechecks them as Unvibe points", async (t) => {
+  const {root} = await inputs(t);
+  await writeFile(join(root,"spec/fixture.uv"),`module Fixture
+    type Bits = Union(0,1) end type
+    type Pairs = Union(record first:0,second:1 end record,record first:1,second:0 end record) end type
+    type UnionLaw = forall a:Set(Bits), b:Set(Bits) where (a union b)=(b union a) end forall end type
+    type BadUnion = forall a:Set(Bits) where a=(a union set[0]) end forall end type
+    type Copy = forall r:Set(Pairs) where r=(collect set p in r yield record first:p.first,second:p.second end record end collect) end forall end type
+    type Swap = forall r:Set(Pairs) where r=(collect set p in r yield record first:p.second,second:p.first end record end collect) end forall end type
+    type CountEmpty = forall a:Set(Set(Never)) where set[set[]] != set[] end forall end type
+    type SameFalse = (0=1)=(1=2) end type
+    type DifferentFalse = (0=1)!=(1=2) end type
+    type Scope:point product kind:String end product = record kind:"finite" end record end type
+    type EmptyOnly:point Set(Set(Int)) = set[set[]] end type
+    type FiniteSets = Set(Bits) end type
+    refinement CheckUnion abstract truth Fixture.UnionLaw end abstract end refinement
+    refinement CheckBadUnion abstract truth Fixture.BadUnion end abstract end refinement
+    refinement CheckCopy abstract truth Fixture.Copy end abstract end refinement
+    refinement CheckSwap abstract truth Fixture.Swap end abstract end refinement
+    refinement CheckNested abstract truth Fixture.CountEmpty end abstract end refinement
+    refinement CheckSameFalse abstract truth Fixture.SameFalse end abstract end refinement
+    refinement CheckDifferentFalse abstract truth Fixture.DifferentFalse end abstract end refinement
+    refinement CheckExact abstract truth Fixture.Copy end abstract scope Fixture.Scope carrier Fixture.EmptyOnly end refinement
+    refinement FindSet abstract inhabitation Fixture.FiniteSets end abstract scope Fixture.Scope carrier Fixture.EmptyOnly end refinement
+end module`);
+  const run = (...args) => {
+    const child = spawnSync(process.execPath,[cli,"verify","--json",...args],{cwd:root,encoding:"utf8",timeout:180_000});
+    assert.ifError(child.error);
+    const report = JSON.parse(child.stdout);
+    assert.ok(report.obligations,child.stdout+child.stderr);
+    return Object.fromEntries(report.obligations.map(({key,checks})=>[key.split(".")[1],checks[0].result]));
+  };
+  const results = run();
+  for (const key of ["CheckUnion","CheckCopy","CheckNested","CheckSameFalse","CheckExact"]) assert.equal(results[key].verdict,"passed",JSON.stringify(results[key]));
+  assert.equal(results.CheckDifferentFalse.verdict,"refuted",JSON.stringify(results.CheckDifferentFalse));
+  const found = results.FindSet;
+  assert.equal(found.verdict,"passed",JSON.stringify(found));
+  assert.equal(found.detail.evidence.version,3);
+  assert.deepEqual(JSON.parse(Object.values(found.detail.evidence.proof.values)[0])[1],["set",[]]);
+  await writeFile(join(root,"evidence.json"),JSON.stringify(found.detail.evidence));
+  assert.deepEqual(run("--obligation","Fixture.FindSet","--model-replay","evidence.json").FindSet.detail.evidence,found.detail.evidence);
+  for (const key of ["CheckBadUnion","CheckSwap"]) {
+    const result = results[key];
+    assert.equal(result.verdict,"refuted",JSON.stringify(result));
+    assert.equal(result.detail.evidence.version,3);
+    const [wire] = Object.values(result.detail.evidence.proof.values);
+    assert.equal(JSON.parse(wire)[1][0],"set");
+    await writeFile(join(root,"evidence.json"),JSON.stringify(result.detail.evidence));
+    const replay = run("--obligation",`Fixture.${key}`,"--model-replay","evidence.json")[key];
+    assert.equal(replay.verdict,"refuted");
+    assert.deepEqual(replay.detail.evidence,result.detail.evidence);
+  }
 });
 
 test("reachability distinguishes target paths, exhaustive absence and bounded open searches", async (t) => {

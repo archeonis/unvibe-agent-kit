@@ -7,7 +7,7 @@ import { resolveFile } from "./file-availability.ts";
 import type { ModelTrace, ModelWitness } from "@archeonis/unvibe-plugin-api";
 
 export type ModelEvidence = Readonly<{identity:string;step:number} & (
-  {version:2;proof:ModelWitness} | {version:3;proof:ModelTrace}
+  {version:2;proof:ModelWitness} | {version:3;proof:ModelTrace | Extract<ModelWitness,{kind:"assignment"}>}
 )>;
 
 const ajv = new Ajv2020();
@@ -36,8 +36,11 @@ function parseEvidence(text:string) {
     ]},
   }),record({
     version:{const:3},identity,step:int,
-    proof:record({kind:tag("trace"),states:array({type:"string"}),transitions:array({anyOf:[identity,{type:"null"}]}),loopStart:int},
-      ["kind","states","transitions"]),
+    proof:{oneOf:[
+      record({kind:tag("trace"),states:array({type:"string"}),transitions:array({anyOf:[identity,{type:"null"}]}),loopStart:int},
+        ["kind","states","transitions"]),
+      record({kind:tag("assignment"),values:{type:"object",additionalProperties:{type:"string"}}}),
+    ]},
   })]});
   if (!check(data)) throw new TypeError("Invalid saved model evidence");
   return data;

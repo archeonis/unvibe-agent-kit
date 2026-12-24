@@ -36,7 +36,7 @@ export type AstRefinement = AstNode<"refinement", {
 } & ({mode:"truth"; claim:RefinementReference} | {
   claim: RefinementReference;
   scope: ModelRefinementScope;
-} & ({ mode: "safety" | "simulation" | "deadlock" | "inhabitation" | "constructive" } | {
+} & ({ mode: "truth" | "safety" | "simulation" | "deadlock" | "inhabitation" | "constructive" } | {
   mode: "leadsTo";
   trigger: RefinementReference;
   response: RefinementReference;

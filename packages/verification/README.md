@@ -404,6 +404,10 @@ TLA+ 1.8.0 release.
   `.uv`, or supply an explicit integer carrier or binding bounds through
   `runModelCheck`. The plugin derives the Alloy integer width from its encoding
   and reports unsupported constructs and widths greater than 12 bits explicitly.
+  The collection fragment handles finite `Union` domains, sets, closed record
+  points, set operations and comprehensions. To quantify over relations, use
+  `Set` of a finite union of record points. A linked carrier limits the selected
+  values as whole values, so a carrier for relation variables contains sets of pairs.
   Alloy also searches for a finite weak simulation relation and checks an
   explicitly supplied relation against the same constraints.
 - **TLC** checks a projected `Behavior.ValidLTS` or `Behavior.ValidMachine`
@@ -468,11 +472,12 @@ for a leads-to claim. Its two state predicates come from the spec and its
 finite scope can include `fairness:[record kind:"weak",action:"Switch.Respond" end record]`.
 Each fairness predicate takes the source and target state.
 
-Without a compatible registered plugin, a scoped model obligation stays
-open. Version 2 model evidence binds the result to the specification, scope
-and configured engine. Regenerate evidence saved with the previous checker
-by running the obligation again without replay. These checks report
-`selected-specification` evidence.
+Without a compatible registered plugin, a scoped model obligation stays open.
+Version 3 evidence binds a path or assignment to the specification, claim and
+scope. Unvibe checks a saved assignment against the original declaration.
+Version 2 evidence also binds the configured engine. Run the obligation again
+to regenerate evidence after changing one of its recorded inputs. These checks
+report `selected-specification` evidence.
 
 To inspect the per-claim stdlib coverage report in a checkout, run
 `node scripts/audit-test-run.mjs WORKSPACE_TEST_LOG --stdlib-json`.
@@ -483,8 +488,7 @@ open claims alongside model and support exports.
 
 Use a scoped domain of possible initial values and select it with
 `abstract inhabitation Counter.InitialDomain end abstract`. Alloy returns an
-admitted value or reports that no value exists in the selected finite integer
-scope.
+admitted value or reports that no value exists in the selected finite scope.
 
 For a point contract, name the finite argument cases in `.uv`. Each member
 is a record with one field for each parameter. The declaration's parameter

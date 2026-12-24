@@ -70,12 +70,13 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const isSimulation = refinement.mode === "simulation";
   const isLiveness = refinement.mode === "leadsTo";
   const isInhabitation = refinement.mode === "inhabitation";
+  const isTruth = refinement.mode === "truth";
   const isConstructive = refinement.mode === "constructive";
   if (isSafety !== (data.invariant !== undefined) ||
       !isSimulation && data.requireProgress !== undefined || isSimulation && data.scope.kind !== "finite" ||
       !isLiveness && (data.fairness !== undefined || data.stuttering !== undefined) ||
       !isSafety && !isSimulation && data.witness !== undefined ||
-      (isInhabitation || isConstructive) && (data.scope.kind !== "finite" || replay !== undefined) ||
+      (isTruth || isInhabitation || isConstructive) && data.scope.kind !== "finite" || isConstructive && replay !== undefined ||
       isConstructive !== (data.argumentCases !== undefined)) {
     throw new TypeError(`${source}: model settings do not match the refinement mode`);
   }
@@ -92,7 +93,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     return declaration;
   }
   const caseDeclaration = data.argumentCases && lookup(data.argumentCases.declaration);
-  for (const id of [isInhabitation || isConstructive ? undefined : target,witness,carrier,caseDeclaration]) if (id !== undefined) {
+  for (const id of [isTruth || isInhabitation || isConstructive ? undefined : target,witness,carrier,caseDeclaration]) if (id !== undefined) {
     const declaration = form(id);
     if (declaration.annotationKind !== "point" || declaration.parameters.length) {
       throw new TypeError(`${source}: ${id} must be a parameterless point contract`);
@@ -114,7 +115,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const scopeSummary = {kind:data.scope.kind,maxSteps:data.scope.maxSteps ?? null,
     evaluationCarrier:data.scope.evaluationCarrier ?? null,requireProgress:data.requireProgress ?? false};
   const scopeIdentity = JSON.stringify(scopeSummary);
-  const selection = {...selectRefinementVerifier({kind:refinement.mode}),scope:scopeIdentity};
+  const selection = {...selectRefinementVerifier({kind:isTruth ? "semantic" : refinement.mode}),scope:scopeIdentity};
   const correlation = refinement.scope.key?.segments;
   const property = refinement.mode === "leadsTo"
     ? { kind: "leads-to" as const, trigger: lookup(refinement.trigger.segments), response: lookup(refinement.response.segments) }
@@ -134,7 +135,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     }
     return { kind, action:id };
   });
-  const required = isSimulation ? "simulation" : isInhabitation ? "inhabitation" : isConstructive ? "constructive" : property.kind;
+  const required = isTruth ? "truth" : isSimulation ? "simulation" : isInhabitation ? "inhabitation" : isConstructive ? "constructive" : property.kind;
   const capability = await plugins.modelCheck(required, data.scope.kind);
   const proofOptions = {claimId:refinement.id,replay};
   const query = (): ModelCheckQuery => {
@@ -148,7 +149,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     if (isConstructive) {
       const cases = modelScope(contracted(form(caseDeclaration!,evaluation)),data.argumentCases!.provenance);
       claim = {kind:"constructive",declaration:target,cases:{values:cases.carrier.items.map(encodePoint),provenance:cases.provenance}};
-    } else claim = isInhabitation ? {kind:"inhabitation",declaration:target} : isSimulation
+    } else claim = isTruth ? {kind:"truth",declaration:target} : isInhabitation ? {kind:"inhabitation",declaration:target} : isSimulation
       ? { kind: "simulation", declaration: target }
       : { kind: "behavior", system: { kind: "behavior", declaration: target }, property,...(fairness ? {fairness} : {}),...(data.stuttering ? {stuttering:data.stuttering} : {}) };
     return { scope, claim, ...(witness === undefined ? {} : {witness:encodePoint(contracted(form(witness,evaluation)))}) };

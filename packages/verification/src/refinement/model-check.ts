@@ -9,6 +9,8 @@ import { resolveBehavior } from "./concrete-behavior.ts";
 import { observationHost } from "./observation-host.ts";
 import { portableModelTrace, projectModelTrace } from "./model-trace.ts";
 
+type Assignment = Extract<ModelWitness,{kind:"assignment"}>;
+
 function freezeSnapshot<T extends object>(snapshot: T): Readonly<T> {
   const pending: object[] = [snapshot];
   while (pending.length) {
@@ -32,8 +34,8 @@ export async function runModelCheck(
   source: ResolvedModel | Readonly<{ projectRoot: string; entry: string }>,
   query: ModelCheckQuery,
   plugin: VerificationPlugin,
-  { capability = "model-check", signal, traceEvidence = false, portableReplay }: {
-    capability?: string; signal?: AbortSignal; traceEvidence?: boolean; portableReplay?: ModelTrace;
+  { capability = "model-check", signal, traceEvidence = false, portableReplay, assignmentReplay }: {
+    capability?: string; signal?: AbortSignal; traceEvidence?: boolean; portableReplay?: ModelTrace; assignmentReplay?: Assignment;
   } = {},
 ) {
   const model = "specification" in source ? source : (await loadConcreteModel(source.projectRoot, source.entry)).model;
@@ -70,8 +72,8 @@ export async function runModelCheck(
     if (status === "execution-fault") return {status,reason:"The model check could not complete"};
     return {...base,status,reason:text(result.reason)};
   }
-  const report = (result: ModelCheckResult, trace?: ModelTrace) => ({model:model.digest,
-    query:{claim:selected,scope:request.scope},result:summary(result),...(trace ? {trace} : {})});
+  const report = (result: ModelCheckResult, trace?: ModelTrace, assignment?: Assignment) => ({model:model.digest,
+    query:{claim:selected,scope:request.scope},result:summary(result),...(trace ? {trace} : {}),...(assignment ? {assignment} : {})});
   const invalid = (reason: string) => report({ status: "invalid", reason });
   if (!plugin.engine?.name.trim() || !plugin.engine?.version.trim()) return invalid("Model check requires a named and versioned engine");
   if (request.scope.workLimit !== undefined && (!Number.isSafeInteger(request.scope.workLimit) || request.scope.workLimit < 1)) {
@@ -80,7 +82,7 @@ export async function runModelCheck(
   if (request.scope.kind === "depth" && (!Number.isSafeInteger(request.scope.maxSteps) || request.scope.maxSteps < 0)) {
     return invalid("Expected a nonnegative model trace depth");
   }
-  if ([request.witness,request.replay,portableReplay].filter(value => value !== undefined).length > 1) {
+  if ([request.witness,request.replay,portableReplay,assignmentReplay].filter(value => value !== undefined).length > 1) {
     return invalid("Specify either an authored witness or saved model evidence");
   }
   const bounded = new Set<string>();
@@ -273,8 +275,66 @@ export async function runModelCheck(
     evidence.states.forEach(decode);
   }
 
+  function verifyAssignment(assignment: Assignment) {
+    if (selected.kind !== "truth" && selected.kind !== "inhabitation") return undefined;
+    if (request.scope.kind !== "finite") throw new InvalidEvidence("A model assignment requires a finite scope");
+    const args = selected.arguments?.map(decode) ?? [];
+    const formed = compileDeclaration(specification,selected.declaration,undefined,scope);
+    if (formed.kind !== "formed") throw new ModelUnavailable(formed.reason);
+    if (selected.kind === "inhabitation") {
+      if (bounded.size) throw new InvalidEvidence("Integer bounds do not apply to this inhabitation witness");
+      const wire = assignment.values[selected.declaration];
+      if (wire === undefined || Object.keys(assignment.values).length !== 1) throw new InvalidEvidence("Expected one inhabitation witness");
+      const value = decode(wire);
+      if (scope && !scope.carrier.items.some(candidate=>pointKey(candidate) === pointKey(value))) {
+        throw new InvalidEvidence("The witness lies outside the selected carrier");
+      }
+      const check = formed.member(args,value);
+      if (check.kind !== "membership") throw new ModelUnavailable(check.reason);
+      if (!check.member) throw new InvalidEvidence("The witness does not belong to the selected domain");
+      return true;
+    }
+    let body = declarations.find(({id})=>id === selected.declaration)!.body;
+    while (body.kind === "group") body = body.expression;
+    if (body.kind !== "forall" || body.bindings.some(({kind})=>kind !== "domain-binding")) {
+      if (bounded.size) throw new InvalidEvidence("Integer bounds do not apply to this truth assignment");
+      if (Object.keys(assignment.values).length) throw new InvalidEvidence("Unexpected variables in the model assignment");
+      const truth = formed.truth(args);
+      if (truth.kind !== "truth") throw new ModelUnavailable(truth.reason);
+      if (truth.value) throw new InvalidEvidence("The model assignment does not refute the claim");
+      return false;
+    }
+    const assigned = new Set<string>();
+    const values = body.bindings.map((binding) => {
+      if (binding.kind !== "domain-binding") throw new ModelUnavailable("Expected a typed universal domain");
+      const {file,start} = binding.name.span;
+      const binder = bindings.find(({span,name})=>span.file === file && span.start.offset === start.offset && name === binding.name.name);
+      if (!binder || !Object.hasOwn(assignment.values,binder.id)) throw new InvalidEvidence("An assignment is missing a bound variable");
+      const wire = assignment.values[binder.id];
+      assigned.add(binder.id);
+      const value = decode(wire);
+      const bound = request.scope.bounds?.find(({binding})=>binding === binder?.id);
+      if (bound && (typeof value !== "bigint" || value < BigInt(bound.minimum) || value > BigInt(bound.maximum))) {
+        throw new InvalidEvidence("An assigned value lies outside its selected bounds");
+      }
+      return value;
+    });
+    if ([...bounded].some(id=>!assigned.has(id))) throw new InvalidEvidence("The assignment cannot recheck bounds on nested variables");
+    if (Object.keys(assignment.values).length !== values.length) throw new InvalidEvidence("Unexpected variables in the model assignment");
+    const check = formed.checkUniversalAssignment(values);
+    if (check.kind !== "universal-assignment") throw new ModelUnavailable(check.reason);
+    if (!check.admitted || !check.refuted) throw new InvalidEvidence("The model assignment does not refute the claim within its domain");
+    return false;
+  }
+
   if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
   try {
+    if (assignmentReplay) {
+      const inhabitation = verifyAssignment(assignmentReplay);
+      if (inhabitation === undefined) return invalid("This claim does not support a saved variable assignment");
+      return report(inhabitation ? {status:"verified",witness:assignmentReplay}
+        : {status:"refuted",counterexample:assignmentReplay},undefined,assignmentReplay);
+    }
     const replay = portableReplay && projectModelTrace(traceGraph(),portableReplay,query.scope.workLimit);
     const invocation = replay ? freezeSnapshot({...request,replay}) : request;
     const response = await plugin.run({ kind: "model-check", capability, request:invocation, host, signal });
@@ -313,6 +373,21 @@ export async function runModelCheck(
       throw new TypeError("Invalid model check result");
     }
     const proof = result.status === "refuted" ? result.counterexample : result.status === "verified" ? result.witness : undefined;
+    if (selected.kind === "truth" && result.status === "refuted" && proof?.kind !== "assignment") {
+      return invalid("A truth counterexample requires a checked assignment");
+    }
+    if (selected.kind === "inhabitation" && (result.status === "verified" && proof?.kind !== "assignment" ||
+        result.status === "refuted" && (proof?.kind !== "absence" || request.scope.kind !== "finite"))) {
+      return invalid("Inhabitation requires a checked member or a finite absence result");
+    }
+    let assignment: Assignment | undefined;
+    if (proof?.kind === "assignment") {
+      const inhabitation = verifyAssignment(proof);
+      if (inhabitation !== undefined) {
+        if (inhabitation !== (result.status === "verified")) return invalid("The assignment contradicts the reported verdict");
+        assignment = proof;
+      }
+    }
     const trace = (traceEvidence || portableReplay || reachability) && proof?.kind === "trace" && selected.kind === "behavior" && selected.system.kind !== "symbolic"
       ? portableModelTrace(traceGraph(),proof,query.scope.workLimit) : undefined;
     if (portableReplay && (result.status === "refuted" || result.status === "verified") && (!trace || trace.loopStart !== portableReplay.loopStart ||
@@ -320,7 +395,7 @@ export async function runModelCheck(
         JSON.stringify(trace.transitions) !== JSON.stringify(portableReplay.transitions))) {
       return invalid("The model check did not confirm the supplied path");
     }
-    return report(result,trace);
+    return report(result,trace,assignment);
   } catch (error) {
     if (error instanceof InvalidEvidence) return invalid(error.message);
     if (error instanceof ModelUnavailable) return report({status:"inconclusive",reason:error.message});

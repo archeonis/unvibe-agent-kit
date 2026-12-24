@@ -68,12 +68,16 @@ For visible events, declare predicates over the event record with `direction`, `
 
 `precedence` requires a matching first event at an earlier step for every matching second event with the same key. `neverAfter` forbids the second event after the first for that key. `atMostOnce` takes the model and one event predicate and forbids a second match for a key along the same execution. Silent steps leave the recorded event history intact.
 
-A missing plugin leaves the obligation open. To replace evidence in a retired format, rerun the obligation without replay and save the new evidence.
+A missing plugin leaves the obligation open. To replace evidence in a retired format, rerun the obligation without replay and save the new evidence. Version 3 assignments replay against the original `.uv` declaration and selected scope.
 
 The finite model result has the `selected-specification` evidence basis. An implementation's execution evidence comes from its concrete refinement and observation boundary.
 
 For feasibility, use `abstract inhabitation Module.InitialDomain end abstract`
-in a finite scope. Alloy supports finite integer domains. For a point
+in a finite scope. The model checker supports finite integer and set domains.
+For relations, quantify over sets of record points with a finite element domain,
+for example `Set(Union(record first:0,second:1 end record,record first:1,second:0 end record))`.
+Link a carrier of whole relation values when restricting the check to a supplied set of relations.
+For a point
 contract, use `abstract constructive Module.Result end abstract` in a finite
 scope. Use the `cases` clause to link a set of argument records.
 Each record names the contract parameters. The verifier checks for admitted

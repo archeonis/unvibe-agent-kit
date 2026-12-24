@@ -18,6 +18,7 @@
   "files": [
     "unvibe-plugin.json",
     "check.mjs",
+    "finite-sets.mjs",
     "translate.mjs",
     "simulation.mjs",
     "construction.mjs"

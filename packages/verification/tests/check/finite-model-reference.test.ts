@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { compileDeclaration, loadModel, pointKey, recordPoint, setPoint } from "@archeonis/unvibe-language";
+import { compileDeclaration, loadModel, pointKey, recordPoint, setPoint, type EvaluationScope } from "@archeonis/unvibe-language";
 
 const source = `import Collection.* import Relation.* import Graph.*
 module Reference requires Collection.* Relation.* Graph.* end requires
@@ -12,6 +12,7 @@ module Reference requires Collection.* Relation.* Graph.* end requires
   type One(n:Restricted(Int,n=>n=1)):point Int = n end type
   type Missing:point Int = (map 0->0 end map)[1] end type
   type False = 0=1 end type
+  type Universal = forall n:Restricted(Int,n=>n>=0 and n<=2) where n<=1 end forall end type
   type Closure(g:Graph.Valid(Quote(Int))):point Relation.Value(Quote(Int),Quote(Int)) =
     Graph.PositiveClosure(Quote(Int),g)
   end type
@@ -29,8 +30,8 @@ async function fixture(t: TestContext) {
   const loaded = await loadModel({ projectRoot, specification });
   assert.equal(loaded.status, "loaded", JSON.stringify("diagnostics" in loaded ? loaded.diagnostics : []));
   if (loaded.status !== "loaded") throw new Error("Reference model did not load");
-  return (name: string) => {
-    const result = compileDeclaration(loaded.model.specification, JSON.stringify(["Reference", name]));
+  return (name: string, scope?: EvaluationScope) => {
+    const result = compileDeclaration(loaded.model.specification, JSON.stringify(["Reference", name]),undefined,scope);
     assert.equal(result.kind, "formed");
     return result;
   };
@@ -81,6 +82,17 @@ test("the finite reference distinguishes empty sets, undefined results, inadmiss
   const result = declaration("False").truth([]);
   assert.equal(result.kind, "truth");
   assert.equal(result.value, false);
+});
+
+test("the evaluator independently checks candidate values in the admitted universal domain", async (t) => {
+  const declaration = await fixture(t);
+  const universal = declaration("Universal");
+  const check = (admitted: boolean, refuted: boolean) => ({kind:"universal-assignment",admitted,refuted});
+  assert.deepEqual(universal.checkUniversalAssignment([1n]),check(true,false));
+  assert.deepEqual(universal.checkUniversalAssignment([2n]),check(true,true));
+  assert.deepEqual(universal.checkUniversalAssignment([3n]),check(false,false));
+  const scoped = declaration("Universal",{carrier:setPoint([1n]),provenance:"fixture"});
+  assert.deepEqual(scoped.checkUniversalAssignment([2n]),check(false,false));
 });
 
 test("collection membership and relational composition agree with a tiny exhaustive reference", async (t) => {
