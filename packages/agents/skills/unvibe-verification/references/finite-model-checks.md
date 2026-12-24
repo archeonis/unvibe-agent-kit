@@ -56,7 +56,7 @@ Use `abstract deadlock Switch.Model end abstract` to check reachable nonterminal
 
 Use `abstract reachability Switch.Model Switch.Done end abstract` to find a path to a state satisfying `Switch.Done`. The initial state can itself be the target. An exhaustive finite search can establish that no target is reachable. A depth-limited search that ends without a target leaves the obligation open.
 
-A state relation can generate transitions from a finite state carrier. Name the state domain after `safety`, `reachability` or `deadlock`. Link `initial` and `next` predicates plus an optional `terminal` predicate. Each parameter uses the named state domain. The checker generates successors during search. The symbolic path identifies transitions by the pair of states.
+A state relation can generate transitions from a finite state carrier. Name the state domain after `safety`, `reachability`, `deadlock` or `leadsTo`. Link `initial` and `next` predicates plus an optional `terminal` predicate. Each parameter uses the named state domain. The checker generates successors during search. The symbolic path identifies transitions by the pair of states. For a recovery claim, make faults and recovery explicit in `next`. Use fairness only when the protocol assumes progress from the named actions.
 
 ```uv
   refinement ReachDone

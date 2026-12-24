@@ -93,8 +93,9 @@ export type ModelCheckQuery = Readonly<{
     | Readonly<{ kind: "behavior"; system: ModelSystem; property: ModelProperty;
         /** Each action is a two-state predicate on a transition of the system. */
         fairness?: readonly ModelFairness[];
-        /** Add implicit self-loops at every state or only at terminal states (default).
-         * This completion applies to temporal evaluation, not the deadlock check. */
+        /** The default excludes an infinite implicit pause while a nonterminal step is enabled.
+         * The "all" setting admits implicit pauses even when steps are enabled.
+         * These settings apply to temporal evaluation. */
         stuttering?: "terminal" | "all" }>;
 }>;
 export type ModelCheckRequest = ModelCheckQuery & Readonly<{

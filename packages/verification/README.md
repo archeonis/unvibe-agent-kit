@@ -417,14 +417,15 @@ TLA+ 1.8.0 release.
 - **TLC** checks a projected `Behavior.ValidLTS` or `Behavior.ValidMachine`
   using `host.readBehavior`. It supports invariants and deadlock freedom for
   finite graphs and depth scopes, and leads-to on complete finite graphs.
-  For symbolic safety, reachability and deadlock checks, it generates states
+  For symbolic safety, reachability, deadlock and leads-to checks, it generates states
   from a finite carrier with linked initial and next-state predicates. This
   fragment currently supports scalar, record and set expressions. The symbolic
   translation conservatively bounds integer intermediate magnitudes to 30 bits.
   TLC also checks quiet divergence and preterminal cycles. A leads-to claim
   can name weak or strong fairness actions. The default disallows indefinite
   stuttering at a nonterminal state with an enabled transition. A stuck state
-  can still violate leads-to. Choose `stuttering: "all"` to admit indefinite
+  can still violate leads-to. Symbolic leads-to lassos are rechecked against the
+  linked next-state predicate and fairness assumptions. Choose `stuttering: "all"` to admit indefinite
   stuttering at every state.
 - Both return scoped results. Counterexamples use encoded observation values
   and contain an assignment or trace, with a loop start for temporal

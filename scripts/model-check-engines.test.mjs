@@ -486,6 +486,71 @@ test("the symbolic state relation drives TLC without projecting a transition gra
   assert.deepEqual(replayed.detail.evidence,authored.detail.evidence);
 });
 
+test("symbolic parallel delivery checks recovery and fairness without projecting a graph", async (t) => {
+  const {root,settings} = await inputs(t);
+  const entry = join(root,"spec/fixture.uv");
+  const fixture = `module Fixture
+    type State = product left:Bool,right:Bool,loss:Bool end product end type
+    type Initial(s:State) = s.left=false and s.right=false and s.loss=false end type
+    type Pending(s:State) = s.left=false or s.right=false end type
+    type Done(s:State) = s.left=true and s.right=true end type
+    type Work(s:State,t:State) = s!=t end type
+    type Next(s:State,t:State) = s=t or
+      (s.left=false and s.loss=false and t.left=false and t.loss=true and t.right=s.right) or
+      (s.left=false and s.loss=true and t.left=true and t.loss=true and t.right=s.right) or
+      (s.right=false and t.right=true and t.left=s.left and t.loss=s.loss)
+    end type
+    type States:point Set(State) = collect set l in set[false,true], r in set[false,true], d in set[false,true]
+      yield record left:l,right:r,loss:d end record end collect end type
+    type Fair:point product kind:String,fairness:List(product kind:String,action:String end product) end product =
+      record kind:"finite",fairness:[record kind:"weak",action:"Fixture.Work" end record] end record end type
+    refinement Recovery
+      abstract leadsTo Fixture.State Fixture.Pending Fixture.Done end abstract
+      scope Fixture.Fair carrier Fixture.States initial Fixture.Initial next Fixture.Next terminal Fixture.Done
+    end refinement
+  end module`;
+  await writeFile(entry,fixture);
+  const plugin = tlc(settings.tlc);
+  const states = [false,true].flatMap(left=>[false,true].flatMap(right=>[false,true].map(loss=>encodePoint(recordPoint({left,right,loss})))));
+  const scope = {kind:"finite",carrier:{values:states,provenance:"Independent boolean state product"}};
+  const system = {kind:"symbolic",state:id("State"),initial:id("Initial"),next:id("Next"),terminal:id("Done")};
+  const claim = {kind:"behavior",system,property:{kind:"leads-to",trigger:id("Pending"),response:id("Done")}};
+  const fair = {...claim,fairness:[{kind:"weak",action:id("Work")}]};
+  const query = (claim) => ({scope,claim});
+  const check = (claim,replay) => runModelCheck({projectRoot:root,entry},query(claim),{
+    ...plugin,run(invocation) {
+      return plugin.run({...invocation,host:{...invocation.host,readBehavior:()=>assert.fail("The checker requested a projected graph")}});
+    },
+  },{capability:"tlc",traceEvidence:true,portableReplay:replay});
+  const unfair = await check(claim);
+  assert.equal(unfair.result.status,"refuted",JSON.stringify(unfair));
+  assert.equal(typeof unfair.trace.loopStart,"number");
+  assert.equal((await check(claim,unfair.trace)).result.status,"refuted");
+  assert.equal((await check(claim,{...unfair.trace,loopStart:unfair.trace.states.length})).result.status,"invalid");
+  assert.equal((await check(claim,{...unfair.trace,states:[states[0],states[1]],transitions:[null,null],loopStart:1})).result.status,"invalid");
+  const sparse = {kind:"trace",states:[states[0]],transitions:new Array(1),loopStart:0};
+  assert.equal((await check(claim,sparse)).result.status,"invalid");
+  const fabricated = await runModelCheck({projectRoot:root,entry},query(claim),{
+    ...plugin,run:()=>({kind:"model-check",result:{status:"refuted",counterexample:sparse}}),
+  },{capability:"tlc",traceEvidence:true});
+  assert.equal(fabricated.result.status,"invalid",JSON.stringify(fabricated));
+  assert.equal((await check(fair,unfair.trace)).result.status,"invalid");
+  const good = await check(fair);
+  assert.equal(good.result.status,"verified",JSON.stringify(good));
+
+  const faulty = fixture.replace("(s.left=false and s.loss=true and t.left=true and t.loss=true and t.right=s.right) or","");
+  assert.notEqual(faulty,fixture);
+  await writeFile(entry,faulty);
+  const broken = await check(fair);
+  assert.equal(broken.result.status,"refuted",JSON.stringify(broken));
+  assert.equal((await check(fair,broken.trace)).result.status,"refuted");
+  const child = spawnSync(process.execPath,[cli,"verify","--json","--obligation","Fixture.Recovery"],
+    {cwd:root,encoding:"utf8",timeout:180_000});
+  assert.ifError(child.error);
+  assert.equal(child.status,1,child.stdout+child.stderr);
+  assert.equal(JSON.parse(child.stdout).obligations[0].checks[0].result.verdict,"refuted");
+});
+
 test("reachability distinguishes target paths, exhaustive absence and bounded open searches", async (t) => {
   const {root} = await inputs(t);
   const path = join(root,"spec/fixture.uv");

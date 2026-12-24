@@ -65,8 +65,8 @@ export function checkSafetyWitness(graph, scope, proof, accepted, charge) {
 }
 
 export function recheckTrace(graph, scope, claim, proof, accepted, temporal, charge, monitor) {
-  if (!proof.states.length || !proof.transitions) throw new InvalidWitness("Expected a trace with transition identities");
-  const states = proof.states.map(value => stateIndex(graph,value));
+  if (!Array.isArray(proof.states) || !proof.states.length || !Array.isArray(proof.transitions)) throw new InvalidWitness("Expected a trace with transition identities");
+  const states = Array.from(proof.states,value => stateIndex(graph,value));
   const loop = proof.loopStart;
   if (!graph.initial.includes(states[0]) || Boolean(temporal) !== (loop !== undefined) ||
       scope.kind === "depth" && states.length - 1 > scope.maxSteps) {
@@ -75,7 +75,7 @@ export function recheckTrace(graph, scope, claim, proof, accepted, temporal, cha
   const edges = new Map(graph.transitions.map(edge => [edge.id,edge]));
   const targets = [...states.slice(1),...(temporal ? [states[loop]] : [])];
   if (targets.length !== proof.transitions.length) throw new InvalidWitness("Trace length and transition count differ");
-  const selected = proof.transitions.map((id,index) => {
+  const selected = Array.from(proof.transitions,(id,index) => {
     charge(1);
     if (id === null && temporal && states[index] === targets[index]) return null;
     const edge = edges.get(id);

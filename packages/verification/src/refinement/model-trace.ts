@@ -16,12 +16,13 @@ function path<T extends string | number,U extends string | number>(
   indexEdge: (id: T, source: string, target: string) => U | undefined,
 ) {
   const {states,transitions,loopStart} = trace;
-  if (!states.length || !graph.initial.some(index => graph.states[index] === states[0]) ||
+  if (!Array.isArray(states) || !states.length || Array.from(states).some(state=>typeof state !== "string") ||
+      !Array.isArray(transitions) || !graph.initial.some(index => graph.states[index] === states[0]) ||
       loopStart !== undefined && (!Number.isSafeInteger(loopStart) || loopStart < 0 || loopStart >= states.length) ||
       transitions.length !== states.length - Number(loopStart === undefined)) {
     throw new InvalidEvidence("Invalid initial state or shape of the model path");
   }
-  return transitions.map((id,index) => {
+  return Array.from(transitions,(id,index) => {
     const source = states[index];
     const target = states[index+1] ?? states[loopStart!];
     if (id === null) {

@@ -136,7 +136,7 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
     const [opening, mode, , closing] = tokens(abstract);
     expect(opening,"abstract");
     expect(closing,"abstract");
-    if (scope.symbolic && !["safety","deadlock","reachability"].includes(mode.text)) {
+    if (scope.symbolic && !["safety","deadlock","reachability","leadsTo"].includes(mode.text)) {
       throw new SpecificationSyntaxError("The selected claim does not support a symbolic state relation",mode.span);
     }
     const scoped = {...identity,claim:reference(targets[0]),scope};

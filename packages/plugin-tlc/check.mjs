@@ -91,7 +91,7 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
         const violated = translated.temporal ? /^Error: Temporal property Claim was violated\./m : /^Error: Invariant Claim is violated(?:\.| by the initial state)/m;
         if (result.status !== 0 && violated.test(result.stdout)) {
           if (symbolic) {
-            const trace = symbolicEvidence(result.stdout,translated.states);
+            const trace = symbolicEvidence(result.stdout,translated.states,translated.temporal);
             return response(reachability ? {status:"verified",witness:trace} : {status:"refuted",counterexample:trace});
           }
           const trace = evidence(result.stdout,translated.graph,translated.temporal);

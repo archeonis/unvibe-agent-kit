@@ -285,14 +285,15 @@ export async function runModelCheck(
       decode(evidence.pairs);
       return;
     }
-    if (evidence.kind !== "trace" || !evidence.states.length ||
+    if (evidence.kind !== "trace" || !Array.isArray(evidence.states) || !evidence.states.length ||
         (evidence.loopStart !== undefined && (!Number.isSafeInteger(evidence.loopStart) ||
           evidence.loopStart < 0 || evidence.loopStart >= evidence.states.length)) ||
-        (evidence.transitions !== undefined && (evidence.transitions.length !== evidence.states.length - Number(evidence.loopStart === undefined) ||
-          evidence.transitions.some((id) => id !== null && (!Number.isSafeInteger(id) || id < 0))))) {
-      throw new TypeError("Invalid model trace evidence");
+        (evidence.transitions !== undefined && (!Array.isArray(evidence.transitions) ||
+          evidence.transitions.length !== evidence.states.length - Number(evidence.loopStart === undefined) ||
+          Array.from(evidence.transitions).some((id) => id !== null && (!Number.isSafeInteger(id) || id < 0))))) {
+      throw new InvalidEvidence("Invalid model trace evidence");
     }
-    evidence.states.forEach(decode);
+    Array.from(evidence.states).forEach(decode);
   }
 
   function verifyAssignment(assignment: Assignment) {
@@ -393,15 +394,19 @@ export async function runModelCheck(
   const symbolic = selected.kind === "behavior" && selected.system.kind === "symbolic" ? selected : undefined;
   if (symbolic && symbolic.system.kind === "symbolic") {
     const {system,property} = symbolic;
-    if (!scope || request.scope.bounds?.length || symbolic.fairness?.length || symbolic.stuttering ||
-        !["invariant","reachability","deadlock-free"].includes(property.kind)) {
-      return report({status:"unsupported",reason:"The symbolic fragment requires an explicit state carrier and a safety, reachability or deadlock claim"});
+    const temporal = property.kind === "leads-to";
+    if (!scope || request.scope.bounds?.length || temporal && request.scope.kind !== "finite" ||
+        !temporal && (symbolic.fairness?.length || symbolic.stuttering) ||
+        !["invariant","reachability","deadlock-free","leads-to"].includes(property.kind)) {
+      return report({status:"unsupported",reason:"The symbolic fragment requires an explicit state carrier and a supported scope for the selected property"});
     }
     const state = form(system.state);
     if (state.kind !== "formed") return report({status:"inconclusive",reason:state.reason});
     if (state.parameters.length || state.annotationKind) return invalid("A symbolic state domain must be a parameterless declaration");
     const predicates = [[system.initial,1],[system.next,2],[system.terminal,1],
-      [property.kind === "reachability" ? property.target : property.kind === "invariant" ? property.predicate : undefined,1]] as const;
+      [property.kind === "reachability" ? property.target : property.kind === "invariant" ? property.predicate : undefined,1],
+      ...(property.kind === "leads-to" ? [[property.trigger,1],[property.response,1]] as const : []),
+      ...(symbolic.fairness ?? []).map(({action})=>[action,2] as const)] as const;
     for (const [id,arity] of predicates) {
       if (!id) continue;
       const predicate = form(id);
@@ -421,10 +426,13 @@ export async function runModelCheck(
   function verifySymbolicPath(path: SymbolicPath | ModelTrace, portable: boolean): ModelTrace {
     if (!symbolic || symbolic.system.kind !== "symbolic") throw new InvalidEvidence("Expected a symbolic model path");
     const {system,property} = symbolic;
+    const temporal = property.kind === "leads-to";
     const {states,transitions,loopStart} = path;
-    if (!states.length || !transitions || loopStart !== undefined || transitions.length !== states.length - 1 ||
+    if (!Array.isArray(states) || !states.length || !Array.isArray(transitions) || temporal !== (loopStart !== undefined) ||
+        loopStart !== undefined && (!Number.isSafeInteger(loopStart) || loopStart < 0 || loopStart >= states.length) ||
+        transitions.length !== states.length - Number(!temporal) ||
         request.scope.kind === "depth" && transitions.length > request.scope.maxSteps) {
-      throw new InvalidEvidence("Expected a finite symbolic path within the selected depth");
+      throw new InvalidEvidence("The symbolic path shape does not match the selected property or scope");
     }
     if (!scope) throw new InvalidEvidence("A symbolic path requires a finite carrier");
     const allowed = new Set(scope.carrier.items.map(encodePoint));
@@ -443,9 +451,11 @@ export async function runModelCheck(
       }
     }
     if (!observe(host.evaluateTruth(system.initial,[states[0]]))) throw new InvalidEvidence("The path has an invalid initial state");
-    const ids = transitions.map((id,index)=>{
+    function target(index:number) { return states[index+1] ?? states[loopStart!]; }
+    const ids = Array.from(transitions,(id,index)=>{
       charge();
-      const step = states.slice(index,index+2);
+      const step = [states[index],target(index)];
+      if (temporal && id === null && step[0] === step[1]) return null;
       const identity = createHash("sha256").update(JSON.stringify(["symbolic",...step])).digest("hex");
       if (id !== (portable ? identity : 0) || !observe(host.evaluateTruth(system.next,step))) {
         throw new InvalidEvidence("The path has a step outside the declared next-state relation");
@@ -461,9 +471,35 @@ export async function runModelCheck(
         charge();
         return observe(host.evaluateMembership(system.state,[],state)) && observe(host.evaluateTruth(system.next,[last,state]));
       });
-    } else throw new InvalidEvidence("The selected symbolic property cannot be checked by a finite path");
+    } else if (property.kind === "leads-to" && loopStart !== undefined) {
+      const cycle = states.slice(loopStart);
+      const lastResponse = states.map(state=>{
+        charge();
+        return observe(host.evaluateTruth(property.response,[state]));
+      }).lastIndexOf(true);
+      confirms = lastResponse < loopStart && states.slice(lastResponse+1).some(state=>{
+        charge();
+        return observe(host.evaluateTruth(property.trigger,[state]));
+      });
+      const terminal = system.terminal;
+      const selectedActions = (symbolic.fairness ?? []).map(({kind,action})=>(
+        {kind,holds:(before:string,after:string)=>observe(host.evaluateTruth(action,[before,after]))}
+      ));
+      if ((symbolic.stuttering ?? "terminal") === "terminal") {
+        selectedActions.push({kind:"weak",holds:(state:string)=>!terminal || !observe(host.evaluateTruth(terminal,[state]))});
+      }
+      for (const {kind,holds} of selectedActions) {
+        const taken = cycle.some((state,index)=>ids[loopStart+index] !== null && holds(state,target(loopStart+index)));
+        if (taken) continue;
+        const enabled = (state:string)=>[...allowed].some(next=>{
+          charge();
+          return observe(host.evaluateMembership(system.state,[],next)) && observe(host.evaluateTruth(system.next,[state,next])) && holds(state,next);
+        });
+        if (kind === "weak" ? cycle.every(enabled) : cycle.some(enabled)) throw new InvalidEvidence("The symbolic path violates a fairness assumption");
+      }
+    } else throw new InvalidEvidence("The selected symbolic property cannot be checked by this path");
     if (!confirms) throw new InvalidEvidence("The path does not establish the reported result");
-    return {kind:"trace",states,transitions:ids};
+    return {kind:"trace",states,transitions:ids,...(loopStart === undefined ? {} : {loopStart})};
   }
 
   if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
@@ -478,7 +514,7 @@ export async function runModelCheck(
     }
     if (portableReplay && symbolic) {
       const trace = verifySymbolicPath(portableReplay,true);
-      const witness = {kind:"trace",states:trace.states,transitions:trace.transitions.map(()=>0)} as const;
+      const witness = {...trace,transitions:trace.transitions.map(id=>id === null ? null : 0)} as const;
       return report(symbolic.property.kind === "reachability" ? {status:"verified",witness}
         : {status:"refuted",counterexample:witness},trace);
     }

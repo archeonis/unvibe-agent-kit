@@ -1,9 +1,17 @@
 export class SymbolicUnsupported extends Error {}
 
-export function symbolicEvidence(output,states) {
+export function symbolicEvidence(output,states,temporal) {
   const path = [...output.matchAll(/^(?:\/\\ )?s = (\d+)\r?$/gm)].map(([,id])=>states[Number(id)-1]);
   if (!path.length || path.some(value=>value === undefined)) throw new TypeError("Invalid symbolic state trace");
-  return {kind:"trace",states:path,transitions:path.slice(1).map(()=>0)};
+  const transitions = path.slice(1).map(()=>0);
+  if (!temporal) return {kind:"trace",states:path,transitions};
+  const pause = /^State \d+: Stuttering/m.test(output);
+  const back = output.match(/Back to state\s+(\d+)/iu);
+  const loopStart = pause ? path.length-1 : back ? Number(back[1])-1 : undefined;
+  if (loopStart === undefined || loopStart < 0 || loopStart >= path.length) {
+    throw new TypeError("TLC did not supply the symbolic temporal loop");
+  }
+  return {kind:"trace",states:path,transitions:[...transitions,pause ? null : 0],loopStart};
 }
 
 const location = ({file,start:{offset}}) => JSON.stringify([file,offset]);
@@ -16,8 +24,11 @@ const logic = new Map([["and",and],["or",or],["implies"," => "],["iff"," <=> "]]
 
 export function translateSymbolic({model,scope,claim},host) {
   const {system,property} = claim;
-  if (!scope.carrier || scope.bounds?.length || claim.fairness?.length || !["invariant","reachability","deadlock-free"].includes(property.kind)) {
-    throw new SymbolicUnsupported("The symbolic fragment requires an explicit state carrier and a safety, reachability or deadlock claim");
+  const temporal = property.kind === "leads-to";
+  if (!scope.carrier || scope.bounds?.length || temporal && scope.kind !== "finite" ||
+      !temporal && (claim.fairness?.length || claim.stuttering) ||
+      !["invariant","reachability","deadlock-free","leads-to"].includes(property.kind)) {
+    throw new SymbolicUnsupported("The symbolic fragment requires an explicit state carrier and a supported scope for the selected property");
   }
   const declarations = new Map(model.declarations.map(node => [node.id,node]));
   const references = new Map(model.references.map(({span,targetId}) => [referenceAt(span),targetId]));
@@ -190,24 +201,43 @@ export function translateSymbolic({model,scope,claim},host) {
   const depth = scope.kind === "depth";
   const reachability = property.kind === "reachability";
   const deadlock = property.kind === "deadlock-free";
+  const variables = temporal ? "<<s, tick>>" : "s";
+  const action = (when,extra = []) => "\\E candidate \\in Candidates : " + [when,"s' = candidate",...extra].join(and);
+  const temporalStep = (when,extra = []) => action(when,["tick' = ~tick",...extra]);
   const module = [
     "---- MODULE UnvibeModel ----",
     "EXTENDS Integers, Sequences",
-    "VARIABLE " + (depth ? "s, depth" : "s"),
+    "VARIABLE " + (temporal ? "s, tick" : depth ? "s, depth" : "s"),
     "States == <<" + encodings.join(", ") + ">>",
     "Candidates == 1 .. Len(States)",
     "Start(state) == " + predicate(system.initial,["state"]),
     "Step(before, after) == " + predicate(system.next,["before","after"]),
     ...(system.terminal ? ["Terminal(state) == " + predicate(system.terminal,["state"])] : ["Terminal(state) == FALSE"]),
-    "Init == s \\in {state \\in Candidates : Start(state)}" + (depth ? and + "depth = 0" : ""),
-    "Next == \\E candidate \\in Candidates : Step(s, candidate)" + and + "s' = candidate" +
-      (depth ? and + "depth < " + scope.maxSteps + and + "depth' = depth + 1" : ""),
-    "Claim == (s \\in Candidates)" + and + "(" +
+    "Init == s \\in {state \\in Candidates : Start(state)}" + (temporal ? and + "tick = FALSE" : depth ? and + "depth = 0" : ""),
+    "Next == " + (temporal ? temporalStep("Step(s, candidate)")
+      : action("Step(s, candidate)",depth ? ["depth < " + scope.maxSteps,"depth' = depth + 1"] : [])),
+  ];
+  const config = ["CHECK_DEADLOCK FALSE"];
+  if (temporal) {
+    const fairness = [];
+    if ((claim.stuttering ?? "terminal") === "terminal") {
+      module.push("ActiveStep == ~Terminal(s)" + and + "Next");
+      fairness.push("WF_" + variables + "(ActiveStep)");
+    }
+    for (const [index,condition] of (claim.fairness ?? []).entries()) {
+      const name = "Fair" + index;
+      module.push(name + " == " + temporalStep("Step(s, candidate)",[predicate(condition.action,["s","candidate"])]));
+      fairness.push((condition.kind === "weak" ? "WF_" : "SF_") + variables + "(" + name + ")");
+    }
+    module.push("Spec == " + ["Init","[][Next]_"+variables,...fairness].join(and),
+      "Claim == ("+predicate(property.trigger,["s"])+") ~> ("+predicate(property.response,["s"])+")");
+    config.push("SPECIFICATION Spec","PROPERTY Claim");
+  } else {
+    module.push("Claim == (s \\in Candidates)" + and + "(" +
       (deadlock ? "Terminal(s)" + or + "(\\E candidate \\in Candidates : Step(s, candidate))"
-        : reachability ? "~(" + predicate(property.target,["s"]) + ")" : predicate(property.predicate,["s"])) + ")",
-    ...(depth ? ["StateView == s"] : []),
-    "====",
-  ].join("\n");
-  const config = ["CHECK_DEADLOCK FALSE","INIT Init","NEXT Next","INVARIANT Claim",...(depth ? ["VIEW StateView"] : []),""].join("\n");
-  return {module,config,states,reachability};
+        : reachability ? "~(" + predicate(property.target,["s"]) + ")" : predicate(property.predicate,["s"])) + ")");
+    if (depth) module.push("StateView == s");
+    config.push("INIT Init","NEXT Next","INVARIANT Claim",...(depth ? ["VIEW StateView"] : []));
+  }
+  return {module:[...module,"===="].join("\n"),config:[...config,""].join("\n"),states,reachability,temporal};
 }
