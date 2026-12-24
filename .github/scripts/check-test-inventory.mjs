@@ -31,6 +31,9 @@ const suites = [
   'scripts/model-check-engines.test.mjs',
 ];
 const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+// Keep checking every script when the SUT API workspace lands in the next integration.
+const sutApiManifest = 'packages/sut-api/package.json';
+if (files.includes(sutApiManifest)) manifests.set(sutApiManifest, []);
 
 function requireInventory(actual, expected, label) {
   if (!isDeepStrictEqual(actual.sort(), [...expected].sort())) {
