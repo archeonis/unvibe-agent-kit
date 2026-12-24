@@ -136,8 +136,8 @@ export function runFiniteCounter(root,verify,{extended = false} = {}) {
   assert.equal(stale.status,0,stale.stdout+stale.stderr);
   assert.equal(JSON.parse(stale.stdout).obligations[0].checks[0].freshness,"stale");
   for (const [scope,invariant,reason] of [
-    [{kind:"depth",maxSteps:-1},"Counter.Safe",/must be >= 0/u],
-    [{kind:"finite",maxSteps:1},"Counter.Safe",/must NOT be valid/u],
+    [{kind:"depth",maxSteps:-1},"Counter.Safe",/maxSteps between 0 and 2000/u],
+    [{kind:"finite",maxSteps:1},"Counter.Safe",/A finite scope has no maxSteps/u],
     [{kind:"finite"},"Counter.Wrong",/state sort/u],
     [{kind:"finite"},"Counter.Unknown",/Unknown/u],
   ]) {
