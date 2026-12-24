@@ -28,12 +28,12 @@ export function samplingVerifier(verifier: Verifier, family: SamplingFamily): Ve
 export async function samplingRuntime(root: string, family: SamplingFamily, confirm?: VerifierRequest["confirmInputs"]): Promise<FastCheckRuntime> {
   const capability = await selected(root, family);
   confirm?.(capability ? { plugin: capability.plugin, capability: capability.id, identity: capability.identity } : null);
-  if (!capability) throw new OracleError("No compatible sampling plugin is installed. Install @archeonis/unvibe-plugin-fast-check.");
+  if (!capability) throw new OracleError("No compatible sampler is available for this check");
   const plugin = await capability.load();
   const response = await plugin.run({ kind: "sampling", capability: capability.id, family });
   if (response?.kind !== "sampling" || response.protocol !== fastCheckSamplingProtocol || !response.runtime?.__version ||
       !samplingFunctions.every((method) => typeof response.runtime[method] === "function")) {
-    throw new TypeError("Invalid fast-check runtime from the selected sampling capability");
+    throw new TypeError("The selected sampler did not supply a valid runtime");
   }
   return response.runtime as FastCheckRuntime;
 }

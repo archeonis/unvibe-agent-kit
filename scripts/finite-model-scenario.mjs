@@ -234,9 +234,10 @@ end module`;
   function write(updated) { source = updated; refresh(); }
   config();
   const selected = run(key,"passed");
-  assert.equal(selected.selection.capability,"alloy");
+  assert.equal(selected.selection.key,"simulation");
   const generated = selected.result;
-  assert.equal(generated.detail.prerequisites[0].engine.name,"TLC");
+  assert.equal(generated.detail.prerequisites[0].query.claim.property.kind,"no-silent-divergence");
+  assert.doesNotMatch(JSON.stringify(selected),/"(?:plugin|capability|engine)"|\b(?:Alloy|TLC)\b/u);
   config({witness:"RefinementExample.Good"});
   assert.equal(run(key,"passed").result.detail.evidence.proof.pairs,generated.detail.evidence.proof.pairs);
   put("saved.json",generated.detail.evidence);

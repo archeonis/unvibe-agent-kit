@@ -83,7 +83,7 @@ flowchart LR
 
 The **Language** package owns `.uv` syntax, linking, formation, typed values and executable semantics. **Verification** resolves artifacts and linked scope declarations, selects checks by claim, capability and scope, and records the evidence. The **SUT API** defines the state-observation hook for stateful implementations. The **Plugin API** provides the host contract for external engines, typed observations and sampling. Alloy and TLC check supported model fragments. Observation plugins map external artifacts into `.uv` vocabulary, and the fast-check plugin supplies generation and shrinking. The **CLI** exposes discovery, execution and replay. **Agents** distributes skills and roles independently of executable tooling. [Plugin contract and selection](packages/verification/README.md#plugin-registration-and-selection)
 
-Model checkers are optional packages with Java engines configured in the project. Source and qualitative observers can have their own tool and setup requirements. The CLI reports the selected capability in `verify --list --json`. [Register Alloy and TLC](packages/verification/README.md#external-model-checker-contract) · [Plugin API](packages/plugin-api/index.d.mts)
+Model checkers are optional packages with Java engines configured in the project. Source and qualitative observers can have their own tool and setup requirements. `verify --list --json` reports the selected check, evidence basis and scope. [Register Alloy and TLC](packages/verification/README.md#external-model-checker-contract) · [Plugin API](packages/plugin-api/index.d.mts)
 
 ## Scope and limits
 

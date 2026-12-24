@@ -156,7 +156,7 @@ test("the CLI discovers one plugin for observations, truth and depth-limited saf
           assert.deepEqual(request.scope, { kind: "depth", maxSteps: 1 });
           assert.equal(request.claim.property.kind, "invariant");
           assert.equal(host.readBehavior(request.claim.system.declaration).status, "available");
-          return { kind, result: { status: "unsupported", reason: "Fixture has no depth-search implementation" } };
+          return { kind, result: { status: "unsupported", reason: "Mixed fixture has no depth-search implementation" } };
         }
       };
     }
@@ -184,9 +184,11 @@ end module`);
     return Object.fromEntries(JSON.parse(child.stdout).obligations.map((obligation) => [obligation.key, obligation.checks[0]]));
   }
   const listed = run(0, "--list");
-  assert.equal(listed["Fixture.Observation"].selection.capability, "facts");
-  assert.equal(listed["Fixture.Truth"].selection.capability, "finite");
-  assert.equal(listed["Fixture.Safety"].selection.capability, "depth");
+  assert.deepEqual(listed["Fixture.Observation"].selection.observations, ["Fixture.Fact"]);
+  assert.equal(listed["Fixture.Truth"].selection.key, "semantic");
+  assert.equal(listed["Fixture.Safety"].selection.key, "safety");
+  const mentionsBackend = /"(?:plugin|capability|engine)"|mixed fixture/iu;
+  assert.doesNotMatch(JSON.stringify(listed), mentionsBackend);
   await assert.rejects(readFile(join(projectRoot, "loaded")), { code: "ENOENT" });
 
   const executed = run(1);
@@ -194,9 +196,25 @@ end module`);
   assert.equal(executed["Fixture.Truth"].result.basis, "selected-specification");
   assert.equal(executed["Fixture.Truth"].result.verdict, "passed");
   assert.equal(executed["Fixture.Safety"].result.verdict, "inconclusive");
-  assert.match(executed["Fixture.Safety"].result.reason, /no depth-search implementation/);
+  assert.equal(executed["Fixture.Safety"].result.reason, "The model checker has no depth-search implementation");
+  assert.doesNotMatch(JSON.stringify(executed), mentionsBackend);
   const marker = (await readFile(join(projectRoot, "loaded"), "utf8")).trim().split("\n");
   assert.deepEqual(marker.sort(), ["loaded", "model-check:depth", "model-check:finite", "observation:facts", "setup"]);
+  const statePath = join(projectRoot, "proof-obligations.lock");
+  const state = JSON.parse(await readFile(statePath, "utf8"));
+  const saved = state.records[executed["Fixture.Safety"].id].result;
+  const oldBackend = {plugin:"unvibe-fixture",capability:"depth",engine:{name:"mixed fixture",version:"1"}};
+  saved.detail = {...saved.detail,...oldBackend,prerequisites:[{
+    engine:oldBackend.engine,result:{status:"verified",evidence:"Mixed fixture confirmed the prerequisite"},
+  }]};
+  saved.reason = saved.detail.result.reason = "Mixed fixture has no depth-search implementation";
+  const oldState = JSON.stringify(state);
+  await writeFile(statePath,oldState);
+  const displayed = run(0,"--list")["Fixture.Safety"].result;
+  assert.doesNotMatch(JSON.stringify(displayed),mentionsBackend);
+  assert.equal(displayed.reason,executed["Fixture.Safety"].result.reason);
+  assert.equal(displayed.detail.prerequisites[0].result.evidence,"The model checker confirmed the prerequisite");
+  assert.equal(await readFile(statePath,"utf8"),oldState);
   await put("setup.mjs", "export default { enable: false };");
   assert.ok(Object.values(run(0, "--list")).every((check) => check.freshness === "stale"));
 });

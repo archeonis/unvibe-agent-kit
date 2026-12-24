@@ -86,6 +86,7 @@ export default function createCounter() {
   assert.equal(listed.obligations.length,1);
   assert.equal(listed.obligations[0].key,"Counter.ImplementationRefines");
   assert.deepEqual(listed.obligations[0].checks.map(({key})=>key),["mbt","pbt"]);
+  assert.doesNotMatch(JSON.stringify(listed), /"(?:plugin|capability|engine)"|fast-check/u);
   assert.equal(listed.obligations[0].checks[0].selection.basis,"empirical");
   assert.match(listed.obligations[0].checks[0].selection.scope,/maxSteps/u);
   assert.deepEqual(listed.obligations[0].checks[0].selection.observations,["commands","state"]);

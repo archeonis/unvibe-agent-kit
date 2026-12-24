@@ -19,6 +19,13 @@ function freezeSnapshot<T extends object>(snapshot: T): Readonly<T> {
   return snapshot;
 }
 
+export function modelCheckText(text: string, engineName: string | undefined) {
+  if (!engineName) return text;
+  const literal = engineName.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return text.replace(new RegExp(`\\b${literal}\\b`, "giu"), (_match, offset) =>
+    offset === 0 ? "The model checker" : "the model checker");
+}
+
 /** Run a trusted model-checking plugin against a formed and linked Unvibe snapshot. */
 export async function runModelCheck(
   source: ResolvedModel | Readonly<{ projectRoot: string; entry: string }>,
@@ -44,7 +51,23 @@ export async function runModelCheck(
     },
   });
   const selected = request.claim;
-  const report = (result: ModelCheckResult) => ({ model: model.digest, query: { claim: selected, scope: request.scope }, engine: plugin.engine, result });
+  function summary(result: ModelCheckResult): ModelCheckResult {
+    const text = (value: string) => modelCheckText(value, plugin.engine?.name);
+    const {status,diagnostic} = result;
+    const base = diagnostic === undefined ? {} : {diagnostic:text(diagnostic)};
+    if (status === "verified") return {...base,status,
+      ...(result.witness === undefined ? {} : {witness:result.witness}),
+      ...(result.evidence === undefined ? {} : {evidence:text(result.evidence)}),
+    };
+    if (status === "refuted") {
+      const {counterexample} = result;
+      return {...base,status,counterexample:counterexample.kind === "absence" && counterexample.evidence !== undefined
+        ? {...counterexample,evidence:text(counterexample.evidence)} : counterexample};
+    }
+    if (status === "execution-fault") return {status,reason:"The model check could not complete"};
+    return {...base,status,reason:text(result.reason)};
+  }
+  const report = (result: ModelCheckResult) => ({model:model.digest,query:{claim:selected,scope:request.scope},result:summary(result)});
   const invalid = (reason: string) => report({ status: "invalid", reason });
   if (!plugin.engine?.name.trim() || !plugin.engine?.version.trim()) return invalid("Model check requires a named and versioned engine");
   if (request.scope.workLimit !== undefined && (!Number.isSafeInteger(request.scope.workLimit) || request.scope.workLimit < 1)) {

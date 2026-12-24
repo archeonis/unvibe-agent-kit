@@ -66,7 +66,7 @@ async function bindingReport(values) {
   const seed = values.seed === undefined ? undefined : Number(values.seed);
   if (values.seed !== undefined && (!/^-?\d+$/u.test(values.seed) || !Number.isSafeInteger(seed) || (seed | 0) !== seed) ||
       values.path !== undefined && (seed === undefined || !/^(?:custom:|pbt:)?\d+(?::\d+)*$/u.test(values.path))) {
-    throw new Error("Sampling replay needs a signed 32-bit --seed and optionally a fast-check --path");
+    throw new Error("Sampling replay needs a signed 32-bit --seed and optionally a replay --path");
   }
   const coverage = values.traceCoverage;
   if (coverage !== undefined && seed !== undefined) throw new Error("Exhaustive trace checking does not use a sampling seed or replay path");

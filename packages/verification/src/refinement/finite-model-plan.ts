@@ -167,7 +167,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
       return {tracked,...pluginModelVerifier(model,capability,selection,query,{...proofOptions,prerequisites})};
     }
   }
-  const reason = `No registered model-check plugin supports ${missing} in a ${data.scope.kind} scope`;
+  const reason = `No model checker supports ${missing} in a ${data.scope.kind} scope`;
   const verifier: Verifier = {
     descriptor:{id:"unvibe-model-check-unavailable",version,inputs:[],
       capabilities:[{target:"specification",bases:["selected-specification"]}],settings:{required,scope:scopeSummary}},

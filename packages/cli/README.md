@@ -71,9 +71,8 @@ UNVIBE_TEST_REGISTRY=127.0.0.1:5000 node --test packages/cli/tests/validate.test
 
 Register trusted installed packages in `package.json` under `unvibe.plugins`.
 The kernel chooses observation, model checking or sampling from the `.uv` refinement
-and matches it to a declared capability. Observation refinements can
-also name their observation package directly. `unvibe verify --list --json`
-reports the selected capability for concrete and model refinements before any plugin code runs.
+and matches it to a declared capability. Observation refinements link the type of the input they need.
+`unvibe verify --list --json` reports the check, evidence basis, scope and observation types before any plugin code runs.
 Install `@archeonis/unvibe-plugin-fast-check` to enable PBT and MBT.
 [Plugin registration and capability matching](../verification/README.md#plugin-registration-and-selection)
 

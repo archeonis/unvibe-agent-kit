@@ -104,15 +104,17 @@ test("installed plugin manifests dispatch finite truth and scoped safety to real
     return Object.fromEntries(report.obligations.map((obligation) => [obligation.key.split(".")[1], obligation.checks[0]]));
   };
   const list = verify("--list");
-  assert.equal(list.CheckBad.selection.capability, "alloy");
-  assert.equal(list.CheckSafety.selection.capability, "tlc");
-  assert.equal(list.CheckDeadlock.selection.capability, "tlc");
-  assert.equal(list.CheckLiveness.selection.capability, "tlc");
-  assert.equal(list.InitialPossible.selection.capability,"alloy");
-  assert.equal(list.Constructs.selection.capability,"alloy");
-  assert.equal(list.CheckBoundedTemporal.selection.capability, undefined);
+  assert.equal(list.CheckBad.selection.key, "semantic");
+  assert.equal(list.CheckSafety.selection.key, "safety");
+  assert.equal(list.CheckDeadlock.selection.key, "deadlock");
+  assert.equal(list.CheckLiveness.selection.key, "leadsTo");
+  assert.equal(list.InitialPossible.selection.key,"inhabitation");
+  assert.equal(list.Constructs.selection.key,"constructive");
+  assert.match(list.CheckBoundedTemporal.selection.reason,/No model checker supports/u);
+  assert.doesNotMatch(JSON.stringify(list),/"(?:plugin|capability|engine)"|\b(?:Alloy|TLC)\b/u);
   await assert.rejects(readFile(join(root,"proof-obligations.lock")),{code:"ENOENT"});
   const checks = verify();
+  assert.doesNotMatch(JSON.stringify(checks),/"(?:plugin|capability|engine)"|\b(?:Alloy|TLC)\b/u);
   for (const key of ["CheckGood", "CheckSafety", "CheckDepth","CheckTerminal","CheckFair","InitialPossible","Constructs"]) {
     assert.equal(checks[key].result.verdict, "passed", JSON.stringify(checks[key]));
   }

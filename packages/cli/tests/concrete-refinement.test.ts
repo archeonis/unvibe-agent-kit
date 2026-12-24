@@ -93,7 +93,7 @@ test("direct model scope selects a finite check without a manifest", async (t) =
   assert.equal(inventory.status,0,inventory.stdout+inventory.stderr);
   const [{key,selection}] = JSON.parse(inventory.stdout).obligations[0].checks;
   assert.equal(key,"safety");
-  assert.match(selection.reason,/No registered model-check plugin/);
+  assert.match(selection.reason,/No model checker supports/);
   assert.equal(JSON.parse(selection.scope).kind,"finite");
   assert.equal(JSON.parse(selection.scope).evaluationCarrier.declaration,"Fixture.Values");
   const check = verify();
