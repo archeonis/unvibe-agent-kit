@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { dirname, isAbsolute, relative, resolve, sep, posix, win32 } from "node:path";
-import { atStart, SpecificationError, SpecificationSyntaxError, type Import, type LoadedDocument, type Span, type Specification } from "../core/model.ts";
+import { atStart, SpecificationError, SpecificationSyntaxError, type Document, type Import, type LoadedDocument, type Span, type Specification } from "../core/model.ts";
 import { parseSpecification } from "./parse.ts";
 import { resolveDocuments } from "./resolve.ts";
+import { installedPackageImports, standardModules, type SourceRoot } from "./package-sources.ts";
+import { isPackageSourcePath, isWithinSourceRoot } from "./package-manifest.ts";
 
 const { normalize, dirname: posixDirname, join: posixJoin } = posix;
 
@@ -30,6 +33,8 @@ export type LoadOptions = Readonly<{
   onFile?: (path: string) => void | Promise<void>;
   /** Observe the canonical identity selected for each filesystem lookup. */
   onResolvedFile?: (requested: string, canonical: string) => void | Promise<void>;
+  /** Observe the canonical file backing a reached package or standard source identity. */
+  onExternalFile?: (id: string, absolute: string) => void | Promise<void>;
 }>;
 
 type LoadFailure = { error: unknown };
@@ -41,7 +46,7 @@ function preferSyntaxFailure(first: LoadFailure | undefined, error: unknown): Lo
 }
 
 /** Load canonical source and resolve its declarations and module contracts. */
-export async function loadSpecification({ projectRoot, specification, moduleSources, alternate, onFile, onResolvedFile }: LoadOptions): Promise<Specification> {
+export async function loadSpecification({ projectRoot, specification, moduleSources, alternate, onFile, onResolvedFile, onExternalFile }: LoadOptions): Promise<Specification> {
   const roots = typeof specification === "string" ? [specification] : specification;
   const entrySpan = atStart(roots[0] ?? ".");
   if (!roots.length) throw new SpecificationError("Expected at least one specification entry", entrySpan);
@@ -53,7 +58,7 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
   }
   function withinRoot(absolute: string, span: Span): string {
     const path = relative(root, absolute);
-    if (path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) {
+    if (!isWithinSourceRoot(root, absolute)) {
       throw new SpecificationError("Specification path escapes project root", span);
     }
     return path.split(sep).join("/");
@@ -76,24 +81,72 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
     file: (await canonical(resolve(root, alternate.file), entrySpan)).absolute,
   };
 
-  async function requestedSource(requested: string, span: Span): Promise<SourceInput> {
-    const requestedPath = withinRoot(requested, span);
-    await onFile?.(requestedPath);
-    const { absolute, path } = await canonical(requested, span);
-    if (path !== requestedPath) await onFile?.(path);
-    await onResolvedFile?.(requestedPath,path);
-    return { id: path, async text() {
+  const project: SourceRoot = { absolute: root, prefix: "", kind: "project" };
+  const standard: SourceRoot = {
+    absolute: await realpath(fileURLToPath(new URL("../../stdlib/", import.meta.url))),
+    prefix: ".unvibe-stdlib/", kind: "stdlib",
+  };
+  const packageImports = await installedPackageImports(project);
+  const locations = new Map<string, { root: SourceRoot; absolute: string }>();
+  async function requestedSource(owner: SourceRoot, requested: string, span: Span): Promise<SourceInput> {
+    let path: string, absolute: string;
+    if (owner.kind === "project") {
+      const requestedPath = withinRoot(requested, span);
+      await onFile?.(requestedPath);
+      ({ absolute, path } = await canonical(requested, span));
+      if (path.startsWith(".unvibe-stdlib/") || path.startsWith(".unvibe-packages/")) {
+        throw new SpecificationError("Reserved source namespace", span);
+      }
+      if (path !== requestedPath) await onFile?.(path);
+      await onResolvedFile?.(requestedPath, path);
+    } else {
+      const requestedPath = relative(owner.absolute, requested).split(sep).join("/");
+      if (!requestedPath.endsWith(".uv") || !isWithinSourceRoot(owner.absolute, requested)) {
+        throw new SpecificationError("Specification path escapes its package or is not a .uv file", span);
+      }
+      await onFile?.(owner.prefix + requestedPath);
+      try { absolute = await realpath(requested); }
+      catch (error) { throw new SpecificationError(`Cannot locate specification ${JSON.stringify(owner.prefix + requestedPath)}`, span, { cause: error }); }
+      if (!isWithinSourceRoot(owner.absolute, absolute)) throw new SpecificationError("Specification path escapes its package", span);
+      const canonicalPath = relative(owner.absolute, absolute).split(sep).join("/");
+      if (owner.kind === "package" && !isPackageSourcePath(canonicalPath)) {
+        throw new SpecificationError("Package specifications must be under spec/", span);
+      }
+      path = owner.prefix + canonicalPath;
+      if (path !== owner.prefix + requestedPath) await onFile?.(path);
+      await onExternalFile?.(path, absolute);
+    }
+    locations.set(path, { root: owner, absolute });
+    return { id: path, singleModule: owner.kind === "package", async text() {
       try { return await readFile(replacement?.replaces === path ? replacement.file : absolute, "utf8"); }
       catch (error) { throw new SpecificationError(`Cannot read specification ${JSON.stringify(path)}`, span, { cause: error }); }
     } };
   }
-  const graph = await loadGraph(roots, (entry) => requestedSource(resolve(root, entry), atStart(entry)), async (id, imported) => {
-    const mapped = "module" in imported;
-    const path = mapped ? moduleSources?.get(imported.module) : imported.path;
-    if (path === undefined) throw new SpecificationError(`Unknown wildcard import module ${JSON.stringify(mapped && imported.module)}; add an explicit module-source mapping`, imported.span);
-    requireRelativeImport(path, imported.span);
-    return requestedSource(resolve(mapped ? root : dirname(resolve(root, id)), path), imported.span);
-  }, !!onFile);
+  async function standardSource(module: string, span: Span) {
+    const file = standardModules.get(module);
+    if (file) return requestedSource(standard, resolve(standard.absolute, file), span);
+  }
+  const graph = await loadGraph(roots, (entry) => requestedSource(project, resolve(root, entry), atStart(entry)), async (id, imported) => {
+    const { root: owner, absolute } = locations.get(id)!;
+    if ("path" in imported) {
+      requireRelativeImport(imported.path, imported.span);
+      return requestedSource(owner, resolve(dirname(absolute), imported.path), imported.span);
+    }
+    const mapped = owner.kind === "project" ? moduleSources?.get(imported.module) : undefined;
+    if (mapped !== undefined) {
+      requireRelativeImport(mapped, imported.span);
+      return requestedSource(project, resolve(root, mapped), imported.span);
+    }
+    const candidates = await packageImports(owner, imported.module, imported.span);
+    if (standardModules.has(imported.module)) candidates.push({ root: standard, path: standardModules.get(imported.module)! });
+    if (candidates.length > 1) {
+      const names = candidates.map(({ root }) => root.name ?? (root.kind === "stdlib" ? "standard library" : "project"));
+      throw new SpecificationError(`Ambiguous module ${imported.module}: ${names.join(", ")}`, imported.span);
+    }
+    if (!candidates.length) throw new SpecificationError(`Unknown wildcard import module ${JSON.stringify(imported.module)}; add an explicit module-source mapping`, imported.span);
+    const [target] = candidates;
+    return requestedSource(target.root, resolve(target.root.absolute, target.path), imported.span);
+  }, !!onFile, standardSource);
   if (replacement && !graph.files.some(({ path }) => path === replacement.replaces)) {
     throw new SpecificationError("Alternate must replace a file in the specification graph", entrySpan);
   }
@@ -107,7 +160,7 @@ export type SourceResolver = Readonly<{
 }>;
 export class SourceUnavailableError extends SpecificationError {}
 
-type SourceInput = SourceSnapshot | { id: string; text: () => Promise<string> };
+type SourceInput = SourceSnapshot | { id: string; singleModule?: boolean; text: () => Promise<string> };
 function requireRelativeImport(path: string, span: Span): void {
   if (!path || isAbsolute(path) || win32.isAbsolute(path) || /^[a-z][a-z\d+.-]*:/i.test(path)) throw new SpecificationError("Import must be a relative file path", span);
 }
@@ -143,10 +196,11 @@ export async function loadSpecificationFromSources(roots: readonly SourceSnapsho
 }
 
 async function loadGraph<T extends string | SourceSnapshot>(roots: readonly T[], rootSource: (root: T) => Promise<SourceInput>,
-  importSource: (id: string, imported: Import) => Promise<SourceInput>, tracing = false): Promise<Specification> {
+  importSource: (id: string, imported: Import) => Promise<SourceInput>, tracing = false,
+  implicitSource?: (module: string, span: Span) => Promise<SourceInput | undefined>): Promise<Specification> {
   const start = (root: T | undefined) => atStart(typeof root === "string" ? root : root?.id ?? ".");
   if (!roots.length) throw new SpecificationError("Expected at least one specification entry", start(undefined));
-  const files = new Map<string, LoadedDocument>();
+  const files = new Map<string, LoadedDocument & { imports: LoadedDocument["imports"][number][] }>();
   const rejected = new Map<string, unknown>();
   async function visit(source: SourceInput, span: Span): Promise<string> {
     const path = source.id;
@@ -166,6 +220,9 @@ async function loadGraph<T extends string | SourceSnapshot>(roots: readonly T[],
       }
       if (existing) return path;
       const document = parseSpecification(text, path);
+      if ("singleModule" in source && source.singleModule && document.ast.modules.length !== 1) {
+        throw new SpecificationError("A package source must declare exactly one module", atStart(path));
+      }
       const imports: LoadedDocument["imports"][number][] = [];
       files.set(path, { ...document, imports, sourceDigest, sourceText: text });
       let failure: LoadFailure | undefined;
@@ -198,5 +255,40 @@ async function loadGraph<T extends string | SourceSnapshot>(roots: readonly T[],
     }
   }
   if (failure) throw failure.error;
+  if (implicitSource) {
+    for (const document of files.values()) {
+      for (const { module, span } of requiredModules(document)) {
+        if (!standardModules.has(module) || hasModuleInClosure(document.path, module, files)) continue;
+        const source = await implicitSource(module, span);
+        if (!source) continue;
+        const file = await visit(source, span);
+        if (!files.get(file)!.ast.modules.some(({ name }) => name.name === module)) {
+          throw new SpecificationError(`Standard source does not declare module ${module}`, span);
+        }
+        document.imports.push({ module, span, file });
+      }
+    }
+  }
   return resolveDocuments([...entries], [...files.values()]);
+}
+
+function* requiredModules(document: Document) {
+  for (const module of document.ast.modules) for (const clause of module.clauses) {
+    if (clause.kind !== "requires") continue;
+    for (const selector of clause.selectors) yield { module: selector.module.name, span: selector.span };
+  }
+}
+
+function hasModuleInClosure(id: string, name: string, files: ReadonlyMap<string, LoadedDocument>): boolean {
+  const pending = [id];
+  const visited = new Set<string>();
+  while (pending.length) {
+    const path = pending.pop()!;
+    if (visited.has(path)) continue;
+    visited.add(path);
+    const file = files.get(path)!;
+    if (file.ast.modules.some((module) => module.name.name === name)) return true;
+    for (const imported of file.imports) pending.push(imported.file);
+  }
+  return false;
 }

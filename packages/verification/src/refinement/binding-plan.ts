@@ -131,7 +131,7 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
     return {requested:relative(projectRoot,resolve(projectRoot,path)).split(sep).join("/"),file};
   }));
   if (new Set(files.map(({file})=>file)).size !== files.length) throw new TypeError("Duplicate binding module");
-  const models = new Map<string,{model:ResolvedModel;lookups:readonly (readonly [string,string])[]}>();
+  const models = new Map<string,{model:ResolvedModel;externalSources:Readonly<Record<string,string>>;lookups:readonly (readonly [string,string])[]}>();
   const obligations: PlannedObligation[] = [];
   for (const {file,requested} of files.sort((a,b)=>a.file < b.file ? -1 : a.file > b.file ? 1 : 0)) {
     const absolute = resolve(projectRoot,file), base = dirname(absolute);
@@ -161,15 +161,16 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
       let linked = models.get(entry);
       if (!linked) {
         const lookups = new Map<string,string>();
-        const result = await loadModel({projectRoot,specification:entry,onResolvedFile(requested,canonical) {
+        const externalSources: Record<string, string> = Object.create(null);
+        const result = await loadModel({projectRoot,specification:entry,onExternalFile(id,absolute) { externalSources[id] = absolute; },onResolvedFile(requested,canonical) {
           if (lookups.has(requested) && lookups.get(requested) !== canonical) throw new Error(`Specification lookup changed: ${requested}`);
           lookups.set(requested,canonical);
         }});
         if (result.status !== "loaded") throw new TypeError(`Invalid specification ${entry}: ${result.diagnostics.map(({reason})=>reason).join("; ")}`);
-        linked = {model:result.model,lookups:Object.freeze([...lookups].sort(([a],[b])=>a < b ? -1 : a > b ? 1 : 0).map((lookup)=>Object.freeze(lookup)))};
+        linked = {model:result.model,externalSources:Object.freeze(externalSources),lookups:Object.freeze([...lookups].sort(([a],[b])=>a < b ? -1 : a > b ? 1 : 0).map((lookup)=>Object.freeze(lookup)))};
         models.set(entry,linked);
       }
-      const {model,lookups} = linked;
+      const {model,externalSources,lookups} = linked;
       const selection = selectDeclaration(model.specification,claim.name);
       const idParts = [file,key,selection.target.id];
       const subject = binding.kind === "implementation" ? await resolveSubject(projectRoot,base,binding.subject) : undefined;
@@ -190,7 +191,7 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
         return Object.freeze({id:JSON.stringify([...idParts,name]),key:name,required:requiredKeys.has(name),requireBasis:basis[name] as EvidenceBasis | undefined,verifier});
       });
       obligations.push(Object.freeze({id:JSON.stringify(idParts),file,bindingDigest:digest,bindingInputs,bindingLookups,key,kind:binding.kind,
-        claim:Object.freeze({model,entry:selection.entry,declarationId:selection.target.id,lookups:Object.freeze([Object.freeze([path,entry] as const),...lookups])}),subject,verifiers:Object.freeze(verifiers)}));
+        claim:Object.freeze({model,externalSources,entry:selection.entry,declarationId:selection.target.id,lookups:Object.freeze([Object.freeze([path,entry] as const),...lookups])}),subject,verifiers:Object.freeze(verifiers)}));
     }
   }
   if (options.bindingFiles === undefined) {

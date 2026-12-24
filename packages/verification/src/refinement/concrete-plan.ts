@@ -27,7 +27,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
     if (!parseSpecification(source,entry).ast.modules.some(({refinements})=>refinements?.length)) continue;
     const context = await loadConcreteModel(root,entry);
     const {model,localSources,externalSources} = context;
-    for (const file of model.specification.files) for (const module of file.ast.modules) for (const refinement of module.refinements ?? []) {
+    for (const file of model.specification.files.filter(({ path }) => !externalSources[path])) for (const module of file.ast.modules) for (const refinement of module.refinements ?? []) {
       const key = `${module.name.name}.${refinement.name.name}`;
       const identity = JSON.stringify([file.path,key,refinement.id]);
       if (seen.has(identity)) continue;
