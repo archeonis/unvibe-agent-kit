@@ -106,9 +106,9 @@ test("T03-F04/F09: copies stay inside the project and inside the byte limit", as
 
 test("T03-F05: the time limit covers the whole session and descendants do not outlive it", async (t) => {
   const p = await project(t, probe);
-  const slow = await p.run("Probe.Word", verify(base({ timeoutMs: 1000, steps: [{ args: ["sleep", "600"] }, { args: ["sleep", "600"] }] })));
+  const slow = await p.run("Probe.Word", verify(base({ timeoutMs: 3000, steps: [{ args: ["sleep", "1600"] }, { args: ["sleep", "1600"] }] })));
   assert.equal(slow.verdict, "execution-fault");
-  const fast = await p.run("Probe.Word", verify(base({ timeoutMs: 1000, steps: [{ args: ["sleep", "100"] }, { args: ["print", "a"] }], result: { stdout: 1 } })));
+  const fast = await p.run("Probe.Word", verify(base({ timeoutMs: 3000, steps: [{ args: ["sleep", "100"] }, { args: ["print", "a"] }], result: { stdout: 1 } })));
   assert.equal(fast.verdict, "passed");
   const late = join(p.root, "late.txt");
   const grand = await p.run("Probe.Word", verify(base({ steps: [{ args: ["grandchild", late] }], result: { stdout: 0 } })));

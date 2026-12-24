@@ -95,7 +95,7 @@ export const make=()=> (value:bigint)=>value;
   await put("src/ledger.ts",working);
   await put("src/domain/value.ts","export const amount=1n;");
   await installTypeScriptPlugin(root);
-  await put("package.json",JSON.stringify({unvibe:{plugins:["@archeonis/unvibe-plugin-typescript"]}}));
+  await put("package.json",JSON.stringify({type:"module",unvibe:{plugins:["@archeonis/unvibe-plugin-typescript"]}}));
   await put("spec/static.uv", `import Ast.* import Dependency.*
 module StaticChecks requires Ast.* Dependency.* end requires
   type Layer: point Dependency.Scope = record fromPattern:"src/ledger.ts",targetPattern:"src/http/**" end record end type
