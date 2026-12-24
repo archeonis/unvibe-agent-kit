@@ -95,6 +95,9 @@ export async function runModelCheck(
     }
     bounded.add(binding);
   }
+  if (selected.kind === "constructive" && (request.scope.kind !== "finite" || bounded.size)) {
+    return invalid("Constructivity requires a finite scope without per-binding bounds");
+  }
   const required: string[] = [];
   if (selected.kind !== "behavior") required.push(selected.declaration);
   else {
@@ -125,7 +128,7 @@ export async function runModelCheck(
     }
     if (selected.kind === "truth" || selected.kind === "inhabitation") selected.arguments?.forEach(decode);
     if (request.witness !== undefined) decode(request.witness);
-    if (selected.kind === "constructive") {
+    if (selected.kind === "constructive" && selected.cases) {
       if (!selected.cases.provenance.trim()) return invalid("An argument carrier requires provenance");
       selected.cases.values.forEach(decode);
     }
@@ -344,6 +347,49 @@ export async function runModelCheck(
     return false;
   }
 
+  function verifyConstruction(assignment: Assignment) {
+    if (selected.kind !== "constructive") return undefined;
+    if (request.scope.kind !== "finite" || bounded.size) throw new InvalidEvidence("A construction assignment requires a finite scope");
+    const declaration = declarations.find(({id})=>id === selected.declaration)!;
+    const formed = form(selected.declaration);
+    if (formed.kind !== "formed") throw new ModelUnavailable(formed.reason);
+    if (formed.annotationKind !== "point") throw new InvalidEvidence("An assignment requires a point contract");
+    const names = declaration.parameters.map(({name})=>name.name);
+    const keys = declaration.parameters.map(({name},index)=>{
+      if (selected.cases) return String(index);
+      const {file,start} = name.span;
+      return bindings.find(binding=>binding.span.file === file && binding.span.start.offset === start.offset && binding.name === name.name)?.id;
+    });
+    const args = keys.map(key=>{
+      if (key === undefined || !Object.hasOwn(assignment.values,key)) throw new InvalidEvidence("The construction omits an argument");
+      return decode(assignment.values[key]);
+    });
+    if (Object.keys(assignment.values).some(key=>key !== "outcome" && !keys.includes(key))) {
+      throw new InvalidEvidence("Unexpected variables in the construction assignment");
+    }
+    const admitted = formed.admits(args);
+    if (admitted.kind !== "admission") throw new ModelUnavailable(admitted.reason);
+    if (!admitted.admitted) throw new InvalidEvidence("The construction arguments are inadmissible");
+    if (selected.cases) {
+      const expected = encodePoint(recordPoint(Object.fromEntries(names.map((name,index)=>[name,args[index]]))));
+      if (!selected.cases.values.includes(expected)) throw new InvalidEvidence("The construction does not use a selected argument tuple");
+    } else if (scope) {
+      const values = new Set(scope.carrier.items.map(pointKey));
+      if (args.some(value=>!values.has(pointKey(value)))) throw new InvalidEvidence("The construction arguments are outside the selected carrier");
+    }
+    const outcome = formed.verifyAnnotation(args);
+    const supplied = assignment.values.outcome;
+    if (outcome.kind === "undefined" || outcome.kind === "evaluation-error" || outcome.kind === "contract" && outcome.observation === undefined) {
+      if (supplied !== undefined) throw new InvalidEvidence("The undefined construction cannot have a supplied result");
+      return "undefined-result";
+    }
+    if (outcome.kind !== "contract") throw new ModelUnavailable(outcome.reason);
+    if (outcome.satisfied || outcome.observation === undefined || supplied !== undefined && supplied !== encodePoint(outcome.observation)) {
+      throw new InvalidEvidence("The assignment does not show a construction failure");
+    }
+    return "inadmissible-result";
+  }
+
   const symbolic = selected.kind === "behavior" && selected.system.kind === "symbolic" ? selected : undefined;
   if (symbolic && symbolic.system.kind === "symbolic") {
     const {system,property} = symbolic;
@@ -423,6 +469,8 @@ export async function runModelCheck(
   if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
   try {
     if (assignmentReplay) {
+      const diagnostic = verifyConstruction(assignmentReplay);
+      if (diagnostic) return report({status:"refuted",diagnostic,counterexample:assignmentReplay},undefined,assignmentReplay);
       const inhabitation = verifyAssignment(assignmentReplay);
       if (inhabitation === undefined) return invalid("This claim does not support a saved variable assignment");
       return report(inhabitation ? {status:"verified",witness:assignmentReplay}
@@ -479,8 +527,18 @@ export async function runModelCheck(
         result.status === "refuted" && (proof?.kind !== "absence" || request.scope.kind !== "finite"))) {
       return invalid("Inhabitation requires a checked member or a finite absence result");
     }
+    if (selected.kind === "constructive" && result.status === "refuted" && proof?.kind !== "assignment" && proof?.kind !== "absence") {
+      return invalid("A construction failure requires an assignment or a finite absence result");
+    }
     let assignment: Assignment | undefined;
     if (proof?.kind === "assignment") {
+      const diagnostic = verifyConstruction(proof);
+      if (diagnostic) {
+        if (result.status !== "refuted" || result.diagnostic && result.diagnostic !== diagnostic) {
+          return invalid("The construction assignment contradicts the reported verdict");
+        }
+        return report({...result,diagnostic},undefined,proof);
+      }
       const inhabitation = verifyAssignment(proof);
       if (inhabitation !== undefined) {
         if (inhabitation !== (result.status === "verified")) return invalid("The assignment contradicts the reported verdict");

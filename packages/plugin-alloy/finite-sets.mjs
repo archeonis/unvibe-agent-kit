@@ -13,7 +13,7 @@ const list = (items) => ({kind:"list",items});
 
 export function translateFiniteSets({model,scope,claim},host) {
   if (scope.kind !== "finite" || scope.bounds?.length || claim.arguments?.length ||
-      !["truth","inhabitation"].includes(claim.kind)) {
+      !["truth","inhabitation","constructive"].includes(claim.kind)) {
     throw new FiniteExpressionUnsupported("The finite collection fragment requires a closed finite claim");
   }
   const declarations = new Map(model.declarations.map(node => [node.id,node]));
@@ -57,6 +57,13 @@ export function translateFiniteSets({model,scope,claim},host) {
   const unit = '["unvibe-point-v1",["unit"]]';
   const unsupported = (message) => { throw new FiniteExpressionUnsupported(message); };
 
+  function recordFailure(condition) {
+    const failure = and(context,condition);
+    if (failure === FALSE) return;
+    if (computingDomain) return unsupported("A finite domain depends on a potentially undefined or inadmissible expression");
+    invalid.push(failure);
+  }
+
   function unwrap(node) {
     while (node.kind === "group") node = node.expression;
     return node;
@@ -76,13 +83,7 @@ export function translateFiniteSets({model,scope,claim},host) {
         if (!id) return unsupported("Expected a linked parameter binding");
         const value = actuals[index];
         const accepted = includes(parameter.domain,value,locals);
-        if (accepted !== TRUE) {
-          const failure = and(context,not(accepted));
-          if (failure !== FALSE && computingDomain) {
-            return unsupported("A finite domain depends on a call whose arguments may be inadmissible");
-          }
-          if (failure !== FALSE) invalid.push(failure);
-        }
+        recordFailure(not(accepted));
         locals.set(id,value);
       }
       return read(declaration.body,locals);
@@ -204,9 +205,13 @@ export function translateFiniteSets({model,scope,claim},host) {
   }
 
   function domain(expression,env) {
+    return inDomain(()=>readDomain(expression,env));
+  }
+
+  function inDomain(read) {
     const previous = computingDomain;
     computingDomain = true;
-    try { return readDomain(expression,env); }
+    try { return read(); }
     finally { computingDomain = previous; }
   }
 
@@ -225,6 +230,10 @@ export function translateFiniteSets({model,scope,claim},host) {
         return {values:[...new Set(node.arguments.flatMap(argument=>domainValues(domain(argument,env))))]};
       }
       if (node.callee.name === "Set" && node.arguments.length === 1) return {elements:domainValues(domain(node.arguments[0],env))};
+      if (node.callee.name === "Restricted" && node.arguments[1]?.kind === "binder") {
+        const base = domain(node.arguments[0],env);
+        return {...base,admit:value=>inDomain(()=>includes(node,value,env))};
+      }
       if (node.callee.name === "El" && node.arguments.length === 1) {
         const quoted = expressionValue(node.arguments[0],env);
         if (quoted.kind !== "quote") return unsupported("Expected a linked quotation");
@@ -361,9 +370,17 @@ export function translateFiniteSets({model,scope,claim},host) {
   }
 
   function domainValues(domain) {
-    if (domain.values) return domain.values;
+    const candidates = domain.values ?? powerSet(domain.elements);
+    return domain.admit ? candidates.filter(wire=>{
+      const admitted = domain.admit(ground(wire));
+      if (admitted !== TRUE && admitted !== FALSE) return unsupported("A nested finite domain must be closed");
+      return admitted === TRUE;
+    }) : candidates;
+  }
+
+  function powerSet(elements) {
     let members = [[]];
-    for (const wire of domain.elements) {
+    for (const wire of elements) {
       charge(members.length);
       members = [...members,...members.map(set=>[...set,wire])];
     }
@@ -436,6 +453,32 @@ export function translateFiniteSets({model,scope,claim},host) {
         return set(rows);
       }
       case "list": return list(node.items.flatMap(item=>[...alternatives(expressionValue(item,env))]));
+      case "map": {
+        const rows = new Map();
+        for (const {key,value} of node.entries) {
+          const keys = alternatives(expressionValue(key,env));
+          const values = alternatives(expressionValue(value,env));
+          for (const [wire,guard] of keys) {
+            const previous = rows.get(wire);
+            if (previous) recordFailure(and(guard,previous.present));
+            const possible = previous?.values ?? new Map();
+            for (const [entry,condition] of values) add(possible,entry,and(guard,condition));
+            rows.set(wire,{present:or(guard,previous?.present ?? FALSE),values:possible});
+          }
+        }
+        return {kind:"map",rows};
+      }
+      case "index": {
+        const map = expressionValue(node.base,env);
+        if (map.kind !== "map") return unsupported("Only finite map lookup is supported in this fragment");
+        const rows = new Map();
+        for (const [wire,guard] of alternatives(expressionValue(node.index,env))) {
+          const item = map.rows.get(wire);
+          recordFailure(and(guard,not(item?.present ?? FALSE)));
+          if (item) for (const [wire,condition] of item.values) add(rows,wire,and(guard,condition));
+        }
+        return choice(rows);
+      }
       case "collect": {
         if (node.yield.kind === "map") break;
         const rows = new Map(), ordered = [];
@@ -526,7 +569,12 @@ export function translateFiniteSets({model,scope,claim},host) {
       return truth(operator === "and" ? and(a,b) : operator === "or" ? or(a,b)
         : operator === "implies" ? or(not(a),b) : or(and(a,b),and(not(a),not(b))));
     }
-    const a = expressionValue(left,env), b = expressionValue(right,env);
+    const a = expressionValue(left,env);
+    if (operator === "belongs to" || operator === "not belongs to") {
+      const member = includes(right,a,env);
+      return truth(operator === "belongs to" ? member : not(member));
+    }
+    const b = expressionValue(right,env);
     if (operator === "=" || operator === "!=") {
       const condition = equal(a,b);
       return truth(operator === "=" ? condition : not(condition));
@@ -592,14 +640,31 @@ export function translateFiniteSets({model,scope,claim},host) {
         return and(...[...rows].map(([wire,guard])=>wanted.has(wire) ? guard : not(guard)));
       })));
     }
-    return {value:finite.elements ? set(rows) : choice(rows),condition};
+    const value = finite.elements ? set(rows) : choice(rows);
+    return {value,condition:finite.admit ? and(condition,finite.admit(value)) : condition};
   }
 
   const target = declarations.get(claim.declaration);
-  if (!target || target.parameters.length || target.result) return unsupported("Expected an unannotated finite declaration");
+  const constructing = claim.kind === "constructive";
+  if (!target || (constructing ? target.result?.kind !== "point" : target.parameters.length || target.result)) {
+    return unsupported("Expected a finite declaration of the selected claim kind");
+  }
   const root = unwrap(target.body);
   let search;
-  if (claim.kind === "inhabitation") search = variable(target.id,domain(root,new Map())).condition;
+  let coverage;
+  if (constructing) {
+    const env = new Map(), guards = [];
+    for (const parameter of target.parameters) {
+      const id = bindingId(parameter.name);
+      if (!id) return unsupported("A symbolic construction requires a linked parameter binding");
+      const {value,condition} = variable(id,domain(parameter.domain,env));
+      env.set(id,value);
+      guards.push(condition);
+    }
+    coverage = and(...guards);
+    const accepted = includes(target.result.domain,expressionValue(root,env),env);
+    search = and(coverage,or(not(accepted),...invalid));
+  } else if (claim.kind === "inhabitation") search = variable(target.id,domain(root,new Map())).condition;
   else if (root.kind === "forall" && root.bindings.every(({kind})=>kind === "domain-binding")) {
     const env = new Map(), guards = [];
     for (const binder of root.bindings) {
@@ -616,13 +681,15 @@ export function translateFiniteSets({model,scope,claim},host) {
     search = or(not(conclusion),...invalid);
   }
   const reverse = new Map([...atoms].map(([wire,label])=>[label,wire]));
+  const alloyScope = `for ${Math.max(1,atoms.size)} but 1 Int`;
   const source = ["abstract sig Atom {}",
     ...(atoms.size ? [`one sig ${[...atoms.values()].join(", ")} extends Atom {}`] : []),
     ...(aliases.length ? [`one sig Witness { ${aliases.map(({alias,set})=>`${alias}: ${set ? "set" : "one"} Atom`).join(", ")} }`] : []),
     ...[...definitions].map(([body,name])=>`pred ${name} { ${body} }`),
-    `pred Search { ${search} }`, `run Search for ${Math.max(1,atoms.size)} but 1 Int`, "",
+    `pred Search { ${search} }`, `run Search ${alloyScope}`,
+    ...(coverage === undefined ? [] : [`pred Coverage { ${coverage} }`, `run Coverage ${alloyScope}`]), "",
   ].join("\n");
-  return {source,decodeAssignment(fields) {
+  return {source,construction:constructing,decodeAssignment(fields) {
     return Object.fromEntries(aliases.map(({id,alias,set})=>{
       const words = (fields?.[alias] ?? []).map(([label])=>reverse.get(String(label).replace(/\$0$/u,"")));
       if (words.some(wire=>wire === undefined) || !set && words.length !== 1) throw new TypeError("Invalid finite collection witness");

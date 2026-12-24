@@ -153,6 +153,15 @@ test("installed plugin manifests dispatch finite truth and scoped safety to real
     assert.equal(checks[key].result.detail.result.diagnostic,diagnostic);
   }
   assert.match(checks.OutsideConstruction.result.detail.result.counterexample.values.outcome,/"0"/u);
+  const explicitConstruction = checks.OutsideConstruction.result.detail.evidence;
+  await writeFile(join(root,"spec/explicit-construction.json"),JSON.stringify(explicitConstruction));
+  const explicitReplay = verify("--obligation","Fixture.OutsideConstruction","--model-replay","spec/explicit-construction.json").OutsideConstruction.result;
+  assert.equal(explicitReplay.verdict,"refuted");
+  assert.deepEqual(explicitReplay.detail.evidence,explicitConstruction);
+  const outsideCases = structuredClone(explicitConstruction);
+  outsideCases.proof.values["0"] = encodePoint(3n);
+  await writeFile(join(root,"spec/explicit-construction.json"),JSON.stringify(outsideCases));
+  assert.equal(verify("--obligation","Fixture.OutsideConstruction","--model-replay","spec/explicit-construction.json").OutsideConstruction.result.verdict,"invalid");
   await writeFile(join(root,"spec/saved.json"),JSON.stringify(checks.CheckLiveness.result.detail.evidence));
   const replay = verify("--obligation","Fixture.CheckLiveness","--model-replay","spec/saved.json").CheckLiveness.result;
   assert.equal(replay.verdict,"refuted",JSON.stringify(replay));
@@ -345,6 +354,63 @@ test("the finite relational fragment follows stdlib bodies and detects a mutated
   const {CheckGraph:failure} = run("CheckGraph");
   assert.equal(failure.verdict,"refuted",JSON.stringify(failure));
   assert.equal(failure.detail.evidence.version,3);
+});
+
+test("constructivity can check a declared finite signature without an authored tuple table", async (t) => {
+  const {root} = await inputs(t);
+  await writeFile(join(root,"spec/fixture.uv"),`import Refinement.*
+  module Fixture requires Refinement.* end requires
+    type Bits = Union(0,1) end type
+    type Wider = Union(0,1,2) end type
+    type Points:point Set(Int) = set[0,1,2] end type
+    type Includes = Refinement.Included(Quote(Wider),Quote(Bits)) end type
+    type FailsInclusion = Refinement.Included(Quote(Bits),Quote(Wider)) end type
+    type InitiallyReady = Restricted(Set(Bits),xs=>cardinality(xs)=1 and 1 in xs) end type
+    type Scope:point product kind:String end product = record kind:"finite" end record end type
+    type Good(n:Bits):point Bits = 1-n end type
+    type Outside(n:Bits):point Bits = n+1 end type
+    type Partial(n:Bits):point Bits = (map 0->0 end map)[n] end type
+    type Empty(n:Never):point Int = n end type
+    type MalformedDomain(n:(map 0->0,0->0 end map)[0],absent:Never):point Int = 0 end type
+    type Infinite(n:Int):point Int = n end type
+    refinement CheckGood abstract constructive Fixture.Good end abstract scope Fixture.Scope end refinement
+    refinement CheckOutside abstract constructive Fixture.Outside end abstract scope Fixture.Scope end refinement
+    refinement CheckPartial abstract constructive Fixture.Partial end abstract scope Fixture.Scope end refinement
+    refinement CheckEmpty abstract constructive Fixture.Empty end abstract scope Fixture.Scope end refinement
+    refinement CheckMalformed abstract constructive Fixture.MalformedDomain end abstract scope Fixture.Scope end refinement
+    refinement CheckInfinite abstract constructive Fixture.Infinite end abstract scope Fixture.Scope end refinement
+    refinement CheckInclusion abstract truth Fixture.Includes end abstract scope Fixture.Scope carrier Fixture.Points end refinement
+    refinement CheckFailsInclusion abstract truth Fixture.FailsInclusion end abstract scope Fixture.Scope carrier Fixture.Points end refinement
+    refinement FindWitness abstract inhabitation Fixture.InitiallyReady end abstract scope Fixture.Scope end refinement
+  end module`);
+  function run(...args) {
+    const child = spawnSync(process.execPath,[cli,"verify","--json",...args],{cwd:root,encoding:"utf8",timeout:180_000});
+    assert.ifError(child.error);
+    const report = JSON.parse(child.stdout);
+    assert.ok(report.obligations,child.stdout+child.stderr);
+    return Object.fromEntries(report.obligations.map(({key,checks})=>[key.split(".")[1],checks[0].result]));
+  }
+  const results = run();
+  assert.equal(results.CheckGood.verdict,"passed",JSON.stringify(results.CheckGood));
+  assert.equal(results.CheckInfinite.verdict,"inconclusive",JSON.stringify(results.CheckInfinite));
+  assert.equal(results.CheckMalformed.verdict,"inconclusive",JSON.stringify(results.CheckMalformed));
+  assert.equal(results.CheckInclusion.verdict,"passed",JSON.stringify(results.CheckInclusion));
+  assert.equal(results.CheckFailsInclusion.verdict,"refuted",JSON.stringify(results.CheckFailsInclusion));
+  assert.equal(results.FindWitness.verdict,"passed",JSON.stringify(results.FindWitness));
+  assert.deepEqual(JSON.parse(Object.values(results.FindWitness.detail.evidence.proof.values)[0])[1],["set",[["int","1"]]]);
+  assert.equal(results.CheckEmpty.verdict,"refuted",JSON.stringify(results.CheckEmpty));
+  assert.equal(results.CheckEmpty.detail.result.diagnostic,"empty-input-domain");
+  for (const [key,diagnostic] of [["CheckOutside","inadmissible-result"],["CheckPartial","undefined-result"]]) {
+    const failure = results[key];
+    assert.equal(failure.verdict,"refuted",JSON.stringify(failure));
+    assert.equal(failure.detail.result.diagnostic,diagnostic);
+    assert.equal(failure.detail.evidence.version,3);
+    await writeFile(join(root,"construction.json"),JSON.stringify(failure.detail.evidence));
+    const replay = run("--obligation",`Fixture.${key}`,"--model-replay","construction.json")[key];
+    assert.equal(replay.verdict,"refuted");
+    assert.equal(replay.detail.result.diagnostic,diagnostic);
+    assert.deepEqual(replay.detail.evidence,failure.detail.evidence);
+  }
 });
 
 test("the symbolic state relation drives TLC without projecting a transition graph", async (t) => {

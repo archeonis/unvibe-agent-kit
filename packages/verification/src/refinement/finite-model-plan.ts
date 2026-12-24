@@ -76,8 +76,8 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
       !isSimulation && data.requireProgress !== undefined || isSimulation && data.scope.kind !== "finite" ||
       !isLiveness && (data.fairness !== undefined || data.stuttering !== undefined) ||
       (!isSafety && !isSimulation || refinement.scope.symbolic) && data.witness !== undefined ||
-      (isTruth || isInhabitation || isConstructive) && data.scope.kind !== "finite" || isConstructive && replay !== undefined ||
-      isConstructive !== (data.argumentCases !== undefined)) {
+      (isTruth || isInhabitation || isConstructive) && data.scope.kind !== "finite" ||
+      !isConstructive && data.argumentCases !== undefined) {
     throw new TypeError(`${source}: model settings do not match the refinement mode`);
   }
 
@@ -148,8 +148,9 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     };
     let claim: ModelCheckQuery["claim"];
     if (isConstructive) {
-      const cases = modelScope(contracted(form(caseDeclaration!,evaluation)),data.argumentCases!.provenance);
-      claim = {kind:"constructive",declaration:target,cases:{values:cases.carrier.items.map(encodePoint),provenance:cases.provenance}};
+      const cases = caseDeclaration === undefined ? undefined
+        : modelScope(contracted(form(caseDeclaration,evaluation)),data.argumentCases!.provenance);
+      claim = {kind:"constructive",declaration:target,...(cases ? {cases:{values:cases.carrier.items.map(encodePoint),provenance:cases.provenance}} : {})};
     } else claim = isTruth ? {kind:"truth",declaration:target} : isInhabitation ? {kind:"inhabitation",declaration:target} : isSimulation
       ? { kind: "simulation", declaration: target }
       : { kind: "behavior", system: symbolic ? {kind:"symbolic",state:target,initial:lookup(symbolic.initial.segments),

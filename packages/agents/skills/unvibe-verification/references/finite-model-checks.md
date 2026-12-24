@@ -94,9 +94,15 @@ For `Relation.Value` and `Graph` laws, parameterize the stdlib with `Quote` of
 a finite domain. The checker follows the linked definitions, including set
 comprehensions and bounded `repeat`. A product with unrestricted extra fields
 does not supply a finite inferred domain. Use `Collection.FieldSet` to close it.
-For a point
-contract, use `abstract constructive Module.Result end abstract` in a finite
-scope. Use the `cases` clause to link a set of argument records.
+For a point contract, use `abstract constructive Module.Result end abstract`
+in a finite scope. Omit `cases` to search directly over a supported finite
+signature. For explicit tuples, link a set of argument records with `cases`.
 Each record names the contract parameters. The verifier checks for admitted
 inputs, a defined result for each one and admission under the declared result
-type. Keep the scope explicit when reporting the verdict.
+type. Replay a reported failure to check its assignment against the original
+point contract. Keep the scope explicit when reporting the verdict.
+
+For inclusion between two finite contract domains, declare a truth claim over
+`Refinement.Included(Quote(Allowed),Quote(Provided))`. Link the finite carrier
+whose points the two domains can observe. Include a separate inhabitation
+claim when the provided domain must admit at least one value.

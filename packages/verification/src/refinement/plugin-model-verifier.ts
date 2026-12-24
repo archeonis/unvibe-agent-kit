@@ -65,7 +65,7 @@ export function pluginModelVerifier(
             throw new InvalidEvidence("An earlier model-check prerequisite no longer holds");
           }
           const reachability = query.claim.kind === "behavior" && query.claim.property.kind === "reachability";
-          const expected = current?.proof.kind === "trace" && !reachability || assignmentReplay && query.claim.kind === "truth"
+          const expected = current?.proof.kind === "trace" && !reachability || assignmentReplay && query.claim.kind !== "inhabitation"
             ? "refuted" : "verified";
           if (current && (result.status === "verified" || result.status === "refuted") && (!proof || result.status !== expected)) {
             throw new InvalidEvidence("The model check did not confirm the supplied evidence");

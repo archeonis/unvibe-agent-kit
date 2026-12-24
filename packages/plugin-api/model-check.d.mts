@@ -87,7 +87,7 @@ export type ModelCheckQuery = Readonly<{
   replay?: ModelWitness;
   claim: Readonly<{ kind: "truth" | "inhabitation"; declaration: DeclarationId; arguments?: readonly EncodedObservationValue[] }>
     | Readonly<{ kind:"constructive"; declaration:DeclarationId;
-        cases:Readonly<{values:readonly EncodedObservationValue[]; provenance:string}> }>
+        cases?:Readonly<{values:readonly EncodedObservationValue[]; provenance:string}> }>
     /** Relation existence. Check progress independently on the concrete graph. */
     | Readonly<{ kind: "simulation"; declaration: DeclarationId }>
     | Readonly<{ kind: "behavior"; system: ModelSystem; property: ModelProperty;

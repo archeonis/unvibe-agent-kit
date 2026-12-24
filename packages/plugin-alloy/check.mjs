@@ -46,7 +46,7 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
         simulation = projection.value;
       }
       let construction;
-      if (request.claim.kind === "constructive") {
+      if (request.claim.kind === "constructive" && request.claim.cases) {
         if (request.scope.kind !== "finite" || request.scope.bounds?.length) {
           return response({status:"unsupported",reason:"Construction requires an explicit finite argument carrier"});
         }
@@ -56,7 +56,8 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
       }
       try {
         translated = simulation ? {source:translateSimulation(simulation)}
-          : construction ? translateConstruction(construction) : translateClaim(request,host);
+          : construction ? translateConstruction(construction)
+            : request.claim.kind === "constructive" ? translateFiniteSets(request,host) : translateClaim(request,host);
       }
       catch (error) {
         if (error instanceof Unsupported || error instanceof FiniteExpressionUnsupported) return response({ status: "unsupported", reason: error.message });
@@ -89,6 +90,14 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
           return response(simulation ? simulationResult(simulation,instances,host) : constructionResult(construction,instances));
         }
         if (!command.solution?.length) {
+          if (translated.construction) {
+            const coverage = receipt.commands?.Coverage;
+            if (coverage?.type !== "run" || coverage.solution !== undefined && !Array.isArray(coverage.solution)) {
+              throw new TypeError("Alloy did not report symbolic input feasibility");
+            }
+            return response(coverage.solution?.length ? {status:"verified",evidence:"Every admitted argument tuple has an admitted result"}
+              : {status:"refuted",diagnostic:"empty-input-domain",counterexample:{kind:"absence",evidence:"No admitted argument tuple was found"}});
+          }
           const evidence = "Alloy found no instance in the selected finite scope";
           return response(inhabitation ? { status: "refuted", counterexample: { kind: "absence", evidence } }
             : { status: "verified", evidence });

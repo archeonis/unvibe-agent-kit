@@ -502,6 +502,14 @@ For a point contract, name the finite argument cases in `.uv`. Each member
 is a record with one field for each parameter. The declaration's parameter
 domains decide which supplied tuples are admitted.
 
+When each parameter has a supported finite domain, omit `cases` to search
+the declared signature symbolically. The checker separately searches for
+an admitted input and for a construction failure. It can report an empty
+input domain, a missing result, or a result outside the declared type. Save
+and replay an assignment to check the failure against the original `.uv`
+contract. Arbitrary point domains that depend on earlier arguments remain
+outside the symbolic fragment. Supply explicit `cases` for those domains.
+
 ```uv
 module Counter
   type Arguments: point Set(product n:Int end product) =
