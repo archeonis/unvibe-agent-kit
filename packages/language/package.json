@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-language",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "license": "Apache-2.0",
   "description": "Unvibe syntax, loading, linking, validation and executable scalar semantics.",
   "type": "module",
@@ -9,6 +9,7 @@
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./packages": { "types": "./dist/frontend/package-manifest.d.ts", "import": "./dist/frontend/package-manifest.js" },
     "./Unvibe.g4": "./grammar/Unvibe.g4",
     "./stdlib/*.uv": "./stdlib/*.uv",
     "./examples/*.uv": "./examples/*.uv",
@@ -24,5 +25,5 @@
     "check:unvibe-parser": "node src/generate.mjs --check"
   },
   "dependencies": { "antlr4ng": "3.0.16" },
-  "devDependencies": { "@types/node": "26.6.12", "antlr-ng": "1.0.10", "fast-check": "4.11.0", "typescript": "7.0.2" }
+  "devDependencies": { "@types/node": "26.6.12", "antlr-ng": "1.0.10", "fast-check": "4.11.0", "typescript": "7.1.2" }
 }

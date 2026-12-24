@@ -80,7 +80,7 @@ For two finite models, select a `Behavior.MappedRefinement` point with `abstract
 
 ## Check a TypeScript source rule
 
-Install `@archeonis/unvibe-plugin-typescript@0.2.0` and `typescript@5.9.3`. Save this as `spec/source.uv`.
+Install `@archeonis/unvibe-plugin-typescript@0.2.0` and `typescript@6.0.3`. Save this as `spec/source.uv`.
 
 ```uv
 import Ast.*

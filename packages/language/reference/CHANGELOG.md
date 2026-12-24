@@ -1,5 +1,9 @@
 # Changelog
 
+## Language package 0.11.0
+
+- The filesystem loader accepts editor buffers for existing canonical project sources and their imports.
+
 ## Language package 0.10.0
 
 - Scoped refinements support deadlock freedom, leads-to, finite inhabitation and point construction.

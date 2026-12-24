@@ -13,7 +13,7 @@ The npm packages require Node.js **26.15.0 or later**. Configure the `@archeonis
 ```sh
 npm config set @archeonis:registry https://npm.pkg.github.com --location=user
 npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=legacy
-npm install --save-dev --save-exact @archeonis/unvibe-cli@0.8.0 @archeonis/unvibe-plugin-fast-check@0.2.0
+npm install --save-dev --save-exact @archeonis/unvibe-cli@0.9.0 @archeonis/unvibe-plugin-fast-check@0.2.0
 ```
 
 At the npm prompts, use your GitHub username and a classic personal access token with `read:packages`. Keep credentials in your user settings.

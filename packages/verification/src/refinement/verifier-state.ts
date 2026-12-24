@@ -131,7 +131,14 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
     const sources = await Promise.all(obligation.claim.model.sources.map(async ({id,text}) => {
       const external = obligation.claim.externalSources?.[id];
       const origin = obligation.claim.sourceOrigins?.[id];
-      const actual = external ? [id,id,fingerprint(await readFile(external))] as const : await file(id);
+      const actual = external ? await (async () => {
+        try {
+          if (await realpath(external) === external) return [id,id,fingerprint(await readFile(external))] as const;
+        } catch (error) {
+          if (!isUnavailablePath(error)) throw error;
+        }
+        return [id,null,null] as const;
+      })() : await file(id);
       const sameOrigin = !origin || await realpath(resolve(root,id)).catch(() => undefined) === origin;
       return { actual, expected: fingerprint(text), sameOrigin };
     }));

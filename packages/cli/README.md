@@ -26,6 +26,47 @@ Use `unvibe verify --entry FILE.uv --request request.json` to select one declara
 
 Each point is a versioned transport envelope (use `JSON.parse(encodePoint(point))` in an authoring script). Quotes must refer to the immutable loaded model digest; the canonical decoder verifies their identity and universe rank. The host supplies the complete finite carrier and its provenance; pass `"completeness":"incomplete"` to record an unfinished scope. Exit status zero means the selected valuation was verified. This command does not establish artifact conformance or universal validity.
 
+## Install and publish specification packages
+
+Projects select exact versions in a root `unvibe.json`:
+
+```json
+{
+  "dependencies": {
+    "acme.billing-spec": "1.4.2"
+  }
+}
+```
+
+```sh
+unvibe install
+unvibe validate
+```
+
+Install ORAS for registry access. `unvibe install` resolves transitive dependencies, downloads missing releases, and writes `uv.lock`. Commit the lockfile. CI can use `unvibe install --locked` to restore it without edits. Each installed release is stored at `~/.unvibe/cache/<package>/<version>/`. `UNVIBE_CACHE_DIR` can select an isolated cache. After installation, validation and verification can load the packages offline. Edit the version in the manifest and rerun `install` to upgrade.
+
+If the package exports `Billing`, a consumer writes `import Billing.*` and uses `requires Billing.Amount` to access a provided member. `requires Relation.Pair` also locates the bundled standard library automatically.
+
+To publish a package, use a root manifest with its name, exact version and exported module index:
+
+```json
+{
+  "name": "acme.billing-spec",
+  "version": "1.4.2",
+  "modules": {
+    "Billing": "spec/billing.uv"
+  }
+}
+```
+
+Put one module per source file under `spec/`. Add a `dependencies` object if the package imports other packages, then run `unvibe install` to prepare them. Authenticate to GHCR with `oras login ghcr.io` as needed, then run `unvibe publish`. In this example the release is stored at `ghcr.io/acme/billing-spec:1.4.2`. Publish a new version for subsequent changes. Both commands accept `--root DIR`. `UNVIBE_REGISTRY` can select a different OCI registry, including a loopback test registry.
+
+To run the registry integration test, start a disposable local OCI Distribution registry, put ORAS on `PATH`, and run the test below from the repository root after building the language and verification packages.
+
+```sh
+UNVIBE_TEST_REGISTRY=127.0.0.1:5000 node --test packages/cli/tests/validate.test.ts
+```
+
 ## Select a plugin
 
 Register trusted installed packages in `package.json` under `unvibe.plugins`.
@@ -54,3 +95,49 @@ Supply `reset` and `determinism` justifications and set
 `"passiveEvents":"none"`. The reset argument must cover all
 behavior-relevant state, including shared module state. Missing or stale
 pins leave the check open before loading the implementation.
+
+## Language server
+
+Configure your editor's LSP client for `.uv` files with language ID `unvibe`.
+Run the local executable over stdio. The following configuration uses a command and argument list.
+
+```json
+{
+  "command": "/path/to/project/node_modules/.bin/unvibe",
+  "args": ["lsp", "--root", "/path/to/project"]
+}
+```
+
+The server provides syntax and linkage diagnostics, document symbols, and
+go-to-definition. Changes in open files, including imports, are checked before
+saving. New files get syntax checking and symbols until their first save enables
+linking. If you omit `--root`, the server uses the editor's single workspace
+folder or the process working directory. Specify a root for a multi-root
+workspace. Pass repeatable `--module-source MODULE=FILE` arguments for wildcard imports.
+
+## MCP server
+
+Register the installed executable as a local stdio server.
+
+```json
+{
+  "mcpServers": {
+    "unvibe": {
+      "command": "/path/to/project/node_modules/.bin/unvibe",
+      "args": ["mcp", "--root", "/path/to/project"]
+    }
+  }
+}
+```
+
+`unvibe_validate` checks syntax, linkage and structural rules and returns
+structured diagnostics with source locations. Pass an `entries` array of
+project-relative `.uv` paths or omit it to check the project's `spec/` tree.
+Wildcard imports accept the same repeatable `--module-source` arguments.
+
+Add `--enable-obligations` if you trust the project's verification bindings.
+`unvibe_obligations_list` lists obligations and planned checks.
+`unvibe_obligations_status` returns the same saved-state report as
+`unvibe verify --list --json`. These tools can load trusted Node bindings and
+use the verifier's listing mode, which leaves `proof-obligations.lock`
+unchanged and does not run verifiers.

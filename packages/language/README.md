@@ -12,7 +12,7 @@ npm exec -- unvibe validate --root .
 npm exec -- unvibe validate --root . --entry spec/main.uv --module-source Tools=vendor/tools.uv
 ```
 
-`validate` discovers `spec/**/*.uv` unless explicit entries are supplied. It loads relative imports and links declarations with the `requires`/`provides` contracts. During static validation, wildcard imports use explicit `--module-source` mappings. Project-mode `unvibe verify` resolves bundled standard library modules automatically. Each entry retains its own import visibility. The linker rejects duplicate decoded record, product, sum and match labels and cycles in lexical product-field dependencies. It does not infer contextual sum constructors.
+`validate` discovers `spec/**/*.uv` unless explicit entries are supplied. It loads relative imports and links declarations with the `requires`/`provides` contracts. Wildcard imports resolve through installed specification packages, the bundled standard library, or explicit `--module-source` mappings. The loader parses only the sources reached from the selected entries. [Specification packages](../cli/README.md#install-and-publish-specification-packages) Each entry retains its own import visibility. The linker rejects duplicate decoded record, product, sum and match labels and cycles in lexical product-field dependencies. It does not infer contextual sum constructors.
 
 To start from one `.uv` file and follow its transitive imports, use the file API:
 
@@ -27,7 +27,7 @@ for (const file of graph.files) {
 }
 ```
 
-Without `projectRoot`, the import boundary is the entry file's directory. Pass a wider root for imports into sibling directories and `moduleSources` for wildcard imports. The graph exposes resolved declaration references separately by source span; the AST does not encode lexical binding resolution or semantic judgments. The existing multi-entry loader and concrete syntax remain available for other consumers.
+Without `projectRoot`, the import boundary is the entry file's directory. Pass a wider root for imports into sibling directories. Supply `moduleSources` for explicit wildcard mappings. The graph exposes resolved declaration references separately by source span; the AST does not encode lexical binding resolution or semantic judgments. The existing multi-entry loader and concrete syntax remain available for other consumers.
 
 ## Execute supported declarations
 
@@ -51,7 +51,7 @@ for artifact verification. Use the CLI or Verification for evidence.
 
 ## Standard library
 
-The package includes the `.uv` standard library and examples under `stdlib/` and `examples/`. Use `import.meta.resolve("@archeonis/unvibe-language/stdlib/relation.uv")` to locate a distributed source. Copy any required sources inside the consuming project boundary before importing them, or configure project-local wildcard mappings.
+The package includes the `.uv` standard library and examples under `stdlib/` and `examples/`. Use `import.meta.resolve("@archeonis/unvibe-language/stdlib/relation.uv")` to locate a distributed source. A filesystem load can resolve a requirement like `requires Relation.Pair` directly from the bundled library. Use a relative import to select a project-local copy explicitly.
 
 ## Internal layers
 

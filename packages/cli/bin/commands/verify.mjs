@@ -1,0 +1,22 @@
+import { Command } from "commander";
+import { addProjectOptions, collect } from "../project-options.mjs";
+
+export class VerifyCommand extends Command {
+  constructor() {
+    super("verify");
+    addProjectOptions(this)
+      .description("List or run project verification obligations")
+      .option("--entry <file>", "Specification entry for semantic verification")
+      .option("--request <file>", "JSON request for semantic verification")
+      .option("--list", "Inspect obligations without running checks")
+      .option("--json", "Write a machine-readable verification report")
+      .option("--binding <file>", "Trusted binding source (repeatable)", collect)
+      .option("--obligation <key-or-id>", "Select an obligation (repeatable)", collect)
+      .option("--seed <n>", "Replay seed")
+      .option("--path <path>", "Replay path")
+      .option("--trace-coverage <file>", "Exhaustive trace coverage attestations")
+      .option("--model-replay <file>", "Replay saved model evidence for one obligation")
+      .addHelpText("after", "\nBinding modules are trusted project code.")
+      .action(async (values) => (await import("../verify.mjs")).verify(values));
+  }
+}

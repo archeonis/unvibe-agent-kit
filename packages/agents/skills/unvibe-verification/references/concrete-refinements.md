@@ -128,7 +128,7 @@ module ControlBodies
 end module
 ```
 
-Install the TypeScript observer plugin and a compiler with the TypeScript program API. Register the plugin in `package.json` under `unvibe.plugins`. The kernel selects a provider of the linked `Ast.ControlBody` observation type.
+Install the TypeScript observer plugin and a compiler with the TypeScript program API. Register the plugin in `package.json` under `unvibe.plugins`. The kernel selects a provider of the linked `Ast.ControlBody` observation type. This example uses `@archeonis/unvibe-plugin-typescript@0.2.0` and `typescript@6.0.3`.
 
 Include `src/**/*.ts` in the project's `tsconfig.json` and save this as `src/body.ts`.
 

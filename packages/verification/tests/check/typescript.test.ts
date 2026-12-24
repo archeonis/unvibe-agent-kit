@@ -11,7 +11,7 @@ import { callSession, typescriptFacts, type TypeScriptFactsOptions } from "@arch
 import { project, type Layout } from "./support/pipeline-project.ts";
 
 // A second project with its own vocabulary: nothing here names components, boundaries or attachments.
-// The compiler is TypeScript 5.9 from the repository's own tooling; the repository's TypeScript 7 has no compiler API.
+// The compiler is TypeScript 6.0 from the repository's own tooling; the repository's TypeScript 7 has no compiler API.
 const compiler = dirname(createRequire(new URL("../../../plugin-typescript/package.json", import.meta.url)).resolve("typescript/package.json"));
 const library = { "lib/package.json": '{"name":"@acme/wire","type":"module","exports":{".":"./index.ts"}}',
   "lib/index.ts": "export function wire<T>(left: { slot: string; take: (x: T) => number }, right: { slot: string; give: NoInfer<T> }): number { return left.take(right.give); }\n" };

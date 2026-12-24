@@ -1,23 +1,25 @@
 import { readFile } from "node:fs/promises";
-import { parseArgs } from "node:util";
+import { parseModuleSources } from "./project-options.mjs";
 import { readTraceCoverage } from "./trace-coverage.mjs";
 import { decodePoint, loadModel, setPoint, verifySelection } from "@archeonis/unvibe-language";
 
-export async function verify(args) {
-  const { values } = parseArgs({ args, options: {
-    root: { type: "string" }, entry: { type: "string" }, request: { type: "string" },
-    "module-source": { type: "string", multiple: true },
-    list: { type: "boolean" }, json: { type: "boolean" },
-    binding: { type: "string", multiple: true }, obligation: { type: "string", multiple: true },
-    seed: { type: "string" }, path: { type: "string" }, "trace-coverage": { type: "string" }, "model-replay": { type: "string" },
-  } });
+export async function verify(values) {
   if (values.entry === undefined && values.request === undefined) {
     const write = process.stdout.write;
     const output = (report) => write.call(process.stdout,JSON.stringify(report)+"\n");
     if (values.json) process.stdout.write = process.stderr.write.bind(process.stderr);
     try {
-      if (values["module-source"]) throw new Error("--module-source requires explicit semantic verification mode");
-      await verifyBindings(values,output);
+      if (values.moduleSource) throw new Error("--module-source requires explicit semantic verification mode");
+      const report = await bindingReport(values);
+      if (values.json) output(report);
+      else {
+        if (!report.obligations.length) console.log("No verification obligations found.");
+        for (const {key,id,kind,assessment,checks} of report.obligations) {
+          console.log(`${key}: ${assessment} (${kind}) ${id}`);
+          for (const {key,freshness,result} of checks) console.log(`  ${key}: ${freshness}${result ? ` ${result.verdict}/${result.basis}` : ""}`);
+        }
+      }
+      if (!values.list && report.status !== "accepted") process.exitCode = 1;
     } catch (error) {
       if (!values.json) throw error;
       output({mode:"bindings",status:"error",reason:error instanceof Error ? error.message : String(error)});
@@ -25,7 +27,7 @@ export async function verify(args) {
     } finally { if (values.json) process.stdout.write = write; }
     return;
   }
-  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values["trace-coverage"] !== undefined || values["model-replay"] !== undefined) {
+  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values.traceCoverage !== undefined || values.modelReplay !== undefined) {
     throw new Error("Binding workflow options cannot be combined with --entry or --request");
   }
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
@@ -33,12 +35,7 @@ export async function verify(args) {
   if (!request || typeof request.target !== "string" || !["truth", "inhabitation", "point-contract", "inclusion-contract"].includes(request.judgment)) {
     throw new Error("A verification request needs a declaration target and a supported judgment");
   }
-  const moduleSources = new Map();
-  for (const mapping of values["module-source"] ?? []) {
-    const split = mapping.indexOf("=");
-    if (split <= 0 || !mapping.slice(split + 1) || moduleSources.has(mapping.slice(0, split))) throw new Error(`Invalid module source: ${mapping}`);
-    moduleSources.set(mapping.slice(0, split), mapping.slice(split + 1));
-  }
+  const moduleSources = parseModuleSources(values.moduleSource, "Invalid module source");
   const loaded = await loadModel({ projectRoot: values.root ?? process.cwd(), specification: values.entry, moduleSources });
   if (loaded.status !== "loaded") {
     console.log(JSON.stringify(loaded));
@@ -60,16 +57,20 @@ export async function verify(args) {
   if (result.status !== "verified") process.exitCode = 1;
 }
 
-async function verifyBindings(values,output) {
+export function listVerification(projectRoot) {
+  return bindingReport({root: projectRoot, list: true});
+}
+
+async function bindingReport(values) {
   const { assessObligation, buildVerificationPlan, executeVerificationPlan, readVerificationState } = await import("@archeonis/unvibe-verification");
   const seed = values.seed === undefined ? undefined : Number(values.seed);
   if (values.seed !== undefined && (!/^-?\d+$/u.test(values.seed) || !Number.isSafeInteger(seed) || (seed | 0) !== seed) ||
       values.path !== undefined && (seed === undefined || !/^(?:custom:|pbt:)?\d+(?::\d+)*$/u.test(values.path))) {
     throw new Error("Sampling replay needs a signed 32-bit --seed and optionally a fast-check --path");
   }
-  const coverage = values["trace-coverage"];
+  const coverage = values.traceCoverage;
   if (coverage !== undefined && seed !== undefined) throw new Error("Exhaustive trace checking does not use a sampling seed or replay path");
-  const replay = values["model-replay"];
+  const replay = values.modelReplay;
   if (replay !== undefined && (values.obligation?.length !== 1 || seed !== undefined || coverage !== undefined || values.list)) {
     throw new Error("--model-replay requires one scoped --obligation and no other replay or trace settings");
   }
@@ -115,13 +116,5 @@ async function verifyBindings(values,output) {
         key,required,requireBasis,...(selection ? {selection} : {}),...byId.get(id)}))};
   });
   const status = obligations.length && obligations.every(({assessment})=>assessment === "accepted") ? "accepted" : "unmet";
-  if (values.json) output({mode:"bindings",status,obligations});
-  else {
-    if (!obligations.length) console.log("No verification obligations found.");
-    for (const {key,id,kind,assessment,checks} of obligations) {
-      console.log(`${key}: ${assessment} (${kind}) ${id}`);
-      for (const {key,freshness,result} of checks) console.log(`  ${key}: ${freshness}${result ? ` ${result.verdict}/${result.basis}` : ""}`);
-    }
-  }
-  if (!values.list && status !== "accepted") process.exitCode = 1;
+  return {mode:"bindings",status,obligations};
 }
