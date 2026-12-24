@@ -1,0 +1,129 @@
+name: Merge to main
+run-name: Integrate ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Task branch (task/<slug>)
+        required: true
+        type: string
+      sha:
+        description: Exact task tip commit SHA
+        required: true
+        type: string
+      request_id:
+        description: Unique lowercase UUID for tracking this request
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: trunk-integration-${{ github.ref }}
+  queue: max
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && github.repository == 'archeonis/unvibe-agent-kit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.prepare.outputs.base }}
+      candidate: ${{ steps.prepare.outputs.candidate }}
+      bundle_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - id: prepare
+        env:
+          TASK_BRANCH: ${{ inputs.branch }}
+          TASK_SHA: ${{ inputs.sha }}
+          REQUEST_ID: ${{ inputs.request_id }}
+        run: >-
+          bash .github/scripts/merge-to-main.sh prepare "$TASK_BRANCH" "$TASK_SHA"
+          "$REQUEST_ID" "$RUNNER_TEMP/candidate.bundle"
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: merge-candidate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate.bundle
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      candidate: ${{ steps.candidate.outputs.tested_candidate }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: trusted
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.bundle_id }}
+          path: ${{ runner.temp }}/merge-input
+          merge-multiple: true
+      - name: Check out the prepared commit
+        env:
+          CANDIDATE_SHA: ${{ needs.prepare.outputs.candidate }}
+        run: >-
+          bash trusted/.github/scripts/merge-to-main.sh checkout-candidate
+          "$RUNNER_TEMP/merge-input/candidate.bundle" "$CANDIDATE_SHA" "$GITHUB_WORKSPACE/candidate"
+      - name: Run the full repository test gate
+        working-directory: candidate
+        run: bash ../trusted/.github/scripts/test-gate.sh
+      - name: Record the tested commit
+        id: candidate
+        working-directory: candidate
+        env:
+          CANDIDATE_SHA: ${{ needs.prepare.outputs.candidate }}
+        run: |
+          set -e
+          [[ "$(git rev-parse HEAD)" == "$CANDIDATE_SHA" ]]
+          printf 'tested_candidate=%s\n' "$CANDIDATE_SHA" >> "$GITHUB_OUTPUT"
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'archeonis/unvibe-agent-kit' && needs.prepare.result == 'success' && needs.test.result == 'success'
+    needs: [prepare, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.bundle_id }}
+          path: ${{ runner.temp }}/merge-input
+          merge-multiple: true
+      - name: Publish the tested commit
+        env:
+          PREPARED_SHA: ${{ needs.prepare.outputs.candidate }}
+          TESTED_SHA: ${{ needs.test.outputs.candidate }}
+          BASE_SHA: ${{ needs.prepare.outputs.base }}
+          TASK_BRANCH: ${{ inputs.branch }}
+          TASK_SHA: ${{ inputs.sha }}
+          REQUEST_ID: ${{ inputs.request_id }}
+        run: |
+          set -e
+          [[ "$TESTED_SHA" == "$PREPARED_SHA" ]]
+          bash .github/scripts/merge-to-main.sh publish "$RUNNER_TEMP/merge-input/candidate.bundle" \
+            "$BASE_SHA" "$TASK_SHA" "$TESTED_SHA" "$TASK_BRANCH" "$REQUEST_ID"
