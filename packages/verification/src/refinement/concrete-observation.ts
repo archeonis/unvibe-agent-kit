@@ -4,9 +4,8 @@ import { CollectionPoint, compileDeclaration, decodePoint, encodePoint, RecordPo
 import { collectObservation, type ObservationBatch } from "@archeonis/unvibe-plugin-api";
 import { pointOracleFromSpecification, OracleError } from "../specification/point-oracle.ts";
 import { expandSubjectFiles, type PlannedObligation } from "./binding-plan.ts";
-import type { ObservationManifest } from "./concrete-manifest.ts";
 import type { loadConcreteModel } from "./concrete-model.ts";
-import { resolveConcreteValue } from "./concrete-traces.ts";
+import { resolveLinkedPoint, type DeclarationValue } from "./linked-point.ts";
 import { isUnavailablePath } from "./file-availability.ts";
 import { confinedPath, qualifiedName, relativePath, type PluginRegistry } from "./plugin-registry.ts";
 import { observationHost } from "./observation-host.ts";
@@ -31,32 +30,34 @@ export type ObservationPlanCache = {
   runs: Map<string,object>;
 };
 
+type ObservationBinding = Readonly<{type:string; scope:DeclarationValue; carrier?:DeclarationValue}>;
+
 export async function planConcreteObservation(root: string, refinement: Extract<AstRefinement,{claim:unknown}>,
-  context: Awaited<ReturnType<typeof loadConcreteModel>>, manifest: Readonly<{
-    data: ObservationManifest; file: string; requested: string; digest: string; setup?: Readonly<{requested:string;file:string}>;
-  }>, key: string, {plugins,batches,runs}: ObservationPlanCache): Promise<PlannedObligation> {
-  const { data, setup } = manifest;
+  context: Awaited<ReturnType<typeof loadConcreteModel>>, binding: ObservationBinding,
+  key: string, {plugins,batches,runs}: ObservationPlanCache): Promise<PlannedObligation> {
   const { model, externalSources, localSources } = context;
   const { specification } = model;
   const entry = refinement.span.file;
-  const value = resolveConcreteValue(model,entry,data.scope);
+  const value = resolveLinkedPoint(model,entry,binding.scope);
   if (!(value instanceof RecordPoint)) throw new TypeError("Expected an observation scope record");
   const { kind, sources, expect, message } = value.fields;
-  const pattern = sources instanceof RecordPoint ? resolveConcreteValue(model,entry,sources.fields) : sources;
+  const pattern = sources instanceof RecordPoint ? resolveLinkedPoint(model,entry,sources.fields) : sources;
   const expected = expect instanceof RecordPoint ? expect.fields.declaration : undefined;
   if (!relativePath(pattern) || kind !== "each" && kind !== "dataset" ||
       expect !== undefined && (typeof expected !== "string" || !qualifiedName.test(expected) || kind !== "each") ||
       message !== undefined && (typeof message !== "string" || !message.trim())) {
     throw new TypeError("Invalid observation refinement scope");
   }
-  const observation = data.sut.observation;
-  const capability = await plugins.observation(observation, data.sut.package, setup?.requested);
-  const selection = {...selectRefinementVerifier({kind:"predicate",observationBasis:capability?.basis}),
+  const argument = binding.carrier?.declaration;
+  const {capability,ambiguous} = await plugins.observationByType(binding.type,argument !== undefined);
+  const observation = capability?.id ?? binding.type;
+  const selection = {...selectRefinementVerifier(ambiguous
+    ? {kind:"open",reason:`Multiple registered providers supply observation type ${observation}`}
+    : {kind:"predicate",observationBasis:capability?.basis}),
     scope:encodePoint(value),observations:capability ? [capability.id] : [],
     ...(capability ? { plugin: capability.plugin, capability: capability.id } : {})};
   const sourceSelection = await expandSubjectFiles(root,pattern);
   const files = new Set(sourceSelection.files);
-  const argument = "declaration" in data.carrier ? data.carrier.declaration : undefined;
   const owner = model.sources.find(({id})=>id === entry);
   if (!owner) throw new TypeError("Missing linked refinement source");
   const fact = (name: string) => pointOracleFromSpecification(specification,{entry,declaration:name}).expected([]);
@@ -155,8 +156,7 @@ export async function planConcreteObservation(root: string, refinement: Extract<
     },
   };
   return {id:JSON.stringify([entry,key,refinement.id]),file:entry,bindingDigest:owner.digest,
-    bindingLookups:[[manifest.requested,manifest.file],...(setup ? [[setup.requested,setup.file] as const] : [])],
-    bindingInputs:[[manifest.file,manifest.digest]],key,kind:"implementation",
+    key,kind:"implementation",
     claim:{model,entry,declarationId:refinement.id,externalSources,sourceOrigins:localSources},
     subject:{kind:"source",path:pattern,files:sourceSelection.files,lookups:sourceSelection.lookups},trackObservedSources:true,
     subjectByteLimit:capability?.subjectByteLimit,

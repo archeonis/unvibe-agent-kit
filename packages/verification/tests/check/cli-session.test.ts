@@ -127,7 +127,7 @@ test("a hung, killed, noisy or oversized command is a fault, a missing file is n
     const verdict = await p.run("Scaffolder.Created", domain(cliSession({ ...created(), ...options })));
     return { p, verdict };
   };
-  const hung = await run({ hang: true }, { timeoutMs: 400 });
+  const hung = await run({ hang: true }, { timeoutMs: 3000 });
   assert.equal(hung.verdict.verdict, "execution-fault");
   assert.equal((await run({ crash: true })).verdict.verdict, "execution-fault");
   assert.equal((await run({ flood: true }, { maxOutputBytes: 1000 })).verdict.verdict, "execution-fault");

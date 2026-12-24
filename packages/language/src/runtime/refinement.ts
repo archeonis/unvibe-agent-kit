@@ -21,9 +21,52 @@ export function formRefinement(spec: Specification, declaration: AstRefinement, 
   }
   const invalid = (reason: string, reference: RefinementReference): SemanticDiagnostic =>
     ({kind:"invalid-model",reason,span:reference.span});
+  if ("concrete" in declaration && declaration.concrete.kind === "concrete-artifact") {
+    const {carrier,scope} = declaration.concrete;
+    for (const reference of [carrier,scope]) {
+      const bound = compile(reference);
+      if (bound.kind !== "formed") return bound;
+      const sort = reference === carrier && declaration.mode === "operation" ? "Set" : "Record";
+      if (bound.parameters.length || bound.annotationKind !== "point" || bound.resultSort !== sort) {
+        return invalid(`Concrete bounds require a parameterless ${sort.toLowerCase()} point`,reference);
+      }
+    }
+  }
+  if ("concrete" in declaration && declaration.concrete.kind === "observation-refinement") {
+    const {scope,carrier} = declaration.concrete;
+    for (const reference of carrier ? [scope,carrier] : [scope]) {
+      const bound = compile(reference);
+      if (bound.kind !== "formed") return bound;
+      if (bound.parameters.length || bound.annotationKind !== "point" || reference === scope && bound.resultSort !== "Record") {
+        return invalid("Observation bounds require parameterless points and a record scope",reference);
+      }
+    }
+  }
   if (declaration.mode !== "traces") {
     const claim = compile(declaration.claim);
     if (claim.kind !== "formed") return claim;
+    if ("scope" in declaration && declaration.scope.kind === "model-scope") {
+      const {settings,carrier,invariant,witness,cases} = declaration.scope;
+      const bound = compile(settings);
+      if (bound.kind !== "formed") return bound;
+      if (bound.parameters.length || bound.annotationKind !== "point" || bound.resultSort !== "Record") {
+        return invalid("Model scope requires a parameterless record point",settings);
+      }
+      for (const reference of [carrier,witness,cases]) if (reference) {
+        const point = compile(reference);
+        if (point.kind !== "formed") return point;
+        if (point.parameters.length || point.annotationKind !== "point" || reference === carrier && point.resultSort !== "Set") {
+          return invalid("Model bounds require parameterless points and a set carrier",reference);
+        }
+      }
+      if (invariant) {
+        const predicate = compile(invariant);
+        if (predicate.kind !== "formed") return predicate;
+        if (predicate.parameters.length !== 1 || !predicate.truthDomain) {
+          return invalid("A model invariant must take one state and return truth",invariant);
+        }
+      }
+    }
     if (declaration.mode === "truth") {
       if (claim.parameters.length || !claim.truthDomain) return invalid("A truth refinement requires a parameterless truth declaration",declaration.claim);
       return {kind:"formed" as const,mode:"truth" as const,claim};

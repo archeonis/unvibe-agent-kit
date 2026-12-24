@@ -34,6 +34,29 @@ const sourceExtensions = new Map<string,readonly string[]>([
   [".js",[".ts",".tsx",".d.ts"]], [".mjs",[".mts",".d.mts"]], [".cjs",[".cts",".d.cts"]],
 ]);
 
+/** Resolve project-local ESM dependencies for an executable without loading it. */
+export async function resolveExecutableGraph(root:string, entry:string,
+  canonical:(root:string,absolute:string)=>Promise<string>): Promise<readonly string[]> {
+  const files = new Set<string>();
+  const pending = [entry];
+  while (pending.length) {
+    const file = pending.pop()!;
+    if (files.has(file)) continue;
+    if (files.size >= 4096) throw new TypeError("Executable source graph exceeds the verification budget");
+    files.add(file);
+    const parsed = parseSync(file,await readFile(resolve(root,file),"utf8"));
+    if (parsed.errors.length) throw new TypeError(`Invalid subject source ${file}: ${parsed.errors[0].message}`);
+    const imports = parsed.module.staticImports.filter(({entries}) => !entries.length || entries.some(({isType}) => !isType))
+      .map(({moduleRequest}) => moduleRequest.value);
+    const exports = parsed.module.staticExports.flatMap(({entries}) => entries)
+      .filter(({isType,moduleRequest}) => !isType && moduleRequest).map(({moduleRequest}) => moduleRequest!.value);
+    for (const path of new Set([...imports,...exports])) {
+      if (/^\.\.?\//u.test(path)) pending.push(await canonical(root,resolve(root,dirname(file),path)));
+    }
+  }
+  return [...files].sort();
+}
+
 /** Resolve explicit exports in project files without evaluating subject modules. */
 export async function resolveExport(root: string, entry: string, name: string, executable: boolean,
     canonical: (root:string,absolute:string)=>Promise<string>, onSubstitution?:()=>void): Promise<readonly string[]> {

@@ -22,18 +22,33 @@ export type AstDeclaration = AstNode<"type", {
   body: Expression;
 }>;
 export type RefinementReference = AstNode<"refinement-reference", { segments: readonly [string, string] }>;
+export type ModelRefinementScope = AstNode<"model-scope", {
+  settings: RefinementReference;
+  carrier?: RefinementReference;
+  invariant?: RefinementReference;
+  witness?: RefinementReference;
+  cases?: RefinementReference;
+}>;
 export type AstRefinement = AstNode<"refinement", {
   id: string;
   name: Identifier;
 } & ({mode:"truth"; claim:RefinementReference} | {
   claim: RefinementReference;
-  scope: AstNode<"model-manifest", { path: string }>;
+  scope: ModelRefinementScope;
 } & ({ mode: "safety" | "simulation" | "deadlock" | "inhabitation" | "constructive" } | {
   mode: "leadsTo";
   trigger: RefinementReference;
   response: RefinementReference;
 }) | ({
-  concrete: AstNode<"concrete-manifest", { path: string }>;
+  concrete: AstNode<"concrete-artifact", {
+    path: string;
+    carrier: RefinementReference;
+    scope: RefinementReference;
+  }> | AstNode<"observation-refinement", {
+    observation: RefinementReference;
+    scope: RefinementReference;
+    carrier?: RefinementReference;
+  }>;
 } & ({
   mode: "traces";
   initial: RefinementReference;

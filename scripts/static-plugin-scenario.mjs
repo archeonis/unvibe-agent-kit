@@ -8,20 +8,15 @@ export function runStaticPluginScenario({ root, verify }) {
     writeFileSync(join(root, path), text);
   };
   const entry = "spec/static.uv";
-  function binding(id, observation) {
-    const path = `spec/${id}.concrete.json`;
-    put(path,JSON.stringify({
-      sut:{kind:"observer",package:"@archeonis/unvibe-plugin-typescript",observation:`typescript.${observation}`},
-      carrier:{},scope:{kind:"each",sources:{declaration:"StaticChecks.sources"}},
-    }));
-    return path;
-  }
-  const declaration = (id,predicate,manifest = id) => `refinement ${id}
+  const types = {
+    ast:"Ast.Node", controlBodies:"Ast.ControlBody", dependencies:"Dependency.Edge",
+    keywords:"Ast.Keyword", functions:"Metrics.Function", memberCalls:"Call.Member",
+  };
+  put("package.json",JSON.stringify({unvibe:{plugins:["@archeonis/unvibe-plugin-typescript"]}}));
+  const declaration = (id,predicate,observation) => `refinement ${id}
     abstract predicate StaticChecks.${predicate} end abstract
-    concrete "./${manifest}.concrete.json"
+    observation ${types[observation]} scope StaticChecks.Scope
   end refinement`;
-  const ast = binding("no_debugger","ast");
-  const controls = binding("control_bodies","controlBodies");
   const source = "src/control.ts";
   const sourceText = `declare const ready: boolean
 declare function consume(value: number): void
@@ -45,7 +40,8 @@ module StaticChecks
   requires Ast.* end requires
   type sources: point String = "src/**/*.ts" end type
   type NoDebugger(node: Ast.Node) = not Ast.isKind(node, "DebuggerStatement") end type
-  ${declaration("no_debugger","NoDebugger")}
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:sources end record end type
+  ${declaration("no_debugger","NoDebugger","ast")}
 end module
 `;
   const run = (status, ...args) => {
@@ -59,16 +55,18 @@ end module
   assert.equal(run(0).find(({ key }) => key === "StaticChecks.no_debugger").assessment, "accepted");
   const lock = join(root, "proof-obligations.lock");
   const before = readFileSync(lock, "utf8");
-  const guarded = [ast, controls, source, "tsconfig.json"];
+  const guarded = [source,"tsconfig.json","package.json"];
   const originals = guarded.map((path) => readFileSync(join(root, path)));
   const withRule = baseline.replace("end module",`  type OneStatementBody(body: Ast.ControlBody) = body.statementCount = 1 end type
-  ${declaration("one_statement_body","OneStatementBody","control_bodies")}
+  ${declaration("one_statement_body","OneStatementBody","controlBodies")}
 end module`);
   put(entry, withRule);
   const listing = run(0, "--list");
   assert.equal(listing.find(({ key }) => key === "StaticChecks.no_debugger").checks[0].freshness, "stale");
   assert.equal(readFileSync(lock, "utf8"), before);
-  const rejected = run(1).find(({ key }) => key === "StaticChecks.one_statement_body").checks[0].result;
+  const check = run(1).find(({ key }) => key === "StaticChecks.one_statement_body").checks[0];
+  assert.equal(check.selection.capability,"typescript.controlBodies");
+  const rejected = check.result;
   assert.equal(rejected.verdict, "refuted");
   assert.equal(rejected.detail.checked, 4);
   assert.deepEqual(rejected.detail.findings.map(({ location }) => location), [
@@ -76,7 +74,11 @@ end module`);
   ]);
   assert.ok(rejected.detail.findings.every(({ point }) => point.includes('"statementCount",["int","2"]')));
   put(entry, withRule.replace("statementCount = 1", "statementCount <= 2"));
-  assert.equal(run(0).find(({ key }) => key === "StaticChecks.one_statement_body").assessment, "accepted");
+  const accepted = run(0).find(({ key }) => key === "StaticChecks.one_statement_body");
+  assert.equal(accepted.assessment,"accepted");
+  assert.equal(accepted.checks[0].result.detail.observed,rejected.detail.observed);
+  assert.equal(accepted.checks[0].result.detail.checked,rejected.detail.checked);
+  assert.deepEqual(accepted.checks[0].result.detail.findings,[]);
   for (const [index, path] of guarded.entries()) assert.deepEqual(readFileSync(join(root, path)), originals[index]);
   put("tsconfig.json", JSON.stringify({ compilerOptions: { target: "ES2022", module: "ESNext",
     moduleResolution: "Bundler", paths: { "@infra/*": ["./design/infra/*"] } }, include: ["design/**/*.ts"] }));
@@ -95,7 +97,6 @@ function customCall(custom: { push(n: number): void }) { custom.push(1) }
     ["direction","dependencies","Direction"],["types_only","dependencies","TypeBoundary"],["style","ast","Style"],
     ["keyword","keywords","Keywords"],["cohesion","functions","Cohesion"],["receiver","memberCalls","NoArrayPush"],
   ];
-  for (const [id,observation] of policies) binding(id,observation);
   put(entry, `import Ast.*
 import Metrics.*
 import Dependency.*
@@ -109,7 +110,8 @@ module StaticChecks
   type Keywords(keyword: Ast.Keyword) = keyword.text != "let" end type
   type Cohesion(fn: Metrics.Function) = fn.totalPairs = 0 or fn.sharedPairs * 2 >= fn.totalPairs end type
   type NoArrayPush(call: Call.Member) = not (call.name = "push" and call.receiverIsArray = true) end type
-  ${policies.map(([id,,predicate])=>declaration(id,predicate)).join("\n  ")}
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:sources end record end type
+  ${policies.map(([id,observation,predicate])=>declaration(id,predicate,observation)).join("\n  ")}
 end module`);
   const checks = Object.fromEntries(run(1).map(({ key, checks: [check] }) => [key, check.result]));
   for (const id of ["direction", "style", "keyword", "cohesion", "receiver"]) {

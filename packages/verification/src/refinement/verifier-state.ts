@@ -146,7 +146,7 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
     const subject = obligation.subject;
     const currentSubject = !subject ? undefined : await (subject.kind === "source"
       ? expandSubjectFiles(root,subject.path)
-      : resolveSubjectExport(root,subject.requested ?? subject.path,subject.export,subject.kind !== "declaration")).catch((error:unknown)=>{
+      : resolveSubjectExport(root,subject.requested ?? subject.path,subject.export,subject.kind !== "declaration",subject.discoverInputs)).catch((error:unknown)=>{
         if (error instanceof FileUnavailable || isUnavailablePath(error)) return undefined;
         throw error;
       });

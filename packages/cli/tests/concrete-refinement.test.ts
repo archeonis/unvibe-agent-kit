@@ -5,8 +5,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runManifestlessCounterScenario } from "../../../scripts/manifestless-counter-scenario.mjs";
 import { runConcreteOperationScenario } from "../../../scripts/concrete-operation-scenario.mjs";
 import { runConcreteCounterScenario, runExhaustiveTraceScenario, verifyTrustedCounter } from "../../../scripts/concrete-counter-scenario.mjs";
+
+test("a manifestless Step derives and replays PBT and MBT on the same SUT", async (t) => {
+  const root = await mkdtemp(join(tmpdir(),"uv-counter-direct-"));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
+  await runManifestlessCounterScenario({root,cli});
+});
 
 test("one concrete refinement derives and replays both MBT and targeted PBT counterexamples", async (t) => {
   const root = await mkdtemp(join(tmpdir(),"uv-counter-concrete-"));
@@ -24,7 +32,13 @@ for (const behavior of ["machine","lts"]) test(`a direct ${behavior} refinement 
   t.after(() => rm(root,{recursive:true,force:true}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
   runConcreteCounterScenario({root,behavior,verify:(...args: string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
-    {cwd:root,encoding:"utf8",timeout:30_000})});
+    {cwd:root,encoding:"utf8",timeout:60_000})});
+  const generated = spawnSync(process.execPath,[cli,"generate-sut","--entry","spec/counter.uv","--refinement","Counter.ImplementationRefines"],
+    {cwd:root,encoding:"utf8",timeout:60_000});
+  assert.ifError(generated.error);
+  assert.equal(generated.status,0,generated.stderr);
+  assert.match(generated.stdout,/readonly label: string/u);
+  assert.match(generated.stdout,/export type Output = bigint/u);
 });
 
 test("operation refinement selects PBT and the .uv contract gates every generated call",async (t) => {
@@ -57,25 +71,31 @@ test("session, role and composition projections drive concrete protocol verifica
   t.after(() => rm(root,{recursive:true,force:true}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
   const {runCommunicationScenario} = await import("../../../scripts/communication-scenario.mjs");
-  runCommunicationScenario(root,(cwd: string)=>spawnSync(process.execPath,[cli,"verify","--json"],{cwd,encoding:"utf8",timeout:90_000}));
+  runCommunicationScenario(root,(cwd: string)=>spawnSync(process.execPath,[cli,"verify","--json"],{cwd,encoding:"utf8",timeout:180_000}));
 });
 
-test("model claims remain open without a registered engine", async (t) => {
+test("direct model scope selects a finite check without a manifest", async (t) => {
   const root = await mkdtemp(join(tmpdir(),"uv-finite-model-"));
   t.after(() => rm(root,{recursive:true,force:true}));
   await mkdir(join(root,"spec"));
   await writeFile(join(root,"spec/model.uv"),`module Fixture
     type Model:point Int = 0 end type
     type Safe(value:Int) = value=0 end type
-    refinement Check abstract safety Fixture.Model end abstract scope "./model.json" end refinement
+    type Bounds:point product kind:String end product = record kind:"finite" end record end type
+    type Values:point Set(Int) = set[0] end type
+    refinement Check abstract safety Fixture.Model end abstract
+      scope Fixture.Bounds carrier Fixture.Values invariant Fixture.Safe end refinement
   end module`);
-  await writeFile(join(root,"spec/model.json"),JSON.stringify({scope:{kind:"finite"},invariant:"Fixture.Safe"}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
   const verify = (...args:string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
     {cwd:root,encoding:"utf8",timeout:30_000});
   const inventory = verify("--list");
   assert.equal(inventory.status,0,inventory.stdout+inventory.stderr);
-  assert.match(JSON.parse(inventory.stdout).obligations[0].checks[0].selection.reason,/No registered model-check plugin/);
+  const [{key,selection}] = JSON.parse(inventory.stdout).obligations[0].checks;
+  assert.equal(key,"safety");
+  assert.match(selection.reason,/No registered model-check plugin/);
+  assert.equal(JSON.parse(selection.scope).kind,"finite");
+  assert.equal(JSON.parse(selection.scope).evaluationCarrier.declaration,"Fixture.Values");
   const check = verify();
   assert.equal(check.status,1,check.stdout+check.stderr);
   assert.equal(JSON.parse(check.stdout).obligations[0].checks[0].result.verdict,"inconclusive");

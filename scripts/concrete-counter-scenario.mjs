@@ -29,10 +29,13 @@ module Counter
     Behavior.Project(Quote(Int),Quote(Unit),Quote(String),Quote(Union(Int,Unit)),Quote(Int),Machine)
   end type` : ""}
   type Gluing(a:Int, c:product base:Int,delta:Int end product) = a=c.base+c.delta end type
+  type ConcreteCarrier:point product concreteStates:Set(product base:Int,delta:Int end product) end product =
+    record concreteStates:collect set d in set[-10,-9,-8,-7] yield record base:10,delta:d end record end collect end record end type
+  type Scope:point product kind:String,maxSteps:Int end product = record kind:"traces",maxSteps:3 end record end type
   refinement ImplementationRefines
     abstract behavior Counter.${behavior === "lts" ? "Model" : "Machine"} end abstract
-    concrete "../bindings/counter.concrete.json"
-    gluing Counter.Gluing
+    concrete "../src/counter.mjs"
+    gluing Counter.Gluing carrier Counter.ConcreteCarrier scope Counter.Scope
   end refinement
 end module` : `module Counter
   type AbstractState = product value:Int end product end type
@@ -46,35 +49,33 @@ end module` : `module Counter
     end match
   end type
   type Gluing(a:AbstractState, c:ConcreteState) = a.value = c.base + c.delta end type
+  type ConcreteCarrier:point product abstractStates:Set(AbstractState),concreteStates:Set(ConcreteState),commands:Set(Command) end product =
+    record abstractStates:collect set n in set[0,1,2,3] yield record value:n end record end collect,
+      concreteStates:collect set d in set[-10,-9,-8,-7] yield record base:10,delta:d end record end collect,
+      commands:set[Variant("Add",1),Variant("Read",unit)] end record
+  end type
+  type Scope:point product kind:String,maxSteps:Int end product = record kind:"traces",maxSteps:3 end record end type
   refinement ImplementationRefines
     abstract initial Counter.Initial step Counter.Step end abstract
-    concrete "../bindings/counter.concrete.json"
-    gluing Counter.Gluing
+    concrete "../src/counter.mjs"
+    gluing Counter.Gluing carrier Counter.ConcreteCarrier scope Counter.Scope
   end refinement
 end module`;
   write("spec/counter.uv",specification);
   const correct = `import { appendFileSync } from "node:fs";
 appendFileSync("counter.calls","import\\n");
-export function createCounter() {
+export default function createCounter() {
   const base = 10n;
   let delta = -10n;
   appendFileSync("counter.calls","open\\n");
   return {
     add(amount) { appendFileSync("counter.calls","add\\n"); delta += amount; return base + delta; },
     read() { appendFileSync("counter.calls","read\\n"); return base + delta; },
-    snapshot() { return {base,delta}; },
+    [Symbol.for("@archeonis/unvibe-sut-api/v1/observe-state")]() { return {base,delta}; },
+    step({tag,payload}) { return tag === "Add" ? this.add(payload) : this.read(); },
   };
 }`;
   write("src/counter.mjs",correct);
-  const manifest = {
-    sut:{kind:"node",artifact:"../src/counter.mjs",symbol:"createCounter",readState:{method:"snapshot"},
-      commands:{Add:{method:"add",args:"payload"},Read:{method:"read",args:"none"}}},
-    carrier:{concreteStates:[-10,-9,-8,-7].map((delta)=>({base:10,delta})),
-      ...(behavior ? {} : {abstractStates:[0,1,2,3].map((value)=>({value})),commands:[{tag:"Add",payload:1},{tag:"Read"}]})},
-    scope:{kind:"traces",maxSteps:3},
-  };
-  const manifestPath = "bindings/counter.concrete.json";
-  write(manifestPath,JSON.stringify(manifest));
   const run = (status,...args) => {
     const child = verify(...args);
     assert.ifError(child.error);
@@ -101,19 +102,12 @@ export function createCounter() {
   assert.match(calls,/open\nadd\nread\n/u);
   const lock = join(root,"proof-obligations.lock");
   const initialEvidence = readFileSync(lock,"utf8");
-  for (const change of [
-    { ...manifest, scope:{ ...manifest.scope,maxSteps:2 } },
-    { ...manifest, carrier:{ ...manifest.carrier,concreteStates:[...manifest.carrier.concreteStates,{base:10,delta:-6}] } },
-    { ...manifest, sut:{ ...manifest.sut,commands:{ ...manifest.sut.commands,Read:{method:"missing",args:"none"} } } },
-  ]) {
-    write(manifestPath,JSON.stringify(change));
+  for (const changed of [specification.replace("maxSteps:3","maxSteps:2"),specification.replace("set[-10,-9,-8,-7]","set[-10,-9,-8,-7,-6]")]) {
+    write("spec/counter.uv",changed);
     assert.ok(run(0,"--list").obligations[0].checks.every(({freshness})=>freshness === "stale"));
     assert.equal(readFileSync(lock,"utf8"),initialEvidence);
   }
-  write(manifestPath,JSON.stringify({...manifest,sut:{...manifest.sut,symbol:"missing"}}));
-  assert.match(run(1,"--list").reason,/missing/u);
-  assert.equal(readFileSync(join(root,"counter.calls"),"utf8"),calls);
-  write(manifestPath,JSON.stringify(manifest));
+  write("spec/counter.uv",specification);
   write("src/counter.mjs",correct.replace("delta += amount; return base + delta;", "return base + delta + amount;"));
   assert.equal(run(0,"--list").obligations[0].checks[0].freshness,"stale");
   const negative = run(1).obligations[0].checks[0].result;
@@ -154,10 +148,9 @@ export function createCounter() {
     assert.deepEqual(repeated.checks[0].result.detail,detail);
   }
   const before = readFileSync(join(root,"counter.calls"),"utf8");
-  write(manifestPath,JSON.stringify({...manifest,sut:{...manifest.sut,symbol:42}}));
-  assert.match(run(1).reason,/schema at \/sut\/symbol/u);
+  write("src/counter.mjs",correct.replace("export default function","export function"));
+  assert.match(run(1,"--list").reason,/runtime export default/u);
   assert.equal(readFileSync(join(root,"counter.calls"),"utf8"),before);
-  write(manifestPath,JSON.stringify(manifest));
   write("src/counter.mjs",correct);
   if (behavior === "machine") {
     const calls = readFileSync(join(root,"counter.calls"),"utf8");
@@ -213,7 +206,7 @@ export function verifyTrustedCounter({root,verifier,source,env}) {
     const plan = () => buildVerificationPlan({traceCoverage:{
       id:"counter-test-oracle",digest:"counter-test-oracle-v1",
       justifyDeterminism({sourceDigests,symbol}) {
-        if (Object.keys(sourceDigests).length === 1 && sourceDigests["src/counter.mjs"] === expected && symbol === "createCounter") {
+        if (Object.keys(sourceDigests).length === 1 && sourceDigests["src/counter.mjs"] === expected && symbol === "default") {
           return "The pinned counter uses exact integer arithmetic with local state";
         }
       },
@@ -246,18 +239,24 @@ export function runExhaustiveTraceScenario(root, verify) {
       end match
     end type
     type Glue(model:Int,actual:Int) = model=actual end type
+    type Carrier:point product abstractStates:Set(Int),concreteStates:Set(Int),commands:Set(Command) end product =
+      record abstractStates:set[0,1,2,3],concreteStates:set[0,1,2,3],commands:
+        set[Variant("Stop",unit),Variant("Go",unit),Variant("Next",unit),Variant("Forbidden",unit)] end record
+    end type
+    type Scope:point product kind:String,maxSteps:Int end product = record kind:"traces",maxSteps:2 end record end type
     refinement Implements abstract initial Prefix.Initial step Prefix.Step end abstract
-      concrete "./prefix.concrete.json" gluing Prefix.Glue
+      concrete "../src/prefix.mjs" gluing Prefix.Glue carrier Prefix.Carrier scope Prefix.Scope
     end refinement
   end module`;
   const source = `import { appendFileSync } from "node:fs";
     const log = event => appendFileSync("prefix.calls",event+"\\n");
     log("load");
-    export function create() {
+    export default function create() {
       let state = 0n;
       log("reset");
       return {
-        snapshot() { log("snapshot"); return state; },
+        [Symbol.for("@archeonis/unvibe-sut-api/v1/observe-state")]() { log("snapshot"); return state; },
+        step({tag}) { return this[tag.toLowerCase()](); },
         stop() { log("stop"); return state=3n; },
         go() { log("go"); return state=1n; },
         next() { log("next"); return state=2n; },
@@ -265,15 +264,7 @@ export function runExhaustiveTraceScenario(root, verify) {
       };
     }
   `;
-  const manifest = {
-    sut:{kind:"node",artifact:"../src/prefix.mjs",symbol:"create",readState:{method:"snapshot"},
-      commands:Object.fromEntries(["Stop","Go","Next","Forbidden"].map(tag=>[tag,{method:tag.toLowerCase(),args:"none"}]))},
-    carrier:{abstractStates:[0,1,2,3],concreteStates:[0,1,2,3],
-      commands:["Stop","Go","Next","Forbidden"].map(tag=>({tag}))},
-    scope:{kind:"traces",maxSteps:2},
-  };
   write("spec/prefix.uv",spec);
-  write("spec/prefix.concrete.json",manifest);
   write("src/prefix.mjs",source);
   function run(status,...args) {
     const child = verify("--obligation",key,...args);
@@ -284,8 +275,8 @@ export function runExhaustiveTraceScenario(root, verify) {
   const hash = (file)=>createHash("sha256").update(readFileSync(join(root,file))).digest("hex");
   function attest() {
     const {claim} = run(0,"--list");
-    return {claim:claim.declarationId,modelDigest:claim.modelDigest,symbol:"create",artifact:manifest.sut.artifact,
-      manifestDigest:hash("spec/prefix.concrete.json"),sourceDigests:{"src/prefix.mjs":hash("src/prefix.mjs")},
+    return {claim:claim.declarationId,modelDigest:claim.modelDigest,symbol:"default",artifact:"../src/prefix.mjs",
+      specificationDigest:hash("spec/prefix.uv"),sourceDigests:{"src/prefix.mjs":hash("src/prefix.mjs")},
       reset:"The factory initializes all state to 0; the ledger has no effect on observations or transitions.",
       determinism:"Commands and observations use only the fresh local state.",passiveEvents:"none"};
   }
@@ -293,7 +284,7 @@ export function runExhaustiveTraceScenario(root, verify) {
   const proof = (attestation) => write("trace-coverage.json",{id:"exact-counter",attestations:[attestation]});
   const flag = ["--trace-coverage","trace-coverage.json"];
   for (const invalid of [
-    {...authority,modelDigest:"changed"}, {...authority,manifestDigest:"0".repeat(64)},
+    {...authority,modelDigest:"changed"}, {...authority,specificationDigest:"0".repeat(64)},
     {...authority,artifact:"elsewhere.mjs"}, {...authority,symbol:"different"},
     {...authority,sourceDigests:{...authority.sourceDigests,"extra.mjs":"0".repeat(64)}},
   ]) {
@@ -318,7 +309,7 @@ export function runExhaustiveTraceScenario(root, verify) {
   assert.equal(refuted.verdict,"refuted");
   assert.equal(refuted.detail.trace.length,2);
   assert.equal(refuted.detail.failure,"output");
-  write("spec/prefix.concrete.json",{...manifest,scope:{kind:"traces",maxSteps:0}});
+  write("spec/prefix.uv",spec.replace("maxSteps:2","maxSteps:0"));
   proof(attest());
   assert.equal(run(0,...flag).checks[0].result.detail.prefixes,1);
 }

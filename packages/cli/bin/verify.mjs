@@ -27,7 +27,7 @@ export async function verify(values) {
     } finally { if (values.json) process.stdout.write = write; }
     return;
   }
-  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values.traceCoverage !== undefined) {
+  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values.traceCoverage !== undefined || values.modelReplay !== undefined) {
     throw new Error("Binding workflow options cannot be combined with --entry or --request");
   }
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
@@ -70,7 +70,12 @@ async function bindingReport(values) {
   }
   const coverage = values.traceCoverage;
   if (coverage !== undefined && seed !== undefined) throw new Error("Exhaustive trace checking does not use a sampling seed or replay path");
+  const replay = values.modelReplay;
+  if (replay !== undefined && (values.obligation?.length !== 1 || seed !== undefined || coverage !== undefined || values.list)) {
+    throw new Error("--model-replay requires one scoped --obligation and no other replay or trace settings");
+  }
   const options = {projectRoot:values.root,bindingFiles:values.binding,
+    ...(replay === undefined ? {} : {modelReplay:{path:replay,obligation:values.obligation[0]}}),
     ...(seed === undefined ? {} : {traceSampling:{seed,path:values.path}})};
   function select(plan) {
     if (!values.obligation) return plan.obligations;

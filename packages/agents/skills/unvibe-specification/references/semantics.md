@@ -12,7 +12,7 @@ The `type` declaration defines descriptors. A `refinement` declaration selects a
 - A refinement expresses a relation with ordinary descriptors and truth claims. Its declaration selects the claim for verification.
 - A type may be empty; its existence does not imply an artifact exists. A descriptor can be defined without its extension being known or enumerable.
 - All artifact domains use the same semantics. The shipped libraries are general algebra and behavior/protocol models; domain-specific artifact vocabularies are not core semantics.
-- Preserve explicit module ownership, word blocks, symbol-only requires/provides, host resolution, finite scoped analysis, pure computations, generic recursion and independent evidence. Operation, behavior and session descriptions are ordinary library declarations. Refinement declarations identify the selected scope or concrete manifest.
+- Preserve explicit module ownership, word blocks, symbol-only requires/provides, host resolution, finite scoped analysis, pure computations, generic recursion and independent evidence. Operation, behavior and session descriptions are ordinary library declarations. Refinement declarations link the selected scope, carrier and concrete artifact or observation type.
 
 Two choices are important for rigorous unification:
 
@@ -513,7 +513,7 @@ Behavior.Refines adds domain-specific simulation, initial/terminal correspondenc
 
 There is no second semantic relationship called binding, realization or conformance. The concrete endpoint may be a fully specified model or an independently acquired representation of a real artifact. A technology adapter supplies concrete observations or justifies a complete concrete model; it does not select expected abstract results or declare that refinement holds. The same inclusion, relational witness, operation or behavioral claim family then relates the endpoints. Where the concrete representation differs, provide an explicit abstraction/gluing relation and, for operations, the H input relation. A source transformation or adapter is not by itself a refinement proof.
 
-The claim specification, artifact identity/revision, observation mapping, evidence acquisition, completeness basis, selected scope and trusted verification result are different host objects. The source can identify a concrete manifest or a scope. The manifest contains the technical binding, and the verification kernel selects the applicable verifier. [TypeScript API](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/reference/typescript-api.md) Qualitative and empirical claims may be ordinary truth families over observed or assessed data; their evidence strength is determined independently by the verification policy, never by choosing a special declaration syntax.
+The claim specification, artifact identity/revision, observation mapping, evidence acquisition, completeness basis, selected scope and trusted verification result are different host objects. The source links the scope and the artifact or observation type. The verification kernel resolves the binding and selects the applicable verifier. [TypeScript API](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/reference/typescript-api.md) Qualitative and empirical claims may be ordinary truth families over observed or assessed data; their evidence strength is determined independently by the verification policy, never by choosing a special declaration syntax.
 
 ## 8. Scope, evidence and artifact verification
 

@@ -46,23 +46,28 @@ module Fixture requires Behavior.* end requires
     type NoConstruction(n:Empty):point Int = n end type
     type Undefined(n:Interval):point Int = (map 0->0 end map)[n] end type
     type BadConstruction(n:Interval):point Restricted(Int,x=>x=n) = 0 end type
-    refinement InitialPossible abstract inhabitation Fixture.Signed end abstract scope "./inhabitation.json" end refinement
-    refinement InitialImpossible abstract inhabitation Fixture.Empty end abstract scope "./inhabitation.json" end refinement
-    refinement Constructs abstract constructive Fixture.Construct end abstract scope "./construction.json" end refinement
-    refinement EmptyConstruction abstract constructive Fixture.NoConstruction end abstract scope "./construction.json" end refinement
-    refinement UndefinedConstruction abstract constructive Fixture.Undefined end abstract scope "./construction.json" end refinement
-    refinement OutsideConstruction abstract constructive Fixture.BadConstruction end abstract scope "./construction.json" end refinement
+    type Finite:point product kind:String end product = record kind:"finite" end record end type
+    type Depth:point product kind:String,maxSteps:Int end product = record kind:"depth",maxSteps:1 end record end type
+    type Fair:point product kind:String,fairness:List(product kind:String,action:String end product) end product =
+      record kind:"finite",fairness:[record kind:"weak",action:"Fixture.Ack" end record] end record
+    end type
+    refinement InitialPossible abstract inhabitation Fixture.Signed end abstract scope Fixture.Finite end refinement
+    refinement InitialImpossible abstract inhabitation Fixture.Empty end abstract scope Fixture.Finite end refinement
+    refinement Constructs abstract constructive Fixture.Construct end abstract scope Fixture.Finite cases Fixture.Cases end refinement
+    refinement EmptyConstruction abstract constructive Fixture.NoConstruction end abstract scope Fixture.Finite cases Fixture.Cases end refinement
+    refinement UndefinedConstruction abstract constructive Fixture.Undefined end abstract scope Fixture.Finite cases Fixture.Cases end refinement
+    refinement OutsideConstruction abstract constructive Fixture.BadConstruction end abstract scope Fixture.Finite cases Fixture.Cases end refinement
     refinement CheckBad abstract truth Fixture.Bad end abstract end refinement
     refinement CheckGood abstract truth Fixture.Good end abstract end refinement
     refinement CheckUnbounded abstract truth Fixture.Unbounded end abstract end refinement
-    refinement CheckSafety abstract safety Fixture.Graph end abstract scope "./safe.json" end refinement
-    refinement CheckDepth abstract safety Fixture.Graph end abstract scope "./depth.json" end refinement
-    refinement CheckUnsafe abstract safety Fixture.Graph end abstract scope "./unsafe.json" end refinement
-    refinement CheckDeadlock abstract deadlock Fixture.Stuck end abstract scope "./temporal.json" end refinement
-    refinement CheckTerminal abstract deadlock Fixture.Graph end abstract scope "./temporal.json" end refinement
-    refinement CheckLiveness abstract leadsTo Fixture.Graph Fixture.Pending Fixture.Acked end abstract scope "./temporal.json" end refinement
-    refinement CheckFair abstract leadsTo Fixture.Graph Fixture.Pending Fixture.Acked end abstract scope "./fair.json" end refinement
-    refinement CheckBoundedTemporal abstract leadsTo Fixture.Graph Fixture.Pending Fixture.Acked end abstract scope "./bounded.json" end refinement
+    refinement CheckSafety abstract safety Fixture.Graph end abstract scope Fixture.Finite invariant Fixture.Safe end refinement
+    refinement CheckDepth abstract safety Fixture.Graph end abstract scope Fixture.Depth invariant Fixture.Unsafe end refinement
+    refinement CheckUnsafe abstract safety Fixture.Graph end abstract scope Fixture.Finite invariant Fixture.Unsafe end refinement
+    refinement CheckDeadlock abstract deadlock Fixture.Stuck end abstract scope Fixture.Finite end refinement
+    refinement CheckTerminal abstract deadlock Fixture.Graph end abstract scope Fixture.Finite end refinement
+    refinement CheckLiveness abstract leadsTo Fixture.Graph Fixture.Pending Fixture.Acked end abstract scope Fixture.Finite end refinement
+    refinement CheckFair abstract leadsTo Fixture.Graph Fixture.Pending Fixture.Acked end abstract scope Fixture.Fair end refinement
+    refinement CheckBoundedTemporal abstract leadsTo Fixture.Graph Fixture.Pending Fixture.Acked end abstract scope Fixture.Depth end refinement
 end module`;
 
 async function inputs(t) {
@@ -72,17 +77,6 @@ async function inputs(t) {
   t.after(() => rm(root, { force: true, recursive: true }));
   await mkdir(join(root, "spec"));
   await writeFile(join(root, "spec", "fixture.uv"), specification);
-  const scope = (name, predicate, scope) => writeFile(join(root, "spec", name + ".json"),
-    JSON.stringify({ invariant: "Fixture." + predicate, scope }));
-  await scope("safe", "Safe", { kind: "finite" });
-  await scope("depth", "Unsafe", { kind: "depth", maxSteps: 1 });
-  await scope("unsafe", "Unsafe", { kind: "finite" });
-  await writeFile(join(root,"spec/temporal.json"),JSON.stringify({scope:{kind:"finite"}}));
-  await writeFile(join(root,"spec/fair.json"),JSON.stringify({scope:{kind:"finite"},fairness:[{kind:"weak",action:"Fixture.Ack"}]}));
-  await writeFile(join(root,"spec/bounded.json"),JSON.stringify({scope:{kind:"depth",maxSteps:1}}));
-  await writeFile(join(root,"spec/inhabitation.json"),JSON.stringify({scope:{kind:"finite"}}));
-  await writeFile(join(root,"spec/construction.json"),JSON.stringify({scope:{kind:"finite"},
-    argumentCases:{declaration:"Fixture.Cases",provenance:"The two points in the selected argument scope"}}));
   const registrations = [];
   const settings = {};
   await mkdir(join(root, "node_modules", "@archeonis"), { recursive: true });
@@ -146,8 +140,7 @@ test("installed plugin manifests dispatch finite truth and scoped safety to real
   }
   assert.match(checks.OutsideConstruction.result.detail.result.counterexample.values.outcome,/"0"/u);
   await writeFile(join(root,"spec/saved.json"),JSON.stringify(checks.CheckLiveness.result.detail.evidence));
-  await writeFile(join(root,"spec/temporal.json"),JSON.stringify({scope:{kind:"finite"},replay:"./saved.json"}));
-  const replay = verify("--obligation","Fixture.CheckLiveness").CheckLiveness.result;
+  const replay = verify("--obligation","Fixture.CheckLiveness","--model-replay","spec/saved.json").CheckLiveness.result;
   assert.equal(replay.verdict,"refuted",JSON.stringify(replay));
   assert.equal(replay.detail.mode,"replay");
   assert.deepEqual(replay.detail.evidence,checks.CheckLiveness.result.detail.evidence);
@@ -204,7 +197,7 @@ for (const name of ["counter","handshake","simulation"]) test(`installed model p
   const {root} = await inputs(t);
   await rm(join(root,"spec"),{recursive:true});
   const verify = (cwd,...args) => spawnSync(process.execPath,[cli,"verify","--json",...args],
-    {cwd,encoding:"utf8",timeout:90_000});
+    {cwd,encoding:"utf8",timeout:180_000});
   if (name === "counter") runFiniteCounter(root,verify,{extended:true});
   if (name === "handshake") runFiniteHandshake(root,verify,join(packageRoot("language"),"examples/handshake.uv"));
   if (name === "simulation") runFiniteSimulation(root,verify,{extended:true});

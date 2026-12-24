@@ -210,19 +210,14 @@ export function pluginRegistry(root: string) {
     }
   }
   return {
-    async observation(id: string, name?: string, setup?: string): Promise<RegisteredObservation | undefined> {
-      if (name) {
-        try {
-          const capability = (await read(name, setup)).get(id);
-          return capability?.kind === "observation" ? capability : undefined;
-        } catch (error) {
-          if (!missingPlugin(error)) throw error;
-          return;
-        }
-      }
+    async observationByType(type: string, requiresArgument: boolean): Promise<{capability?:RegisteredObservation;ambiguous?:true}> {
+      let selected: RegisteredObservation | undefined;
       for await (const capabilities of configured()) for (const capability of capabilities) {
-        if (capability.kind === "observation" && capability.id === id) return capability;
+        if (capability.kind !== "observation" || capability.type !== type || Boolean(capability.argumentType) !== requiresArgument) continue;
+        if (selected) return {ambiguous:true};
+        selected = capability;
       }
+      return {capability:selected};
     },
     async sampling(family: SamplingFamily): Promise<RegisteredSampling | undefined> {
       const matches = (capability: Capability): capability is RegisteredSampling =>

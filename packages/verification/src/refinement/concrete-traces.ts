@@ -1,48 +1,35 @@
+import { observeState } from "@archeonis/unvibe-sut-api";
 import { samplingRuntime, samplingVerifier } from "../bindings/fast-check-runtime.ts";
-import { CollectionPoint, compileDeclaration, encodePoint, findDeclaration, formRefinement, pointKey, RecordPoint, setPoint,
-  unit, variantPoint, type AstRefinement, type Point, type ResolvedModel, type VariantPoint } from "@archeonis/unvibe-language";
+import { CollectionPoint, encodePoint, formRefinement, pointKey, RecordPoint, setPoint,
+  unit, variantPoint, type AstRefinement, type Point, type ResolvedModel, VariantPoint } from "@archeonis/unvibe-language";
 import { decode, encode } from "../bindings/host-points.ts";
 import { withSelectedExecutable } from "../bindings/selected-executable.ts";
 import { OracleError } from "../specification/point-oracle.ts";
-import type { TraceManifest } from "./concrete-manifest.ts";
+import { resolveLinkedPoint, type DeclarationValue } from "./linked-point.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import type { Verifier, VerifierRequest, VerifierResult } from "./verifier-kernel.ts";
 import { behaviorCanEmit, behaviorCommands, behaviorSuccessors, passiveReachable, resolveBehavior } from "./concrete-behavior.ts";
 
 export type TraceSampling = Readonly<{ seed: number; path?: string }>;
-/** Configured by a trusted embedding host. Project manifests cannot designate a coverage authority. */
+/** Configured by a trusted embedding host. Project specifications cannot designate a coverage authority. */
 export type TraceCoverageAuthority = Readonly<{
   id: string;
   digest: string;
   justifyDeterminism(binding: Readonly<{ claim: string; modelDigest:string; sourceDigests: Readonly<Record<string,string>>;
-    carrier: string; scope: string; symbol: string; artifact: string; manifestDigest: string }>): string | undefined;
+    carrier: string; scope: string; symbol: string; artifact: string; specificationDigest: string }>): string | undefined;
 }>;
-type TraceAuthorization = Readonly<{ authority: TraceCoverageAuthority; sourceDigests: Readonly<Record<string,string>>; manifestDigest: string }>;
+type TraceAuthorization = Readonly<{ authority: TraceCoverageAuthority; sourceDigests: Readonly<Record<string,string>>; specificationDigest: string }>;
 
-export function resolveConcreteValue(model: ResolvedModel, file: string, value: object) {
-  if (!("declaration" in value)) return decode(value,true);
-  if (typeof value.declaration !== "string") throw new TypeError("Expected a qualified declaration reference");
-  const target = findDeclaration(model.specification,value.declaration,file);
-  const compiled = compileDeclaration(model.specification,target.id);
-  if (compiled.kind !== "formed" || compiled.parameters.length || compiled.annotationKind !== "point") {
-    throw new TypeError(`Expected a parameterless point declaration for ${value.declaration}`);
-  }
-  const point = compiled.verifyAnnotation([]);
-  if (point.kind !== "contract" || !point.satisfied || point.observation === undefined) {
-    throw new TypeError(`Cannot resolve admitted point ${value.declaration}`);
-  }
-  return point.observation;
-}
 function items(point: Point | undefined, field: string) {
   if (!(point instanceof CollectionPoint) || !["List","Set"].includes(point.sort) || !point.items.length) {
     throw new TypeError(`Concrete carrier needs nonempty ${field}`);
   }
   return point.items;
 }
-function method(receiver: unknown, name: string) {
+function method(receiver: unknown, name: PropertyKey) {
   if (receiver === null || typeof receiver !== "object") throw new OracleError("The SUT did not create an object");
   const entry = Reflect.get(receiver,name);
-  if (typeof entry !== "function") throw new OracleError(`The SUT does not have method ${name}`);
+  if (typeof entry !== "function") throw new OracleError(`The SUT does not have method ${String(name)}`);
   return (...args: unknown[]) => Reflect.apply(entry,receiver,args) as unknown;
 }
 type Failure = Readonly<{ failure: "gluing" | "output" | "event"; index: number; expected: string; observed: string; actualOutput?: string }>;
@@ -81,20 +68,26 @@ function traceTargets(initial: readonly Point[], commands: readonly VariantPoint
   return {cases,limited:false};
 }
 
-export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefinement, data: TraceManifest,
+type DirectTraceBinding = Readonly<{
+  artifact: string;
+  carrier: DeclarationValue;
+  scope: DeclarationValue;
+}>;
+
+export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefinement, data: DirectTraceBinding,
   sampling: TraceSampling = {seed:41}, authorization?: TraceAuthorization, requireCoverage = false) {
-  const carrier = resolveConcreteValue(model,refinement.span.file,data.carrier);
-  const scope = resolveConcreteValue(model,refinement.span.file,data.scope);
+  const carrier = resolveLinkedPoint(model,refinement.span.file,data.carrier);
+  const scope = resolveLinkedPoint(model,refinement.span.file,data.scope);
   if (!(carrier instanceof RecordPoint) || !(scope instanceof RecordPoint) || scope.fields.kind !== "traces" ||
       typeof scope.fields.maxSteps !== "bigint" || scope.fields.maxSteps < 0n) throw new TypeError("Invalid trace carrier or scope");
   const maximum = scope.fields.maxSteps;
   const carrierPoint = encodePoint(carrier), scopePoint = encodePoint(scope);
-  const observations = data.sut.poll ? ["commands","state","passive-events"] : ["commands","state"];
+  const observations = ["commands","state"];
   if (scope.fields.evaluationCarrier !== undefined && refinement.mode !== "behavior") {
     throw new TypeError("An evaluation carrier requires a behavior model");
   }
   const evaluationScope = scope.fields.evaluationCarrier === undefined ? undefined
-    : {carrier:setPoint(items(scope.fields.evaluationCarrier,"evaluationCarrier")),provenance:"concrete trace manifest"};
+    : {carrier:setPoint(items(scope.fields.evaluationCarrier,"evaluationCarrier")),provenance:"linked trace scope"};
   const formed = formRefinement(model.specification,refinement,evaluationScope);
   if (formed.kind !== "formed") throw new TypeError(`Invalid refinement ${refinement.id}: ${formed.reason}`);
   if (formed.mode !== "traces" && formed.mode !== "behavior") throw new TypeError("Expected a trace or behavior refinement");
@@ -104,7 +97,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   if (projection?.kind === "open") {
     const selection = {...selectRefinementVerifier({kind:"open",reason:projection.reason}),scope:scopePoint,observations};
     const verifier: Verifier = {
-      descriptor:{id:"unvibe-concrete-open",version:"1",inputs:data.sut.inputs ?? [],
+      descriptor:{id:"unvibe-concrete-open",version:"1",inputs:[],
         capabilities:[{target:"executable",bases:[selection.basis]}],
         settings:{reason:selection.reason,carrier:carrierPoint,scope:scopePoint,observations}},
       async verify() { return {verdict:"inconclusive",basis:"none",reason:selection.reason}; },
@@ -112,28 +105,18 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
     return [{selection,verifier}];
   }
   const behavior = projection?.kind === "model" ? projection : undefined;
+  const passive = behavior && behaviorCanEmit(behavior);
+  const pollMethod = passive ? "poll" : undefined;
+  if (pollMethod) observations.push("passive-events");
   if (behavior && Object.keys(carrier.fields).some((field)=>field !== "concreteStates")) {
     throw new TypeError("Behavior defines its abstract states and commands in the model");
   }
   const abstractStates = new Set((behavior?.nodes ?? items(carrier.fields.abstractStates,"abstractStates")).map(pointKey));
   const concreteStates = new Set(items(carrier.fields.concreteStates,"concreteStates").map(pointKey));
-  const bindings = new Map<string,string>();
-  for (const [name,binding] of Object.entries(data.sut.commands)) {
-    if (!binding.label) continue;
-    if (!behavior) throw new TypeError("A command label declaration requires a behavior model");
-    const key = pointKey(resolveConcreteValue(model,refinement.span.file,binding.label));
-    if (bindings.has(key)) throw new TypeError("Duplicate concrete binding for a behavior input label");
-    bindings.set(key,name);
-  }
-  const offered = behavior && behaviorCommands(behavior,bindings);
+  const offered = behavior && behaviorCommands(behavior);
   const commands = offered ? offered.commands : items(carrier.fields.commands,"commands").map((command)=>{
-    if (!(command instanceof RecordPoint) || typeof command.fields.tag !== "string" ||
-        !Object.hasOwn(data.sut.commands,command.fields.tag)) throw new TypeError("A carrier command needs a SUT command binding");
-    const payload = Object.hasOwn(command.fields,"payload") ? command.fields.payload : unit;
-    if (data.sut.commands[command.fields.tag].args === "none" && payload !== unit) {
-      throw new TypeError("A payload-carrying command cannot use an argumentless binding");
-    }
-    return variantPoint(command.fields.tag,payload);
+    if (!(command instanceof VariantPoint)) throw new TypeError("Carrier commands must be variant points");
+    return command;
   });
   const distinct = new Set(commands.map(pointKey));
   if (distinct.size !== commands.length) throw new TypeError("Duplicate carrier command");
@@ -176,23 +159,23 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   const authority = authorization?.authority;
   if (authority && (!authority.id.trim() || !authority.digest.trim())) throw new TypeError("Expected a pinned coverage authority");
   const justification = authorization && authority?.justifyDeterminism({claim:refinement.id,carrier:carrierPoint,scope:scopePoint,
-    modelDigest:model.digest,sourceDigests:Object.freeze(authorization.sourceDigests),symbol:data.sut.symbol,artifact:data.sut.artifact,
-    manifestDigest:authorization.manifestDigest});
+    modelDigest:model.digest,sourceDigests:Object.freeze(authorization.sourceDigests),symbol:"default",artifact:data.artifact,
+    specificationDigest:authorization.specificationDigest});
   let prefixes = 1n, width = 1n;
   for (let depth = 1n; depth <= maximum && depth <= 128n && prefixes <= 10_000n; depth++) {
     width *= BigInt(commands.length);
     prefixes += width;
   }
   const canEnumerate = maximum <= 128n && prefixes <= 10_000n;
-  const complete = !behavior && !data.sut.poll && canEnumerate && !!justification?.trim() && sampling.path === undefined;
+  const complete = !behavior && canEnumerate && !!justification?.trim() && sampling.path === undefined;
   if (requireCoverage && !complete) {
-    const reason = behavior || data.sut.poll
+    const reason = behavior
       ? "Exhaustive verification currently requires an explicit deterministic Step binding without passive events"
       : !canEnumerate ? "The selected trace scope exceeds the exhaustive trace budget"
         : "The coverage authority did not attest the complete pinned trace binding";
     const selection = {...selectRefinementVerifier({kind:"open",reason}),scope:scopePoint,observations};
     const verifier: Verifier = {
-      descriptor:{id:"unvibe-concrete-exhaustive-open",version:"1",inputs:data.sut.inputs ?? [],
+      descriptor:{id:"unvibe-concrete-exhaustive-open",version:"1",inputs:[],
         capabilities:[{target:"executable",bases:[selection.basis]}],
         settings:{reason,scope:scopePoint,authority:authority?.digest ?? null}},
       async verify() { return {verdict:"inconclusive",basis:"none",reason}; },
@@ -205,7 +188,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   function verifier(selection: typeof traceSelection, replay?: string): Verifier {
     const strategy = selection.key;
     const path = strategy === "pbt" ? replay?.slice("pbt:".length) : replay;
-    const descriptor: Verifier["descriptor"] = {id:`unvibe-concrete-${strategy}`,version:"4",inputs:data.sut.inputs ?? [],
+    const descriptor: Verifier["descriptor"] = {id:`unvibe-concrete-${strategy}`,version:"4",inputs:[],
       capabilities:[{target:"executable",bases:[selection.basis]}],
       settings:{strategy,reason:selection.reason,carrier:carrierPoint,scope:scopePoint,seed,path:replay ?? null,
         ...(complete && authority ? {authority:{id:authority.id,digest:authority.digest,justification:justification!}} : {})}};
@@ -214,13 +197,6 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
 
     async function verify(request: VerifierRequest): Promise<VerifierResult> {
       if (path?.startsWith("custom:")) return {verdict:"inconclusive",basis:"none",reason:"The replay path belongs to a property generator"};
-      if (behavior && behaviorCanEmit(behavior) && !data.sut.poll) {
-        return {verdict:"inconclusive",basis:"none",reason:"The concrete binding cannot observe passive visible events"};
-      }
-      if (commands.some((command)=>!Object.hasOwn(data.sut.commands,command.tag) ||
-          data.sut.commands[command.tag].args === "none" && command.payload !== unit)) {
-        return {verdict:"inconclusive",basis:"none",reason:"The concrete binding cannot invoke every modeled input"};
-      }
       if (maximum > 128n) return {verdict:"inconclusive",basis:"none",reason:"The trace scope exceeds the MBT step budget"};
       if (complete && (!request.sourceDigests || Object.keys(request.sourceDigests).length !== Object.keys(authorization!.sourceDigests).length ||
           Object.entries(authorization!.sourceDigests).some(([file,digest])=>request.sourceDigests?.[file] !== digest))) {
@@ -242,8 +218,12 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
           async function check(trace: readonly VariantPoint[], target?: Target) {
             const instance = await create();
             attempts++;
-            const snapshot = method(instance,data.sut.readState.method);
-            const poll = behavior && data.sut.poll ? method(instance,data.sut.poll.method) : undefined;
+            const snapshot = method(instance,observeState);
+            let poll: ReturnType<typeof method> | undefined;
+            if (behavior && pollMethod) {
+              try { poll = method(instance,pollMethod); }
+              catch (error) { throw new OracleError("The concrete binding cannot observe passive visible events",{cause:error}); }
+            }
             let events = 0;
             async function observe(states: readonly Point[], index: number) {
               while (poll && behavior) {
@@ -281,9 +261,9 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
               }
               const expected = successors(states,command);
               if (!expected.length) return {omitted:true};
-              const binding = data.sut.commands[command.tag];
-              const invoke = method(instance,binding.method);
-              const output = observation(await (binding.args === "none" ? invoke() : invoke(encode(command.payload,false))));
+              const payload = encode(command.payload,false);
+              const output = observation(await method(instance,"step")({tag:command.tag,payload,
+                ...(offered ? {label:encode(offered.labels.get(command.tag)!,false)} : {})}));
               const compatible = expected.filter((item)=>pointKey(output) === pointKey(item.output));
               if (!compatible.length) return {failure:different("output",index,expected[0].output,output)};
               const next = await observe(compatible.map((item)=>item.next),index);
@@ -352,7 +332,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
           return {verdict:"refuted",basis:"empirical",detail:{strategy,scope:scopePoint,seed,
             path:target ? `pbt:${sample.counterexamplePath}` : sample.counterexamplePath,replayed:true,
             trace:trace.map(encodePoint),...(target ? {target:{abstractState:encodePoint(target.state),index:trace.length-1}} : {}),...failure}};
-        },data.sut.inputs ?? []);
+        },[]);
       } catch (error) {
         if (error instanceof InvalidTraceObservation) return {verdict:"invalid",basis:"none",reason:error.message};
         if (error instanceof OracleError) return {verdict:"inconclusive",basis:"none",reason:error.message};

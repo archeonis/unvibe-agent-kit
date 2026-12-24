@@ -8,6 +8,7 @@ This workspace publishes its npm packages to [GitHub Packages](https://github.co
 | `@archeonis/unvibe-language` | `packages/language/package.json` | `language` |
 | `@archeonis/unvibe-verification` | `packages/verification/package.json` | `verification` |
 | `@archeonis/unvibe-cli` | `packages/cli/package.json` | `cli` |
+| `@archeonis/unvibe-sut-api` | `packages/sut-api/package.json` | `sut-api` |
 | `@archeonis/unvibe-plugin-api` | `packages/plugin-api/package.json` | `plugin-api` |
 | `@archeonis/unvibe-plugin-typescript` | `packages/plugin-typescript/package.json` | `plugin-typescript` |
 | `@archeonis/unvibe-plugin-pi-judge` | `packages/plugin-pi-judge/package.json` | `plugin-pi-judge` |

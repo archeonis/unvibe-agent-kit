@@ -1,5 +1,22 @@
 # Check finite model evidence
 
+A model refinement can link its scope and evaluation carrier directly. Declare the scope as a parameterless record point with `kind: "finite"` or `kind: "depth"`. Include `maxSteps` for a depth scope. A carrier, when needed, is a parameterless set point. A safety claim links its invariant as a predicate.
+
+```uv
+  type SafetyScope:point product kind:String,maxSteps:Int end product =
+    record kind:"depth",maxSteps:3 end record
+  end type
+  refinement SafeWithinThree
+    abstract safety Protocol.Model end abstract
+    scope Protocol.SafetyScope
+    carrier Protocol.WireValues
+    invariant Protocol.Safe
+  end refinement
+```
+
+Omit the carrier clause when the model does not need an explicit evaluation carrier. Link an authored proof witness with `witness Module.Witness`, or recheck saved evidence from the project root using `unvibe verify --obligation Module.Refinement --model-replay path/to/evidence.json`. The latter reads evidence for the selected obligation and keeps the model and its scope intact.
+
+
 Register TLC in `package.json` with a setup module that pins the JAR digest. Simulation also needs Alloy. See the [package setup](../../../../verification/README.md#external-model-checker-contract).
 
 Start with the [Switch transition model](../../unvibe-specification/references/stdlib-modeling.md#specify-transitions-and-participant-interaction). Save it as `spec/switch.uv`. Add the following declarations inside `Switch`, before its closing `end module`.
@@ -7,23 +24,16 @@ Start with the [Switch transition model](../../unvibe-specification/references/s
 ```uv
   type Safe(s:Int) = s>=0 and s<=1 end type
   type Written: point Set(Int) = set[0,1] end type
+  type Scope: point product kind:String end product = record kind:"finite" end record end type
   refinement SafeSwitch
     abstract safety Switch.Model end abstract
-    scope "./switch.model.json"
+    scope Switch.Scope
+    invariant Switch.Safe
+    witness Switch.Written
   end refinement
 ```
 
-Save as `spec/switch.model.json`.
-
-```json
-{
-  "scope": { "kind": "finite" },
-  "invariant": "Switch.Safe",
-  "witness": "Switch.Written"
-}
-```
-
-Run `unvibe verify --obligation Switch.SafeSwitch --json`. The checker checks initial states, the invariant and transition closure against the linked model. Remove the `witness` field to generate an exact reachable-state witness. Change the scope to `{ "kind": "depth", "maxSteps": 1 }` to cover all paths through one transition. Depth zero checks every initial state, and a silent transition consumes one step. The finite scope includes outgoing edges from terminal states.
+Run `unvibe verify --obligation Switch.SafeSwitch --json`. The checker checks initial states, the invariant and transition closure against the linked model. Remove the `witness` clause to generate an exact reachable-state witness. Change the scope point to `record kind:"depth",maxSteps:1 end record` with a matching point type to cover all paths through one transition. Depth zero checks every initial state, and a silent transition consumes one step. The finite scope includes outgoing edges from terminal states.
 
 An exact witness records each state's shortest distance and a parent at the preceding distance. An authored exact witness is a record whose `states` field is a set of records. Each record has `state` and `depth`, and non-root records also name their predecessor with `parent`. For the Switch the exact witness is:
 
@@ -36,23 +46,22 @@ An exact witness records each state's shortest distance and a parent at the prec
 
 Set `witness` to `Switch.Exact` to check this witness in either scope. A plain closed set witness applies in the finite scope.
 
-To replay a reported witness or violation path, save the check's `result.detail.evidence` object as JSON next to the manifest. Set `"replay": "./saved.json"` in the same manifest and remove `witness` if present. Run the same obligation. The checker validates the saved evidence with the same model, invariant and scope. The evidence's numeric node and edge positions refer to the canonical graph under the recorded identity. A violation report also prints the sequence of states. A malformed witness result is invalid. If search reaches `scope.workLimit` before establishing coverage, the result stays open.
+To replay a reported witness or violation path, save the check's `result.detail.evidence` object as JSON and pass its project-relative path with `--model-replay`. Select the exact obligation with `--obligation`. The checker validates the evidence against the same model, invariant and scope. The evidence's numeric node and edge positions refer to the canonical graph under the recorded identity. A violation report also prints the sequence of states. A malformed witness result is invalid. If search reaches the scope's `workLimit` before establishing coverage, the result stays open.
 
-For models that use scoped enumeration, add `scope.evaluationCarrier` with `declaration` and `provenance`. Name a parameterless `.uv` set point and state why it supplies the full candidate domain for the selected evaluation. The result is conditional on that declared carrier. The carrier for the bundled handshake contains its wire payload `7`.
+For models that use scoped enumeration, link a parameterless `.uv` set point with the `carrier` clause. The result is conditional on that declared carrier. The carrier for the bundled handshake contains its wire payload `7`.
 
-For simulation, declare `abstract simulation Module.Mapping end abstract` in the refinement. Use the same `scope` clause with `{ "scope": { "kind": "finite" } }`. The point has the bundled `Behavior.MappedRefinement` type. Name a `witness` declaration of concrete-to-abstract pairs or let Alloy search for an accepted relation. Alloy verifies membership in the gluing relation, weak transition matches, both initial-state obligations, input preservation and termination correspondence. TLC checks the absence of silent divergence. Set `requireProgress` in the manifest to require deadlock freedom as well. This check establishes the existence of an accepted relation under those conditions. Rejection of a supplied relation refutes that proposed witness.
+For simulation, declare `abstract simulation Module.Mapping end abstract` in the refinement and link a finite scope. The mapping point has the bundled `Behavior.MappedRefinement` type. Name a `witness` declaration of concrete-to-abstract pairs or let Alloy find an accepted relation. Alloy verifies gluing membership, weak transition matches, both initial-state obligations, input preservation and termination correspondence. TLC checks the absence of silent divergence. Set `requireProgress:true` in the scope point to require deadlock freedom as well. Rejection of a supplied relation refutes that proposed witness.
 
-Use `abstract deadlock Switch.Model end abstract` to check reachable nonterminal states for deadlock. Use `abstract leadsTo Switch.Model Switch.Pending Switch.Done end abstract` with a finite scope to check that each pending state is eventually followed by a done state. Set `fairness` to an array of weak or strong actions. Each action names a two-state predicate in the specification.
+Use `abstract deadlock Switch.Model end abstract` to check reachable nonterminal states for deadlock. Use `abstract leadsTo Switch.Model Switch.Pending Switch.Done end abstract` with a finite scope to check that each pending state is eventually followed by a done state. Set `fairness` in the scope point to a list of records with `kind` and `action`. Each weak or strong action names a two-state predicate in the specification.
 
-A missing plugin leaves the obligation open. If a replay file uses the retired evidence format, remove `replay` and rerun the obligation to save new evidence.
+A missing plugin leaves the obligation open. To replace evidence in a retired format, rerun the obligation without replay and save the new evidence.
 
 The finite model result has the `selected-specification` evidence basis. An implementation's execution evidence comes from its concrete refinement and observation boundary.
 
 For feasibility, use `abstract inhabitation Module.InitialDomain end abstract`
 in a finite scope. Alloy supports finite integer domains. For a point
 contract, use `abstract constructive Module.Result end abstract` in a finite
-scope. Set `argumentCases` in the scope manifest to a declaration of a set
-of argument records and explain the selected carrier in `provenance`. Each
-record names the contract parameters. The verifier checks for admitted
+scope. Use the `cases` clause to link a set of argument records.
+Each record names the contract parameters. The verifier checks for admitted
 inputs, a defined result for each one and admission under the declared result
 type. Keep the scope explicit when reporting the verdict.

@@ -1,6 +1,6 @@
 # Unvibe Verification
 
-`@archeonis/unvibe-verification` derives checks from canonical `.uv` declarations, loads concrete manifests, and supports trusted TypeScript bindings for project-specific oracles. Install it alongside `@archeonis/unvibe-cli` in your project and use Node 26.15 or later. Verification and the CLI use the same `@archeonis/unvibe-language` package; do not install a second copy for point construction.
+`@archeonis/unvibe-verification` derives checks from canonical `.uv` declarations, binds artifacts directly, and supports trusted TypeScript bindings for project-specific oracles. Install it alongside `@archeonis/unvibe-cli` in your project and use Node 26.15 or later. Verification and the CLI use the same `@archeonis/unvibe-language` package; do not install a second copy for point construction.
 
 ## Declare and run a check
 
@@ -179,32 +179,28 @@ PBT runs a separate sampling stage for the custom generator. To replay a sampled
 
 ## Refinements declared in Unvibe
 
-Put a refinement declaration in a project specification under `spec/`. The
-`concrete` clause names a JSON file relative to the declaring `.uv` file.
-The manifest contains the SUT selector, carrier and scope. The kernel validates
-the whole manifest using the packaged Draft 2020-12
-[concrete.schema.json](schema/concrete.schema.json) before resolving any field.
-Use plain safe integer literals in JSON. A parameterless `.uv` point
-declaration can supply exact larger integers or typed collections.
+Put refinement declarations under `spec/`. The `concrete` clause names a
+Node ESM artifact relative to the declaring `.uv` file. Link the carrier and
+scope as parameterless point declarations. An initial/step refinement also
+links the initial point, the step and the gluing predicate.
 
-A trace refinement links an initial point, a step and a gluing predicate.
-
-```unvibe
+```uv
 refinement ImplementationRefines
   abstract initial Counter.Initial step Counter.Step end abstract
-  concrete "./counter.concrete.json"
+  concrete "../src/counter.mjs"
   gluing Counter.Gluing
+  carrier Counter.Carrier
+  scope Counter.Scope
 end refinement
 ```
 
-`Step(state, command)` returns a record with `next` and `output`, or a set of
-such records. `Gluing(abstract, concrete)` relates the states. A trace manifest
-selects a Node factory export, a method to read its state and a method for each
-command tag. It also supplies admitted states and commands in the carrier and a
-`traces` scope with a maximum step count. The artifact and any observer setup
-files are resolved relative to the manifest, inside the project. Each trace opens
-a fresh instance. The kernel keeps possible successors that match both the
-observed output and the observed state.
+`Step(state, command)` returns a record with `next` and `output` or a set of
+such records. `Gluing(abstract, concrete)` relates the states. The target's
+default export creates a fresh instance. Its `step` takes the modeled
+command and its `observeState` hook from `@archeonis/unvibe-sut-api` returns the
+concrete snapshot. The carrier contains admitted states and commands.
+A trace scope has `kind: "traces"` and `maxSteps`. Generate the TypeScript
+contract with `unvibe generate-sut --entry spec/counter.uv --refinement Counter.ImplementationRefines`.
 
 For empirical verification, the same stateful refinement produces two checks.
 `mbt` samples command histories. `pbt` finds reachable abstract
@@ -214,44 +210,31 @@ runs that prefix before the targeted command. It uses the same output and
 gluing checks as MBT. If the observations leave several abstract states
 possible, the targeted check reports the pair as ambiguous unless a sample
 confirms it. Reports include the number of targeted pairs and whether
-planning hit its exploration limit. Both checks use the same manifest.
+planning hit its exploration limit. Both checks use the same linked bounds and artifact.
 
 Use `abstract behavior Module.Model end abstract` with a parameterless
 point of type `Behavior.ValidMachine` or `Behavior.ValidLTS`, including a
 linked type alias. The verifier evaluates `Behavior.Project` for machines.
 The behavior provides all initial states, transitions, command inputs and
-outputs. Use only `concreteStates` in the manifest carrier. For a structured
-input label, give its command binding a `label` declaration reference, such
-as `"label": { "declaration": "Receiver.Accept" }`. The point returned
-by that declaration identifies the modeled label.
-
-The optional `sut.poll` method returns a pending passive event as
-`{ label, input, output }` or returns `undefined` when no event is available.
-Use a property value of `undefined` to represent a Unit input or output. The
-verifier matches passive events without calling them as commands. A binding
-that cannot observe a modeled passive event leaves the result open.
-`Session.ToLTS`, `Role.ToLTS` and `Composition.ToLTS` supply behavior
-models. A trace scope's optional `evaluationCarrier` supplies the exact
-finite candidate set for model expressions such as `Members`. A successful
-model evaluation within this carrier provides no coverage attestation about
-the implementation.
+outputs. Supply `concreteStates` in the carrier. The behavior step receives an
+object with the modeled `label` and `payload`. It also receives a string
+`tag`. When the model emits passive events, implement `poll()` to return a pending
+`{ label, input, output }` record or `undefined`. Use a property value of
+`undefined` for Unit input or output. A missing required observation leaves
+the result open. `Session.ToLTS`, `Role.ToLTS` and `Composition.ToLTS` supply
+behavior models. A trace scope's optional `evaluationCarrier` supplies the exact
+finite candidate set for model expressions such as `Members`.
 
 `abstract truth Module.Claim end abstract` selects semantic evaluation
-of a parameterless truth declaration and needs no manifest. Its evidence
-concerns the selected specification.
+of a parameterless truth declaration in the specification.
 
-`abstract operation Module.Contract end abstract` binds a point contract to a
-function export and selects property-based testing. Use `{ "kind": "function",
-"artifact": "../src/fn.mjs", "symbol": "fn" }` as `sut`. An empty carrier draws
-from the declared types, an explicit `cases` array supplies candidate argument
-tuples, and `{ "declaration": "Module.Cases" }` supplies a set of admitted input
-cases. Explicit cases also select an examples check. An `inputs` scope accepts `runs`, `seed` and `maxLength`. The latter
-sets the generated list, set and map maxima. The default Node representation
-for `Int` is `bigint`. Choose `"integers": "number"` to use safe JavaScript
-numbers for an operation's input and output. In an executable SUT, list
-project-local runtime dependencies under `sut.inputs` using project-relative
-paths or globs so modified dependencies reopen recorded results. Install
-`@archeonis/unvibe-plugin-fast-check` in the consumer project for PBT or MBT.
+`abstract operation Module.Contract end abstract` binds a point contract
+to the artifact's default callable export. Its carrier points define admitted
+cases for examples and PBT. The `inputs` scope accepts `runs`, `seed` and
+`maxLength`. The latter limits generated collections. Node uses `bigint` for
+`Int`. The verifier tracks project-local static ESM dependencies and rechecks
+their identity before execution. Install `@archeonis/unvibe-plugin-fast-check`
+for sampling.
 
 `unvibe verify --list --json` reports the verifier choice and its basis without
 running the target. Seeds and paths in generated counterexamples can be used
@@ -275,36 +258,27 @@ import Ast.*
 module SourcePolicy
   requires Ast.ControlBody end requires
   type OneStatement(body: Ast.ControlBody) = body.statementCount = 1 end type
+  type Scope:point product kind:String,sources:String end product =
+    record kind:"each",sources:"src/**/*.ts" end record end type
   refinement ControlBodies
     abstract predicate SourcePolicy.OneStatement end abstract
-    concrete "./control-bodies.concrete.json"
+    observation Ast.ControlBody
+    scope SourcePolicy.Scope
   end refinement
 end module
 ```
 
-```json
-{
-  "sut": {
-    "kind": "observer",
-    "package": "@archeonis/unvibe-plugin-typescript",
-    "observation": "typescript.controlBodies"
-  },
-  "carrier": {},
-  "scope": { "kind": "each", "sources": "src/**/*.ts" }
-}
-```
-
-Install the named observer and its required tool in the consuming project. The
-kernel resolves the package's `./unvibe-plugin.json` export, checks the declared
-observation type and loads the package entry only when a selected check runs.
-The scope's source glob is relative to the project root and may reference a
-parameterless `.uv` String through `{ "declaration": "Module.Sources" }`.
+Install and register the observer in `package.json` under `unvibe.plugins`.
+The kernel selects a provider of the linked observation type and loads its
+entry only when a selected check runs. Source globs are relative to the
+project root.
 
 A logical statement can span physical lines and use automatic semicolon
-insertion. To add another policy over control bodies, add a predicate and a
-refinement pointing at the same manifest. A per-row predicate uses
-`scope.kind: "each"`. Use `"dataset"` for a predicate over the complete set of
-rows. Incomplete source selection or evidence keeps the check open.
+insertion. To add a rule over control bodies, add a predicate and its
+refinement with the observation type and scope. Use `kind: "each"` for
+per-row predicates or `kind: "dataset"` for a predicate over the complete
+set of rows. Incomplete selection or ambiguous providers leave the check
+open.
 
 | Installed package | Observation | Carrier declaration type |
 | --- | --- | --- |
@@ -312,8 +286,7 @@ rows. Incomplete source selection or evidence keeps the check open.
 | `@archeonis/unvibe-plugin-typescript` | `typescript.projectDependencies` | `Dependency.Scope` |
 | `@archeonis/unvibe-plugin-pi-judge` | `pi.assessment` | `Judge.Rubric` |
 
-For observations that take an argument, set the carrier to
-`{ "declaration": "Module.Arguments" }` and define that point in the model.
+For observations that take an argument, link it with `carrier Module.Arguments`.
 The kernel checks membership in the observer's declared argument type before
 running it. Use TypeScript refinement bindings with `examples` for selected model cases, and `cliObserver` or `cliSession`
 for process observations of a CLI SUT. Define the application's expected behavior in its own .uv types.
@@ -348,10 +321,11 @@ can declare several kinds of capability:
 }
 ```
 
-The kernel chooses the kind from the `.uv` refinement. A concrete predicate
-uses the declared observation ID. It searches registered packages in order
-unless the concrete manifest supplies `sut.package` directly. A concrete
-`sut.setup` requires `sut.package` and is resolved relative to its manifest.
+The kernel chooses the kind from the `.uv` refinement. An observation
+refinement supplies a linked point type. The kernel selects a registered
+provider of that type. Ambiguous or unavailable providers leave the
+obligation open. Plugin setup paths are relative to the project root and
+belong in the `unvibe.plugins` registration.
 The registry selects the first model-check capability matching the claim and scope.
 Parameterless truth claims use the language evaluator when no truth-capable
 plugin is registered. Scoped model checks stay open when the required
@@ -376,17 +350,17 @@ declared type and evaluates the `.uv` predicate.
 
 Pi requires the pinned Pi SDK in the consumer project and explicit
 authorization from a setup module that exports `PiJudgeOptions`. Set
-`sut.setup` to its manifest-relative path. Write acceptance policy over
+`setup` in the package registration to its project-relative path. Write acceptance policy over
 `Judge.Assessment`, for example
 `forall finding in result.criteria where finding.verdict = "met" end forall`.
 The report identifies this as qualitative evidence and retains validated citations.
 
-Use `typescript.imports` for exact import-specifier policies. Use
-`typescript.projectDependencies` for rules over resolved local edges. Give it
+Use `Dependency.Specifier` for exact import-specifier policies. Use
+`Dependency.ScopedEdge` for rules over resolved local edges. Give it
 a `Dependency.Scope` with `fromPattern` and `targetPattern`, select all
 required source and target files, and use a predicate such as
-`edge.targetMatches = false`. Use `typescript.identifiers`,
-`typescript.directCalls` and `typescript.functions` for naming, call and
+`edge.targetMatches = false`. Use `Ast.Identifier`,
+`Call.Direct` and `Metrics.Function` for naming, call and
 metric policies. To compare exact diagnostics, set `scope.expect` to
 `{ "declaration": "Module.Expected" }`, a point of type
 `List(StaticRules.ExpectedFinding)`, and set the finding text with
@@ -454,36 +428,29 @@ node --test scripts/model-check-engines.test.mjs
 ## Finite model checks
 
 Choose a parameterless `Behavior.ValidLTS` or `Behavior.ValidMachine` point
-in a model refinement. The model scope manifest is validated using
-[model.schema.json](schema/model.schema.json).
+in a model refinement. Link the scope and invariant declarations.
 
 ```uv
+type Scope:point product kind:String,maxSteps:Int end product =
+  record kind:"depth",maxSteps:1 end record end type
 refinement SafeSwitch
   abstract safety Switch.Model end abstract
-  scope "./switch.model.json"
+  scope Switch.Scope
+  invariant Switch.Safe
 end refinement
 ```
 
-```json
-{
-  "scope": { "kind": "depth", "maxSteps": 1 },
-  "invariant": "Switch.Safe"
-}
-```
-
 `Switch.Safe` takes one state and returns truth. A finite scope covers all
-reachable states. A depth scope checks paths through the selected depth,
-including initial states at depth zero and one step per silent transition.
-An optional `workLimit` sets the traversal and checking budgets. An optional
-`evaluationCarrier` gives a `.uv` set declaration and provenance for model
-expressions that enumerate a scoped domain.
+reachable states. A depth scope checks paths through the selected depth.
+An optional `workLimit` sets the traversal and checking budgets. Link a
+set point with `carrier` for model expressions that enumerate a scoped domain.
 
-Use `witness` to check an authored closed set in finite scope. An authored
-exact witness has a `states` set of records with `state`, `depth`, and, for
-noninitial states, `parent`. Otherwise the verifier derives a witness or a
-counterexample. Save `result.detail.evidence` from the JSON report and refer
-to that JSON file with `replay` to check the saved proof directly. A supplied
-witness and a replay file are mutually exclusive.
+Use `witness Module.Witness` to check an authored closed set in finite scope.
+An exact witness has a `states` set of records with `state`, `depth`, and,
+for noninitial states, `parent`. Otherwise the verifier derives a witness
+or a counterexample. Save `result.detail.evidence` from the JSON report and
+recheck it with `--obligation Module.Claim --model-replay FILE`. Rechecking
+saved evidence applies to a refinement without an authored witness.
 
 Use `abstract simulation Module.Mapping end abstract` with a finite scope
 and a point of type `Behavior.MappedRefinement`. The witness is a set of
@@ -498,13 +465,13 @@ divergence and the optional deadlock obligation.
 With TLC installed, `abstract deadlock Switch.Model end abstract` checks
 deadlock freedom. Use `abstract leadsTo Switch.Model Switch.Pending Switch.Done end abstract`
 for a leads-to claim. Its two state predicates come from the spec and its
-finite scope can set `"fairness": [{"kind":"weak","action":"Switch.Respond"}]`.
+finite scope can include `fairness:[record kind:"weak",action:"Switch.Respond" end record]`.
 Each fairness predicate takes the source and target state.
 
 Without a compatible registered plugin, a scoped model obligation stays
 open. Version 2 model evidence binds the result to the specification, scope
 and configured engine. Regenerate evidence saved with the previous checker
-by removing `replay` and running the obligation again. These checks report
+by running the obligation again without replay. These checks report
 `selected-specification` evidence.
 
 To inspect the per-claim stdlib coverage report in a checkout, run
@@ -529,21 +496,13 @@ module Counter
     set[record n:0 end record,record n:1 end record]
   end type
   type Successor(n:Int): point Restricted(Int,m=>m=n+1) = n+1 end type
+  type Scope:point product kind:String end product = record kind:"finite" end record end type
   refinement HasSuccessors
     abstract constructive Counter.Successor end abstract
-    scope "./successor.model.json"
+    scope Counter.Scope
+    cases Counter.Arguments
   end refinement
 end module
-```
-
-```json
-{
-  "scope": {"kind":"finite"},
-  "argumentCases": {
-    "declaration":"Counter.Arguments",
-    "provenance":"Both cases in the selected two-input scope"
-  }
-}
 ```
 
 A construction check requires at least one admitted tuple and an admitted

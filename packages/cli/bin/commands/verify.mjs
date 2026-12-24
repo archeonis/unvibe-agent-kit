@@ -15,6 +15,7 @@ export class VerifyCommand extends Command {
       .option("--seed <n>", "Replay seed")
       .option("--path <path>", "Replay path")
       .option("--trace-coverage <file>", "Exhaustive trace coverage attestations")
+      .option("--model-replay <file>", "Replay saved model evidence for one obligation")
       .addHelpText("after", "\nBinding modules are trusted project code.")
       .action(async (values) => (await import("../verify.mjs")).verify(values));
   }

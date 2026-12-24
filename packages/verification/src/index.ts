@@ -25,3 +25,5 @@ export * from "./refinement/verifier-state.ts";
 export type { PointObserver } from "./observation.ts";
 
 export { runModelCheck } from "./refinement/model-check.ts";
+
+export { generateSutContract } from "./refinement/generate-sut.ts";

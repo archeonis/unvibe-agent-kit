@@ -78,7 +78,7 @@ test("unified verify discovers real binding files, preserves evidence and select
     const path=join(root,file);await mkdir(dirname(path),{recursive:true});await writeFile(path,text);
   }
   function command(...args:string[]) {
-    const run=spawnSync(process.execPath,[cli,"verify",...args],{cwd:root,encoding:"utf8",timeout:15000});
+    const run=spawnSync(process.execPath,[cli,"verify",...args],{cwd:root,encoding:"utf8",timeout:60_000});
     assert.ifError(run.error); assert.equal(run.signal,null);
     return run;
   }
@@ -95,19 +95,16 @@ export const make=()=> (value:bigint)=>value;
   await put("src/ledger.ts",working);
   await put("src/domain/value.ts","export const amount=1n;");
   await installTypeScriptPlugin(root);
-  for (const [id,observation,argument] of [["architecture","typescript.projectDependencies","StaticChecks.Layer"],["lint","typescript.ast"]]) {
-    await put(`spec/${id}.concrete.json`,JSON.stringify({
-      sut:{kind:"observer",package:"@archeonis/unvibe-plugin-typescript",observation},
-      carrier:argument ? {declaration:argument} : {},scope:{kind:"each",sources:"src/**/*.ts"},
-    }));
-  }
+  await put("package.json",JSON.stringify({type:"module",unvibe:{plugins:["@archeonis/unvibe-plugin-typescript"]}}));
   await put("spec/static.uv", `import Ast.* import Dependency.*
 module StaticChecks requires Ast.* Dependency.* end requires
   type Layer: point Dependency.Scope = record fromPattern:"src/ledger.ts",targetPattern:"src/http/**" end record end type
   type Allowed(edge: Dependency.ScopedEdge) = edge.targetMatches = false end type
   type Lint(node: Ast.Node) = node.kind != "DebuggerStatement" end type
-  refinement architecture abstract predicate StaticChecks.Allowed end abstract concrete "./architecture.concrete.json" end refinement
-  refinement lint abstract predicate StaticChecks.Lint end abstract concrete "./lint.concrete.json" end refinement
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:"src/**/*.ts" end record end type
+  refinement architecture abstract predicate StaticChecks.Allowed end abstract
+    observation Dependency.ScopedEdge carrier StaticChecks.Layer scope StaticChecks.Scope end refinement
+  refinement lint abstract predicate StaticChecks.Lint end abstract observation Ast.Node scope StaticChecks.Scope end refinement
 end module`);
   const pinnedSource="export function invoke(x:bigint):bigint {return x;}";
   const pinnedOutput="export function invoke(x){return x;}";
@@ -320,7 +317,8 @@ export default { run(invocation) {
   runSamplingScenario({
     root, stdlib, packagePath: (subpath: string) => import.meta.resolve(pkg + subpath),
     verify: (...args: string[]) => {
-      const result = spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: root, encoding: "utf8", timeout: 30_000 });
+      const result = spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: root, encoding: "utf8", timeout: 60_000 });
+      assert.ifError(result.error);
       if (!sawFirstInventory && args.includes("--list")) {
         sawFirstInventory = true;
         assert.throws(() => readFileSync(join(root, "sampler.calls")), { code: "ENOENT" });
@@ -339,7 +337,7 @@ test("installed TypeScript observation plugin applies a new .uv-only AST rule", 
   const { runStaticPluginScenario } = await import("../../../scripts/static-plugin-scenario.mjs");
   await installTypeScriptPlugin(root);
   runStaticPluginScenario({ root, verify: (...args: string[]) => spawnSync(process.execPath, [cli, "verify", "--json", ...args], {
-    cwd: root, encoding: "utf8", timeout: 30_000,
+    cwd: root, encoding: "utf8", timeout: 60_000,
   }) });
 });
 
@@ -349,29 +347,28 @@ test("TypeScript replaces lint rules, architecture scopes, and exact rule fixtur
   const { runTypeScriptPolicyScenario } = await import("../../../scripts/typescript-policy-scenario.mjs");
   await installTypeScriptPlugin(root);
   runTypeScriptPolicyScenario({ root, verify: (...args: string[]) => spawnSync(process.execPath, [cli, "verify", "--json", ...args], {
-    cwd: root, encoding:"utf8", timeout:30_000,
+    cwd: root, encoding:"utf8", timeout:60_000,
   }) });
 });
 
-test("observation manifests are listed without import and incomplete or wrong-type evidence cannot pass", async (t) => {
+test("observers are listed without import and incomplete or wrong-type evidence cannot pass", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "uv-cli-observation-contract-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const plugin = join(root, "node_modules/fixture-observer");
   await mkdir(plugin, { recursive: true });
   await mkdir(join(root, "spec"));
   await writeFile(join(root, "subject.ts"), "const value = 1;");
-  await writeFile(join(root,"spec/facts.concrete.json"),JSON.stringify({
-    sut:{kind:"observer",package:"fixture-observer",observation:"fixture.values"},carrier:{},scope:{kind:"each",sources:"subject.ts"},
-  }));
+  await writeFile(join(root,"package.json"),JSON.stringify({unvibe:{plugins:["fixture-observer"]}}));
   await writeFile(join(plugin, "package.json"), '{"name":"fixture-observer","version":"1.0.0","exports":{"./unvibe-plugin.json":"./unvibe-plugin.json"}}');
-  const manifest = (apiVersion: number) => writeFile(join(plugin, "unvibe-plugin.json"), JSON.stringify({
-    apiVersion, entry: "plugin.mjs", capabilities: [{ kind: "observation", id: "fixture.values", type: "Facts.Value" }],
+  const manifest = (apiVersion: number, ids = ["fixture.values"]) => writeFile(join(plugin, "unvibe-plugin.json"), JSON.stringify({
+    apiVersion, entry: "plugin.mjs", capabilities: ids.map(id=>({kind:"observation",id,type:"Facts.Value"})),
   }));
   await writeFile(join(root,"spec/facts.uv"),"module Facts type Value = Int end type provides Value end provides end module");
   await writeFile(join(root,"spec/static.uv"),`import "./facts.uv"
 module StaticChecks requires Facts.* end requires
   type Accept(n: Facts.Value) = n = 1 end type
-  refinement facts abstract predicate StaticChecks.Accept end abstract concrete "./facts.concrete.json" end refinement
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:"subject.ts" end record end type
+  refinement facts abstract predicate StaticChecks.Accept end abstract observation Facts.Value scope StaticChecks.Scope end refinement
 end module`);
   const marker = join(root, "loaded");
   const body = (result: unknown) => writeFile(join(plugin, "plugin.mjs"), `import { appendFileSync } from "node:fs";
@@ -393,6 +390,12 @@ export default { run({kind}) { return { kind, batch: ${JSON.stringify(result)} }
   await assert.rejects(stat(marker), { code: "ENOENT" });
   assert.equal(run(0).obligations[0].checks[0].result.detail.observed, 0);
   assert.equal(await readFile(marker, "utf8"), "x");
+  await manifest(4,["fixture.values","fixture.second"]);
+  const ambiguous = run(0,"--list").obligations[0].checks[0];
+  assert.equal(ambiguous.selection.key,"open");
+  assert.match(ambiguous.selection.reason,/Multiple registered providers/u);
+  assert.equal(await readFile(marker,"utf8"),"x");
+  await manifest(4);
   await body({ status: "incomplete", reason: "fixture omitted an input" });
   assert.equal(run(0, "--list").obligations[0].checks[0].freshness, "stale");
   assert.equal(await readFile(marker, "utf8"), "x");

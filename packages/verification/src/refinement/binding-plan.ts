@@ -10,7 +10,7 @@ import type { RefinementBinding, SubjectReference } from "./binding.ts";
 
 import { FileUnavailable, isUnavailablePath } from "./file-availability.ts";
 
-export type PlannedSubject = Readonly<SubjectReference & { unavailable?:true; substitutedExport?:true; files: readonly string[]; lookups?: readonly ProjectModuleLookup[]; requested?:string }>;
+export type PlannedSubject = Readonly<SubjectReference & { unavailable?:true; substitutedExport?:true; discoverInputs?:true; files: readonly string[]; lookups?: readonly ProjectModuleLookup[]; requested?:string }>;
 import { evidenceBases, type EvidenceBasis } from "./verifier-kernel.ts";
 import type { TraceCoverageAuthority, TraceSampling } from "./concrete-traces.ts";
 import type { RefinementSelection } from "./select-verifier.ts";
@@ -27,6 +27,7 @@ export type BindingPlanOptions = Readonly<{
   traceCoverage?: TraceCoverageAuthority;
   requireTraceCoverage?: boolean;
   traceSampling?: TraceSampling;
+  modelReplay?: Readonly<{ obligation: string; path: string }>;
   /** Optional host module loader; returns the module's default export. */
   loadBindings?: (absolute: string, projectRelative: string) => Promise<unknown>;
 }>;
@@ -87,12 +88,13 @@ export async function expandSubjectFiles(root:string,path:string) {
   return {file:path,files:Object.freeze([...new Set(selected)].sort()),lookups:resolution.lookups()};
 }
 
-export async function resolveSubjectExport(root:string,path:string,name:string,executable:boolean) {
+export async function resolveSubjectExport(root:string,path:string,name:string,executable:boolean,discoverInputs = false) {
   const resolution = subjectResolution();
   const file = await resolution.canonical(root,resolve(root,path));
-  const {resolveExport} = await import("./subject-syntax.ts");
+  const {resolveExport,resolveExecutableGraph} = await import("./subject-syntax.ts");
   let substitutedExport: true | undefined;
-  const files = await resolveExport(root,file,name,executable,resolution.canonical,()=>{substitutedExport=true;});
+  const exportFiles = await resolveExport(root,file,name,executable,resolution.canonical,()=>{substitutedExport=true;});
+  const files = discoverInputs ? await resolveExecutableGraph(root,file,resolution.canonical) : exportFiles;
   return {file,files,lookups:resolution.lookups(),substitutedExport};
 }
 

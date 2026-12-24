@@ -45,7 +45,7 @@ const result = oracle.member([], 4n);
 
 A `refinement` selects a verification obligation. It can select a truth claim,
 state a scoped model claim such as safety, deadlock freedom, leads-to,
-simulation, inhabitation or constructivity, or point to a concrete manifest
+simulation, inhabitation or constructivity, or link a concrete artifact or observation type
 for artifact verification. Use the CLI or Verification for evidence.
 [Refinement syntax](reference/language.md#refinement-declarations) · [Verification](../verification/README.md)
 

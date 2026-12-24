@@ -57,23 +57,36 @@ module Counter requires Behavior.* end requires
       record state:1,depth:1,parent:2 end record,record state:2,depth:2,parent:1 end record,
       record state:3,depth:2,parent:1 end record] end record
   end type
-  refinement Safety abstract safety Counter.Model end abstract scope "./counter.model.json" end refinement
+  refinement Safety abstract safety Counter.Model end abstract scope Counter.Bounds end refinement
 end module`;
 }
 
 export function runFiniteCounter(root,verify,{extended = false} = {}) {
   const {put,run} = project(root,verify);
   const key = "Counter.Safety";
-  const config = (scope={kind:"finite"},extra={})=>put("counter.model.json",{scope,invariant:"Counter.Safe",...extra});
+  let source = counter("lts");
+  let scope = {kind:"finite"};
+  let extra = {};
+  function refresh() {
+    const declarations = Object.entries(scope).map(([field,value]) =>
+      [field,typeof value === "number" ? "Int" : "String",JSON.stringify(value)]);
+    const bounds = `type Bounds:point product ${declarations.map(([name,type]) => `${name}:${type}`).join(",")} end product =
+      record ${declarations.map(([name,,value]) => `${name}:${value}`).join(",")} end record end type`;
+    const witness = extra.witness ? ` witness ${extra.witness}` : "";
+    put("counter.uv",source.replace('refinement Safety abstract safety Counter.Model end abstract scope Counter.Bounds end refinement',
+      `${bounds} refinement Safety abstract safety Counter.Model end abstract scope Counter.Bounds
+        invariant ${extra.invariant ?? "Counter.Safe"}${witness} end refinement`));
+  }
+  function config(bounds={kind:"finite"},settings={}) { scope = bounds; extra = settings; refresh(); }
+  function write(updated) { source = updated; refresh(); }
   for (const behavior of ["lts","machine"]) {
-    put("counter.uv",counter(behavior));
+    write(counter(behavior));
     config();
     const result = run(key,"passed").result;
     assert.equal(result.basis,"selected-specification");
     assert.deepEqual(result.detail.evidence.proof.states.map(x=>x.state).sort(),[0,1,2,3,5]);
     put("evidence.json",result.detail.evidence);
-    config(undefined,{replay:"./evidence.json"});
-    assert.equal(run(key,"passed").result.detail.mode,"replay");
+    assert.equal(run(key,"passed",["--model-replay","spec/evidence.json"]).result.detail.mode,"replay");
     config(undefined,{witness:"Counter.Written"});
     assert.equal(run(key,"passed").result.detail.mode,"authored");
   }
@@ -82,7 +95,7 @@ export function runFiniteCounter(root,verify,{extended = false} = {}) {
     config({kind:"depth",maxSteps:2},{witness:"Counter.Exact"});
     assert.equal(run(key,"passed").result.detail.mode,"authored");
   }
-  put("counter.uv",counter("lts","s!=9 and s!=3"));
+  write(counter("lts","s!=9 and s!=3"));
   config({kind:"depth",maxSteps:1});
   assert.deepEqual(run(key,"passed").result.detail.evidence.proof.states.map(x=>x.state).sort(),[0,1,5]);
   config({kind:"depth",maxSteps:2});
@@ -90,17 +103,16 @@ export function runFiniteCounter(root,verify,{extended = false} = {}) {
   assert.ok(["0","10"].includes(failure.path[0]));
   assert.deepEqual(failure.path.slice(1),["1","3"]);
   put("evidence.json",failure.evidence);
-  config({kind:"depth",maxSteps:2},{replay:"./evidence.json"});
-  assert.equal(run(key,"refuted").result.detail.mode,"replay");
+  assert.equal(run(key,"refuted",["--model-replay","spec/evidence.json"]).result.detail.mode,"replay");
 
   if (!extended) return;
   put("evidence.json",{...failure.evidence,proof:{kind:"trace",states:['["unvibe-point-v1",["int","0"]]'],transitions:[]}});
-  assert.match(run(key,"invalid").result.reason,/safe state/u);
+  assert.match(run(key,"invalid",["--model-replay","spec/evidence.json"]).result.reason,/safe state/u);
   config({kind:"depth",maxSteps:0});
   assert.deepEqual(run(key,"passed").result.detail.evidence.proof.states.map(x=>x.state),[0,5]);
-  put("counter.uv",counter("lts","s!=10"));
+  write(counter("lts","s!=10"));
   assert.deepEqual(run(key,"refuted").result.detail.path,["10"]);
-  put("counter.uv",counter("lts"));
+  write(counter("lts"));
   for (const [witness,reason] of [["Missing",/initial/u],["Forgotten",/enabled successor/u],["BadParent",/preceding depth/u]]) {
     config(undefined,{witness:`Counter.${witness}`});
     assert.match(run(key,"invalid").result.reason,reason);
@@ -119,13 +131,13 @@ export function runFiniteCounter(root,verify,{extended = false} = {}) {
     assert.equal(JSON.parse(listed.stdout).obligations[0].checks[0].freshness,"stale");
   }
   config();
-  put("counter.uv",counter("lts","s<=10"));
+  write(counter("lts","s<=10"));
   const stale = verify(root,"--list","--obligation",key);
   assert.equal(stale.status,0,stale.stdout+stale.stderr);
   assert.equal(JSON.parse(stale.stdout).obligations[0].checks[0].freshness,"stale");
   for (const [scope,invariant,reason] of [
-    [{kind:"depth",maxSteps:-1},"Counter.Safe",/nonnegative JSON integer/u],
-    [{kind:"finite",maxSteps:1},"Counter.Safe",/invalid model manifest/u],
+    [{kind:"depth",maxSteps:-1},"Counter.Safe",/maxSteps between 0 and 2000/u],
+    [{kind:"finite",maxSteps:1},"Counter.Safe",/A finite scope has no maxSteps/u],
     [{kind:"finite"},"Counter.Wrong",/state sort/u],
     [{kind:"finite"},"Counter.Unknown",/Unknown/u],
   ]) {
@@ -151,7 +163,9 @@ module CheckedHandshake requires Behavior.* Session.* Composition.* HandshakeExa
     s.control=[Variant("Slot","halt")] implies
       s.endpoints["Client"].machine=1 and s.endpoints["Service"].machine=1
   end type
-  refinement Transfer abstract safety CheckedHandshake.Model end abstract scope "./transfer.model.json" end refinement
+  type Scope:point product kind:String end product = record kind:"finite" end record end type
+  refinement Transfer abstract safety CheckedHandshake.Model end abstract
+    scope CheckedHandshake.Scope carrier CheckedHandshake.WireValues invariant CheckedHandshake.Safe end refinement
 end module`;
   const mutant = `let g=HandshakeExample.Graph in
     let changed=collect set e in g.edges where TagIs(e.observation,"Visible") yield
@@ -163,8 +177,6 @@ end module`;
       initial:g.initial,terminal:g.terminal,labels:g.labels,inputLabels:g.inputLabels,
       edges:(collect set e in g.edges where not TagIs(e.observation,"Visible") yield e end collect) union changed end record`;
   put("check.uv",source);
-  const manifest = {scope:{kind:"finite",evaluationCarrier:{declaration:"CheckedHandshake.WireValues",provenance:"Exact bundled Transfer payload domain"}},invariant:"CheckedHandshake.Safe"};
-  put("transfer.model.json",manifest);
   assert.equal(run("CheckedHandshake.Transfer","passed").result.detail.evidence.proof.states.length,2);
   put("check.uv",source.replace("= HandshakeExample.Graph end type",`= ${mutant} end type`));
   const result = run("CheckedHandshake.Transfer","refuted").result.detail;
@@ -172,8 +184,7 @@ end module`;
   assert.match(result.path[1],/"Client" -> record .*"machine": 1 end record/u);
   assert.match(result.path[1],/"Service" -> record .*"machine": 0 end record/u);
   put("replay.json",result.evidence);
-  put("transfer.model.json",{...manifest,replay:"./replay.json"});
-  const replay = run("CheckedHandshake.Transfer","refuted").result.detail;
+  const replay = run("CheckedHandshake.Transfer","refuted",["--model-replay","spec/replay.json"]).result.detail;
   assert.equal(replay.mode,"replay");
   assert.deepEqual(replay.path,result.path);
 }
@@ -210,10 +221,17 @@ module RefinementExample requires Behavior.* end requires
       inputs:set[record first:record label:"Offer",input:unit end record,
         second:record label:"Accept",input:unit end record end record] end record
   end type
-  refinement Simulation abstract simulation RefinementExample.Mapping end abstract scope "./simulation.model.json" end refinement
+  type Scope:point product kind:String end product = record kind:"finite" end record end type
+  refinement Simulation abstract simulation RefinementExample.Mapping end abstract scope RefinementExample.Scope end refinement
 end module`;
-  const config = (extra={})=>put("simulation.model.json",{scope:{kind:"finite"},...extra});
-  put("simulation.uv",fixture);
+  let source = fixture;
+  let witness;
+  function refresh() {
+    put("simulation.uv",witness ? source.replace("scope RefinementExample.Scope end refinement",
+      `scope RefinementExample.Scope witness ${witness} end refinement`) : source);
+  }
+  function config(extra={}) { witness = extra.witness; refresh(); }
+  function write(updated) { source = updated; refresh(); }
   config();
   const selected = run(key,"passed");
   assert.equal(selected.selection.capability,"alloy");
@@ -222,27 +240,27 @@ end module`;
   config({witness:"RefinementExample.Good"});
   assert.equal(run(key,"passed").result.detail.evidence.proof.pairs,generated.detail.evidence.proof.pairs);
   put("saved.json",generated.detail.evidence);
-  config({replay:"./saved.json"});
-  const replay = run(key,"passed").result.detail;
+  config();
+  const replay = run(key,"passed",["--model-replay","spec/saved.json"]).result.detail;
   assert.equal(replay.mode,"replay");
   assert.deepEqual(replay.evidence,generated.detail.evidence);
   config({witness:"RefinementExample.NoTarget"});
   assert.match(run(key,"invalid").result.reason,/matching or coverage/u);
   if (!extended) return;
   config();
-  put("simulation.uv",fixture.replace("gluing:Good","gluing:NoTarget"));
+  write(fixture.replace("gluing:Good","gluing:NoTarget"));
   assert.equal(run(key,"refuted").result.detail.result.counterexample.kind,"absence");
-  put("simulation.uv",fixture);
+  write(fixture);
   for (const [witness,pattern] of [["Extra",/outside the declared gluing/u],["NoInitial",/matching or coverage/u]]) {
     config({witness:`RefinementExample.${witness}`});
     assert.match(run(key,"invalid").result.reason,pattern);
   }
   config({witness:"RefinementExample.Good"});
-  put("simulation.uv",fixture.replace("requiredInitial:set[]","requiredInitial:set[20]"));
+  write(fixture.replace("requiredInitial:set[]","requiredInitial:set[20]"));
   assert.match(run(key,"invalid").result.reason,/matching or coverage/u);
-  put("simulation.uv",fixture.replace("terminal:set[13]","terminal:set[20]"));
+  write(fixture.replace("terminal:set[13]","terminal:set[20]"));
   assert.match(run(key,"invalid").result.reason,/matching or coverage/u);
-  put("simulation.uv",fixture.replace('inputLabels:set["Offer"]','inputLabels:set[]').replace(/inputs:set\[record first:record label:"Offer",input:unit end record,\s*second:record label:"Accept",input:unit end record end record\]/,
+  write(fixture.replace('inputLabels:set["Offer"]','inputLabels:set[]').replace(/inputs:set\[record first:record label:"Offer",input:unit end record,\s*second:record label:"Accept",input:unit end record end record\]/,
     'inputs:set[]').replace('inputLabels:set["Accept"]','inputLabels:set["Other"]').replace('labels:set["Accept"]','labels:set["Accept","Other"]')
     .replace(`${tau(12,13)}] end record`,`${tau(12,13)},${visible(11,12,"Other")}] end record`));
   assert.match(run(key,"invalid").result.reason,/matching or coverage/u);

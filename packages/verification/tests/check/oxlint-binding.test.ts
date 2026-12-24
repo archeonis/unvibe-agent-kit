@@ -20,7 +20,7 @@ test("source observation distinguishes violations, invalid source, unsupported f
 test("unavailable observations stay open and invalid predicates fail formation", async (t) => {
   const p=await policyProject(t);
   await p.put("src/main.ts","export {};");
-  await p.spec({...debuggerRule,observation:"unknown.ast"});
+  await p.spec({...debuggerRule,observation:"StaticChecks.NoProvider"}, {extra:"type NoProvider = Ast.Node end type"});
   assert.equal((await p.run()).verdict,"inconclusive");
   await p.spec({...debuggerRule,predicate:"StaticChecks.sources"});
   await assert.rejects(p.plan(),/take one point and return truth or a point Bool/);

@@ -1,8 +1,10 @@
 import { compileDeclaration, encodePoint, findDeclaration,
-  type AstRefinement, type EvaluationScope, type Point, type ResolvedModel, CollectionPoint } from "@archeonis/unvibe-language";
+  type AstRefinement, type RefinementReference, type EvaluationScope, type Point, type ResolvedModel, CollectionPoint, RecordPoint } from "@archeonis/unvibe-language";
 import type { ModelCheckQuery, ModelCheckScope } from "@archeonis/unvibe-plugin-api";
 import { contracted, InvalidEvidence } from "../model/simulation-projection.ts";
-import { readModelManifest } from "./finite-model-manifest.ts";
+import { readModelEvidence } from "./model-evidence.ts";
+import { encode } from "../bindings/host-points.ts";
+import { resolveLinkedPoint } from "./linked-point.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import type { PluginRegistry } from "./plugin-registry.ts";
@@ -10,9 +12,60 @@ import type { Verifier } from "./verifier-kernel.ts";
 
 const version = "1";
 
-export async function planFiniteModel(root:string, model:ResolvedModel, refinement:Extract<AstRefinement,{scope:unknown}>, plugins: PluginRegistry) {
+type ScopedRefinement = Extract<AstRefinement,{scope:unknown}>;
+
+async function modelOptions(root:string, model:ResolvedModel, refinement:ScopedRefinement, replayPath?:string) {
   const entry = refinement.span.file;
-  const {data,manifest,digest,replay} = await readModelManifest(root,entry,refinement.scope.path);
+  const {scope} = refinement;
+  const settings = resolveLinkedPoint(model,entry,{declaration:scope.settings.segments.join(".")});
+  if (!(settings instanceof RecordPoint)) throw new TypeError("Expected a model scope record");
+  const {kind,maxSteps,workLimit,requireProgress,stuttering,fairness,...unknown} = encode(settings,true) as Record<string,unknown>;
+  if (Object.keys(unknown).length) throw new TypeError(`Unknown model scope field: ${Object.keys(unknown)[0]}`);
+  const integer = (value:unknown,min:number,max:number): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
+  if (kind !== "finite" && kind !== "depth") throw new TypeError("Expected finite or depth model scope");
+  if (kind === "depth" ? !integer(maxSteps,0,2000) : maxSteps !== undefined) {
+    throw new TypeError("A depth scope requires maxSteps between 0 and 2000. A finite scope has no maxSteps.");
+  }
+  if (workLimit !== undefined && !integer(workLimit,1,1_000_000)) throw new TypeError("Invalid model scope workLimit");
+  if (requireProgress !== undefined && typeof requireProgress !== "boolean") throw new TypeError("Invalid model scope requireProgress");
+  if (stuttering !== undefined && stuttering !== "terminal" && stuttering !== "all") throw new TypeError("Invalid model scope stuttering");
+  if (fairness !== undefined && !Array.isArray(fairness)) throw new TypeError("Expected a list of fairness actions");
+  const actions = (fairness as unknown[] | undefined)?.map((action) => {
+    if (!action || typeof action !== "object" || Object.keys(action).length !== 2 ||
+        !("kind" in action) || action.kind !== "weak" && action.kind !== "strong" ||
+        !("action" in action) || typeof action.action !== "string" ||
+        !/^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$/u.test(action.action)) {
+      throw new TypeError("Expected weak or strong fairness with a qualified action");
+    }
+    return {kind:action.kind,action:action.action} as const;
+  });
+  function named(reference: RefinementReference) {
+    const declaration = reference.segments.join(".");
+    return {declaration,provenance:`Linked .uv declaration ${declaration}`};
+  }
+  const data = {
+    scope:{kind,maxSteps:typeof maxSteps === "number" ? maxSteps : undefined,workLimit,
+      evaluationCarrier:scope.carrier && named(scope.carrier)},
+    invariant:scope.invariant?.segments.join("."),
+    witness:scope.witness?.segments.join("."),
+    argumentCases:scope.cases && named(scope.cases),
+    requireProgress,
+    stuttering,
+    fairness:actions,
+  } as const;
+  if (replayPath === undefined) return {data,source:entry,replay:undefined,tracked:{}};
+  if (scope.witness) throw new TypeError("Model evidence replay cannot be combined with a witness declaration");
+  const replay = await readModelEvidence(root,root,replayPath);
+  return {data,source:entry,replay:replay.evidence,tracked:{
+    bindingInputs:[[replay.file,replay.digest] as const],
+    bindingLookups:[[replay.requested,replay.file] as const],
+  }};
+}
+
+export async function planFiniteModel(root:string, model:ResolvedModel, refinement:Extract<AstRefinement,{scope:unknown}>, plugins: PluginRegistry, replayPath?:string) {
+  const entry = refinement.span.file;
+  const {data,source,replay,tracked} = await modelOptions(root,model,refinement,replayPath);
   const isSafety = refinement.mode === "safety";
   const isSimulation = refinement.mode === "simulation";
   const isLiveness = refinement.mode === "leadsTo";
@@ -23,9 +76,9 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
       !isSimulation && data.requireProgress !== undefined || isSimulation && data.scope.kind !== "finite" ||
       !isLiveness && (data.fairness !== undefined || data.stuttering !== undefined) ||
       (isLiveness || isDeadlock || isInhabitation || isConstructive) && data.witness !== undefined ||
-      (isInhabitation || isConstructive) && (data.scope.kind !== "finite" || data.replay !== undefined) ||
+      (isInhabitation || isConstructive) && (data.scope.kind !== "finite" || replay !== undefined) ||
       isConstructive !== (data.argumentCases !== undefined)) {
-    throw new TypeError(`${manifest.file}: model manifest fields do not match the refinement mode`);
+    throw new TypeError(`${source}: model settings do not match the refinement mode`);
   }
 
   const spec = model.specification;
@@ -43,19 +96,19 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   for (const id of [isInhabitation || isConstructive ? undefined : target,witness,carrier,caseDeclaration]) if (id !== undefined) {
     const declaration = form(id);
     if (declaration.annotationKind !== "point" || declaration.parameters.length) {
-      throw new TypeError(`${manifest.file}: ${id} must be a parameterless point contract`);
+      throw new TypeError(`${source}: ${id} must be a parameterless point contract`);
     }
   }
   if (invariant !== undefined) {
     const declaration = form(invariant);
     if (declaration.parameters.length !== 1 || !declaration.truthDomain) {
-      throw new TypeError(`${manifest.file}: invariant must take one state and return truth`);
+      throw new TypeError(`${source}: invariant must take one state and return truth`);
     }
     const modelShape = form(target).resultShape;
     const stateShape = modelShape?.fields?.find(({name})=>name === "nodes" || name === "states")?.shape.element;
     const parameter = declaration.parameters[0];
     if (stateShape && ![stateShape.sort,parameter.sort].includes("Dynamic") && stateShape.sort !== parameter.sort) {
-      throw new TypeError(`${manifest.file}: invariant state sort does not match the model`);
+      throw new TypeError(`${source}: invariant state sort does not match the model`);
     }
   }
 
@@ -63,10 +116,6 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     evaluationCarrier:data.scope.evaluationCarrier ?? null,requireProgress:data.requireProgress ?? false};
   const scopeIdentity = JSON.stringify(scopeSummary);
   const selection = {...selectRefinementVerifier({kind:refinement.mode}),scope:scopeIdentity};
-  const tracked = {
-    bindingInputs:[[manifest.file,digest],...(replay ? [[replay.file,replay.digest] as const] : [])] as readonly (readonly [string,string])[],
-    bindingLookups:[[manifest.requested,manifest.file],...(replay ? [[replay.requested,replay.file] as const] : [])] as readonly (readonly [string,string])[],
-  };
   const property = refinement.mode === "leadsTo"
     ? { kind: "leads-to" as const, trigger: lookup(refinement.trigger.segments), response: lookup(refinement.response.segments) }
     : isDeadlock ? { kind: "deadlock-free" as const }
@@ -75,13 +124,13 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     const id = lookup(action);
     const predicate = form(id);
     if (predicate.parameters.length !== 2 || !predicate.truthDomain) {
-      throw new TypeError(`${manifest.file}: fairness action must take two states and return truth`);
+      throw new TypeError(`${source}: fairness action must take two states and return truth`);
     }
     return { kind, action:id };
   });
   const required = isSimulation ? "simulation" : isInhabitation ? "inhabitation" : isConstructive ? "constructive" : property.kind;
   const capability = await plugins.modelCheck(required, data.scope.kind);
-  const proofOptions = {claimId:refinement.id,replay:replay?.evidence};
+  const proofOptions = {claimId:refinement.id,replay};
   const query = (): ModelCheckQuery => {
     const evaluation = carrier === undefined ? undefined : modelScope(contracted(form(carrier)),data.scope.evaluationCarrier!.provenance);
     const scope: ModelCheckScope = {

@@ -44,14 +44,14 @@ export function resolveBehavior(model: ResolvedModel, claim: FormedDeclaration, 
   return {kind:"model" as const,...behavior,keys};
 }
 
-export function behaviorCommands(behavior: ReturnType<typeof graph>, bindings: ReadonlyMap<string,string>) {
+export function behaviorCommands(behavior: ReturnType<typeof graph>) {
   const labels = new Map<string,Point>();
   const commands = new Map<string,VariantPoint>();
   for (const index of reachableBehavior(behavior,behavior.initial,true)) for (const edge of behavior.outgoing[index]) {
     if (!edge.input || !edge.visible) continue;
     const label = edge.visible.label;
     const key = pointKey(label);
-    const tag = bindings.get(key) ?? (typeof label === "string" ? label : "\0"+key);
+    const tag = typeof label === "string" ? label : "\0"+key;
     const previous = labels.get(tag);
     if (previous !== undefined && pointKey(previous) !== key) throw new TypeError("Ambiguous concrete command label: "+tag);
     labels.set(tag,label);

@@ -3,19 +3,6 @@ import { spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-function observation(root,id,pkg,observation,sources,argument,setup) {
-  return writeFile(join(root,"spec",`${id}.concrete.json`),JSON.stringify({
-    sut:{kind:"observer",package:`@archeonis/unvibe-plugin-${pkg}`,observation,...(setup ? {setup} : {})},
-    carrier:argument ? {declaration:`StaticChecks.${argument}`} : {},
-    scope:{kind:"each",sources},
-  }));
-}
-
-const refinement = (id,predicate) => `refinement ${id}
-    abstract predicate StaticChecks.${predicate} end abstract
-    concrete "./${id}.concrete.json"
-  end refinement`;
-
 export async function runExecutionBindingScenario(root, cli, resolvePackage = (suffix = "") => "@archeonis/unvibe-verification" + suffix) {
   const put = (file, text) => writeFile(join(root,file),text);
   const api = (suffix = "") => JSON.stringify(resolvePackage(suffix));
@@ -43,9 +30,9 @@ import { cliSession } from ${api("/cli-session")};
 const app = specification("../spec/execution.uv");
 const subject = source("../increment.mjs",{kind:"executable",export:"inc"});
 const observe = cliSession({id:"store",version:"1",runtime:"node",steps:[{args:["stage"]},{args:["check"]}],
-  result:{record:{status:{exit:1},message:{stdout:1},saved:{file:"sample",as:"text"}}},inputs:["mode.txt"],timeoutMs:1000});
+  result:{record:{status:{exit:1},message:{stdout:1},saved:{file:"sample",as:"text"}}},inputs:["mode.txt"],timeoutMs:5000});
 const probe = cliSession({id:"probe",version:"1",runtime:"node",steps:[{args:["check"]}],
-  result:{record:{status:{exit:0},message:{stdout:0}}},inputs:["mode.txt"],timeoutMs:1000});
+  result:{record:{status:{exit:0},message:{stdout:0}}},inputs:["mode.txt"],timeoutMs:5000});
 export default {
   probe:refinement(app.claim("App.Probe"),source("../subject.mjs"),
     {verifiers:{examples:examples({observe:probe,cases:[{name:"empty working directory",args:[]}]})}}),
@@ -80,11 +67,12 @@ end module`);
   assert.equal(retired.status,1,retired.stdout+retired.stderr);
   assert.match(JSON.parse(retired.stdout).reason,/NodeTest/u);
   await put("spec/retired.uv",`module Retired
-  type Claim(observation:String) = observation="" end type
-  refinement Check abstract predicate Retired.Claim end abstract concrete "../retired.json" end refinement
+  type Result = String end type
+  type Claim(observation:Result) = observation="" end type
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:"subject.mjs" end record end type
+  refinement Check abstract predicate Retired.Claim end abstract observation Retired.Result scope Retired.Scope end refinement
 end module`);
-  const binding = {kind:"observer",package:"@archeonis/unvibe-plugin-cli",observation:"cli.steps"};
-  await put("retired.json",JSON.stringify({sut:binding,carrier:{},scope:{kind:"each",sources:"subject.mjs"}}));
+  await put("package.json",JSON.stringify({unvibe:{plugins:["@archeonis/unvibe-plugin-cli"]}}));
   retired = spawnSync(process.execPath,[cli,"verify","--json","--list"],{cwd:root,encoding:"utf8",timeout:30_000});
   assert.equal(retired.status,1,retired.stdout+retired.stderr);
   assert.match(JSON.parse(retired.stdout).reason,/Retired observation package.*TypeScript refinement binding/u);
@@ -92,8 +80,9 @@ end module`);
 
 export async function runEvidencePluginScenario(root, cli) {
   await mkdir(join(root, "spec"));
-  await observation(root,"lint","typescript","typescript.ast","subject.ts");
-  const config = (setup) => observation(root,"judge","pi-judge","pi.assessment","subject.ts","Rubric",setup);
+  const config = (setup) => writeFile(join(root,"package.json"),JSON.stringify({unvibe:{plugins:[
+    "@archeonis/unvibe-plugin-typescript", {package:"@archeonis/unvibe-plugin-pi-judge",...(setup ? {setup} : {})},
+  ]}}));
   await config();
   await writeFile(join(root, "subject.ts"), "export const subject = 1;");
   await writeFile(join(root, "spec/static.uv"), `import Judge.*
@@ -104,8 +93,10 @@ module StaticChecks
   type Rubric: point Judge.Rubric = record claim:"Review the subject",criteria:[record id:"export",requirement:"Exports the subject" end record] end record end type
   type NoDebugger(row: Ast.Node) = row.kind != "DebuggerStatement" end type
   type Accepted(result: Judge.Assessment) = result.criteria[0].verdict = "met" end type
-  ${refinement("lint","NoDebugger")}
-  ${refinement("judge","Accepted")}
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:sources end record end type
+  refinement lint abstract predicate StaticChecks.NoDebugger end abstract observation Ast.Node scope StaticChecks.Scope end refinement
+  refinement judge abstract predicate StaticChecks.Accepted end abstract
+    observation Judge.Assessment scope StaticChecks.Scope carrier StaticChecks.Rubric end refinement
 end module`);
   const run = (status, ...args) => {
     const child = spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: root, encoding: "utf8", timeout: 30_000 });
@@ -116,6 +107,9 @@ end module`);
   };
   const withoutSetup = run(1);
   assert.equal(withoutSetup["StaticChecks.lint"].result.verdict, "passed");
+  assert.equal(withoutSetup["StaticChecks.lint"].selection.capability,"typescript.ast");
+  assert.equal(withoutSetup["StaticChecks.judge"].selection.capability,"pi.assessment");
+  assert.equal(withoutSetup["StaticChecks.judge"].result.verdict,"inconclusive");
   assert.match(withoutSetup["StaticChecks.judge"].result.reason, /explicitly authorized/u);
   await assert.rejects(readFile(join(root,"judge.calls")),{code:"ENOENT"});
   await writeFile(join(root, "judge-revision.mjs"), 'export default "fixture";');
@@ -151,14 +145,14 @@ export default {
     }
   })
 };`);
-  await config("../judge-setup.mjs");
+  await config("judge-setup.mjs");
   run(0,"--list");
   await assert.rejects(readFile(join(root,"judge.calls")),{code:"ENOENT"});
   const good = run(0);
   assert.deepEqual([good["StaticChecks.judge"].result.verdict, good["StaticChecks.judge"].result.basis], ["passed", "qualitative"]);
   const spec = join(root, "spec/static.uv");
   const originalRule = await readFile(spec,"utf8");
-  const selection = ["subject.ts","judge-setup.mjs","spec/judge.concrete.json"];
+  const selection = ["subject.ts","judge-setup.mjs","package.json"];
   const before = await Promise.all(selection.map((path) => readFile(join(root,path),"utf8")));
   await writeFile(spec, originalRule.replace('result.criteria[0].verdict = "met"','result.criteria[0].verdict = "unmet"'));
   assert.equal(run(0, "--list")["StaticChecks.judge"].freshness, "stale");

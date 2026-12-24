@@ -51,7 +51,7 @@ test("generated .uv source samples exercise the same direct-call rule", async (t
 test("editing only the .uv threshold changes the same TypeScript function finding", async (t) => {
   const p=await policyProject(t);
   await p.put("src/main.js","export const many = (a,b,c) => a;");
-  const rule={id:"params",observation:"typescript.functions",predicate:"StaticChecks.Params"};
+  const rule={id:"params",observation:"Metrics.Function",predicate:"StaticChecks.Params"};
   const spec = (limit: number) => p.spec(rule,{extra:`type Limit:point Int = ${limit} end type
     type Params(fn:Metrics.Function) = fn.parameterCount <= Limit end type`});
   await spec(2);
