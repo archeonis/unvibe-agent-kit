@@ -11,8 +11,8 @@
   "scripts": { "test": "node --test tests/validate.test.ts tests/verify.test.ts tests/concrete-refinement.test.ts" },
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
   "dependencies": {
-    "@archeonis/unvibe-language": "0.11.0",
-    "@archeonis/unvibe-verification": "0.20.1",
+    "@archeonis/unvibe-language": "0.12.0",
+    "@archeonis/unvibe-verification": "0.21.0",
     "@modelcontextprotocol/sdk": "1.32.3",
     "commander": "13.1.0",
     "vscode-languageserver": "9.0.1",

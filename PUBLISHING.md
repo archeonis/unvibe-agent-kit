@@ -16,7 +16,7 @@ This workspace publishes its npm packages to [GitHub Packages](https://github.co
 | `@archeonis/unvibe-plugin-alloy` | `packages/plugin-alloy/package.json` | `plugin-alloy` |
 | `@archeonis/unvibe-plugin-tlc` | `packages/plugin-tlc/package.json` | `plugin-tlc` |
 
-Agents can be released independently. Publish Language and Plugin API first. Verification depends on both exact versions. Each plugin depends on the exact Plugin API version. Publish the fast-check, Alloy and TLC plugins before CLI to enable the clean-registry check. Publish Verification before CLI. The DSL reference version is separate from the npm package versions.
+Agents can be released independently. Publish Language, Plugin API and SUT API first. Verification pins all three versions. Each plugin depends on the exact Plugin API version. Publish the fast-check, Alloy and TLC plugins before CLI to enable the clean-registry check. Publish Verification before CLI. The DSL reference version is separate from the npm package versions.
 
 ## Agent runtime checks
 
