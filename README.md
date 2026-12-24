@@ -26,28 +26,22 @@ Save this as `spec/next.uv`. The point contract defines the admissible inputs an
 module Next
   type Allowed = Restricted(Int,n=>n>=0 and n<=2) end type
   type Expected(n:Allowed): point Int = n+1 end type
+  type Inputs:point Set(Allowed) = set[0,1,2] end type
+  type Scope:point product kind:String,runs:Int end product = record kind:"inputs",runs:10 end record end type
 
   refinement IsSuccessor
     abstract operation Next.Expected end abstract
-    concrete "./next.concrete.json"
+    concrete "../src/next.mjs"
+    carrier Next.Inputs
+    scope Next.Scope
   end refinement
 end module
 ```
 
-Save the binding as `spec/next.concrete.json`. Its cases use safe JSON integers. The Node implementation receives Unvibe integers as `bigint` by default.
-
-```json
-{
-  "sut": { "kind": "function", "artifact": "../src/next.mjs", "symbol": "next" },
-  "carrier": { "cases": [[0], [1], [2]] },
-  "scope": { "kind": "inputs", "runs": 10 }
-}
-```
-
-Save the implementation as `src/next.mjs`.
+Save the implementation as `src/next.mjs`. Node receives Unvibe integers as `bigint`.
 
 ```js
-export const next = n => n + 1n;
+export default function next(n) { return n + 1n; }
 ```
 
 ```sh
@@ -60,7 +54,7 @@ Validation checks syntax, linking and supported formation. Verification runs exa
 
 ## Choose evidence for your claim
 
-The clauses below go inside `.uv` refinement declarations. Use a `scope` manifest for scoped model checks and a `concrete` manifest for implementation bindings. Both paths are relative to the declaring file.
+The clauses below go inside `.uv` refinement declarations. Link a `scope` point for scoped checks and a `carrier` where the check needs a finite set of values. Use `concrete` for the artifact path relative to the declaring file or link an `observation` type for an external projection.
 
 | What to check | How to state or bind it | What runs |
 | --- | --- | --- |
@@ -81,13 +75,13 @@ See the worked model, AST rule and replay commands in [Verification examples](ex
 flowchart LR
     UV[".uv specs and standard library"] --> Lang["Language: parse, link, form, evaluate"]
     Lang --> Verify["Verification: select obligations and check evidence"]
-    Manifest["Scope and concrete manifests"] --> Verify
+    Spec["Linked scopes and concrete artifacts"] --> Verify
     CLI["CLI or Node API"] --> Verify
     Verify <-->|Plugin API| Tools["Model checkers, observers and samplers"]
     Verify --> State["Reports and proof-obligations.lock"]
 ```
 
-The **Language** package owns `.uv` syntax, linking, formation, typed values and executable semantics. **Verification** resolves and validates manifests, selects checks by claim, capability and scope, and records the evidence. The **Plugin API** provides the host contract for external engines, typed observations and sampling. Alloy and TLC check supported model fragments. Observation plugins map external artifacts into `.uv` vocabulary, and the fast-check plugin supplies generation and shrinking. The **CLI** exposes discovery, execution and replay. **Agents** distributes skills and roles independently of executable tooling. [Plugin contract and selection](packages/verification/README.md#plugin-registration-and-selection)
+The **Language** package owns `.uv` syntax, linking, formation, typed values and executable semantics. **Verification** resolves artifacts and linked scope declarations, selects checks by claim, capability and scope, and records the evidence. The **SUT API** defines the state-observation hook for stateful implementations. The **Plugin API** provides the host contract for external engines, typed observations and sampling. Alloy and TLC check supported model fragments. Observation plugins map external artifacts into `.uv` vocabulary, and the fast-check plugin supplies generation and shrinking. The **CLI** exposes discovery, execution and replay. **Agents** distributes skills and roles independently of executable tooling. [Plugin contract and selection](packages/verification/README.md#plugin-registration-and-selection)
 
 Model checkers are optional packages with Java engines configured in the project. Source and qualitative observers can have their own tool and setup requirements. The CLI reports the selected capability in `verify --list --json`. [Register Alloy and TLC](packages/verification/README.md#external-model-checker-contract) · [Plugin API](packages/plugin-api/index.d.mts)
 

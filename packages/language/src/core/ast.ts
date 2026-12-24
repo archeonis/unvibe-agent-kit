@@ -22,7 +22,7 @@ export type AstDeclaration = AstNode<"type", {
   body: Expression;
 }>;
 export type RefinementReference = AstNode<"refinement-reference", { segments: readonly [string, string] }>;
-export type ModelRefinementScope = AstNode<"model-manifest", { path: string }> | AstNode<"model-scope", {
+export type ModelRefinementScope = AstNode<"model-scope", {
   settings: RefinementReference;
   carrier?: RefinementReference;
   invariant?: RefinementReference;
@@ -40,7 +40,7 @@ export type AstRefinement = AstNode<"refinement", {
   trigger: RefinementReference;
   response: RefinementReference;
 }) | ({
-  concrete: AstNode<"concrete-manifest", { path: string }> | AstNode<"concrete-artifact", {
+  concrete: AstNode<"concrete-artifact", {
     path: string;
     carrier: RefinementReference;
     scope: RefinementReference;

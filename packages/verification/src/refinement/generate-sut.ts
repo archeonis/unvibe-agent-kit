@@ -1,22 +1,24 @@
 import { realpath } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
-import { formRefinement, type PointShape } from "@archeonis/unvibe-language";
+import { formRefinement, RecordPoint, type PointShape } from "@archeonis/unvibe-language";
 import { loadConcreteModel } from "./concrete-model.ts";
+import { resolveLinkedPoint } from "./linked-point.ts";
 
 const scalars = new Map([
   ["Int","bigint"],["String","string"],["Bool","boolean"],["Null","null"],["Unit","undefined"],
 ]);
 
-function typescript(shape: PointShape | undefined): string {
+function typescript(shape: PointShape | undefined, numbers = false): string {
   if (!shape) throw new TypeError("The refinement does not specify a TypeScript point shape");
+  if (shape.sort === "Int" && numbers) return "number";
   const scalar = scalars.get(shape.sort);
   if (scalar) return scalar;
   switch (shape.sort) {
     case "Record": return `{ ${(shape.fields ?? []).map(({name,shape}) =>
-      `readonly ${JSON.stringify(name)}: ${typescript(shape)};`).join(" ")} }`;
-    case "List": return `ReadonlyArray<${typescript(shape.element)}>`;
-    case "Set": return `ReadonlySet<${typescript(shape.element)}>`;
-    case "Map": return `ReadonlyMap<${typescript(shape.key)}, ${typescript(shape.element)}>`;
+      `readonly ${JSON.stringify(name)}: ${typescript(shape,numbers)};`).join(" ")} }`;
+    case "List": return `ReadonlyArray<${typescript(shape.element,numbers)}>`;
+    case "Set": return `ReadonlySet<${typescript(shape.element,numbers)}>`;
+    case "Map": return `ReadonlyMap<${typescript(shape.key,numbers)}, ${typescript(shape.element,numbers)}>`;
     // A union with no single public host shape is represented as unknown.
     case "Dynamic":
     case "Sum":
@@ -53,7 +55,8 @@ export type CreateSut = () => Sut | Promise<Sut>;
 
 export async function generateSutContract({root = process.cwd(),entry,refinement}: {root?:string;entry:string;refinement:string}) {
   const path = relative(root,resolve(root,entry)).split(sep).join("/");
-  const {model:{specification}} = await loadConcreteModel(await realpath(root),path);
+  const {model} = await loadConcreteModel(await realpath(root),path);
+  const {specification} = model;
   const matches = specification.files.flatMap(({ast}) =>
     ast.modules.flatMap((module) => (module.refinements ?? []).filter(({name}) => `${module.name.name}.${name.name}` === refinement)));
   if (matches.length !== 1) throw new TypeError(`${matches.length ? "Ambiguous" : "Unknown"} refinement: ${refinement}`);
@@ -64,8 +67,10 @@ export async function generateSutContract({root = process.cwd(),entry,refinement
   const formed = formRefinement(specification,declaration);
   if (formed.kind !== "formed") throw new TypeError(formed.reason);
   if (formed.mode === "operation" && formed.claim) {
-    const args = formed.claim.parameters.map((shape,index) => `arg${index}: ${typescript(shape)}`).join(", ");
-    const output = typescript(formed.claim.resultShape);
+    const scope = resolveLinkedPoint(model,declaration.span.file,{declaration:declaration.concrete.scope.segments.join(".")});
+    const numbers = scope instanceof RecordPoint && scope.fields.integers === "number";
+    const args = formed.claim.parameters.map((shape,index) => `arg${index}: ${typescript(shape,numbers)}`).join(", ");
+    const output = typescript(formed.claim.resultShape,numbers);
     return `export type Sut = (${args}) => ${output} | Promise<${output}>;\n`;
   }
   if (formed.mode === "behavior" && formed.claim && formed.gluing) {

@@ -87,7 +87,7 @@ try {
   const operation = join(consumer, "operation");
   await runConcreteOperationScenario({root:operation,verify:verifyFrom(operation)});
   console.log("Published PBT and MBT passed the coverage, replay, spec-change and lock-freshness checks.");
-  console.log("Published concrete manifests passed the counter and operation scenarios, including independent trace coverage.");
+  console.log("Published direct refinements passed the counter and operation scenarios, including independent trace coverage.");
   console.log("Published ValidMachine counter replays and the bundled handshake passed.");
 } finally {
   rmSync(scratch, { recursive: true, force: true });

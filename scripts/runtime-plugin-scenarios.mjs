@@ -67,11 +67,12 @@ end module`);
   assert.equal(retired.status,1,retired.stdout+retired.stderr);
   assert.match(JSON.parse(retired.stdout).reason,/NodeTest/u);
   await put("spec/retired.uv",`module Retired
-  type Claim(observation:String) = observation="" end type
-  refinement Check abstract predicate Retired.Claim end abstract concrete "../retired.json" end refinement
+  type Result = String end type
+  type Claim(observation:Result) = observation="" end type
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:"subject.mjs" end record end type
+  refinement Check abstract predicate Retired.Claim end abstract observation Retired.Result scope Retired.Scope end refinement
 end module`);
-  const binding = {kind:"observer",package:"@archeonis/unvibe-plugin-cli",observation:"cli.steps"};
-  await put("retired.json",JSON.stringify({sut:binding,carrier:{},scope:{kind:"each",sources:"subject.mjs"}}));
+  await put("package.json",JSON.stringify({unvibe:{plugins:["@archeonis/unvibe-plugin-cli"]}}));
   retired = spawnSync(process.execPath,[cli,"verify","--json","--list"],{cwd:root,encoding:"utf8",timeout:30_000});
   assert.equal(retired.status,1,retired.stdout+retired.stderr);
   assert.match(JSON.parse(retired.stdout).reason,/Retired observation package.*TypeScript refinement binding/u);

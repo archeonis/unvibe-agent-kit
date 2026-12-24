@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { decodePoint, describeValue, type ResolvedModel } from "@archeonis/unvibe-language";
 import type { ModelCheckQuery, ModelWitness } from "@archeonis/unvibe-plugin-api";
 import { InvalidEvidence, ModelUnavailable } from "../model/simulation-projection.ts";
-import type { ModelEvidence } from "./finite-model-manifest.ts";
+import type { ModelEvidence } from "./model-evidence.ts";
 import { runModelCheck } from "./model-check.ts";
 import type { RegisteredModelCheck } from "./plugin-registry.ts";
 import type { RefinementSelection } from "./select-verifier.ts";

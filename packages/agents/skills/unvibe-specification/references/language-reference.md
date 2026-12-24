@@ -109,7 +109,7 @@ module Client
 end module
 ```
 
-The example uses a file path relative to the examples directory. `import Collection.*` alternatively loads files through the host's explicit module index. Both forms require symbol authorization by requires. Provides exposes local declaration names only. All user definitions occur inside modules. Types use the same declaration form for value contracts and propositions. A refinement can reference a scope or concrete manifest.
+The example uses a file path relative to the examples directory. `import Collection.*` alternatively loads files through the host's explicit module index. Both forms require symbol authorization by requires. Provides exposes local declaration names only. All user definitions occur inside modules. Types use the same declaration form for value contracts and propositions. A refinement can link a scope, carrier, executable artifact or observation type.
 
 ## Verification
 

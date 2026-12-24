@@ -1,24 +1,14 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import { parseStrictJson } from "../core/strict-json.ts";
-import { resolveFile } from "./concrete-manifest.ts";
+import { resolveFile } from "./file-availability.ts";
 import type { ModelWitness } from "@archeonis/unvibe-plugin-api";
 
-type ModelManifest = {
-  scope: {kind:"finite" | "depth"; maxSteps?:number; workLimit?:number;
-    evaluationCarrier?:{declaration:string; provenance:string}};
-  invariant?:string; witness?:string; replay?:string; requireProgress?:boolean;
-  argumentCases?: {declaration:string; provenance:string};
-  fairness?: {kind:"weak" | "strong"; action:string}[];
-  stuttering?: "terminal" | "all";
-};
 export type ModelEvidence = {version:2; identity:string; step:number; proof:ModelWitness};
 
 const ajv = new Ajv2020();
-let validateManifest: ValidateFunction<ModelManifest> | undefined;
 const int = {type:"integer",minimum:0,maximum:Number.MAX_SAFE_INTEGER};
 const record = (properties: Record<string,object>, required = Object.keys(properties)) =>
   ({type:"object",properties,required,additionalProperties:false});
@@ -46,33 +36,7 @@ function parseEvidence(text:string) {
   return data;
 }
 
-export function validatedModelOptions(value: unknown): ModelManifest {
-  const check = validateManifest ??= ajv.compile<ModelManifest>(JSON.parse(readFileSync(new URL("../../schema/model.schema.json",import.meta.url),"utf8")));
-  if (!check(value)) throw new TypeError(ajv.errorsText(check.errors));
-  return value;
-}
-
 const digest = (data:Buffer)=>createHash("sha256").update(data).digest("hex");
-
-export async function readModelManifest(root:string, entry:string, path:string) {
-  const manifest = await resolveFile(root,dirname(resolve(root,entry)),path,"model manifest");
-  const bytes = await readFile(resolve(root,manifest.file));
-  let data: ModelManifest;
-  try {
-    const value = parseStrictJson(bytes.toString("utf8"),function(_key,value,context) {
-      if (typeof value === "number" && (!context || !/^\d+$/u.test(context.source) || !Number.isSafeInteger(value))) {
-        throw new TypeError("Expected an exact nonnegative JSON integer");
-      }
-      return value;
-    });
-    data = validatedModelOptions(value);
-  } catch (error) {
-    throw new TypeError(`${manifest.file}: invalid model manifest: ${error instanceof Error ? error.message : String(error)}`,{cause:error});
-  }
-  if (data.replay === undefined) return {data,manifest,digest:digest(bytes)};
-  const replay = await readModelEvidence(root,dirname(resolve(root,manifest.requested)),data.replay);
-  return {data,manifest,digest:digest(bytes),replay};
-}
 
 export async function readModelEvidence(root:string, base:string, path:string) {
   const file = await resolveFile(root,base,path,"model evidence");

@@ -17,9 +17,9 @@ export async function readTraceCoverage(root, path) {
   }
   const claims = new Map();
   for (const item of evidence.attestations) {
-    if (!fields(item,["claim","modelDigest","manifestDigest","artifact","symbol","sourceDigests","reset","determinism","passiveEvents"]) ||
+    if (!fields(item,["claim","modelDigest","specificationDigest","artifact","symbol","sourceDigests","reset","determinism","passiveEvents"]) ||
         ![item.claim,item.modelDigest,item.artifact,item.symbol,item.reset,item.determinism].every(text) ||
-        typeof item.manifestDigest !== "string" || !sha256.test(item.manifestDigest) || item.passiveEvents !== "none" ||
+        typeof item.specificationDigest !== "string" || !sha256.test(item.specificationDigest) || item.passiveEvents !== "none" ||
         !record(item.sourceDigests) || !Object.keys(item.sourceDigests).length ||
         !Object.entries(item.sourceDigests).every(([key,digest])=>text(key) && typeof digest === "string" && sha256.test(digest)) ||
         claims.has(item.claim)) {
@@ -30,9 +30,9 @@ export async function readTraceCoverage(root, path) {
   return {
     id:evidence.id,
     digest:createHash("sha256").update(bytes).digest("hex"),
-    justifyDeterminism({claim,modelDigest,manifestDigest,artifact,symbol,sourceDigests}) {
+    justifyDeterminism({claim,modelDigest,specificationDigest,artifact,symbol,sourceDigests}) {
       const expected = claims.get(claim);
-      if (!expected || expected.modelDigest !== modelDigest || expected.manifestDigest !== manifestDigest ||
+      if (!expected || expected.modelDigest !== modelDigest || expected.specificationDigest !== specificationDigest ||
           expected.artifact !== artifact || expected.symbol !== symbol ||
           Object.keys(expected.sourceDigests).length !== Object.keys(sourceDigests).length ||
           !Object.entries(sourceDigests).every(([path,digest])=>Object.hasOwn(expected.sourceDigests,path) && expected.sourceDigests[path] === digest)) {

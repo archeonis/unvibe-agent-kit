@@ -4,13 +4,11 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { formRefinement, parseSpecification, selectDeclaration } from "@archeonis/unvibe-language";
 import { resolveSubjectExport, type BindingPlanOptions, type PlannedObligation } from "./binding-plan.ts";
-import { isUnavailablePath, FileUnavailable } from "./file-availability.ts";
-import { isObservationManifest, isOperationManifest, isTraceManifest, readConcreteManifest, resolveFile } from "./concrete-manifest.ts";
+import { resolveFile } from "./file-availability.ts";
 import { planConcreteObservation, type ObservationPlanCache } from "./concrete-observation.ts";
 import { concreteTraceVerifier } from "./concrete-traces.ts";
 import { concreteOperationVerifier } from "./concrete-operation.ts";
 import { loadConcreteModel } from "./concrete-model.ts";
-import { expandTrackedPaths } from "../core/tracked-paths.ts";
 import { confinedPath, pluginRegistry } from "./plugin-registry.ts";
 import { semanticVerifier } from "./semantic-verifier.ts";
 import { planFiniteModel } from "./finite-model-plan.ts";
@@ -84,9 +82,9 @@ export async function buildConcreteObligations(root: string, options: BindingPla
           [source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
         const bounds = {carrier:{declaration:carrier.segments.join(".")},scope:{declaration:scope.segments.join(".")}};
         const checks = refinement.mode === "operation"
-          ? await concreteOperationVerifier(model,file.path,refinement.claim.segments,bounds,options.traceSampling)
+          ? concreteOperationVerifier(model,file.path,bounds,options.traceSampling)
           : concreteTraceVerifier(model,refinement,{artifact:path,...bounds},options.traceSampling,
-            authority && sourceDigests ? {authority,sourceDigests,manifestDigest:bindingDigest} : undefined,
+            authority && sourceDigests ? {authority,sourceDigests,specificationDigest:bindingDigest} : undefined,
             options.requireTraceCoverage);
         const declarationId = refinement.mode === "operation"
           ? selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id : refinement.id;
@@ -95,38 +93,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
           verifiers:await prepareChecks(checks)});
         continue;
       }
-      if (refinement.concrete.kind !== "concrete-manifest") throw new TypeError("Invalid observation refinement");
-      const manifest = await readConcreteManifest(root,file.path,refinement.concrete.path);
-      const data = manifest.data;
-      if (refinement.mode === "predicate" && isObservationManifest(data)) {
-        obligations.push(await planConcreteObservation(root,refinement,context,{...manifest,data},key,cache));
-        continue;
-      }
-      if (isObservationManifest(data) || !manifest.artifactRequested ||
-          (refinement.mode === "traces" || refinement.mode === "behavior") && !isTraceManifest(data) || refinement.mode === "operation" && !isOperationManifest(data) ||
-          refinement.mode === "predicate") {
-        throw new TypeError(`Concrete kind ${data.sut.kind} cannot supply ${refinement.mode} for ${key}`);
-      }
-      const selected = await resolveSubjectExport(root,manifest.artifactRequested,data.sut.symbol,true).catch((error: unknown) => {
-        if (error instanceof FileUnavailable || isUnavailablePath(error)) throw new TypeError(`Cannot resolve bound SUT export ${data.sut.symbol}`,{cause:error});
-        throw error;
-      });
-      const subject = {kind:"executable" as const,path:selected.file,requested:manifest.artifactRequested,
-        export:data.sut.symbol,files:selected.files,lookups:selected.lookups,substitutedExport:selected.substitutedExport};
-      const authority = isTraceManifest(data) && options.traceCoverage;
-      const sourceDigests = authority && Object.fromEntries(await Promise.all([...new Set([
-        ...selected.files,...expandTrackedPaths(root,data.sut.inputs ?? [],true),
-      ])].map(async (source)=>[source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
-      const checks = isTraceManifest(data)
-        ? concreteTraceVerifier(model,refinement,data,options.traceSampling,authority && sourceDigests ? {authority,sourceDigests,manifestDigest:manifest.digest} : undefined,options.requireTraceCoverage)
-        : await concreteOperationVerifier(model,file.path,refinement.mode === "operation" ? refinement.claim.segments : neverOperation(),
-          data,options.traceSampling);
-      const declarationId = refinement.mode === "operation"
-        ? selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id : refinement.id;
-      obligations.push({id:identity,file:file.path,key,kind:"implementation",bindingDigest,subject,trackObservedSources:true,
-        bindingLookups:[[manifest.requested,manifest.file]],bindingInputs:[[manifest.file,manifest.digest]],
-        claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
-        verifiers:await prepareChecks(checks)});
+      throw new TypeError("Invalid refinement binding");
     }
   }
   if (options.modelReplay) {
@@ -138,4 +105,3 @@ export async function buildConcreteObligations(root: string, options: BindingPla
   }
   return obligations;
 }
-function neverOperation(): never { throw new TypeError("Expected an operation claim"); }

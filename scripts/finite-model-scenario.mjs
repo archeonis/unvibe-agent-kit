@@ -57,7 +57,7 @@ module Counter requires Behavior.* end requires
       record state:1,depth:1,parent:2 end record,record state:2,depth:2,parent:1 end record,
       record state:3,depth:2,parent:1 end record] end record
   end type
-  refinement Safety abstract safety Counter.Model end abstract scope "./counter.model.json" end refinement
+  refinement Safety abstract safety Counter.Model end abstract scope Counter.Bounds end refinement
 end module`;
 }
 
@@ -73,7 +73,7 @@ export function runFiniteCounter(root,verify,{extended = false} = {}) {
     const bounds = `type Bounds:point product ${declarations.map(([name,type]) => `${name}:${type}`).join(",")} end product =
       record ${declarations.map(([name,,value]) => `${name}:${value}`).join(",")} end record end type`;
     const witness = extra.witness ? ` witness ${extra.witness}` : "";
-    put("counter.uv",source.replace('refinement Safety abstract safety Counter.Model end abstract scope "./counter.model.json" end refinement',
+    put("counter.uv",source.replace('refinement Safety abstract safety Counter.Model end abstract scope Counter.Bounds end refinement',
       `${bounds} refinement Safety abstract safety Counter.Model end abstract scope Counter.Bounds
         invariant ${extra.invariant ?? "Counter.Safe"}${witness} end refinement`));
   }

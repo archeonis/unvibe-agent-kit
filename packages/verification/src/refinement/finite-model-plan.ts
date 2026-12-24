@@ -2,9 +2,9 @@ import { compileDeclaration, encodePoint, findDeclaration,
   type AstRefinement, type RefinementReference, type EvaluationScope, type Point, type ResolvedModel, CollectionPoint, RecordPoint } from "@archeonis/unvibe-language";
 import type { ModelCheckQuery, ModelCheckScope } from "@archeonis/unvibe-plugin-api";
 import { contracted, InvalidEvidence } from "../model/simulation-projection.ts";
-import { readModelEvidence, readModelManifest, validatedModelOptions } from "./finite-model-manifest.ts";
+import { readModelEvidence } from "./model-evidence.ts";
 import { encode } from "../bindings/host-points.ts";
-import { resolveConcreteValue } from "./concrete-traces.ts";
+import { resolveLinkedPoint } from "./linked-point.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import type { PluginRegistry } from "./plugin-registry.ts";
@@ -17,31 +17,43 @@ type ScopedRefinement = Extract<AstRefinement,{scope:unknown}>;
 async function modelOptions(root:string, model:ResolvedModel, refinement:ScopedRefinement, replayPath?:string) {
   const entry = refinement.span.file;
   const {scope} = refinement;
-  if (scope.kind === "model-manifest") {
-    if (replayPath !== undefined) throw new TypeError("Use direct model scope with explicit evidence replay");
-    const {data,manifest,digest,replay} = await readModelManifest(root,entry,scope.path);
-    return {data,source:manifest.file,replay:replay?.evidence,tracked:{
-      bindingInputs:[[manifest.file,digest],...(replay ? [[replay.file,replay.digest] as const] : [])] as readonly (readonly [string,string])[],
-      bindingLookups:[[manifest.requested,manifest.file],...(replay ? [[replay.requested,replay.file] as const] : [])] as readonly (readonly [string,string])[],
-    }};
-  }
-  const settings = resolveConcreteValue(model,entry,{declaration:scope.settings.segments.join(".")});
+  const settings = resolveLinkedPoint(model,entry,{declaration:scope.settings.segments.join(".")});
   if (!(settings instanceof RecordPoint)) throw new TypeError("Expected a model scope record");
-  const {requireProgress,stuttering,fairness,...bounds} = encode(settings,true) as Record<string,unknown>;
-  if ("evaluationCarrier" in bounds) throw new TypeError("Use a linked carrier declaration");
+  const {kind,maxSteps,workLimit,requireProgress,stuttering,fairness,...unknown} = encode(settings,true) as Record<string,unknown>;
+  if (Object.keys(unknown).length) throw new TypeError(`Unknown model scope field: ${Object.keys(unknown)[0]}`);
+  const integer = (value:unknown,min:number,max:number): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
+  if (kind !== "finite" && kind !== "depth") throw new TypeError("Expected finite or depth model scope");
+  if (kind === "depth" ? !integer(maxSteps,0,2000) : maxSteps !== undefined) {
+    throw new TypeError("A depth scope requires maxSteps between 0 and 2000. A finite scope has no maxSteps.");
+  }
+  if (workLimit !== undefined && !integer(workLimit,1,1_000_000)) throw new TypeError("Invalid model scope workLimit");
+  if (requireProgress !== undefined && typeof requireProgress !== "boolean") throw new TypeError("Invalid model scope requireProgress");
+  if (stuttering !== undefined && stuttering !== "terminal" && stuttering !== "all") throw new TypeError("Invalid model scope stuttering");
+  if (fairness !== undefined && !Array.isArray(fairness)) throw new TypeError("Expected a list of fairness actions");
+  const actions = (fairness as unknown[] | undefined)?.map((action) => {
+    if (!action || typeof action !== "object" || Object.keys(action).length !== 2 ||
+        !("kind" in action) || action.kind !== "weak" && action.kind !== "strong" ||
+        !("action" in action) || typeof action.action !== "string" ||
+        !/^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$/u.test(action.action)) {
+      throw new TypeError("Expected weak or strong fairness with a qualified action");
+    }
+    return {kind:action.kind,action:action.action} as const;
+  });
   function named(reference: RefinementReference) {
     const declaration = reference.segments.join(".");
     return {declaration,provenance:`Linked .uv declaration ${declaration}`};
   }
-  const data = validatedModelOptions({
-    scope:{...bounds,...(scope.carrier ? {evaluationCarrier:named(scope.carrier)} : {})},
-    ...(scope.invariant ? {invariant:scope.invariant.segments.join(".")} : {}),
-    ...(scope.witness ? {witness:scope.witness.segments.join(".")} : {}),
-    ...(scope.cases ? {argumentCases:named(scope.cases)} : {}),
-    ...(requireProgress === undefined ? {} : {requireProgress}),
-    ...(stuttering === undefined ? {} : {stuttering}),
-    ...(fairness === undefined ? {} : {fairness}),
-  });
+  const data = {
+    scope:{kind,maxSteps:typeof maxSteps === "number" ? maxSteps : undefined,workLimit,
+      evaluationCarrier:scope.carrier && named(scope.carrier)},
+    invariant:scope.invariant?.segments.join("."),
+    witness:scope.witness?.segments.join("."),
+    argumentCases:scope.cases && named(scope.cases),
+    requireProgress,
+    stuttering,
+    fairness:actions,
+  } as const;
   if (replayPath === undefined) return {data,source:entry,replay:undefined,tracked:{}};
   if (scope.witness) throw new TypeError("Model evidence replay cannot be combined with a witness declaration");
   const replay = await readModelEvidence(root,root,replayPath);
@@ -64,7 +76,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
       !isSimulation && data.requireProgress !== undefined || isSimulation && data.scope.kind !== "finite" ||
       !isLiveness && (data.fairness !== undefined || data.stuttering !== undefined) ||
       (isLiveness || isDeadlock || isInhabitation || isConstructive) && data.witness !== undefined ||
-      (isInhabitation || isConstructive) && (data.scope.kind !== "finite" || data.replay !== undefined) ||
+      (isInhabitation || isConstructive) && (data.scope.kind !== "finite" || replay !== undefined) ||
       isConstructive !== (data.argumentCases !== undefined)) {
     throw new TypeError(`${source}: model settings do not match the refinement mode`);
   }

@@ -14,28 +14,17 @@ module CounterDomain
     set[record n:0 end record,record n:1 end record,record n:2 end record]
   end type
 
+  type Finite:point product kind:String end product = record kind:"finite" end record end type
   refinement CanStart
     abstract inhabitation CounterDomain.Initial end abstract
-    scope "./initial.model.json"
+    scope CounterDomain.Finite
   end refinement
 
   refinement HasResults
     abstract constructive CounterDomain.Inc end abstract
-    scope "./arguments.model.json"
+    scope CounterDomain.Finite cases CounterDomain.Arguments
   end refinement
 end module
-```
-
-Save `{"scope":{"kind":"finite"}}` as `spec/initial.model.json` and save the following as `spec/arguments.model.json`. The argument records name the parameters of `Inc`.
-
-```json
-{
-  "scope": { "kind": "finite" },
-  "argumentCases": {
-    "declaration": "CounterDomain.Arguments",
-    "provenance": "All three integers admitted by Initial"
-  }
-}
 ```
 
 ```sh
@@ -65,22 +54,21 @@ module Switch
   type Pending(s:Int) = s=0 end type
   type Done(s:Int) = s=1 end type
 
+  type Finite:point product kind:String end product = record kind:"finite" end record end type
   refinement SafeSwitch
     abstract safety Switch.Model end abstract
-    scope "./safety.model.json"
+    scope Switch.Finite invariant Switch.Safe
   end refinement
   refinement NoDeadlock
     abstract deadlock Switch.Model end abstract
-    scope "./progress.model.json"
+    scope Switch.Finite
   end refinement
   refinement EventuallyOn
     abstract leadsTo Switch.Model Switch.Pending Switch.Done end abstract
-    scope "./progress.model.json"
+    scope Switch.Finite
   end refinement
 end module
 ```
-
-Save `{"scope":{"kind":"finite"},"invariant":"Switch.Safe"}` as `spec/safety.model.json` and `{"scope":{"kind":"finite"}}` as `spec/progress.model.json`.
 
 ```sh
 npm exec -- unvibe verify --obligation Switch.SafeSwitch --obligation Switch.NoDeadlock --obligation Switch.EventuallyOn --json
@@ -88,7 +76,7 @@ npm exec -- unvibe verify --obligation Switch.SafeSwitch --obligation Switch.NoD
 
 TLC checks that every reachable state satisfies `Safe`, no reachable nonterminal state is stuck, and each `Pending` state is eventually followed by `Done` under the configured model assumptions. The switch is a model of the transition. A check against a real switch uses a separate factory and state observation binding. [Stateful implementation binding](../packages/agents/skills/unvibe-verification/references/concrete-refinements.md#stateful-implementation)
 
-For two finite models, select a `Behavior.MappedRefinement` point with `abstract simulation Module.Mapping end abstract` and use a finite scope manifest. That point supplies the two graphs, gluing and action and observation mappings. Alloy looks for an admissible weak simulation relation, and TLC checks silent divergence and optional deadlock freedom. [Simulation and saved witnesses](../packages/agents/skills/unvibe-verification/references/finite-model-checks.md)
+For two finite models, select a `Behavior.MappedRefinement` point with `abstract simulation Module.Mapping end abstract` and use a finite scope declaration. That point supplies the two graphs, gluing and action and observation mappings. Alloy looks for an admissible weak simulation relation, and TLC checks silent divergence and optional deadlock freedom. [Simulation and saved witnesses](../packages/agents/skills/unvibe-verification/references/finite-model-checks.md)
 
 ## Check a TypeScript source rule
 
@@ -100,26 +88,15 @@ module SourceRules
   requires Ast.ControlBody end requires
   type OneStatement(body:Ast.ControlBody) = body.statementCount=1 end type
 
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:"src/**/*.ts" end record end type
   refinement ControlBodies
     abstract predicate SourceRules.OneStatement end abstract
-    concrete "./source.concrete.json"
+    observation Ast.ControlBody scope SourceRules.Scope
   end refinement
 end module
 ```
 
-Save the manifest as `spec/source.concrete.json`.
-
-```json
-{
-  "sut": {
-    "kind": "observer",
-    "package": "@archeonis/unvibe-plugin-typescript",
-    "observation": "typescript.controlBodies"
-  },
-  "carrier": {},
-  "scope": { "kind": "each", "sources": "src/**/*.ts" }
-}
-```
+Register the TypeScript plugin under `unvibe.plugins` in the project’s `package.json`.
 
 Include `src/**/*.ts` in the project's `tsconfig.json`. This `src/body.ts` passes the rule.
 
@@ -137,7 +114,7 @@ Run `npm exec -- unvibe verify --obligation SourceRules.ControlBodies --json`. A
 ## Recheck recorded evidence
 
 - **PBT and MBT**. Run the same obligation with `--seed SEED --path PATH` from its report. Keep the entire path, including any `pbt:` or `custom:` prefix.
-- **Model witness or counterexample path**. Save `result.detail.evidence` as JSON, give its manifest-relative path as `replay` in the model scope manifest, and rerun the obligation. Evidence is tied to the model, claim, scope and selected checker. Remove the `witness` field when supplying `replay`.
+- **Model witness or counterexample path**. Save `result.detail.evidence` as JSON, rerun the same obligation with `--model-replay path/to/evidence.json` relative to the project root. Evidence is tied to the model, claim, scope and selected checker. Omit the `witness` clause when rechecking saved evidence.
 - **Exhaustive implementation scope**. For an explicit deterministic Step binding without passive events, run `npm exec -- unvibe verify --obligation Counter.ImplementationRefines --trace-coverage ./coverage.json --json` with an independently justified coverage file that pins the model and binding. [Coverage file fields](../packages/cli/README.md#exhaustive-trace-coverage)
 
 ## Use an existing test runner

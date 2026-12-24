@@ -95,19 +95,16 @@ export const make=()=> (value:bigint)=>value;
   await put("src/ledger.ts",working);
   await put("src/domain/value.ts","export const amount=1n;");
   await installTypeScriptPlugin(root);
-  for (const [id,observation,argument] of [["architecture","typescript.projectDependencies","StaticChecks.Layer"],["lint","typescript.ast"]]) {
-    await put(`spec/${id}.concrete.json`,JSON.stringify({
-      sut:{kind:"observer",package:"@archeonis/unvibe-plugin-typescript",observation},
-      carrier:argument ? {declaration:argument} : {},scope:{kind:"each",sources:"src/**/*.ts"},
-    }));
-  }
+  await put("package.json",JSON.stringify({unvibe:{plugins:["@archeonis/unvibe-plugin-typescript"]}}));
   await put("spec/static.uv", `import Ast.* import Dependency.*
 module StaticChecks requires Ast.* Dependency.* end requires
   type Layer: point Dependency.Scope = record fromPattern:"src/ledger.ts",targetPattern:"src/http/**" end record end type
   type Allowed(edge: Dependency.ScopedEdge) = edge.targetMatches = false end type
   type Lint(node: Ast.Node) = node.kind != "DebuggerStatement" end type
-  refinement architecture abstract predicate StaticChecks.Allowed end abstract concrete "./architecture.concrete.json" end refinement
-  refinement lint abstract predicate StaticChecks.Lint end abstract concrete "./lint.concrete.json" end refinement
+  type Scope:point product kind:String,sources:String end product = record kind:"each",sources:"src/**/*.ts" end record end type
+  refinement architecture abstract predicate StaticChecks.Allowed end abstract
+    observation Dependency.ScopedEdge carrier StaticChecks.Layer scope StaticChecks.Scope end refinement
+  refinement lint abstract predicate StaticChecks.Lint end abstract observation Ast.Node scope StaticChecks.Scope end refinement
 end module`);
   const pinnedSource="export function invoke(x:bigint):bigint {return x;}";
   const pinnedOutput="export function invoke(x){return x;}";

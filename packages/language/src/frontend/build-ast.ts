@@ -170,28 +170,17 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
     return {...identity,mode:"truth",claim:reference(child(abstract,"qualifiedSymbol"))};
   }
   const [concreteKeyword,path] = tokens(concrete);
-  if (abstract.rule === "refinementClaim" && concreteKeyword.text === "scope") {
-    if (bounds.length) throw new SpecificationSyntaxError("Use either linked model bounds or a model manifest",bounds[0].span);
-    return modelRefinement({kind:"model-manifest",path:tokenValue(path),span:path.span});
-  }
   expect(concreteKeyword,"concrete");
   const source = tokenValue(path);
   const declaredBounds = boundReferences(["carrier","scope"]);
   const carrier = declaredBounds.get("carrier"), scope = declaredBounds.get("scope");
-  const isArtifact = /\.[cm]?[jt]s$/u.test(source);
-  if (isArtifact) {
-    const mode = tokens(abstract)[1].text;
-    if (abstract.rule !== "refinementAbstract" && mode !== "operation" && mode !== "behavior") {
-      throw new SpecificationSyntaxError("Only initial/step, operation, and behavior refinements bind a concrete artifact",path.span);
-    }
-    if (!carrier || !scope) throw new SpecificationSyntaxError("A concrete artifact requires «carrier» and «scope» declarations",path.span);
+  const modeName = tokens(abstract)[1].text;
+  if (!/\.[cm]?[jt]s$/u.test(source)) throw new SpecificationSyntaxError("Expected a concrete Node artifact",path.span);
+  if (abstract.rule !== "refinementAbstract" && modeName !== "operation" && modeName !== "behavior") {
+    throw new SpecificationSyntaxError("Only initial/step, operation, and behavior refinements bind a concrete artifact",path.span);
   }
-  if (!isArtifact && bounds.length) {
-    throw new SpecificationSyntaxError("Declare bounds on a concrete artifact",bounds[0].span);
-  }
-  const binding = {...identity,concrete:carrier && scope
-    ? {kind:"concrete-artifact" as const,path:source,span:path.span,carrier,scope}
-    : {kind:"concrete-manifest" as const,path:source,span:path.span}};
+  if (!carrier || !scope) throw new SpecificationSyntaxError("A concrete artifact requires «carrier» and «scope» declarations",path.span);
+  const binding = {...identity,concrete:{kind:"concrete-artifact" as const,path:source,span:path.span,carrier,scope}};
   if (abstract.rule === "refinementClaim") {
     const [opening, mode, , closing] = tokens(abstract);
     expect(opening,"abstract");
@@ -202,8 +191,8 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
       return {...binding,mode:"behavior",claim,gluing:reference(child(gluing,"qualifiedSymbol"))};
     }
     if (gluing) throw new SpecificationSyntaxError("Only a behavioral claim accepts a gluing clause",gluing.span);
-    if (mode.text !== "predicate" && mode.text !== "operation") {
-      throw new SpecificationSyntaxError("Expected «predicate», «operation», or «behavior» with gluing",mode.span);
+    if (mode.text !== "operation") {
+      throw new SpecificationSyntaxError("Expected «operation» or «behavior» with gluing",mode.span);
     }
     return {...binding,mode:mode.text,claim};
   }

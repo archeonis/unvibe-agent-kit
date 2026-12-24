@@ -170,12 +170,12 @@ module Fixture requires Behavior.* end requires
       record nodes:set[0],initial:set[0],terminal:set[0],labels:set[],inputLabels:set[],edges:set[] end record
     end type
     type Safe(s:Int) = s=0 end type
-    refinement Observation abstract predicate Fixture.Read end abstract concrete "./facts.json" end refinement
+    type Files:point product kind:String,sources:String end product = record kind:"each",sources:"subject.txt" end record end type
+    type Depth:point product kind:String,maxSteps:Int end product = record kind:"depth",maxSteps:1 end record end type
+    refinement Observation abstract predicate Fixture.Read end abstract observation Fixture.Fact scope Fixture.Files end refinement
     refinement Truth abstract truth Fixture.Claim end abstract end refinement
-    refinement Safety abstract safety Fixture.Model end abstract scope "./model.json" end refinement
+    refinement Safety abstract safety Fixture.Model end abstract scope Fixture.Depth invariant Fixture.Safe end refinement
 end module`);
-  await put("spec/facts.json", JSON.stringify({ sut: { kind: "observer", observation: "facts" }, carrier: {}, scope: { kind: "each", sources: "subject.txt" } }));
-  await put("spec/model.json", JSON.stringify({ invariant: "Fixture.Safe", scope: { kind: "depth", maxSteps: 1 } }));
   const cli = fileURLToPath(new URL("../../../cli/bin/unvibe.mjs", import.meta.url));
   function run(expected: number, ...args: string[]) {
     const child = spawnSync(process.execPath, [cli, "verify", "--json", ...args], { cwd: projectRoot, encoding: "utf8", timeout: 30_000 });

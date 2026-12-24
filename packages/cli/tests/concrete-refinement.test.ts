@@ -31,7 +31,7 @@ for (const behavior of ["machine","lts"]) test(`a direct ${behavior} refinement 
   const root = await mkdtemp(join(tmpdir(),"uv-counter-behavior-"));
   t.after(() => rm(root,{recursive:true,force:true}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
-  runConcreteCounterScenario({root,behavior,direct:true,verify:(...args: string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
+  runConcreteCounterScenario({root,behavior,verify:(...args: string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
     {cwd:root,encoding:"utf8",timeout:30_000})});
   const generated = spawnSync(process.execPath,[cli,"generate-sut","--entry","spec/counter.uv","--refinement","Counter.ImplementationRefines"],
     {cwd:root,encoding:"utf8",timeout:30_000});
@@ -45,7 +45,7 @@ test("operation refinement selects PBT and the .uv contract gates every generate
   const root = await mkdtemp(join(tmpdir(),"uv-concrete-operation-"));
   t.after(() => rm(root,{recursive:true,force:true}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
-  await runConcreteOperationScenario({root,direct:true,verify:(...args: string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
+  await runConcreteOperationScenario({root,verify:(...args: string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
     {cwd:root,encoding:"utf8",timeout:30_000})});
 });
 
@@ -73,28 +73,6 @@ test("session, role and composition projections drive concrete protocol verifica
   const {runCommunicationScenario} = await import("../../../scripts/communication-scenario.mjs");
   runCommunicationScenario(root,(cwd: string)=>spawnSync(process.execPath,[cli,"verify","--json"],{cwd,encoding:"utf8",timeout:90_000}));
 });
-
-test("model claims remain open without a registered engine", async (t) => {
-  const root = await mkdtemp(join(tmpdir(),"uv-finite-model-"));
-  t.after(() => rm(root,{recursive:true,force:true}));
-  await mkdir(join(root,"spec"));
-  await writeFile(join(root,"spec/model.uv"),`module Fixture
-    type Model:point Int = 0 end type
-    type Safe(value:Int) = value=0 end type
-    refinement Check abstract safety Fixture.Model end abstract scope "./model.json" end refinement
-  end module`);
-  await writeFile(join(root,"spec/model.json"),JSON.stringify({scope:{kind:"finite"},invariant:"Fixture.Safe"}));
-  const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
-  const verify = (...args:string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
-    {cwd:root,encoding:"utf8",timeout:30_000});
-  const inventory = verify("--list");
-  assert.equal(inventory.status,0,inventory.stdout+inventory.stderr);
-  assert.match(JSON.parse(inventory.stdout).obligations[0].checks[0].selection.reason,/No registered model-check plugin/);
-  const check = verify();
-  assert.equal(check.status,1,check.stdout+check.stderr);
-  assert.equal(JSON.parse(check.stdout).obligations[0].checks[0].result.verdict,"inconclusive");
-});
-
 
 test("direct model scope selects a finite check without a manifest", async (t) => {
   const root = await mkdtemp(join(tmpdir(),"uv-finite-model-"));
