@@ -54,3 +54,49 @@ Supply `reset` and `determinism` justifications and set
 `"passiveEvents":"none"`. The reset argument must cover all
 behavior-relevant state, including shared module state. Missing or stale
 pins leave the check open before loading the implementation.
+
+## Language server
+
+Configure your editor's LSP client for `.uv` files with language ID `unvibe`.
+Run the local executable over stdio. The following configuration uses a command and argument list.
+
+```json
+{
+  "command": "/path/to/project/node_modules/.bin/unvibe",
+  "args": ["lsp", "--root", "/path/to/project"]
+}
+```
+
+The server provides syntax and linkage diagnostics, document symbols, and
+go-to-definition. Changes in open files, including imports, are checked before
+saving. New files get syntax checking and symbols until their first save enables
+linking. If you omit `--root`, the server uses the editor's single workspace
+folder or the process working directory. Specify a root for a multi-root
+workspace. Pass repeatable `--module-source MODULE=FILE` arguments for wildcard imports.
+
+## MCP server
+
+Register the installed executable as a local stdio server.
+
+```json
+{
+  "mcpServers": {
+    "unvibe": {
+      "command": "/path/to/project/node_modules/.bin/unvibe",
+      "args": ["mcp", "--root", "/path/to/project"]
+    }
+  }
+}
+```
+
+`unvibe_validate` checks syntax, linkage and structural rules and returns
+structured diagnostics with source locations. Pass an `entries` array of
+project-relative `.uv` paths or omit it to check the project's `spec/` tree.
+Wildcard imports accept the same repeatable `--module-source` arguments.
+
+Add `--enable-obligations` if you trust the project's verification bindings.
+`unvibe_obligations_list` lists obligations and planned checks.
+`unvibe_obligations_status` returns the same saved-state report as
+`unvibe verify --list --json`. These tools can load trusted Node bindings and
+use the verifier's listing mode, which leaves `proof-obligations.lock`
+unchanged and does not run verifiers.

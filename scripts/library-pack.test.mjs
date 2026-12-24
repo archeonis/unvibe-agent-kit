@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import lsp from "vscode-languageserver/node.js";
 import { auditVerifierDistribution } from "./check-verifier-boundary.mjs";
 import { consumerTools, consumerTypeScriptVersion, consumerWorkspaces, pluginWorkspaces } from "./pack-consumer-inputs.mjs";
 import { runEvidencePluginScenario, runExecutionBindingScenario } from "./runtime-plugin-scenarios.mjs";
@@ -31,7 +34,7 @@ test("install the public packages and validate and check canonical entries in a 
   mkdirSync(consumer);
   writeFileSync(join(consumer, "package.json"), '{"name":"unvibe-pack-consumer","private":true,"type":"module"}');
   const parser = process.env.PACK_CHECK_ANTLR_TARBALL;
-  const localParser = parser ? [resolve(process.env.INIT_CWD ?? process.cwd(), parser), "--cache", join(scratch, "empty-cache")] : [];
+  const localParser = parser ? [resolve(process.env.INIT_CWD ?? process.cwd(), parser)] : [];
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
     ...baseArchives.map((name) => join(packs, name)), ...localParser);
   const baseLock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
@@ -145,6 +148,8 @@ test("install the public packages and validate and check canonical entries in a 
     assert.match(invalid.stderr, diagnostic);
   }
 
+  await checkInstalledServers(consumer);
+
   writeFileSync(join(consumer, "claim.uv"), "module Claims type Selected = 1 in Members(Int) end type end module");
   writeFileSync(join(consumer, "claim.json"), JSON.stringify({ target: "Claims.Selected", judgment: "truth",
     scope: { carrier: [["unvibe-point-v1", ["int", "1"]]], provenance: "clean consumer fixture" } }));
@@ -158,8 +163,11 @@ test("install the public packages and validate and check canonical entries in a 
   writeFileSync(join(consumer, "consumer.test.mjs"), `
     import assert from "node:assert/strict";
     import { readFileSync, writeFileSync } from "node:fs";
-    import { fileURLToPath } from "node:url";
+    import { fileURLToPath, pathToFileURL } from "node:url";
     import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import lsp from "vscode-languageserver/node.js";
     import { challenge, check, CheckError, buildVerificationPlan, createPointOracle, OracleError, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-verification";
     import { compileDeclaration, loadSpecification, unit, variantPoint, validateProject, parseSpecification, parseSpecificationFile, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     test("installed point oracle rejects a captured refuted premise", async () => {
@@ -581,3 +589,39 @@ test("install the public packages and validate and check canonical entries in a 
   assert.equal(examples.status, 0, examples.stdout + examples.stderr);
   assert.match(examples.stdout, /^# pass 8$/m, examples.stdout + examples.stderr);
 });
+
+async function checkInstalledServers(consumer) {
+  const cli = join(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs");
+  const child = spawn(process.execPath, [cli, "lsp"], { cwd: consumer, stdio: ["pipe", "pipe", "inherit"] });
+  const exit = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", resolve);
+  });
+  const connection = lsp.createProtocolConnection(new lsp.StreamMessageReader(child.stdout), new lsp.StreamMessageWriter(child.stdin));
+  try {
+    connection.listen();
+    const initialized = await Promise.race([
+      connection.sendRequest(lsp.InitializeRequest.type, { processId: process.pid, rootUri: pathToFileURL(consumer).href, capabilities: {} }),
+      exit.then((code) => { throw new Error(`Installed LSP exited during initialization (${code})`); }),
+    ]);
+    assert.equal(initialized.capabilities.definitionProvider, true);
+    await connection.sendNotification(lsp.InitializedNotification.type, {});
+    await connection.sendRequest(lsp.ShutdownRequest.type);
+    await connection.sendNotification(lsp.ExitNotification.type);
+    assert.equal(await exit, 0);
+  } finally {
+    connection.dispose();
+    if (child.exitCode === null) child.kill();
+  }
+
+  const client = new Client({ name: "unvibe-pack-test", version: "1.0.0" });
+  try {
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [cli, "mcp", "--enable-obligations"], cwd: consumer }));
+    const result = await client.callTool({ name: "unvibe_validate", arguments: {} });
+    assert.deepEqual(result.structuredContent, { valid: true, entries: ["spec/bounds.uv", "spec/example.uv"], diagnostics: [] });
+    const status = await client.callTool({ name: "unvibe_obligations_status", arguments: {} });
+    assert.deepEqual(status.structuredContent, { mode: "bindings", status: "unmet", obligations: [] });
+  } finally {
+    await client.close();
+  }
+}
