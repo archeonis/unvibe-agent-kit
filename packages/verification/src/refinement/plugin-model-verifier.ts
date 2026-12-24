@@ -41,23 +41,30 @@ export function pluginModelVerifier(
         const identity = createHash("sha256").update(JSON.stringify([2,model.digest,options.claimId,
           prepared.map(({capability,query,plugin}) => [capability.identity,query.claim,query.scope,plugin.engine]),
         ])).digest("hex");
+        const traceIdentity = createHash("sha256").update(JSON.stringify([3,model.digest,options.claimId,
+          prepared.map(({query}) => [query.claim,query.scope]),
+        ])).digest("hex");
         const saved = options.replay;
-        if (saved && (saved.identity !== identity || saved.step >= prepared.length ||
+        if (saved && (saved.identity !== (saved.version === 2 ? identity : traceIdentity) || saved.step >= prepared.length ||
           saved.step !== prepared.length-1 && saved.proof.kind !== "trace")) {
           throw new InvalidEvidence("Saved evidence belongs to another model, claim, scope or checker");
         }
         const checked = [];
         for (const [step,{capability,query,plugin}] of prepared.entries()) {
-          const replay = saved?.step === step ? saved.proof : undefined;
-          const report = await runModelCheck(model,{...query,...(replay ? {replay} : {})},plugin,{capability:capability.id});
+          const current = saved?.step === step ? saved : undefined;
+          const replay = current?.version === 2 ? current.proof : undefined;
+          const portableReplay = current?.version === 3 ? current.proof : undefined;
+          const report = await runModelCheck(model,{...query,...(replay ? {replay} : {})},plugin,{
+            capability:capability.id,traceEvidence:saved?.version !== 2,portableReplay,
+          });
           const {result} = report;
           const proof = result.status === "verified" ? result.witness
             : result.status === "refuted" && result.counterexample.kind !== "absence" ? result.counterexample : undefined;
           if (saved && step < saved.step && result.status === "refuted") {
             throw new InvalidEvidence("An earlier model-check prerequisite no longer holds");
           }
-          if (replay && (result.status === "verified" || result.status === "refuted") &&
-              (!proof || result.status !== (replay.kind === "trace" ? "refuted" : "verified"))) {
+          if (current && (result.status === "verified" || result.status === "refuted") &&
+              (!proof || result.status !== (current.proof.kind === "trace" ? "refuted" : "verified"))) {
             throw new InvalidEvidence("The model check did not confirm the supplied evidence");
           }
           if (result.status === "verified" && step < prepared.length-1) {
@@ -69,7 +76,8 @@ export function pluginModelVerifier(
             mode:saved ? "replay" : query.witness ? "authored" : "generated",
             result,
             ...(checked.length ? {prerequisites:checked} : {}),
-            ...(saveable(proof) ? {evidence:{version:2,identity,step,proof}} : {}),
+            ...(report.trace ? {evidence:{version:3,identity:traceIdentity,step,proof:report.trace}}
+              : saveable(proof) ? {evidence:{version:2,identity,step,proof}} : {}),
             ...(proof?.kind === "trace" ? {path:proof.states.map(value=>describeValue(decodePoint(value,{models:[model]})))} : {}),
           });
           if (result.status === "verified" || result.status === "refuted") {

@@ -5,10 +5,34 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test, type TestContext } from "node:test";
-import { pluginApiVersion, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
+import { pluginApiVersion, type ModelTransitionGraph, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
 import { encodePoint, loadModel, runModelCheck } from "@archeonis/unvibe-verification";
+import { portableModelTrace, projectModelTrace } from "../../src/refinement/model-trace.ts";
 
 const id = (name: string) => JSON.stringify(["Fixture", name]);
+
+test("portable paths identify events independently of edge numbering and keep explicit self-loops", () => {
+  const states = [encodePoint(0n),encodePoint(1n)];
+  const event = {kind:"visible" as const,direction:"input" as const,
+    label:encodePoint("first"),input:encodePoint(0n),output:encodePoint(1n)};
+  const graph: ModelTransitionGraph = {states,initial:[0],terminal:[1],transitions:[
+    {id:0,from:0,to:1,event},
+    {id:1,from:0,to:1,event:{...event,label:encodePoint("second")}},
+    {id:2,from:0,to:0,event:{kind:"silent"}},
+  ]};
+  const trace = portableModelTrace(graph,{kind:"trace",states,transitions:[0]});
+  assert.ok(trace);
+  const reordered = {...graph,transitions:graph.transitions.toReversed().map((edge,index)=>({...edge,id:index}))};
+  assert.deepEqual(projectModelTrace(reordered,trace).transitions,[2]);
+  const different = portableModelTrace(graph,{kind:"trace",states,transitions:[1]});
+  assert.notDeepEqual(trace,different);
+  assert.throws(() => projectModelTrace({...graph,transitions:graph.transitions.slice(1)},trace),/unique transition/);
+  assert.throws(() => projectModelTrace(graph,{...trace,states:states.toReversed()}),/initial state/);
+  assert.throws(() => projectModelTrace(graph,{...trace,loopStart:1}),/shape/);
+  assert.equal(portableModelTrace(graph,{kind:"trace",states:[states[0]],loopStart:0,transitions:[null]})?.transitions[0],null);
+  const explicit = portableModelTrace(graph,{kind:"trace",states:[states[0]],loopStart:0,transitions:[2]});
+  assert.equal(typeof explicit?.transitions[0],"string");
+});
 
 async function file(t: TestContext, spec: string) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-model-plugin-"));

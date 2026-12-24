@@ -144,6 +144,9 @@ export type ModelWitness =
   | Readonly<{ kind: "trace"; states: readonly EncodedObservationValue[];
       /** Projected edge IDs. Null denotes a stutter. A lasso closes at loopStart. */
       transitions?: readonly (number | null)[]; loopStart?: number }>;
+/** Evidence for an actual path, with edge identities independent of projection order. */
+export type ModelTrace = Readonly<{ kind: "trace"; states: readonly EncodedObservationValue[];
+  transitions: readonly (string | null)[]; loopStart?: number }>;
 /** Refuted inhabitation and relation existence can report scoped absence. */
 export type ModelCounterexample = ModelWitness | Readonly<{ kind: "absence"; evidence?: string }>;
 export type ModelCheckResult = Readonly<{ diagnostic?: string } & (

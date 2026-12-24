@@ -1,12 +1,13 @@
 import { pointKey, recordPoint, compileDeclaration, decodePoint, encodePoint, setPoint,
   type EvaluationScope, type ResolvedModel } from "@archeonis/unvibe-language";
 import { type ConstructionCase, type ModelCheckHost, type ModelCheckQuery, type ModelCheckRequest, type ModelCheckResult,
-  type ModelWitness, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
-import { projectSimulation, contracted, fields, items, ModelUnavailable } from "../model/simulation-projection.ts";
+  type ModelTrace, type ModelWitness, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
+import { projectSimulation, contracted, fields, items, InvalidEvidence, ModelUnavailable } from "../model/simulation-projection.ts";
 import { graph as projectGraph, ModelGraphBudgetError } from "../model/lts.ts";
 import { loadConcreteModel } from "./concrete-model.ts";
 import { resolveBehavior } from "./concrete-behavior.ts";
 import { observationHost } from "./observation-host.ts";
+import { portableModelTrace, projectModelTrace } from "./model-trace.ts";
 
 function freezeSnapshot<T extends object>(snapshot: T): Readonly<T> {
   const pending: object[] = [snapshot];
@@ -31,7 +32,9 @@ export async function runModelCheck(
   source: ResolvedModel | Readonly<{ projectRoot: string; entry: string }>,
   query: ModelCheckQuery,
   plugin: VerificationPlugin,
-  { capability = "model-check", signal }: { capability?: string; signal?: AbortSignal } = {},
+  { capability = "model-check", signal, traceEvidence = false, portableReplay }: {
+    capability?: string; signal?: AbortSignal; traceEvidence?: boolean; portableReplay?: ModelTrace;
+  } = {},
 ) {
   const model = "specification" in source ? source : (await loadConcreteModel(source.projectRoot, source.entry)).model;
   const { specification } = model;
@@ -67,7 +70,8 @@ export async function runModelCheck(
     if (status === "execution-fault") return {status,reason:"The model check could not complete"};
     return {...base,status,reason:text(result.reason)};
   }
-  const report = (result: ModelCheckResult) => ({model:model.digest,query:{claim:selected,scope:request.scope},result:summary(result)});
+  const report = (result: ModelCheckResult, trace?: ModelTrace) => ({model:model.digest,
+    query:{claim:selected,scope:request.scope},result:summary(result),...(trace ? {trace} : {})});
   const invalid = (reason: string) => report({ status: "invalid", reason });
   if (!plugin.engine?.name.trim() || !plugin.engine?.version.trim()) return invalid("Model check requires a named and versioned engine");
   if (request.scope.workLimit !== undefined && (!Number.isSafeInteger(request.scope.workLimit) || request.scope.workLimit < 1)) {
@@ -76,7 +80,7 @@ export async function runModelCheck(
   if (request.scope.kind === "depth" && (!Number.isSafeInteger(request.scope.maxSteps) || request.scope.maxSteps < 0)) {
     return invalid("Expected a nonnegative model trace depth");
   }
-  if (request.witness !== undefined && request.replay !== undefined) {
+  if ([request.witness,request.replay,portableReplay].filter(value => value !== undefined).length > 1) {
     return invalid("Specify either an authored witness or saved model evidence");
   }
   const bounded = new Set<string>();
@@ -121,31 +125,38 @@ export async function runModelCheck(
     return invalid("Invalid encoded value in the selected model scope, arguments or witness");
   }
 
+  const graphCache = new Map<string,ReturnType<ModelCheckHost["readBehavior"]>>();
+  const projectBehavior: ModelCheckHost["readBehavior"] = (id, side) => {
+    const formed = compileDeclaration(specification, id, undefined, scope);
+    if (formed.kind !== "formed") return { status: "inconclusive", reason: formed.reason };
+    try {
+      const graph = side === "simulation-concrete"
+        ? projectGraph(fields(contracted(formed)).concrete) : resolveBehavior(model, formed, scope);
+      if ("reason" in graph) return { status: "inconclusive", reason: graph.reason };
+      let nextId = 0;
+      return { status: "available", value: freezeSnapshot({
+        states: graph.nodes.map(encodePoint),
+        initial: graph.starting,
+        terminal: [...graph.terminal],
+        transitions: graph.outgoing.flatMap((edges, from) => edges.map(({ target, input, visible }) => ({
+          id: nextId++, from, to: target,
+          event: visible ? { kind: "visible" as const, direction: input ? "input" as const : "output" as const,
+            label: encodePoint(visible.label), input: encodePoint(visible.input), output: encodePoint(visible.output) }
+            : { kind: "silent" as const },
+        }))),
+      }) };
+    } catch (error) {
+      return { status: error instanceof ModelGraphBudgetError ? "inconclusive" : "invalid",
+        reason: error instanceof Error ? error.message : String(error) };
+    }
+  };
   const host: ModelCheckHost = Object.freeze<ModelCheckHost>({
     ...observationHost(model),
     readBehavior(id, side) {
-      const formed = compileDeclaration(specification, id, undefined, scope);
-      if (formed.kind !== "formed") return { status: "inconclusive", reason: formed.reason };
-      try {
-        const graph = side === "simulation-concrete"
-          ? projectGraph(fields(contracted(formed)).concrete) : resolveBehavior(model, formed, scope);
-        if ("reason" in graph) return { status: "inconclusive", reason: graph.reason };
-        let nextId = 0;
-        return { status: "available", value: freezeSnapshot({
-          states: graph.nodes.map(encodePoint),
-          initial: graph.starting,
-          terminal: [...graph.terminal],
-          transitions: graph.outgoing.flatMap((edges, from) => edges.map(({ target, input, visible }) => ({
-            id: nextId++, from, to: target,
-            event: visible ? { kind: "visible" as const, direction: input ? "input" as const : "output" as const,
-              label: encodePoint(visible.label), input: encodePoint(visible.input), output: encodePoint(visible.output) }
-              : { kind: "silent" as const },
-          }))),
-        }) };
-      } catch (error) {
-        return { status: error instanceof ModelGraphBudgetError ? "inconclusive" : "invalid",
-          reason: error instanceof Error ? error.message : String(error) };
-      }
+      const key = JSON.stringify([id,side]);
+      const graph = graphCache.get(key) ?? projectBehavior(id,side);
+      graphCache.set(key,graph);
+      return graph;
     },
     readConstruction(id, cases) {
       const formed = compileDeclaration(specification,id,undefined,scope);
@@ -211,6 +222,18 @@ export async function runModelCheck(
     },
   });
 
+  function traceGraph() {
+    if (selected.kind !== "behavior" || selected.system.kind === "symbolic") {
+      throw new InvalidEvidence("The selected check does not supply a graph for this model path");
+    }
+    const graph = host.readBehavior(selected.system.declaration,
+      selected.system.kind === "simulation-concrete" ? selected.system.kind : undefined);
+    if (graph.status === "inconclusive") throw new ModelUnavailable(graph.reason);
+    if (graph.status === "invalid") throw new InvalidEvidence(graph.reason);
+    if (graph.status !== "available") throw new InvalidEvidence("Missing model path graph");
+    return graph.value;
+  }
+
   function validateWitness(evidence: ModelWitness) {
     if (evidence.kind === "closed" || evidence.kind === "reachable") {
       const natural = (id: number) => Number.isSafeInteger(id) && id >= 0;
@@ -239,7 +262,9 @@ export async function runModelCheck(
 
   if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
   try {
-    const response = await plugin.run({ kind: "model-check", capability, request, host, signal });
+    const replay = portableReplay && projectModelTrace(traceGraph(),portableReplay);
+    const invocation = replay ? freezeSnapshot({...request,replay}) : request;
+    const response = await plugin.run({ kind: "model-check", capability, request:invocation, host, signal });
     if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
     if (response?.kind !== "model-check") throw new TypeError("Expected a model-check response from the plugin");
     const { result } = response;
@@ -253,8 +278,17 @@ export async function runModelCheck(
         typeof result.reason === "string" && result.reason.trim())) {
       throw new TypeError("Invalid model check result");
     }
-    return report(result);
+    const trace = (traceEvidence || portableReplay) && result.status === "refuted" && result.counterexample.kind === "trace" &&
+      selected.kind === "behavior" && selected.system.kind !== "symbolic" ? portableModelTrace(traceGraph(),result.counterexample) : undefined;
+    if (portableReplay && result.status === "refuted" && (!trace || trace.loopStart !== portableReplay.loopStart ||
+        JSON.stringify(trace.states) !== JSON.stringify(portableReplay.states) ||
+        JSON.stringify(trace.transitions) !== JSON.stringify(portableReplay.transitions))) {
+      return invalid("The model check did not confirm the supplied path");
+    }
+    return report(result,trace);
   } catch (error) {
+    if (error instanceof InvalidEvidence) return invalid(error.message);
+    if (error instanceof ModelUnavailable) return report({status:"inconclusive",reason:error.message});
     return report({ status: signal?.aborted ? "inconclusive" : "execution-fault",
       reason: signal?.aborted ? "Model check was cancelled" : error instanceof Error ? error.message : String(error) });
   }
