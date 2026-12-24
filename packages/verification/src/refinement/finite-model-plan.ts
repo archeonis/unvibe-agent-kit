@@ -158,7 +158,13 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
           : { kind: "behavior", declaration: target }, property,...(fairness ? {fairness} : {}),...(data.stuttering ? {stuttering:data.stuttering} : {}) };
     return { scope, claim, ...(witness === undefined ? {} : {witness:encodePoint(contracted(form(witness,evaluation)))}) };
   };
-  if (capability && !isSimulation) return {tracked,...pluginModelVerifier(model,capability,selection,query,proofOptions)};
+  if (capability && !isSimulation) {
+    const planned = pluginModelVerifier(model,capability,selection,query,proofOptions);
+    const trace = replay?.version === 3 && replay.proof.kind === "trace" && !isTruth && !isInhabitation && !isConstructive
+      ? {behavior:target,symbolic:Boolean(symbolic),proof:replay.proof,model:model.digest,verifier:planned.verifier,tracked}
+      : undefined;
+    return {tracked,...planned,trace};
+  }
   let missing: import("@archeonis/unvibe-plugin-api").ModelCheckClaim = required;
   if (capability) {
     const properties = data.requireProgress ? ["no-silent-divergence","deadlock-free"] as const : ["no-silent-divergence"] as const;

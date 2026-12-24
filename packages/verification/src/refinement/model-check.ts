@@ -8,7 +8,7 @@ import { graph as projectGraph, ModelGraphBudgetError } from "../model/lts.ts";
 import { loadConcreteModel } from "./concrete-model.ts";
 import { resolveBehavior } from "./concrete-behavior.ts";
 import { observationHost } from "./observation-host.ts";
-import { portableModelTrace, projectModelTrace } from "./model-trace.ts";
+import { encodeBehaviorGraph, portableModelTrace, projectModelTrace } from "./model-trace.ts";
 
 type Assignment = Extract<ModelWitness,{kind:"assignment"}>;
 
@@ -153,18 +153,7 @@ export async function runModelCheck(
       const graph = side === "simulation-concrete"
         ? projectGraph(fields(contracted(formed)).concrete) : resolveBehavior(model, formed, scope);
       if ("reason" in graph) return { status: "inconclusive", reason: graph.reason };
-      let nextId = 0;
-      return { status: "available", value: freezeSnapshot({
-        states: graph.nodes.map(encodePoint),
-        initial: graph.starting,
-        terminal: [...graph.terminal],
-        transitions: graph.outgoing.flatMap((edges, from) => edges.map(({ target, input, visible }) => ({
-          id: nextId++, from, to: target,
-          event: visible ? { kind: "visible" as const, direction: input ? "input" as const : "output" as const,
-            label: encodePoint(visible.label), input: encodePoint(visible.input), output: encodePoint(visible.output) }
-            : { kind: "silent" as const },
-        }))),
-      }) };
+      return { status: "available", value: freezeSnapshot(encodeBehaviorGraph(graph)) };
     } catch (error) {
       return { status: error instanceof ModelGraphBudgetError ? "inconclusive" : "invalid",
         reason: error instanceof Error ? error.message : String(error) };

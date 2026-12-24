@@ -1,8 +1,21 @@
 import { createHash } from "node:crypto";
+import { encodePoint } from "@archeonis/unvibe-language";
 import type { ModelTrace, ModelTransition, ModelTransitionGraph, ModelWitness } from "@archeonis/unvibe-plugin-api";
 import { InvalidEvidence, ModelUnavailable } from "../model/simulation-projection.ts";
+import type { graph } from "../model/lts.ts";
 
 type ProjectedTrace = Extract<ModelWitness,{kind:"trace"}>;
+
+export function encodeBehaviorGraph(behavior: ReturnType<typeof graph>): ModelTransitionGraph {
+  let id = 0;
+  return {
+    states:behavior.nodes.map(encodePoint),initial:behavior.starting,terminal:[...behavior.terminal],
+    transitions:behavior.outgoing.flatMap((edges,from)=>edges.map(({target,input,visible})=>({
+      id:id++,from,to:target,event:visible ? {kind:"visible",direction:input ? "input" : "output",
+        label:encodePoint(visible.label),input:encodePoint(visible.input),output:encodePoint(visible.output)} : {kind:"silent"},
+    }))),
+  };
+}
 
 function identity(graph: ModelTransitionGraph, edge: ModelTransition) {
   const { event } = edge;

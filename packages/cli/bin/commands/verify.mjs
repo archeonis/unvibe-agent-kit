@@ -16,6 +16,7 @@ export class VerifyCommand extends Command {
       .option("--path <path>", "Replay path")
       .option("--trace-coverage <file>", "Exhaustive trace coverage attestations")
       .option("--model-replay <file>", "Replay saved model evidence for one obligation")
+      .option("--model-case-from <key-or-id>", "Use a rechecked model path as a case for the selected concrete behavior")
       .addHelpText("after", "\nBinding modules are trusted project code.")
       .action(async (values) => (await import("../verify.mjs")).verify(values));
   }

@@ -83,6 +83,21 @@ For visible events, declare predicates over the event record with `direction`, `
 
 A missing plugin leaves the obligation open. To replace evidence in a retired format, rerun the obligation without replay and save the new evidence. Version 3 assignments replay against the original `.uv` declaration and selected scope.
 
+Run a validated finite input path against a concrete behavior by selecting the
+concrete obligation and naming the source model obligation. Save the source
+check's evidence object first.
+
+```bash
+unvibe verify --obligation Protocol.Implementation \
+  --model-case-from Protocol.ReachDone --model-replay evidence.json
+```
+
+The verifier rechecks the saved path before importing the SUT. It then checks
+the selected command sequence, outputs and states. A symbolic step needs one
+matching transition in the concrete behavior. A different admissible route
+leaves this example open. The result covers the selected example and supplies
+empirical evidence for that execution.
+
 The finite model result has the `selected-specification` evidence basis. An implementation's execution evidence comes from its concrete refinement and observation boundary.
 
 For feasibility, use `abstract inhabitation Module.InitialDomain end abstract`

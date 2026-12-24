@@ -551,6 +551,90 @@ test("symbolic parallel delivery checks recovery and fairness without projecting
   assert.equal(JSON.parse(child.stdout).obligations[0].checks[0].result.verdict,"refuted");
 });
 
+test("a rechecked model path supplies executable handshake inputs", async (t) => {
+  const {root} = await inputs(t);
+  await writeFile(join(root,"spec/fixture.uv"),`import Behavior.*
+  module Fixture requires Behavior.* end requires
+    type Wire = Union(7,8) end type
+    type Reply = Union(8,9) end type
+    type Deliver(w:Wire):point Reply = w+1 end type
+    type State = Int end type
+    type States:point Set(State) = set[0,1,2,3] end type
+    type Initial(s:State) = s=0 end type
+    type Next(s:State,t:State) = s=0 and (t=1 or t=3) or s=1 and t=2 end type
+    type Model:point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Int),Quote(Int)) =
+      record nodes:set[0,1,2,3],initial:set[0],terminal:set[2,3],labels:set["Offer","Ack"],inputLabels:set["Offer","Ack"],edges:set[
+        record source:0,target:1,observation:Variant("Visible",record label:"Offer",input:7,output:Deliver(7) end record) end record,
+        record source:1,target:2,observation:Variant("Visible",record label:"Ack",input:8,output:Deliver(8) end record) end record,
+        record source:0,target:3,observation:Variant("Visible",record label:"Offer",input:7,output:18 end record) end record
+      ] end record
+    end type
+    type Done(s:State) = s=2 end type
+    type Gluing(s:Int,t:Int) = s=t end type
+    type Scope:point product kind:String end product = record kind:"finite" end record end type
+    type ConcreteStates:point product concreteStates:Set(Int) end product = record concreteStates:set[0,1,2,3] end record end type
+    type TraceScope:point product kind:String,maxSteps:Int end product = record kind:"traces",maxSteps:2 end record end type
+    refinement Path abstract reachability Fixture.Model Fixture.Done end abstract scope Fixture.Scope end refinement
+    refinement SymbolicPath abstract reachability Fixture.State Fixture.Done end abstract scope Fixture.Scope
+      carrier Fixture.States initial Fixture.Initial next Fixture.Next end refinement
+    refinement Construction abstract constructive Fixture.Deliver end abstract scope Fixture.Scope end refinement
+    refinement Implementation abstract behavior Fixture.Model end abstract concrete "../sut.mjs" gluing Fixture.Gluing
+      scope Fixture.TraceScope carrier Fixture.ConcreteStates end refinement
+  end module`);
+  await symlink(packageRoot("sut-api"),join(root,"node_modules","@archeonis","unvibe-sut-api"),"dir");
+  const artifact = join(root,"sut.mjs");
+  const marker = join(root,"called");
+  const implementation = `import { observeState } from "@archeonis/unvibe-sut-api";
+import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(marker)},"imported");
+export default function make() {
+  let state = 0n;
+  return { [observeState]:()=>state,step:({tag,payload})=>{
+    if (tag === "Offer" && payload === 7n && state === 0n) { state = 1n; return 8n; }
+    if (tag === "Ack" && payload === 8n && state === 1n) { state = 2n; return 9n; }
+    throw new Error("Unexpected handshake input");
+  }};
+}`;
+  await writeFile(artifact,implementation);
+  function run(obligation,...args) {
+    const child = spawnSync(process.execPath,[cli,"verify","--json","--obligation",`Fixture.${obligation}`,...args],
+      {cwd:root,encoding:"utf8",timeout:180_000});
+    assert.ifError(child.error);
+    return JSON.parse(child.stdout);
+  }
+  assert.equal(run("Construction").obligations[0].checks[0].result.verdict,"passed");
+  const proof = run("Path").obligations[0].checks[0].result.detail.evidence;
+  const saved = join(root,"saved.json");
+  const args = ["--model-case-from","Fixture.Path","--model-replay","saved.json"];
+  assert.equal(run("Implementation",...args).status,"error");
+  const forged = {...proof,proof:{...proof.proof,transitions:["0".repeat(64),...proof.proof.transitions.slice(1)]}};
+  await writeFile(saved,JSON.stringify(forged));
+  const invalid = run("Implementation",...args).obligations[0].checks[0].result;
+  assert.equal(invalid.verdict,"invalid",JSON.stringify(invalid));
+  await assert.rejects(readFile(marker),{code:"ENOENT"});
+
+  await writeFile(saved,JSON.stringify(proof));
+  const accepted = run("Implementation",...args).obligations[0].checks[0].result;
+  assert.equal(accepted.verdict,"passed",JSON.stringify(accepted));
+  assert.equal(accepted.basis,"empirical");
+  assert.equal(accepted.detail.attempts,1);
+  assert.equal(accepted.detail.trace.length,2);
+  assert.doesNotMatch(JSON.stringify(accepted),/"(?:plugin|capability|engine)"|\b(?:Alloy|TLC)\b/u);
+  const symbolic = run("SymbolicPath").obligations[0].checks[0].result.detail.evidence;
+  await writeFile(join(root,"symbolic.json"),JSON.stringify(symbolic));
+  const symbolicCase = run("Implementation","--model-case-from","Fixture.SymbolicPath","--model-replay","symbolic.json").obligations[0].checks[0].result;
+  assert.equal(symbolicCase.verdict,"passed",JSON.stringify(symbolicCase));
+  assert.deepEqual(symbolicCase.detail.trace,accepted.detail.trace);
+  await writeFile(artifact,implementation.replace("return 9n","return 10n"));
+  const rejected = run("Implementation",...args).obligations[0].checks[0].result;
+  assert.equal(rejected.verdict,"refuted",JSON.stringify(rejected));
+  assert.equal(rejected.detail.failure,"output");
+  assert.equal(rejected.detail.index,1);
+  await writeFile(artifact,implementation.replace("state = 1n; return 8n","state = 3n; return 18n"));
+  const different = run("Implementation",...args).obligations[0].checks[0].result;
+  assert.equal(different.verdict,"inconclusive",JSON.stringify(different));
+});
+
 test("reachability distinguishes target paths, exhaustive absence and bounded open searches", async (t) => {
   const {root} = await inputs(t);
   const path = join(root,"spec/fixture.uv");

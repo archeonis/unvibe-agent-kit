@@ -1,14 +1,16 @@
 import { observeState } from "@archeonis/unvibe-sut-api";
 import { samplingRuntime, samplingVerifier } from "../bindings/fast-check-runtime.ts";
-import { CollectionPoint, encodePoint, formRefinement, pointKey, RecordPoint, setPoint,
+import { CollectionPoint, encodePoint, findDeclaration, formRefinement, pointKey, RecordPoint, setPoint,
   unit, variantPoint, type AstRefinement, type Point, type ResolvedModel, VariantPoint } from "@archeonis/unvibe-language";
 import { decode, encode } from "../bindings/host-points.ts";
 import { withSelectedExecutable } from "../bindings/selected-executable.ts";
 import { OracleError } from "../specification/point-oracle.ts";
 import { resolveLinkedPoint, type DeclarationValue } from "./linked-point.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
-import type { Verifier, VerifierRequest, VerifierResult } from "./verifier-kernel.ts";
+import { snapshotEvidenceData, type Verifier, type VerifierRequest, type VerifierResult } from "./verifier-kernel.ts";
 import { behaviorCanEmit, behaviorCommands, behaviorSuccessors, passiveReachable, resolveBehavior } from "./concrete-behavior.ts";
+import { readModelCase, type ModelCaseSource } from "./model-case.ts";
+import { InvalidEvidence, ModelUnavailable } from "../model/simulation-projection.ts";
 
 export type TraceSampling = Readonly<{ seed: number; path?: string }>;
 /** Configured by a trusted embedding host. Project specifications cannot designate a coverage authority. */
@@ -75,7 +77,11 @@ type DirectTraceBinding = Readonly<{
 }>;
 
 export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefinement, data: DirectTraceBinding,
-  sampling: TraceSampling = {seed:41}, authorization?: TraceAuthorization, requireCoverage = false) {
+  sampling: TraceSampling = {seed:41}, authorization?: TraceAuthorization, requireCoverage = false, modelCase?:ModelCaseSource) {
+  if (modelCase && (modelCase.model !== model.digest || refinement.mode !== "behavior" ||
+      !modelCase.symbolic && findDeclaration(model.specification,refinement.claim.segments,refinement.span.file).id !== modelCase.behavior)) {
+    throw new InvalidEvidence("The saved path must refer to the current specification and a compatible concrete behavior");
+  }
   const carrier = resolveLinkedPoint(model,refinement.span.file,data.carrier);
   const scope = resolveLinkedPoint(model,refinement.span.file,data.scope);
   if (!(carrier instanceof RecordPoint) || !(scope instanceof RecordPoint) || scope.fields.kind !== "traces" ||
@@ -183,17 +189,19 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
     return [{selection,verifier}];
   }
   const traceSelection = {...selectRefinementVerifier({kind:"traces",completeOutcomes:complete}),scope:scopePoint,observations};
+  const caseSelection = {...selectRefinementVerifier({kind:"examples"}),reason:"A rechecked model path supplies the input sequence",scope:scopePoint,observations};
   const propertySelection = {...selectRefinementVerifier({kind:"traces",targeted:true}),scope:scopePoint,observations};
   const {seed} = sampling;
   function verifier(selection: typeof traceSelection, replay?: string): Verifier {
     const strategy = selection.key;
     const path = strategy === "pbt" ? replay?.slice("pbt:".length) : replay;
-    const descriptor: Verifier["descriptor"] = {id:`unvibe-concrete-${strategy}`,version:"4",inputs:[],
+    const descriptor: Verifier["descriptor"] = {id:`unvibe-concrete-${strategy}`,version:"4",inputs:modelCase?.verifier.descriptor.inputs ?? [],
       capabilities:[{target:"executable",bases:[selection.basis]}],
       settings:{strategy,reason:selection.reason,carrier:carrierPoint,scope:scopePoint,seed,path:replay ?? null,
+        ...(modelCase ? {source:snapshotEvidenceData(modelCase.verifier.descriptor),evidence:snapshotEvidenceData(modelCase.proof)} : {}),
         ...(complete && authority ? {authority:{id:authority.id,digest:authority.digest,justification:justification!}} : {})}};
     const family = strategy === "pbt" ? "pbt" : "mbt";
-    return complete ? { descriptor, verify } : samplingVerifier({ descriptor, verify }, family);
+    return complete || modelCase ? { descriptor, verify } : samplingVerifier({ descriptor, verify }, family);
 
     async function verify(request: VerifierRequest): Promise<VerifierResult> {
       if (path?.startsWith("custom:")) return {verdict:"inconclusive",basis:"none",reason:"The replay path belongs to a property generator"};
@@ -204,6 +212,23 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
         return {verdict:"inconclusive",basis:"none",reason:"The trace coverage authority considered different source bytes"};
       }
       try {
+        const derived: VariantPoint[] = [];
+        let route: ReturnType<typeof readModelCase>;
+        if (modelCase) {
+          const checked = await modelCase.verifier.verify(request);
+          if (checked.verdict !== "passed" && checked.verdict !== "refuted") {
+            return {verdict:checked.verdict,basis:"none",reason:checked.reason ?? "The saved model path did not validate"};
+          }
+          if (!behavior || !offered) return {verdict:"inconclusive",basis:"none",reason:"The concrete binding has no executable behavior"};
+          route = readModelCase(behavior,modelCase);
+          if (!route) return {verdict:"inconclusive",basis:"none",reason:"The case needs a nonempty finite path of controllable input events"};
+          for (const event of route.events) {
+            const command = commands.find(command=>encodePoint(offered.labels.get(command.tag)!) === event.label && encodePoint(command.payload) === event.input);
+            if (!command) return {verdict:"invalid",basis:"none",reason:"The saved path contains an input outside the concrete binding"};
+            derived.push(command);
+          }
+          if (derived.length > maximum) return {verdict:"inconclusive",basis:"none",reason:"The model path exceeds the concrete trace scope"};
+        }
         return await withSelectedExecutable(request,async (factory):Promise<VerifierResult> => {
           if (!factory) return {verdict:"inconclusive",basis:"none",reason:"Selected SUT is not callable"};
           const create = factory as () => unknown;
@@ -215,7 +240,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
               throw error;
             }
           }
-          async function check(trace: readonly VariantPoint[], target?: Target) {
+          async function check(trace: readonly VariantPoint[], target?: Target, path?: ReturnType<typeof readModelCase>) {
             const instance = await create();
             attempts++;
             const snapshot = method(instance,observeState);
@@ -252,6 +277,9 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             const start = await observe(initial,-1);
             if (start.failure) return {failure:start.failure};
             let states = start.states;
+            const follows = (states: readonly Point[], offset:number) =>
+              !path || states.length === 1 && encodePoint(states[0]) === path.states[offset];
+            if (!follows(states,0)) return {omitted:true};
             let targeted: "confirmed" | "ambiguous" | undefined;
             for (const [index, command] of trace.entries()) {
               if (target && index === trace.length-1) {
@@ -269,10 +297,18 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
               const next = await observe(compatible.map((item)=>item.next),index);
               if (next.failure) return {failure:{...next.failure,actualOutput:encodePoint(output)}};
               states = next.states;
+              if (!follows(states,index+1) || path && encodePoint(output) !== path.events[index].output) return {omitted:true};
             }
             return {targeted};
           }
           const cap = Number(maximum);
+          if (modelCase) {
+            const {failure,omitted} = await check(derived,undefined,route);
+            const detail = {strategy:"examples",scope:scopePoint,trace:derived.map(encodePoint),attempts};
+            if (omitted) return {verdict:"inconclusive",basis:"empirical",reason:"The concrete execution could not follow the selected input sequence",detail};
+            if (failure) return {verdict:"refuted",basis:"empirical",detail:{...detail,...failure}};
+            return {verdict:"passed",basis:"empirical",detail};
+          }
           if (complete) {
             const visited = new Set<string>(), extended = new Set<string>();
             const pending: number[][] = [[]];
@@ -334,12 +370,15 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             trace:trace.map(encodePoint),...(target ? {target:{abstractState:encodePoint(target.state),index:trace.length-1}} : {}),...failure}};
         },[]);
       } catch (error) {
+        if (error instanceof InvalidEvidence) return {verdict:"invalid",basis:"none",reason:error.message};
+        if (error instanceof ModelUnavailable) return {verdict:"inconclusive",basis:"none",reason:error.message};
         if (error instanceof InvalidTraceObservation) return {verdict:"invalid",basis:"none",reason:error.message};
         if (error instanceof OracleError) return {verdict:"inconclusive",basis:"none",reason:error.message};
         throw error;
       }
     }
   }
+  if (modelCase) return [{selection:caseSelection,verifier:verifier(caseSelection)}];
   const path = sampling.path;
   const selected = path?.startsWith("pbt:") ? [propertySelection] : complete || path !== undefined ? [traceSelection] : [traceSelection,propertySelection];
   return selected.map((selection)=>({selection,verifier:verifier(selection,path)}));

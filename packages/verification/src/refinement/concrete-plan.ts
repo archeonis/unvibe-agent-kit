@@ -15,9 +15,13 @@ import { planFiniteModel } from "./finite-model-plan.ts";
 import { readModelEvidence } from "./model-evidence.ts";
 import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
+import type { ModelCaseSource } from "./model-case.ts";
 
 export async function buildConcreteObligations(root: string, options: BindingPlanOptions): Promise<readonly PlannedObligation[]> {
+  if (options.modelCaseTarget && !options.modelReplay) throw new TypeError("A model case requires saved model evidence");
   const obligations: PlannedObligation[] = [];
+  const pendingCases: {index:number;checks:(source:ModelCaseSource)=>Promise<PlannedObligation["verifiers"]>}[] = [];
+  let caseSource: (ModelCaseSource & {tracked:Pick<PlannedObligation,"bindingInputs"|"bindingLookups">}) | undefined;
   const seen = new Set<string>();
   const plugins = pluginRegistry(root);
   const cache: ObservationPlanCache = {plugins,batches:new Map(),runs:new Map()};
@@ -62,7 +66,12 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       if ("scope" in refinement) {
         try {
           const replay = options.modelReplay && [key,identity].includes(options.modelReplay.obligation) ? options.modelReplay.path : undefined;
-          const {selection,verifier,tracked} = await planFiniteModel(root,model,refinement,plugins,replay);
+          const planned = await planFiniteModel(root,model,refinement,plugins,replay);
+          const {selection,verifier,tracked} = planned;
+          if (options.modelCaseTarget && "trace" in planned && planned.trace) {
+            if (caseSource) throw new TypeError("The source model obligation is ambiguous");
+            caseSource = planned.trace;
+          }
           obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,...tracked,
             claim:{model,entry:file.path,declarationId:refinement.id,externalSources,sourceOrigins:localSources},
             verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
@@ -87,7 +96,11 @@ export async function buildConcreteObligations(root: string, options: BindingPla
         const sourceDigests = authority && Object.fromEntries(await Promise.all(selected.files.map(async (source) =>
           [source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
         const bounds = {carrier:{declaration:carrier.segments.join(".")},scope:{declaration:scope.segments.join(".")}};
-        const checks = refinement.mode === "operation"
+        const caseTarget = options.modelCaseTarget && [key,identity].includes(options.modelCaseTarget);
+        if (caseTarget && refinement.mode !== "behavior") throw new TypeError("A saved path requires a concrete behavior refinement");
+        if (caseTarget) pendingCases.push({index:obligations.length,checks:(source)=>prepareChecks(
+          concreteTraceVerifier(model,refinement,{artifact:path,...bounds},undefined,undefined,false,source))});
+        const checks = caseTarget ? [] : refinement.mode === "operation"
           ? concreteOperationVerifier(model,file.path,bounds,options.traceSampling)
           : concreteTraceVerifier(model,refinement,{artifact:path,...bounds},options.traceSampling,
             authority && sourceDigests ? {authority,sourceDigests,specificationDigest:bindingDigest} : undefined,
@@ -101,6 +114,12 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       }
       throw new TypeError("Invalid refinement binding");
     }
+  }
+  if (options.modelCaseTarget) {
+    if (pendingCases.length !== 1) throw new TypeError("Select exactly one concrete behavior for the model case");
+    if (!caseSource) throw new TypeError("A model case requires a version 3 path from a behavior obligation");
+    const [{index,checks}] = pendingCases;
+    obligations[index] = {...obligations[index],...caseSource.tracked,verifiers:await checks(caseSource)};
   }
   if (options.modelReplay) {
     const {obligation:target} = options.modelReplay;
