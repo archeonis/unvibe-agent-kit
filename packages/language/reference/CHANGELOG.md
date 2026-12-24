@@ -1,5 +1,9 @@
 # Changelog
 
+## Language package 0.12.0
+
+- Load specifications from versioned packages and link refinements declared in `.uv` source.
+
 ## Language package 0.11.0
 
 - The filesystem loader accepts editor buffers for existing canonical project sources and their imports.
