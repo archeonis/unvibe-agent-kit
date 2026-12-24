@@ -256,7 +256,7 @@ test("event monitors retain distinct histories at the same state and replay visi
   const {root} = await inputs(t);
   const link = (from,to,label) => `record source:${from},target:${to},observation:Variant("Visible",
     record label:${JSON.stringify(label)},input:unit,output:unit end record) end record`;
-  const observed = (name,edges) => model(name,"set[2]",edges).replace('labels:set["Ack"]','labels:set["Request","Ack","Noise","Cancel"]');
+  const observed = (name,edges) => model(name,"set[2]",edges).replace('labels:set["Ack"]','labels:set["Request","Ack","AckB","Noise","Cancel"]');
   const request = link(0,1,"Request"), reply = link(1,2,"Ack");
   await writeFile(join(root,"spec/fixture.uv"),`import Behavior.*
 module Protocol requires Behavior.* end requires
@@ -264,11 +264,13 @@ module Protocol requires Behavior.* end requires
   ${observed("AmbiguousHistory",[request,link(0,1,"Noise"),reply])}
   ${observed("Cancelled",[link(0,1,"Cancel"),reply])}
   ${observed("Repeated",[request,link(1,1,"Ack"),reply])}
+  ${observed("WrongKey",[request,link(1,2,"AckB")])}
+  ${observed("Distinct",[link(0,1,"Ack"),link(1,2,"AckB")])}
   type Event = product direction:String,label:String,input:Unit,output:Unit end product end type
   type Request(event:Event) = event.label="Request" end type
-  type Reply(event:Event) = event.label="Ack" end type
+  type Reply(event:Event) = event.label="Ack" or event.label="AckB" end type
   type Cancel(event:Event) = event.label="Cancel" end type
-  type Key(event:Event):point String = "one request" end type
+  type Key(event:Event):point String = if event.label="AckB" then "B" else "A" end type
   type Finite:point product kind:String end product = record kind:"finite" end record end type
   refinement GoodOrder abstract precedence Protocol.Good Protocol.Request Protocol.Reply end abstract
     key Protocol.Key scope Protocol.Finite end refinement
@@ -277,6 +279,14 @@ module Protocol requires Behavior.* end requires
   refinement AfterCancel abstract neverAfter Protocol.Cancelled Protocol.Cancel Protocol.Reply end abstract
     key Protocol.Key scope Protocol.Finite end refinement
   refinement Duplicate abstract atMostOnce Protocol.Repeated Protocol.Reply end abstract
+    key Protocol.Key scope Protocol.Finite end refinement
+  refinement WrongId abstract precedence Protocol.WrongKey Protocol.Request Protocol.Reply end abstract
+    key Protocol.Key scope Protocol.Finite end refinement
+  refinement DistinctIds abstract atMostOnce Protocol.Distinct Protocol.Reply end abstract
+    key Protocol.Key scope Protocol.Finite end refinement
+  refinement NotEarlier abstract precedence Protocol.Distinct Protocol.Reply Protocol.Reply end abstract
+    key Protocol.Key scope Protocol.Finite end refinement
+  refinement NotLater abstract neverAfter Protocol.Distinct Protocol.Reply Protocol.Reply end abstract
     key Protocol.Key scope Protocol.Finite end refinement
 end module`);
   const run = (key,status,...options) => {
@@ -288,6 +298,10 @@ end module`);
     return report.obligations.find(({key:selected}) => selected === `Protocol.${key}`).checks[0].result;
   };
   assert.equal(run("GoodOrder",0).verdict,"passed");
+  assert.equal(run("DistinctIds",0).verdict,"passed");
+  assert.equal(run("NotLater",0).verdict,"passed");
+  assert.equal(run("WrongId",1).verdict,"refuted");
+  assert.equal(run("NotEarlier",1).verdict,"refuted");
   for (const key of ["BadOrder","AfterCancel","Duplicate"]) {
     const broken = run(key,1);
     assert.equal(broken.verdict,"refuted");

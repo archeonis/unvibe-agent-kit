@@ -281,6 +281,24 @@ export async function runModelCheck(
     if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
     if (response?.kind !== "model-check") throw new TypeError("Expected a model-check response from the plugin");
     const { result } = response;
+    const reachability = selected.kind === "behavior" && selected.property.kind === "reachability" ? selected.property : undefined;
+    if (reachability && result.status === "refuted" &&
+        (request.scope.kind === "depth" || result.counterexample.kind !== "absence")) {
+      return invalid("Reachability requires complete finite coverage to report absence");
+    }
+    if (reachability && result.status === "verified") {
+      const {witness} = result;
+      const depth = request.scope.kind === "depth" ? request.scope.maxSteps : Infinity;
+      if (witness?.kind !== "trace" || !witness.transitions || witness.loopStart !== undefined ||
+          witness.transitions.some(id => id === null) || witness.transitions.length > depth) {
+        return invalid("Reachability requires a path within the selected scope");
+      }
+      const target = witness.states.at(-1);
+      if (!target) return invalid("Reachability requires a target state");
+      const reached = host.evaluateTruth(reachability.target,[target]);
+      if (reached.status !== "available") return report({status:reached.status,reason:reached.reason});
+      if (!reached.value) return invalid("The path does not reach a target state");
+    }
     if (result?.status === "refuted") {
       if (result.counterexample.kind === "absence") {
         if (selected.kind !== "inhabitation" && selected.kind !== "simulation" && selected.kind !== "constructive" &&
@@ -295,7 +313,7 @@ export async function runModelCheck(
       throw new TypeError("Invalid model check result");
     }
     const proof = result.status === "refuted" ? result.counterexample : result.status === "verified" ? result.witness : undefined;
-    const trace = (traceEvidence || portableReplay) && proof?.kind === "trace" && selected.kind === "behavior" && selected.system.kind !== "symbolic"
+    const trace = (traceEvidence || portableReplay || reachability) && proof?.kind === "trace" && selected.kind === "behavior" && selected.system.kind !== "symbolic"
       ? portableModelTrace(traceGraph(),proof,query.scope.workLimit) : undefined;
     if (portableReplay && (result.status === "refuted" || result.status === "verified") && (!trace || trace.loopStart !== portableReplay.loopStart ||
         JSON.stringify(trace.states) !== JSON.stringify(portableReplay.states) ||

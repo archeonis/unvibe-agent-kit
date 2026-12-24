@@ -138,6 +138,22 @@ end module`);
   assert.equal(result.result.counterexample.kind, "trace");
   assert.deepEqual(result.result.counterexample.states, [encodePoint(0n), encodePoint(1n)]);
   assert.equal(result.result.counterexample.loopStart, 1);
+
+  const search = {...claim,property:{kind:"reachability",target:id("Acknowledged")}} as const;
+  const unchecked = await runModelCheck(source,{scope:{kind:"finite"},claim:search}, {
+    ...backend,run:() => ({kind:"model-check",result:{status:"verified"}}),
+  });
+  assert.equal(unchecked.result.status,"invalid");
+  const truncated = await runModelCheck(source,{scope:{kind:"depth",maxSteps:1},claim:search}, {
+    ...backend,run:() => ({kind:"model-check",result:{status:"refuted",counterexample:{kind:"absence"}}}),
+  });
+  assert.equal(truncated.result.status,"invalid");
+  const wrongTarget = await runModelCheck(source,{scope:{kind:"finite"},claim:search}, {
+    ...backend,run:() => ({kind:"model-check",result:{status:"verified",witness:{
+      kind:"trace",states:[encodePoint(0n)],transitions:[],
+    }}}),
+  });
+  assert.equal(wrongTarget.result.status,"invalid");
 });
 
 test("the CLI discovers one plugin for observations, truth and depth-limited safety", async (t) => {
