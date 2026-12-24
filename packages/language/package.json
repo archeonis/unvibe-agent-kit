@@ -9,6 +9,7 @@
   "publishConfig": { "registry": "https://npm.pkg.github.com" },
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./packages": { "types": "./dist/frontend/package-manifest.d.ts", "import": "./dist/frontend/package-manifest.js" },
     "./Unvibe.g4": "./grammar/Unvibe.g4",
     "./stdlib/*.uv": "./stdlib/*.uv",
     "./examples/*.uv": "./examples/*.uv",
