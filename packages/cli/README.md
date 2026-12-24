@@ -26,6 +26,47 @@ Use `unvibe verify --entry FILE.uv --request request.json` to select one declara
 
 Each point is a versioned transport envelope (use `JSON.parse(encodePoint(point))` in an authoring script). Quotes must refer to the immutable loaded model digest; the canonical decoder verifies their identity and universe rank. The host supplies the complete finite carrier and its provenance; pass `"completeness":"incomplete"` to record an unfinished scope. Exit status zero means the selected valuation was verified. This command does not establish artifact conformance or universal validity.
 
+## Install and publish specification packages
+
+Projects select exact versions in a root `unvibe.json`:
+
+```json
+{
+  "dependencies": {
+    "acme.billing-spec": "1.4.2"
+  }
+}
+```
+
+```sh
+unvibe install
+unvibe validate
+```
+
+Install ORAS for registry access. `unvibe install` resolves transitive dependencies, downloads missing releases, and writes `uv.lock`. Commit the lockfile. CI can use `unvibe install --locked` to restore it without edits. Each installed release is stored at `~/.unvibe/cache/<package>/<version>/`. `UNVIBE_CACHE_DIR` can select an isolated cache. After installation, validation and verification can load the packages offline. Edit the version in the manifest and rerun `install` to upgrade.
+
+If the package exports `Billing`, a consumer writes `import Billing.*` and uses `requires Billing.Amount` to access a provided member. `requires Relation.Pair` also locates the bundled standard library automatically.
+
+To publish a package, use a root manifest with its name, exact version and exported module index:
+
+```json
+{
+  "name": "acme.billing-spec",
+  "version": "1.4.2",
+  "modules": {
+    "Billing": "spec/billing.uv"
+  }
+}
+```
+
+Put one module per source file under `spec/`. Add a `dependencies` object if the package imports other packages, then run `unvibe install` to prepare them. Authenticate to GHCR with `oras login ghcr.io` as needed, then run `unvibe publish`. In this example the release is stored at `ghcr.io/acme/billing-spec:1.4.2`. Publish a new version for subsequent changes. Both commands accept `--root DIR`. `UNVIBE_REGISTRY` can select a different OCI registry, including a loopback test registry.
+
+To run the registry integration test, start a disposable local OCI Distribution registry, put ORAS on `PATH`, and run the test below from the repository root after building the language and verification packages.
+
+```sh
+UNVIBE_TEST_REGISTRY=127.0.0.1:5000 node --test packages/cli/tests/validate.test.ts
+```
+
 ## Select a plugin
 
 Register trusted installed packages in `package.json` under `unvibe.plugins`.

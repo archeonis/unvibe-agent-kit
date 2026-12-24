@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { create as createTar } from "tar";
 import { validateProject } from "@archeonis/unvibe-language";
+import { readPackageManifest, resolvePackageGraph } from "@archeonis/unvibe-language/packages";
 
 const cli = fileURLToPath(new URL("../bin/unvibe.mjs", import.meta.url));
 
@@ -70,4 +73,152 @@ test("formation JSON separates invalid definitions from evaluation and reports d
   const syntax = run();
   assert.equal(syntax.status, 1);
   assert.equal(JSON.parse(syntax.stdout).phase, "syntax");
+});
+
+test("package metadata is resolved before parsing only the import closure", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "unvibe-packages-offline-"));
+  const previous = process.env.UNVIBE_CACHE_DIR;
+  const cache = join(root, "cache");
+  process.env.UNVIBE_CACHE_DIR = cache;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.UNVIBE_CACHE_DIR;
+    else process.env.UNVIBE_CACHE_DIR = previous;
+    await rm(root, { recursive: true, force: true });
+  });
+  const put = async (path: string, value: unknown) => writeFile(join(root, path), typeof value === "string" ? value : JSON.stringify(value));
+  const dependencies = { "test.billing": "1.0.0" };
+  const helper = { "test.currency": "2.0.0" };
+  const digest = "sha256:" + "f".repeat(64);
+  const billing = "cache/test.billing/1.0.0";
+  const currency = "cache/test.currency/2.0.0";
+  await Promise.all(["spec", billing + "/spec", currency + "/spec"].map((path) => mkdir(join(root, path), { recursive: true })));
+  await put("unvibe.json", { dependencies });
+  await put("uv.lock", { format: 1, dependencies, packages: {
+    "test.billing": { version: "1.0.0", digest, dependencies: helper },
+    "test.currency": { version: "2.0.0", digest, dependencies: {} },
+  } });
+  await put(billing + "/.oci-digest", digest);
+  await put(currency + "/.oci-digest", digest);
+  await put(billing + "/unvibe.json", { name: "test.billing", version: "1.0.0", dependencies: helper, modules: {
+    Billing: "spec/billing.uv", Broken: "spec/broken.uv",
+  } });
+  await put(currency + "/unvibe.json", { name: "test.currency", version: "2.0.0", modules: { Currency: "spec/currency.uv" } });
+  await put(billing + "/spec/billing.uv", "import Currency.* module Billing requires Currency.Code end requires provides Id end provides type Id = Currency.Code end type end module");
+  await put(billing + "/spec/broken.uv", "module Broken");
+  await put(currency + "/spec/currency.uv", "module Currency provides Code end provides type Code = Int end type end module");
+  const source = `import Billing.*
+module App requires Billing.Id Relation.Pair end requires
+  type ID = Billing.Id end type
+  type Pair = Relation.Pair(Int, Int) end type
+end module`;
+  await put("spec/main.uv", source);
+  const graph = await validateProject({ projectRoot: root });
+  assert.deepEqual(graph.files.map(({ path }) => path).sort(), [
+    ".unvibe-packages/test.billing/1.0.0/spec/billing.uv",
+    ".unvibe-packages/test.currency/2.0.0/spec/currency.uv",
+    ".unvibe-stdlib/collection.uv", ".unvibe-stdlib/relation.uv", "spec/main.uv",
+  ]);
+  assert.equal(graph.files[0].imports.find((entry) => "module" in entry && entry.module === "Relation")?.file, ".unvibe-stdlib/relation.uv");
+  await put("spec/main.uv", "import Broken.*\n" + source);
+  await assert.rejects(validateProject({ projectRoot: root }), /spec\/broken\.uv:.*Syntax error/);
+  await put("spec/main.uv", "import Currency.*\n" + source);
+  await assert.rejects(validateProject({ projectRoot: root }), /Unknown wildcard import module "Currency"/);
+  await put("unvibe.json", { dependencies: { "test.billing": "1.0.1" } });
+  await assert.rejects(validateProject({ projectRoot: root }), /Run unvibe install/);
+});
+
+test("reject invalid manifests and show both conflicting dependency chains", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "unvibe-manifest-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const manifest = join(root, "unvibe.json");
+  await writeFile(manifest, JSON.stringify({ modules: { Billing: "spec/billing.uv" }, version: "1.0.0" }));
+  await assert.rejects(readPackageManifest(root, true), /name must use owner.package/);
+  await writeFile(manifest, JSON.stringify({ name: "test.billing", modules: { Billing: "spec/billing.uv" } }));
+  await assert.rejects(readPackageManifest(root, true), /version must use X.Y.Z/);
+  await writeFile(manifest, JSON.stringify({ name: "test.billing", version: "1.0.0", modules: { Billing: "spec/../billing.uv" } }));
+  await assert.rejects(readPackageManifest(root, true), /Invalid module index entry/);
+  await assert.rejects(resolvePackageGraph({ "test.one": "1.0.0", "test.two": "1.0.0" }, async (name) => {
+    const version = name === "test.one" ? "1.0.0" : name === "test.two" ? "2.0.0" : undefined;
+    return { dependencies: version ? { "test.common": version } : {} };
+  }), /test\.one@1\.0\.0 -> test\.common@1\.0\.0 and test\.two@1\.0\.0 -> test\.common@2\.0\.0/);
+  await assert.rejects(resolvePackageGraph({ "test.one": "1.0.0" }, async (name) => ({
+    dependencies: { [name === "test.one" ? "test.two" : "test.one"]: "1.0.0" },
+  })), /Package dependency cycle: test\.one@1\.0\.0 -> test\.two@1\.0\.0 -> test\.one@1\.0\.0/);
+});
+
+if (process.env.UNVIBE_TEST_REGISTRY) test("publish and install two releases through an OCI registry", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "unvibe-packages-oci-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cache = join(root, "cache");
+  const env = { ...process.env, UNVIBE_REGISTRY: process.env.UNVIBE_TEST_REGISTRY, UNVIBE_CACHE_DIR: cache };
+  const name = "test.spec-" + randomUUID();
+  const baseName = name + "-currency";
+  const base = join(root, "currency");
+  const pub = join(root, "publisher");
+  const app = join(root, "app");
+  const older = join(root, "older");
+  await Promise.all([base, pub, app, older].map((path) => mkdir(join(path, "spec"), { recursive: true })));
+  function invoke(command: string, root: string, args: string[] = [], environment = env) {
+    return spawnSync(process.execPath, [cli, command, "--root", root, ...args], { env: environment, encoding: "utf8", timeout: 30_000 });
+  }
+  function success(result: ReturnType<typeof invoke>) {
+    assert.equal(result.status, 0, (result.stderr ?? "") + (result.stdout ?? "") + (result.error ?? ""));
+    return result.stdout;
+  }
+  await writeFile(join(base, "spec", "currency.uv"), "module Currency provides Code end provides type Code = Int end type end module");
+  await writeFile(join(base, "unvibe.json"), JSON.stringify({ name: baseName, version: "1.0.0", modules: { Currency: "spec/currency.uv" } }));
+  success(invoke("publish", base));
+  await writeFile(join(pub, "spec", "billing.uv"), "import Currency.* module Billing requires Currency.Code end requires provides Amount end provides type Amount = Currency.Code end type end module");
+  for (const version of ["1.0.0", "1.1.0"]) {
+    await writeFile(join(pub, "unvibe.json"), JSON.stringify({ name, version, dependencies: { [baseName]: "1.0.0" }, modules: { Billing: "spec/billing.uv" } }));
+    success(invoke("install", pub));
+    assert.match(success(invoke("publish", pub)), /Published .*sha256:/);
+  }
+  assert.match(invoke("publish", pub).stderr!, /already exists/);
+  for (const [consumer, version] of [[app, "1.1.0"], [older, "1.0.0"]]) {
+    await writeFile(join(consumer, "unvibe.json"), JSON.stringify({ dependencies: { [name]: version } }));
+    await writeFile(join(consumer, "spec", "main.uv"), `import Billing.* module App
+      requires Billing.Amount Relation.Pair end requires
+      type Amount = Billing.Amount end type
+      type Good = 1=1 end type
+      refinement Check abstract truth App.Good end abstract end refinement
+    end module`);
+    success(invoke("install", consumer));
+    const lockPath = join(consumer, "uv.lock");
+    const lock = await readFile(lockPath, "utf8");
+    assert.equal(JSON.parse(lock).packages[name].version, version);
+    const offline = { ...env, UNVIBE_REGISTRY: "127.0.0.1:1" };
+    success(invoke("install", consumer, ["--locked"], offline));
+    assert.equal(await readFile(lockPath, "utf8"), lock);
+    success(invoke("validate", consumer, [], offline));
+    const report = JSON.parse(success(invoke("verify", consumer, ["--json"], offline)));
+    assert.equal(report.obligations[0].checks[0].result.verdict, "passed");
+  }
+  assert.deepEqual((await readdir(join(cache, name))).sort(), ["1.0.0", "1.1.0"]);
+  const repository = `${env.UNVIBE_REGISTRY}/test/${name.slice("test.".length)}`;
+  const retag = spawnSync("oras", ["tag", "--plain-http", `${repository}:1.0.0`, "1.1.0"],
+    { encoding: "utf8", timeout: 30_000 });
+  assert.equal(retag.status, 0, retag.stderr);
+  const freshCache = join(root, "fresh-cache");
+  success(invoke("install", app, ["--locked"], { ...env, UNVIBE_CACHE_DIR: freshCache }));
+  assert.deepEqual(await readdir(join(freshCache, name)), ["1.1.0"]);
+  assert.deepEqual(await readdir(join(freshCache, baseName)), ["1.0.0"]);
+
+  // Publish a foreign archive with a symbolic link to exercise the installer's checks.
+  const unsafe = join(root, "unsafe");
+  const unsafeName = name + "-unsafe";
+  await mkdir(join(unsafe, "spec"), { recursive: true });
+  await writeFile(join(unsafe, "unvibe.json"), JSON.stringify({
+    name: unsafeName, version: "1.0.0", modules: { Billing: "spec/billing.uv" },
+  }));
+  await symlink("../unvibe.json", join(unsafe, "spec", "billing.uv"));
+  await createTar({ cwd: unsafe, file: join(unsafe, "bad.tar.gz"), gzip: true }, ["unvibe.json", "spec/billing.uv"]);
+  const foreign = spawnSync("oras", ["push", "--plain-http", "--artifact-type", "application/vnd.unvibe.spec.v1",
+    `${repository}-unsafe:1.0.0`, "bad.tar.gz:application/vnd.unvibe.spec.layer.v1.tar+gzip"],
+    { cwd: unsafe, encoding: "utf8", timeout: 30_000 });
+  assert.equal(foreign.status, 0, foreign.stderr);
+  await writeFile(join(unsafe, "unvibe.json"), JSON.stringify({ dependencies: { [unsafeName]: "1.0.0" } }));
+  assert.match(invoke("install", unsafe).stderr!, /unsafe path/);
+  assert.deepEqual(await readdir(join(cache, unsafeName)), []);
+  await assert.rejects(readFile(join(unsafe, "uv.lock")), { code: "ENOENT" });
 });

@@ -10,7 +10,7 @@ npm exec -- unvibe validate --root . --entry spec/domain.uv
 npm exec -- unvibe validate --root . --entry spec/domain.uv --module-source Tools=vendor/tools.uv
 ```
 
-The first command discovers `spec/**/*.uv`; repeat `--entry` to name multiple roots, and repeat `--module-source` for additional wildcard import mappings. Paths are relative to the project root. A wildcard import requires an explicit module-source mapping. Selected entries do not grant each other visibility. Use the same roots and mappings as the project.
+The first command discovers `spec/**/*.uv`; repeat `--entry` to name multiple roots, and repeat `--module-source` for additional wildcard import mappings. Paths are relative to the project root. Wildcard imports resolve through installed specification packages, the bundled standard library, or explicit module-source mappings. A standard library requirement such as `requires Relation.Pair` resolves the bundled module automatically. If the project lists dependencies in `unvibe.json`, use `unvibe install --locked` with its existing `uv.lock` to prepare an empty cache. Selected entries do not grant each other visibility. Use the same roots and mappings as the project.
 
 This validates syntax, linkage and supported structural rules. Add `--semantics` to check supported scalar formation rules. It does not evaluate contracts or selected truth claims and cannot form every descriptor.
 
