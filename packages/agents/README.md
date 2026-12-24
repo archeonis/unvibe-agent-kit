@@ -30,7 +30,7 @@ pi install npm:@archeonis/unvibe-agents@0.12.0
 Add the Archeonis marketplace at a ref that pins the published package version and install Unvibe.
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#c111253733c10f5d64a9ac4a11e23c5f6f018b75'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#7e784042ca8bdda0b011e260d1b936401d30347e'
 claude plugin install unvibe@archeonis
 ```
 
