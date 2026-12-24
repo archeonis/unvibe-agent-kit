@@ -26,6 +26,8 @@ export type LoadOptions = Readonly<{
   /** Explicit wildcard import mappings from decoded module names to project-relative paths. */
   moduleSources?: ReadonlyMap<string, string>;
   alternate?: { replaces: string; file: string };
+  /** Replace the contents of existing files by canonical project-relative path. */
+  sourceOverrides?: ReadonlyMap<string, string>;
   /** Trace attempted inputs, including the remaining imports of a readable file after one import fails. */
   onFile?: (path: string) => void | Promise<void>;
   /** Observe the canonical identity selected for each filesystem lookup. */
@@ -41,7 +43,7 @@ function preferSyntaxFailure(first: LoadFailure | undefined, error: unknown): Lo
 }
 
 /** Load canonical source and resolve its declarations and module contracts. */
-export async function loadSpecification({ projectRoot, specification, moduleSources, alternate, onFile, onResolvedFile }: LoadOptions): Promise<Specification> {
+export async function loadSpecification({ projectRoot, specification, moduleSources, alternate, sourceOverrides, onFile, onResolvedFile }: LoadOptions): Promise<Specification> {
   const roots = typeof specification === "string" ? [specification] : specification;
   const entrySpan = atStart(roots[0] ?? ".");
   if (!roots.length) throw new SpecificationError("Expected at least one specification entry", entrySpan);
@@ -83,6 +85,8 @@ export async function loadSpecification({ projectRoot, specification, moduleSour
     if (path !== requestedPath) await onFile?.(path);
     await onResolvedFile?.(requestedPath,path);
     return { id: path, async text() {
+      const override = sourceOverrides?.get(path);
+      if (override !== undefined) return override;
       try { return await readFile(replacement?.replaces === path ? replacement.file : absolute, "utf8"); }
       catch (error) { throw new SpecificationError(`Cannot read specification ${JSON.stringify(path)}`, span, { cause: error }); }
     } };

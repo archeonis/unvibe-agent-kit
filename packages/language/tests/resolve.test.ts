@@ -90,3 +90,25 @@ test("contain paths and prefer syntax errors over missing imports in a traced lo
     await assert.rejects(load("outside/main.uv"), /escapes project root/);
   }
 });
+
+test("use canonical editor buffers for entries and imports without widening filesystem access", async (t) => {
+  const { projectRoot } = await fixture(t, {
+    "main.uv": "module Disk end module",
+    "provider.uv": provider,
+  });
+  const entry = 'import "./provider.uv" module Editor requires Provider.EditorType end requires end module';
+  const imported = "module Provider provides EditorType end provides type EditorType = Int end type end module";
+  const sourceOverrides = new Map([["main.uv", entry], ["provider.uv", imported]]);
+  const load = (specification = "main.uv") => loadSpecification({ projectRoot, specification, sourceOverrides });
+  assert.deepEqual((await load()).files.map(({ sourceText }) => sourceText), [entry, imported]);
+  sourceOverrides.set("provider.uv", "");
+  await assert.rejects(load(), /Unknown declaration/u);
+  sourceOverrides.delete("main.uv");
+  assert.equal((await load()).files[0].sourceText, "module Disk end module");
+  if (process.platform !== "win32") {
+    const outside = await fixture(t, { "main.uv": "module Outside end module" });
+    await symlink(outside.projectRoot, join(projectRoot, "outside"));
+    sourceOverrides.set("outside/main.uv", entry);
+    await assert.rejects(load("outside/main.uv"), /escapes project root/u);
+  }
+});
