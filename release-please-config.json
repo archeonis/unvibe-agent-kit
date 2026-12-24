@@ -1,0 +1,70 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.3.0/schemas/config.json",
+  "release-type": "node",
+  "include-component-in-tag": true,
+  "bootstrap-sha": "525e28a011653727c8e5ac594ae2c14ce6e40689",
+  "bump-minor-pre-major": true,
+  "draft": true,
+  "force-tag-creation": true,
+  "plugins": [
+    "node-workspace"
+  ],
+  "packages": {
+    "packages/agents": {
+      "component": "unvibe-agents",
+      "extra-files": [
+        "plugin.json",
+        ".claude-plugin/plugin.json",
+        {
+          "type": "json",
+          "path": "/.claude-plugin/marketplace.json",
+          "jsonpath": "$.plugins[0].source.version"
+        }
+      ]
+    },
+    "packages/cli": {
+      "component": "unvibe-cli"
+    },
+    "packages/language": {
+      "component": "unvibe-language",
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "/packages/agents/compatibility.json",
+          "jsonpath": "$.languageApiReferenceVersion"
+        }
+      ]
+    },
+    "packages/plugin-alloy": {
+      "component": "unvibe-plugin-alloy"
+    },
+    "packages/plugin-api": {
+      "component": "unvibe-plugin-api"
+    },
+    "packages/plugin-fast-check": {
+      "component": "unvibe-plugin-fast-check"
+    },
+    "packages/plugin-pi-judge": {
+      "component": "unvibe-plugin-pi-judge"
+    },
+    "packages/plugin-tlc": {
+      "component": "unvibe-plugin-tlc"
+    },
+    "packages/plugin-typescript": {
+      "component": "unvibe-plugin-typescript"
+    },
+    "packages/sut-api": {
+      "component": "unvibe-sut-api"
+    },
+    "packages/verification": {
+      "component": "unvibe-verification",
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "/packages/agents/compatibility.json",
+          "jsonpath": "$.verificationApiReferenceVersion"
+        }
+      ]
+    }
+  }
+}

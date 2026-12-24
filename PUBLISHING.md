@@ -32,8 +32,27 @@ GitHub Packages serves the `peerDependencies` of a package but not its `peerDepe
 
 ## Prepare a release
 
+Release Please runs after pushes to `main` and after successful **Merge to main**
+runs. GitHub suppresses push-triggered runs for integrations pushed with
+`GITHUB_TOKEN`, so Release Please also listens for workflow completion. It
+reads Conventional Commits that touch each package directory and opens or
+updates the release PR with version bumps and changelogs. The PR includes
+pending package releases and dependent packages that need new exact workspace
+pins. It also updates npm lockfiles and version metadata for the agent
+integrations. Review the proposed versions, package changes and CI results
+before merging the PR.
+
+On merge, Release Please records component tags and draft GitHub Releases to
+track the next version. The **Unvibe packages** workflow still requires a
+separately authorized run to publish the chosen package to GitHub Packages.
+Publish any newly pinned dependencies first.
+
+The Release Please workflow uses `GITHUB_TOKEN`. Enable **Settings → Actions →
+General → Allow GitHub Actions to create and approve pull requests** so it can
+open PRs. Reviewers may need to approve CI runs triggered by a bot-created PR.
+
 1. Confirm that the `archeonis` scope and repository are authorized to distribute the included references. Review applicable licenses. For agents, also run the [runtime smoke tests](packages/agents/README.md#runtime-smoke-tests) and behavioral evals separately from CI.
-2. Set the intended stable version in the relevant manifest. If the language version changes, update the exact language dependency in Verification and CLI. If a library dependency changes, bump the dependent package's version before releasing it. Keep the installation examples and skill API reference versions current; when the Verification version changes, update `verificationApiReferenceVersion` in `packages/agents/compatibility.json` to match and verify the referenced API. Refresh `package-lock.json` with `npm install --package-lock-only`, then verify with Node.js 26.15.0 or later:
+2. Review the stable versions and exact dependency pins in the release PR. Keep the installation examples and skill API references current. Verify the referenced APIs and run the local checks with Node.js 26.15.0 or later:
 
    ```sh
    npm ci
@@ -44,7 +63,7 @@ GitHub Packages serves the `peerDependencies` of a package but not its `peerDepe
    npm run test:pack
    ```
 
-   Commit the source, lockfile, and regenerated files, including `.claude-plugin/marketplace.json` when it changes. Merge to `main`. Pull requests and pushes to `main` run build, validation and local package tests without publishing.
+   Merge the reviewed release PR to `main`. Pull requests and pushes to `main` run build, validation and local package tests.
 3. When authorized to publish, open **Actions → Unvibe packages → Run workflow**, select `main` and choose the package. Alternatively, run:
 
    ```sh
