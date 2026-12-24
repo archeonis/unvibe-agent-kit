@@ -235,6 +235,8 @@ test("the finite relational fragment searches set-valued assignments and recheck
     type CountEmpty = forall a:Set(Set(Never)) where set[set[]] != set[] end forall end type
     type SameFalse = (0=1)=(1=2) end type
     type DifferentFalse = (0=1)!=(1=2) end type
+    type NamedTruth = 0=0 end type
+    type AliasTrap = NamedTruth and (0=1) end type
     type Scope:point product kind:String end product = record kind:"finite" end record end type
     type EmptyOnly:point Set(Set(Int)) = set[set[]] end type
     type FiniteSets = Set(Bits) end type
@@ -245,6 +247,7 @@ test("the finite relational fragment searches set-valued assignments and recheck
     refinement CheckNested abstract truth Fixture.CountEmpty end abstract end refinement
     refinement CheckSameFalse abstract truth Fixture.SameFalse end abstract end refinement
     refinement CheckDifferentFalse abstract truth Fixture.DifferentFalse end abstract end refinement
+    refinement CheckAliasTrap abstract truth Fixture.AliasTrap end abstract end refinement
     refinement CheckExact abstract truth Fixture.Copy end abstract scope Fixture.Scope carrier Fixture.EmptyOnly end refinement
     refinement FindSet abstract inhabitation Fixture.FiniteSets end abstract scope Fixture.Scope carrier Fixture.EmptyOnly end refinement
 end module`);
@@ -258,6 +261,7 @@ end module`);
   const results = run();
   for (const key of ["CheckUnion","CheckCopy","CheckNested","CheckSameFalse","CheckExact"]) assert.equal(results[key].verdict,"passed",JSON.stringify(results[key]));
   assert.equal(results.CheckDifferentFalse.verdict,"refuted",JSON.stringify(results.CheckDifferentFalse));
+  assert.equal(results.CheckAliasTrap.verdict,"refuted",JSON.stringify(results.CheckAliasTrap));
   const found = results.FindSet;
   assert.equal(found.verdict,"passed",JSON.stringify(found));
   assert.equal(found.detail.evidence.version,3);
@@ -277,6 +281,72 @@ end module`);
   }
 });
 
+test("the finite relational fragment follows stdlib bodies and detects a mutated closure", async (t) => {
+  const {root} = await inputs(t);
+  const directory = join(root,"spec");
+  for (const name of ["collection","relation","graph"]) {
+    await writeFile(join(directory,name+".uv"),await readFile(join(packageRoot("language"),"stdlib",name+".uv")));
+  }
+  await writeFile(join(directory,"fixture.uv"),`import "./collection.uv"
+  import "./relation.uv"
+  import "./graph.uv"
+  module Fixture requires Collection.* Relation.* Graph.* end requires
+    type Vertices = Union(0,1,2) end type
+    type LinkedRelation = Relation.Value(Quote(Vertices),Quote(Vertices)) end type
+    type CollectionLaw = Collection.Count(Quote(Vertices),[0,0,1],0)=2 and
+      Collection.ToSet(Quote(Vertices),[0,0,1])=set[0,1] end type
+    type StableOrder = (collect list x in set[1,0] yield x end collect)=[0,1] end type
+    type BrokenOrder = (collect list x in set[1,0] yield x end collect)=[1,0] end type
+    type Constant(A:U₀) = 0 end type
+    type WrongRank = Constant(Quote(U₀))=0 end type
+    type BadDomain(n:Never) = Never end type
+    type UndefinedTruth = forall x:BadDomain(0) where 0=1 end forall end type
+    type UndefinedType = BadDomain(0) end type
+    type OpenRecord = forall r:product first:Vertices end product where r=record first:r.first end record end forall end type
+    type Scope:point product kind:String end product = record kind:"finite" end record end type
+    type RelationLaw = forall r:LinkedRelation where
+      Relation.Converse(Quote(Vertices),Quote(Vertices),Relation.Converse(Quote(Vertices),Quote(Vertices),r))=r
+    end forall end type
+    type GraphLaw = forall r:LinkedRelation where
+      record first:0,second:1 end record in r and record first:1,second:2 end record in r implies
+      record first:0,second:2 end record in Graph.PositiveClosure(Quote(Vertices),record nodes:set[0,1,2],edges:r end record)
+    end forall end type
+    refinement CheckCollection abstract truth Fixture.CollectionLaw end abstract end refinement
+    refinement CheckStableOrder abstract truth Fixture.StableOrder end abstract end refinement
+    refinement CheckBrokenOrder abstract truth Fixture.BrokenOrder end abstract end refinement
+    refinement CheckWrongRank abstract truth Fixture.WrongRank end abstract end refinement
+    refinement CheckUndefinedTruth abstract truth Fixture.UndefinedTruth end abstract end refinement
+    refinement CheckUndefinedType abstract inhabitation Fixture.UndefinedType end abstract scope Fixture.Scope end refinement
+    refinement CheckOpenRecord abstract truth Fixture.OpenRecord end abstract end refinement
+    refinement CheckRelation abstract truth Fixture.RelationLaw end abstract end refinement
+    refinement CheckGraph abstract truth Fixture.GraphLaw end abstract end refinement
+  end module`);
+  function run(only) {
+    const child = spawnSync(process.execPath,[cli,"verify","--json",...(only ? ["--obligation",`Fixture.${only}`] : [])],
+      {cwd:root,encoding:"utf8",timeout:180_000});
+    assert.ifError(child.error);
+    const report = JSON.parse(child.stdout);
+    assert.ok(report.obligations,child.stdout+child.stderr);
+    return Object.fromEntries(report.obligations.map(({key,checks})=>[key.split(".")[1],checks[0].result]));
+  }
+  const good = run();
+  for (const check of ["CheckCollection","CheckStableOrder","CheckRelation","CheckGraph"]) {
+    assert.equal(good[check].verdict,"passed",JSON.stringify(good[check]));
+  }
+  assert.equal(good.CheckBrokenOrder.verdict,"refuted",JSON.stringify(good.CheckBrokenOrder));
+  for (const check of ["CheckWrongRank","CheckUndefinedTruth","CheckUndefinedType","CheckOpenRecord"]) {
+    assert.equal(good[check].verdict,"inconclusive",JSON.stringify(good[check]));
+  }
+  const graphPath = join(directory,"graph.uv");
+  const source = await readFile(graphPath,"utf8");
+  const mutant = source.replace("repeat(cardinality(g.nodes)*cardinality(g.nodes)","repeat(0");
+  assert.notEqual(mutant,source);
+  await writeFile(graphPath,mutant);
+  const {CheckGraph:failure} = run("CheckGraph");
+  assert.equal(failure.verdict,"refuted",JSON.stringify(failure));
+  assert.equal(failure.detail.evidence.version,3);
+});
+
 test("the symbolic state relation drives TLC without projecting a transition graph", async (t) => {
   const {root,settings} = await inputs(t);
   const entry = join(root,"spec/fixture.uv");
@@ -289,6 +359,8 @@ test("the symbolic state relation drives TLC without projecting a transition gra
     type Terminal(s:State) = s.n=2 end type
     type BoolPoint(s:State) = true end type
     type MixedEquality(s:State) = (0=1)=false end type
+    type NamedTruth = 0=0 end type
+    type AliasTrap(s:State) = NamedTruth and s.n<0 end type
     type BigIntermediate(s:State) = s.n*(1048576*1048576)>=0 end type
     type Carrier:point Set(State) = set[record n:0 end record,record n:1 end record,record n:2 end record] end type
     type Scope:point product kind:String end product = record kind:"finite" end record end type
@@ -327,6 +399,7 @@ test("the symbolic state relation drives TLC without projecting a transition gra
   const broken = {...query({kind:"deadlock-free"}),claim:{kind:"behavior",system:{...system,terminal:undefined},property:{kind:"deadlock-free"}}};
   assert.equal((await check(broken)).result.status,"refuted");
   assert.equal((await check(query({kind:"invariant",predicate:id("MixedEquality")}))).result.status,"refuted");
+  assert.equal((await check(query({kind:"invariant",predicate:id("AliasTrap")}))).result.status,"refuted");
   assert.equal((await check(query({kind:"invariant",predicate:id("BoolPoint")}))).result.status,"invalid");
   assert.equal((await check(query({kind:"invariant",predicate:id("BigIntermediate")}))).result.status,"unsupported");
   assert.equal((await check({...goal,claim:{...goal.claim,fairness:[{kind:"weak",action:id("Next")}]}},

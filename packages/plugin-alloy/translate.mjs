@@ -3,6 +3,7 @@ export class Unsupported extends Error {}
 const comparisons = new Set(["=", "!=", "<", "<=", ">", ">="]);
 const connective = new Set(["and", "or", "implies", "iff"]);
 const location = ({ file, start: { offset } }) => JSON.stringify([file, offset]);
+const referenceAt = ({file,start,end}) => JSON.stringify([file,start.offset,end.offset]);
 const conjunction = (parts) => parts.filter(Boolean).map((part) => "(" + part + ")").join(" and ");
 const disjunction = (parts) => parts.map((part) => "(" + part + ")").join(" or ");
 const t = "no none";
@@ -14,7 +15,7 @@ export function translate({ model, scope, claim }, host) {
     throw new Unsupported("Alloy supports closed truth and inhabitation claims with a finite scope");
   }
   const declarations = new Map(model.declarations.map((declaration) => [declaration.id, declaration]));
-  const references = new Map(model.references.map(({ span, targetId }) => [location(span), targetId]));
+  const references = new Map(model.references.map(({ span, targetId }) => [referenceAt(span), targetId]));
   const uses = new Map(model.lexicalReferences.map(({ span, bindingId }) => [location(span), bindingId]));
   const binders = new Map(model.bindings.map(({ span, name, id }) => [JSON.stringify([location(span), name]), id]));
   const boundId = (name) => binders.get(JSON.stringify([location(name.span), name.name]));
@@ -68,7 +69,7 @@ export function translate({ model, scope, claim }, host) {
     if (value !== undefined) return integer(value);
     const at = location(node.span);
     if (node.kind === "identifier" && env.has(uses.get(at))) return env.get(uses.get(at));
-    const ref = references.get(at);
+    const ref = references.get(referenceAt(node.span));
     if (ref) return withDeclaration(ref, (body) => term(body, env));
     throw new Unsupported("Alloy integer terms support literals and bound variables");
   }
@@ -102,14 +103,13 @@ export function translate({ model, scope, claim }, host) {
 
   function domain(expression, name, env) {
     const node = ungroup(expression);
-    const at = location(node.span);
-    const ref = references.get(at);
+    const ref = references.get(referenceAt(node.span));
     if (ref) return withDeclaration(ref, (body) => domain(body, name, env));
-    if (node.kind === "identifier" && node.name === "Int" && !uses.has(at)) return {};
+    if (node.kind === "identifier" && node.name === "Int" && !uses.has(location(node.span))) return {};
     const value = literal(node);
     if (value !== undefined) return { low: value, high: value, guard: name + " = " + integer(value) };
     if (node.kind === "call" && node.callee.kind === "identifier" && node.callee.name === "Restricted" &&
-        !references.has(location(node.callee.span)) && node.arguments.length === 2) {
+        !references.has(referenceAt(node.callee.span)) && node.arguments.length === 2) {
       const [base, binder] = node.arguments;
       if (base.kind === "binder" || binder.kind !== "binder" || binder.parameters.length !== 1) {
         throw new Unsupported("Unsupported Restricted domain");
@@ -167,7 +167,7 @@ export function translate({ model, scope, claim }, host) {
 
   function formula(expression, env = new Map()) {
     const node = ungroup(expression);
-    const ref = references.get(location(node.span));
+    const ref = references.get(referenceAt(node.span));
     if (ref) return withDeclaration(ref, (body) => formula(body, env));
     if (node.kind === "identifier" && !uses.has(location(node.span))) {
       if (node.name === "Unit") return t;

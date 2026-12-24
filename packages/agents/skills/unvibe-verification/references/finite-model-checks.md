@@ -90,6 +90,10 @@ in a finite scope. The model checker supports finite integer and set domains.
 For relations, quantify over sets of record points with a finite element domain,
 for example `Set(Union(record first:0,second:1 end record,record first:1,second:0 end record))`.
 Link a carrier of whole relation values when restricting the check to a supplied set of relations.
+For `Relation.Value` and `Graph` laws, parameterize the stdlib with `Quote` of
+a finite domain. The checker follows the linked definitions, including set
+comprehensions and bounded `repeat`. A product with unrestricted extra fields
+does not supply a finite inferred domain. Use `Collection.FieldSet` to close it.
 For a point
 contract, use `abstract constructive Module.Result end abstract` in a finite
 scope. Use the `cases` clause to link a set of argument records.

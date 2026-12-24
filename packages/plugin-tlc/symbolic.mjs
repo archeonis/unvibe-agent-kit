@@ -7,6 +7,7 @@ export function symbolicEvidence(output,states) {
 }
 
 const location = ({file,start:{offset}}) => JSON.stringify([file,offset]);
+const referenceAt = ({file,start,end}) => JSON.stringify([file,start.offset,end.offset]);
 const and = " /\\ ";
 const or = " \\/ ";
 const comparison = new Map([["=","="],["!=","#"],["<","<"],["<=","<="],[">",">"],[">=",">="],["in","\\in"],["not in","\\notin"]]);
@@ -19,7 +20,7 @@ export function translateSymbolic({model,scope,claim},host) {
     throw new SymbolicUnsupported("The symbolic fragment requires an explicit state carrier and a safety, reachability or deadlock claim");
   }
   const declarations = new Map(model.declarations.map(node => [node.id,node]));
-  const references = new Map(model.references.map(({span,targetId}) => [location(span),targetId]));
+  const references = new Map(model.references.map(({span,targetId}) => [referenceAt(span),targetId]));
   const uses = new Map(model.lexicalReferences.map(({span,bindingId}) => [location(span),bindingId]));
   const binders = new Map(model.bindings.map(({span,id,name}) => [JSON.stringify([location(span),name]),id]));
   const bindingId = ({span,name}) => binders.get(JSON.stringify([location(span),name]));
@@ -86,7 +87,7 @@ export function translateSymbolic({model,scope,claim},host) {
   function expression(input,env) {
     charge();
     const node = unwrap(input);
-    const target = references.get(location(node.span));
+    const target = references.get(referenceAt(node.span));
     if (target) {
       const declaration = declarations.get(target);
       if (!declaration || declaration.parameters.length || active.has(target)) {
@@ -169,7 +170,7 @@ export function translateSymbolic({model,scope,claim},host) {
     const env = new Map();
     for (const [index,{name,domain}] of declaration.parameters.entries()) {
       const key = bindingId(name);
-      if (!key || references.get(location(unwrap(domain).span)) !== system.state) {
+      if (!key || references.get(referenceAt(unwrap(domain).span)) !== system.state) {
         throw new SymbolicUnsupported("A symbolic predicate parameter must use the selected state domain");
       }
       env.set(key,value(`States[${args[index]}]`,stateBits));

@@ -408,6 +408,10 @@ TLA+ 1.8.0 release.
   points, set operations and comprehensions. To quantify over relations, use
   `Set` of a finite union of record points. A linked carrier limits the selected
   values as whole values, so a carrier for relation variables contains sets of pairs.
+  The checker also translates linked finite `Collection`, `Relation` and `Graph`
+  definitions, including `Relation.Value` and the bounded `repeat` in
+  `Graph.PositiveClosure`. Open record products need a closed-shape restriction
+  such as `Collection.FieldSet` before they supply a finite inferred domain.
   Alloy also searches for a finite weak simulation relation and checks an
   explicitly supplied relation against the same constraints.
 - **TLC** checks a projected `Behavior.ValidLTS` or `Behavior.ValidMachine`
