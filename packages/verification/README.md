@@ -147,9 +147,7 @@ Use `createUnvibe` to load a model, register a refinement and configure trusted 
 
 `check` and `challenge` support manually derived checks and alternate-specification comparisons. `readSpecificationFingerprint` lets a manual test pin its source snapshot and reject stale specification inputs. `propertyTest` and `modelBasedTest` remain available from their adapter subpaths for standalone tests. None of these standalone utilities discovers obligations or writes workflow state.
 
-## Migrate verification state
-
-Use `.uv` refinement declarations and concrete manifests to select built-in verifiers. Trusted TypeScript bindings remain available for project-specific oracles. Replace listing and status commands with `verify --list` and execution commands with `verify`. There is no separate register, scaffold or review command. JSDoc annotations, legacy configuration and old approvals do not create or close current obligations. The only active state path is `proof-obligations.lock`. A file with the current `unvibe-verification-v1` schema can be moved there from `unvibe-verification.lock.json` if the destination does not exist. Archive a retired lock before rerunning verification; retired schemas are rejected without rewriting them.
+Use `createPointOracle` when a manual Node test needs the expected result of an explicit `.uv` point contract. It loads the selected specification, checks argument admission and evaluates the contract without calling the implementation.
 
 ### Coverage-guided property and model bindings
 
@@ -354,11 +352,12 @@ The kernel chooses the kind from the `.uv` refinement. A concrete predicate
 uses the declared observation ID. It searches registered packages in order
 unless the concrete manifest supplies `sut.package` directly. A concrete
 `sut.setup` requires `sut.package` and is resolved relative to its manifest.
-Truth, finite safety and simulation use the first registered model-check
-capability that declares the matching claim and scope. The built-in
-checkers handle claims with no matching external capability and verify
-existing built-in witness and replay files. A selected external plugin
-that returns `unsupported` or `inconclusive` leaves the claim open.
+The registry selects the first model-check capability matching the claim and scope.
+Parameterless truth claims use the language evaluator when no truth-capable
+plugin is registered. Scoped model checks stay open when the required
+capability is unavailable. The selected plugins also check authored witnesses
+and replay evidence in the current format. The simulation binding selects
+both the relation checker and the required progress checks.
 `unvibe verify --list` shows the chosen plugin and capability without importing
 the entry or running setup. [Plugin API](../plugin-api/index.d.mts)
 
@@ -392,10 +391,6 @@ metric policies. To compare exact diagnostics, set `scope.expect` to
 `{ "declaration": "Module.Expected" }`, a point of type
 `List(StaticRules.ExpectedFinding)`, and set the finding text with
 `scope.message`. Use an empty list for a clean fixture.
-
-To migrate the previous registry, move each observation selector to a concrete
-manifest and each rule to a `refinement` using its existing predicate. `Judge` is bundled in Language.
-
 
 ## External model checker contract
 

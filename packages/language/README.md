@@ -41,11 +41,12 @@ if (oracle.kind !== "formed") throw new Error(oracle.reason);
 const result = oracle.member([], 4n);
 ```
 
-`validateFormation(spec)` checks supported formation rules across the loaded graph; the CLI equivalent is `unvibe validate --semantics`. Point computation, result membership, and truth are distinct scoped judgments. Unsupported semantics are reported explicitly and do not pass validation. For implementation tests over annotated point contracts, see [`createPointOracle`](../verification/README.md#an-oracle-from-the-specification).
+`validateFormation(spec)` checks supported formation rules across the loaded graph; the CLI equivalent is `unvibe validate --semantics`. Point computation, result membership, and truth are distinct scoped judgments. Unsupported semantics are reported explicitly and do not pass validation. For implementation tests over annotated point contracts, see [`createPointOracle`](../verification/README.md#standalone-verification-utilities).
 
 A `refinement` selects a verification obligation. It can select a truth claim,
-state a finite safety or simulation claim over a model, or point to a concrete
-manifest for artifact verification. Use the CLI or Verification for evidence.
+state a scoped model claim such as safety, deadlock freedom, leads-to,
+simulation, inhabitation or constructivity, or point to a concrete manifest
+for artifact verification. Use the CLI or Verification for evidence.
 [Refinement syntax](reference/language.md#refinement-declarations) · [Verification](../verification/README.md)
 
 ## Standard library
