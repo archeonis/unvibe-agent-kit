@@ -470,3 +470,17 @@ test("integer reference agrees with native partial point and truth fixtures",asy
   assert.ok(report.observations>=50);
   t.diagnostic(JSON.stringify(report));
 });
+
+test("linked induction statements pin the translated predicate and reject unsupported proof inputs",async t=>{
+  const {mkdtemp,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {auditProofRecipe,auditNativeInduction} = await import("../scripts/lean-proof-scenario.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-proof-recipe-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await auditProofRecipe(root);
+  if (process.env.UNVIBE_LEAN_TOOLCHAIN) {
+    const checked = await auditNativeInduction(root,process.env.UNVIBE_LEAN_TOOLCHAIN);
+    t.diagnostic(JSON.stringify({proofCheckMs:checked.checkedMs,statement:checked.artifact.identity.statement}));
+  }
+});
