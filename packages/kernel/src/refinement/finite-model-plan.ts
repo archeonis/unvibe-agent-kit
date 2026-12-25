@@ -85,9 +85,11 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   if (symbolic && data.scope.kind !== "unbounded" && !data.scope.evaluationCarrier) {
     throw new TypeError(`${source}: A finite symbolic model requires an explicit state carrier`);
   }
-  if (data.scope.kind === "unbounded" && (!scalar && !inducted || data.scope.evaluationCarrier ||
-      data.argumentCases || refinement.scope.sampling)) {
-    throw new TypeError(`${source}: An unbounded scope requires a supported scalar or symbolic safety claim without a finite carrier, argument cases, or sampling scope`);
+  if (data.scope.kind === "unbounded") {
+    if (data.scope.evaluationCarrier || data.argumentCases || refinement.scope.sampling) {
+      throw new TypeError(`${source}: An unbounded scope cannot select a finite carrier, argument cases, or sampling scope`);
+    }
+    if (!scalar && !inducted) throw new TypeError(`${source}: An unbounded scope requires a supported scalar or symbolic safety claim`);
   }
   if (isSafety !== (data.invariant !== undefined) ||
       !isSimulation && data.requireProgress !== undefined || isSimulation && data.scope.kind !== "finite" ||
