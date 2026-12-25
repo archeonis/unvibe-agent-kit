@@ -127,6 +127,9 @@ export async function buildConcreteObligations(root: string, options: BindingPla
         const sampling = samplingReference && sharedScope(model,file.path,samplingReference.segments.join("."));
         if (configurations.has(key)) matchedConfigurations.add(key);
         for (const sut of configurations.get(key) ?? [undefined]) {
+          if (sut?.environment && (refinement.mode === "operation" || !sampling)) {
+            throw new TypeError("A controlled SUT environment requires a trace refinement with a linked sampling scope");
+          }
           const scopedKey = sut ? `${key}@${sut.configuration}` : key;
           const scopedId = sut ? JSON.stringify([file.path,scopedKey,refinement.id]) : identity;
           const replay = saved && options.coverageReplay && [scopedKey,scopedId].includes(options.coverageReplay.obligation) ? saved : undefined;

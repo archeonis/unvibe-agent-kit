@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const specification = `module Evidence
+export const specification = `module Evidence
   type Concrete = product count:Int end product end type
   type Command = sum Add:Int end sum end type
   type Init:point Int = 0 end type
@@ -69,6 +69,10 @@ subject[opener] = ({configuration,host})=>{
 };`;
 
 export function verifyManaged(root,cli,key,...args) {
+  return verifyManagedChecks(root,cli,key,...args).find(({key})=>key === "mbt").result;
+}
+
+export function verifyManagedChecks(root,cli,key,...args) {
   const child = spawnSync(process.execPath,[cli,"verify","--root",root,"--obligation",key,"--json",...args],
     {cwd:root,encoding:"utf8",timeout:60_000});
   assert.ifError(child.error);
@@ -77,7 +81,7 @@ export function verifyManaged(root,cli,key,...args) {
   assert.ok(report.obligations,JSON.stringify(report));
   const obligation = report.obligations.find(row=>row.key === key);
   assert.ok(obligation,JSON.stringify(report));
-  return obligation.checks.find(({key})=>key === "mbt").result;
+  return obligation.checks;
 }
 
 export async function auditManagedEvidence(root,cli) {

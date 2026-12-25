@@ -374,3 +374,13 @@ test("managed observation fidelity distinguishes missing state and lossy gluing"
   t.after(()=>rm(root,{recursive:true,force:true}));
   await auditManagedEvidence(root,fileURLToPath(new URL("../packages/cli/bin/unvibe.mjs",import.meta.url)));
 });
+
+test("controlled SUT evidence replays faults, scheduling and clock decisions",async t=>{
+  const {mkdtemp,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {auditControlledSut} = await import("../scripts/controlled-sut-scenario.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-controlled-sut-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await auditControlledSut(root,fileURLToPath(new URL("../packages/cli/bin/unvibe.mjs",import.meta.url)));
+});
