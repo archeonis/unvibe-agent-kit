@@ -1,0 +1,20 @@
+module Counter
+    type Command = sum Add:Int, Read:Unit end sum end type
+    type Initial:point Int = 0 end type
+    type Step(state:Int, cmd:Command):point product next:Int,output:Int end product =
+      match cmd
+        case Add(n) then record next:state+n,output:state+n end record end case
+        case Read(u) then record next:state,output:state end record end case
+      end match
+    end type
+    type Gluing(a:Int, c:Int) = a=c end type
+    type Carrier:point product abstractStates:Set(Int),concreteStates:Set(Int),commands:Set(Command) end product =
+      record abstractStates:set[0,1],concreteStates:set[0,1],commands:set[Variant("Add",1),Variant("Read",unit)] end record
+    end type
+    type Scope:point product kind:String,maxSteps:Int end product =
+      record kind:"traces",maxSteps:1 end record
+    end type
+    refinement Model abstract initial Counter.Initial step Counter.Step end abstract
+      concrete "../counter.mjs" gluing Counter.Gluing carrier Counter.Carrier scope Counter.Scope
+    end refinement
+  end module

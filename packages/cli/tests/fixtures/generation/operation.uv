@@ -1,0 +1,8 @@
+module Next
+    type Allowed = Restricted(Int, n => n >= 0 and n <= 2) end type
+    type Inputs: point Set(Allowed) = set[0,1,2] end type
+    type Expected(n: Allowed): point Int = n+1 end type
+    type Scope:point product kind:String,runs:Int end product = record kind:"inputs",runs:10 end record end type
+    refinement IsSuccessor abstract operation Next.Expected end abstract
+      concrete "../next.mjs" carrier Next.Inputs scope Next.Scope end refinement
+  end module

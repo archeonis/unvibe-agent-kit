@@ -1,0 +1,26 @@
+import Behavior.*
+module Counter
+  requires Behavior.ValidMachine Behavior.ValidLTS Behavior.Project end requires
+  type CounterModel = Behavior.ValidMachine(Quote(Int),Quote(Unit),Quote(String),Quote(Union(Int,Unit)),Quote(Int)) end type
+  type Machine: point CounterModel =
+    let additions = collect set s in set[0,1,2] yield record context:record state:s, environment:unit end record,input:1 end record end collect in
+    let reads = collect set s in set[0,1,2,3] yield record context:record state:s, environment:unit end record,input:unit end record end collect in
+    record states:set[0,1,2,3],initial:set[0],terminal:set[],inputLabels:set["Add","Read"],
+      actions:map "Add"->record silent:false,contract:record domain:additions,
+        outcomes:collect set a in additions yield record first:a,second:record
+          next:Variant("Replace",a.context.state+1),output:a.context.state+1 end record end record end collect end record end record,
+      "Read"->record silent:false,contract:record domain:reads,
+        outcomes:collect set a in reads yield record first:a,second:record
+          next:Variant("Keep",unit),output:a.context.state end record end record end collect end record end record end map
+    end record
+  end type
+  type Gluing(a:Int, c:product base:Int,delta:Int end product) = a=c.base+c.delta end type
+  type ConcreteCarrier:point product concreteStates:Set(product base:Int,delta:Int end product) end product =
+    record concreteStates:collect set d in set[-10,-9,-8,-7] yield record base:10,delta:d end record end collect end record end type
+  type Scope:point product kind:String,maxSteps:Int end product = record kind:"traces",maxSteps:3 end record end type
+  refinement ImplementationRefines
+    abstract behavior Counter.Machine end abstract
+    concrete "../src/counter.mjs"
+    gluing Counter.Gluing carrier Counter.ConcreteCarrier scope Counter.Scope
+  end refinement
+end module
