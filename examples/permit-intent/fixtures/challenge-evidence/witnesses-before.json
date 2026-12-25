@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "modelDigest": "unvibe-model-v1:60c0d4ade8336af52c2a9b6270ed5bf2b3a9dc5551bcd147b23a54d663a7d256",
+  "queryDigest": "0d535f9097acfe3df3b32cf40578f1376457207fd30ed3798b2330c838eddf84",
+  "traces": [
+    {
+      "start": "[\"unvibe-point-v1\",[\"int\",\"0\"]]",
+      "edges": [
+        {
+          "from": "[\"unvibe-point-v1\",[\"int\",\"0\"]]",
+          "to": "[\"unvibe-point-v1\",[\"int\",\"3\"]]",
+          "event": {
+            "kind": "input",
+            "label": "[\"unvibe-point-v1\",[\"string\",\"DenyReview\"]]",
+            "input": "[\"unvibe-point-v1\",[\"unit\"]]",
+            "output": "[\"unvibe-point-v1\",[\"string\",\"recorded\"]]"
+          }
+        },
+        {
+          "from": "[\"unvibe-point-v1\",[\"int\",\"3\"]]",
+          "to": "[\"unvibe-point-v1\",[\"int\",\"4\"]]",
+          "event": {
+            "kind": "input",
+            "label": "[\"unvibe-point-v1\",[\"string\",\"Use\"]]",
+            "input": "[\"unvibe-point-v1\",[\"unit\"]]",
+            "output": "[\"unvibe-point-v1\",[\"string\",\"allowed\"]]"
+          }
+        }
+      ]
+    },
+    {
+      "start": "[\"unvibe-point-v1\",[\"int\",\"0\"]]",
+      "edges": [
+        {
+          "from": "[\"unvibe-point-v1\",[\"int\",\"0\"]]",
+          "to": "[\"unvibe-point-v1\",[\"int\",\"1\"]]",
+          "event": {
+            "kind": "input",
+            "label": "[\"unvibe-point-v1\",[\"string\",\"DenyReview\"]]",
+            "input": "[\"unvibe-point-v1\",[\"unit\"]]",
+            "output": "[\"unvibe-point-v1\",[\"string\",\"recorded\"]]"
+          }
+        },
+        {
+          "from": "[\"unvibe-point-v1\",[\"int\",\"1\"]]",
+          "to": "[\"unvibe-point-v1\",[\"int\",\"2\"]]",
+          "event": {
+            "kind": "input",
+            "label": "[\"unvibe-point-v1\",[\"string\",\"Use\"]]",
+            "input": "[\"unvibe-point-v1\",[\"unit\"]]",
+            "output": "[\"unvibe-point-v1\",[\"string\",\"rejected\"]]"
+          }
+        }
+      ]
+    }
+  ]
+}

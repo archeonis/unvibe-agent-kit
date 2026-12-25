@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "sourceQuery": "0d535f9097acfe3df3b32cf40578f1376457207fd30ed3798b2330c838eddf84",
+  "previousModel": "unvibe-model-v1:60c0d4ade8336af52c2a9b6270ed5bf2b3a9dc5551bcd147b23a54d663a7d256",
+  "modelDigest": "unvibe-model-v1:5eac45db79345ce7fbf7012ce9a4aa0fc8c87f70a03df7bc5a08725c7a150cc7",
+  "target": "[\"Permit\",\"Model\"]",
+  "scope": {
+    "maxSteps": 2,
+    "workLimit": 200,
+    "environment": "A previously active permit receives a negative review followed by an attempt to use it.",
+    "fairness": "none"
+  },
+  "observations": [
+    {
+      "observation": "[\"unvibe-point-v1\",[\"string\",\"allowed\"]]",
+      "status": "rejected"
+    },
+    {
+      "observation": "[\"unvibe-point-v1\",[\"string\",\"rejected\"]]",
+      "status": "admitted",
+      "trace": {
+        "start": "[\"unvibe-point-v1\",[\"int\",\"0\"]]",
+        "edges": [
+          {
+            "from": "[\"unvibe-point-v1\",[\"int\",\"0\"]]",
+            "to": "[\"unvibe-point-v1\",[\"int\",\"1\"]]",
+            "event": {
+              "kind": "input",
+              "label": "[\"unvibe-point-v1\",[\"string\",\"DenyReview\"]]",
+              "input": "[\"unvibe-point-v1\",[\"unit\"]]",
+              "output": "[\"unvibe-point-v1\",[\"string\",\"recorded\"]]"
+            }
+          },
+          {
+            "from": "[\"unvibe-point-v1\",[\"int\",\"1\"]]",
+            "to": "[\"unvibe-point-v1\",[\"int\",\"2\"]]",
+            "event": {
+              "kind": "input",
+              "label": "[\"unvibe-point-v1\",[\"string\",\"Use\"]]",
+              "input": "[\"unvibe-point-v1\",[\"unit\"]]",
+              "output": "[\"unvibe-point-v1\",[\"string\",\"rejected\"]]"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

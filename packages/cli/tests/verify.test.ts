@@ -711,3 +711,22 @@ test("challenge presents both permit traces and leaves user approval untouched",
   await writeFile(join(root,"malformed.json"),'{"version":1,"version":1}');
   assert.equal(JSON.parse(run(1,"--json","--replay","malformed.json")).status,"invalid");
 });
+
+test("challenge CLI compares a pinned pair against the clarified permit model",async(t)=>{
+  const corrected=fileURLToPath(new URL("../../../examples/permit-intent/",import.meta.url));
+  const original=join(corrected,"fixtures/underspecified");
+  const output=await mkdtemp(join(tmpdir(),"uv-challenge-comparison-"));
+  t.after(()=>rm(output,{recursive:true,force:true}));
+  const pair=join(output,"pair.json");
+  const run=(...args:string[])=>spawnSync(process.execPath,[cli,"challenge","--root",original,
+    "--request","challenge.json",...args],{encoding:"utf8",timeout:60_000});
+  const found=run("--save",pair,"--json");
+  assert.equal(found.status,0,found.stderr+found.stdout);
+  const compared=run("--replay",pair,"--compare-root",corrected,"--compare-entry","spec/permit.uv",
+    "--compare-target","Permit.Model","--json");
+  assert.equal(compared.status,0,compared.stderr+compared.stdout);
+  const record=JSON.parse(compared.stdout);
+  assert.equal(record.status,"compared");
+  const observable=record.observations.map(row=>[JSON.parse(row.observation)[1][1],row.status]);
+  assert.deepEqual(Object.fromEntries(observable),{allowed:"rejected",rejected:"admitted"});
+});

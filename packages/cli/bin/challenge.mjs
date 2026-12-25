@@ -19,17 +19,25 @@ export async function challenge(values) {
   };
   let report;
   try {
-    if (values.replay && (values.save || values.timeout !== undefined)) {
-      throw new kernel.ChallengeQueryError("invalid", "--replay cannot be combined with --save or --timeout");
+    const compares = values.compareRoot !== undefined || values.compareEntry !== undefined || values.compareTarget !== undefined;
+    const target = values.compareTarget?.split(".");
+    if (compares && (!values.replay || !values.compareRoot || !values.compareEntry || target?.length !== 2 || target.some(part=>!part))) {
+      throw new kernel.ChallengeQueryError("invalid", "Changed-model comparison requires --replay, --compare-root, --compare-entry, and --compare-target MODULE.NAME");
+    }
+    if (values.replay && (values.save || !compares && values.timeout !== undefined)) {
+      throw new kernel.ChallengeQueryError("invalid", "--replay cannot be combined with --save or with --timeout outside a comparison");
     }
     const timeoutMs = values.timeout === undefined ? undefined : Number(values.timeout);
     if (values.timeout !== undefined && (!/^\d+$/u.test(values.timeout) || !Number.isSafeInteger(timeoutMs))) {
       throw new kernel.ChallengeQueryError("invalid", "--timeout needs a nonnegative integer in milliseconds");
     }
     const query = await kernel.readChallengeQuery(root, values.request);
-    report = values.replay
-      ? await kernel.replayChallenge(root, query, await kernel.readChallengeWitnesses(file(values.replay)), values.decisions)
-      : await kernel.searchChallenge(root, query, { decisionFile: values.decisions, timeoutMs });
+    if (values.replay) {
+      const saved = await kernel.readChallengeWitnesses(file(values.replay));
+      report = compares ? await kernel.compareChallengeModel(root, query, saved, {
+        projectRoot: resolve(values.compareRoot), graph: { entry:values.compareEntry,declaration:target },
+      }, {decisionFile:values.decisions,timeoutMs}) : await kernel.replayChallenge(root, query, saved, values.decisions);
+    } else report = await kernel.searchChallenge(root, query, { decisionFile: values.decisions, timeoutMs });
     if (report.status === "pair-found" && values.save) {
       const contents = JSON.stringify(report.witnesses, null, 2)+"\n";
       if (Buffer.byteLength(contents) > kernel.challengeWitnessByteLimit) {
@@ -53,7 +61,10 @@ export async function challenge(values) {
         traceText(trace,pretty);
       }
     }
+    if (report.status === "compared" || report.status === "comparison-open") {
+      for (const { observation,status } of report.observations) console.log(`  ${pretty(observation)}: ${status}`);
+    }
     if (report.scope) console.log(`Scope: ${report.scope.maxSteps} edges, ${report.work}/${report.scope.workLimit} work, ${report.scope.environment}`);
   }
-  if (!["pair-found","no-pair","rechecked"].includes(report.status)) process.exitCode = 1;
+  if (!["pair-found","no-pair","rechecked","compared"].includes(report.status)) process.exitCode = 1;
 }

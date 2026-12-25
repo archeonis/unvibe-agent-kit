@@ -36,3 +36,4 @@ export { ChallengeQueryError, parseChallengeQuery, readChallengeQuery, resolveCh
   type ChallengeQuery } from "./challenge/query.ts";
 export { challengeWitnessByteLimit, readChallengeWitnesses, replayChallenge, searchChallenge,
   type ChallengeEdge, type ChallengeEvent, type ChallengeTrace, type ChallengeWitnessPair } from "./challenge/traces.ts";
+export { compareChallengeModel } from "./challenge/compare.ts";

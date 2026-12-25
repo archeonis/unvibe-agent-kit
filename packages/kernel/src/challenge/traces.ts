@@ -3,7 +3,8 @@ import { readFile, stat } from "node:fs/promises";
 import { encodePoint, pointKey } from "@archeonis/unvibe-language";
 import { parseStrictJson } from "../core/strict-json.ts";
 import type { ModelEdge } from "../model/coverage.ts";
-import { ChallengeQueryError, type ChallengeQuery, resolveChallengeQuery } from "./query.ts";
+import { ChallengeQueryError, type ChallengeQuery, loadChallengeSource, parseChallengeQuery, resolveChallengeQuery,
+  resolveChallengeQueryFromSource } from "./query.ts";
 
 type ResolvedQuery = Awaited<ReturnType<typeof resolveChallengeQuery>>;
 type ProjectedGraph = ResolvedQuery["graph"];
@@ -183,8 +184,13 @@ export async function recheckPinnedPair(projectRoot: string, query: ChallengeQue
       !Array.isArray(saved.traces) || saved.traces.length !== 2 || !Array.from(saved.traces).every(validTrace)) {
     return { status:"invalid" as const, reason:"Invalid challenge witness format" };
   }
-  const resolved = await resolveChallengeQuery(projectRoot,query,decisionFile);
-  if (saved.modelDigest !== resolved.model.digest || saved.queryDigest !== queryIdentity(resolved)) {
+  const config = parseChallengeQuery(JSON.stringify(query));
+  const source = await loadChallengeSource(projectRoot,config.graph);
+  if (saved.modelDigest !== source.model.digest) {
+    return { status:"stale" as const, reason:"Challenge model changed" };
+  }
+  const resolved = await resolveChallengeQueryFromSource(projectRoot,config,decisionFile,source);
+  if (saved.queryDigest !== queryIdentity(resolved)) {
     return { status:"stale" as const, reason:"Challenge model or query changed" };
   }
   let work = 0;

@@ -80,7 +80,7 @@ export async function readChallengeQuery(projectRoot: string, path: string): Pro
   return parseChallengeQuery(await readFile(resolve(root, file), "utf8"));
 }
 
-export async function loadChallengeGraph(root: string, graph: ChallengeQuery["graph"]) {
+export async function loadChallengeSource(root: string, graph: ChallengeQuery["graph"]) {
   let entry: string;
   try { entry = (await resolveFile(root, root, graph.entry, "challenge graph")).file; }
   catch (error) {
@@ -93,13 +93,20 @@ export async function loadChallengeGraph(root: string, graph: ChallengeQuery["gr
   const loaded = await loadModel({ projectRoot: root, specification: entry });
   if (loaded.status !== "loaded") throw new ChallengeQueryError(
     loaded.status === "incomplete" ? "open" : loaded.status, "Challenge graph model could not be loaded");
-  const { model } = loaded;
+  return { entry, model:loaded.model };
+}
+
+function selectChallengeGraph({entry,model}: Awaited<ReturnType<typeof loadChallengeSource>>, graph: ChallengeQuery["graph"]) {
   let declarationId: string;
   try { declarationId = findDeclaration(model.specification, graph.declaration, entry).id; }
   catch (error) {
     throw new ChallengeQueryError("unlinked", "Challenge graph declaration is not visible", { cause: error });
   }
   return { entry, model, declarationId };
+}
+
+export async function loadChallengeGraph(root: string, graph: ChallengeQuery["graph"]) {
+  return selectChallengeGraph(await loadChallengeSource(root,graph),graph);
 }
 
 export function projectChallengeGraph(loaded: Awaited<ReturnType<typeof loadChallengeGraph>>) {
@@ -119,6 +126,11 @@ export function projectChallengeGraph(loaded: Awaited<ReturnType<typeof loadChal
 
 /** Resolve one fixed scenario without running a verifier, reading witnesses, or changing the intent register. */
 export async function resolveChallengeQuery(projectRoot: string, config: ChallengeQuery, decisionFile?: string) {
+  return resolveChallengeQueryFromSource(projectRoot,config,decisionFile);
+}
+
+export async function resolveChallengeQueryFromSource(projectRoot: string, config: ChallengeQuery, decisionFile?: string,
+    supplied?: Awaited<ReturnType<typeof loadChallengeSource>>) {
   const query = parseChallengeQuery(JSON.stringify(config));
   if (query.scope.fairness !== "none") {
     throw new ChallengeQueryError("unsupported", "Finite challenge queries do not decide fairness assumptions");
@@ -135,7 +147,7 @@ export async function resolveChallengeQuery(projectRoot: string, config: Challen
   }
   const decision = register.decisions.find(row => row.id === query.decision);
   if (!decision || decision.retirement) throw new ChallengeQueryError("unlinked", "No current decision has this challenge ID");
-  const loaded = await loadChallengeGraph(root, query.graph);
+  const loaded = selectChallengeGraph(supplied ?? await loadChallengeSource(root, query.graph),query.graph);
   const linked = await resolveIntentDecisions(root, { version: 1, decisions: [decision] });
   if (!linked.decisions[0].links.some(link => link.status === "resolved" && link.entry === loaded.entry &&
       link.declarationId === loaded.declarationId && link.modelDigest === loaded.model.digest)) {
