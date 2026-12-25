@@ -181,7 +181,7 @@ test("MCP validates specs and confines the opt-in verification listing to stdio"
   await writeFile(join(root, "broken.uv"), "module Broken");
   await writeFile(join(root, "impl.mjs"), "export const inc = (n) => n + 1n;");
   await writeFile(join(root, "refinements/main.refinement.ts"), `
-    import {refinement,source,specification} from ${JSON.stringify(import.meta.resolve("@archeonis/unvibe-verification"))};
+    import {refinement,source,specification} from ${JSON.stringify(import.meta.resolve("@archeonis/unvibe-kernel"))};
     console.log("loaded binding");
     export default {inc:refinement(specification('../spec/main.uv').claim('Demo.Inc'),source('../impl.mjs',{kind:'executable',export:'inc'}))};
   `);

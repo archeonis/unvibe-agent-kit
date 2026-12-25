@@ -5,9 +5,9 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { readVerificationState } from "@archeonis/unvibe-verification";
-import { cliSession, type CliSessionOptions } from "@archeonis/unvibe-verification/cli-session";
-import { examples } from "@archeonis/unvibe-verification/examples";
+import { readVerificationState } from "@archeonis/unvibe-kernel";
+import { cliSession, type CliSessionOptions } from "@archeonis/unvibe-kernel/cli-session";
+import { examples } from "@archeonis/unvibe-kernel/examples";
 import { project, type Layout } from "./support/pipeline-project.ts";
 
 const probe: Layout = { script: "tools/probe.mjs", spec: `module Probe
@@ -44,7 +44,7 @@ test("T03-F01: project paths read by selectors or copied are tracked inputs", as
   const options = base({ fixture: [{ copy: "seed.txt", project: "data/seed.txt" }], result: { json: { file: "config/app.json", path: ["scripts", "a"], from: "project", as: "value" } } });
   const state = async () => (await readVerificationState(await p.plan("Probe.Word", verify(options))))[0].freshness;
   await p.run("Probe.Word", verify(options));
-  const run = async () => { const { executeVerificationPlan } = await import("@archeonis/unvibe-verification"); await executeVerificationPlan({ plan: () => p.plan("Probe.Word", verify(options)) }); };
+  const run = async () => { const { executeVerificationPlan } = await import("@archeonis/unvibe-kernel"); await executeVerificationPlan({ plan: () => p.plan("Probe.Word", verify(options)) }); };
   await run();
   assert.equal(await state(), "current");
   await p.write("config/app.json", '{"scripts":{"a":"2"}}'); assert.equal(await state(), "stale", "selector source edited");
@@ -138,7 +138,7 @@ test("T03-F06/F09: selector semantics are pinned", async (t) => {
   const direct = join(p.root, "tools/direct.sh");
   await writeFile(direct, "#!/bin/sh\necho a\n"); await chmod(direct, 0o755);
   const exec = examples({ observe: cliSession({ ...base({}), runtime: "direct", steps: [{ args: [] }], result: { stdout: 0 } }), cases: { domain: "Probe.words" } });
-  const { source, refinement, specification, buildVerificationPlan, runVerifier } = await import("@archeonis/unvibe-verification");
+  const { source, refinement, specification, buildVerificationPlan, runVerifier } = await import("@archeonis/unvibe-kernel");
   const { obligations: [binding] } = await buildVerificationPlan({ projectRoot: p.root, loadBindings: async () => ({
     claim: refinement(specification("../model.uv").claim("Probe.Word"), source("../tools/direct.sh"), { verifiers: { check: exec } }) }) });
   assert.equal((await runVerifier(binding, binding.verifiers[0], { projectRoot: p.root })).verdict, "passed", "direct runtime");

@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { assessObligation, buildVerificationPlan, defineRefinements, refinement, runVerifier, semanticVerifier, specification, source, specificationObligation } from "@archeonis/unvibe-verification";
+import { assessObligation, buildVerificationPlan, defineRefinements, refinement, runVerifier, semanticVerifier, specification, source, specificationObligation } from "@archeonis/unvibe-kernel";
 
 const files = ["refinements/a.refinement.ts", "refinements/b.refinement.mts"];
 async function fixture(t: TestContext) {
@@ -86,7 +86,7 @@ test("planner rejects accessors and sparse required keys instead of evaluating o
   assert.throws(()=>refinement(model.claim("Check.Inc"),subject,{get verifiers() { calls++; return {}; }}),/data propert/i);
   assert.equal(calls,0);
 
-  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  const api = import.meta.resolve("@archeonis/unvibe-kernel");
   await writeFile(join(projectRoot,files[0]),`import {defineRefinements} from ${JSON.stringify(api)};
     export default defineRefinements({get run() { throw Error("getter was evaluated"); }});`);
   await assert.rejects(buildVerificationPlan({projectRoot,bindingFiles:[files[0]]}),/data propert/i);
@@ -95,7 +95,7 @@ test("planner rejects accessors and sparse required keys instead of evaluating o
 test("default discovery loads only binding modules, not executable subjects or JSDoc tests", async (t) => {
   const projectRoot = await fixture(t);
   await writeFile(join(projectRoot,"subject.ts"),`throw Error("implementation executed during planning"); export function increment() { return 1n; }`);
-  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  const api = import.meta.resolve("@archeonis/unvibe-kernel");
   await writeFile(join(projectRoot,files[0]),`import {defineRefinements,refinement,specification,source} from ${JSON.stringify(api)};
     export default defineRefinements({ run: refinement(specification("../claims.uv").claim("Check.Inc"),source("../subject.ts",{kind:"executable",export:"increment"})) });`);
   const plan = await buildVerificationPlan({projectRoot});

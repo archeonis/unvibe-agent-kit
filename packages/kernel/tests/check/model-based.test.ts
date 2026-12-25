@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { unit } from "@archeonis/unvibe-language";
-import { modelBasedTest, observeBoundedProgress } from "@archeonis/unvibe-verification/model";
-import { OracleError } from "@archeonis/unvibe-verification";
+import { modelBasedTest, observeBoundedProgress } from "@archeonis/unvibe-kernel/model";
+import { OracleError } from "@archeonis/unvibe-kernel";
 
 /** @unvibe-verifies ModelBasedTesting.FiniteTraceConformance
  * @unvibe-subject packages/kernel/src/model.ts

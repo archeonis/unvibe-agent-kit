@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createPointOracle, OracleError } from "@archeonis/unvibe-verification";
+import { createPointOracle, OracleError } from "@archeonis/unvibe-kernel";
 
 test("the oracle checks membership and exact point equality independently of code", async (t) => {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-point-oracle-"));

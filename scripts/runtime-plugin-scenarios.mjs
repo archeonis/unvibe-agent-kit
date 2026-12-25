@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-export async function runExecutionBindingScenario(root, cli, resolvePackage = (suffix = "") => "@archeonis/unvibe-verification" + suffix) {
+export async function runExecutionBindingScenario(root, cli, resolvePackage = (suffix = "") => "@archeonis/unvibe-kernel" + suffix) {
   const put = (file, text) => writeFile(join(root,file),text);
   const api = (suffix = "") => JSON.stringify(resolvePackage(suffix));
   await mkdir(join(root,"spec"));

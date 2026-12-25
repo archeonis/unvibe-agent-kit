@@ -3,8 +3,8 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { test, type TestContext } from "node:test";
-import { OracleError, variantPoint, type VariantPoint } from "@archeonis/unvibe-verification";
-import { propertyTest } from "@archeonis/unvibe-verification/property";
+import { OracleError, variantPoint, type VariantPoint } from "@archeonis/unvibe-kernel";
+import { propertyTest } from "@archeonis/unvibe-kernel/property";
 
 const source = `module Counter
   type Next(n:Int): point Int = n + 1 end type

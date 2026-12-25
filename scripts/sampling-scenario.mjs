@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-export function runSamplingScenario({ root, verify, stdlib, packagePath = (subpath) => "@archeonis/unvibe-verification" + subpath }) {
+export function runSamplingScenario({ root, verify, stdlib, packagePath = (subpath) => "@archeonis/unvibe-kernel" + subpath }) {
   const put = (path, text) => {
     const file = join(root, path);
     mkdirSync(dirname(file), { recursive: true });

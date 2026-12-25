@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { a, b, doubling, machine, observer, project, scaffoldArgs, scaffoldCli, scaffolds, tripling, type Layout } from "./support/pipeline-project.ts";
 import { type Point } from "@archeonis/unvibe-language";
-import { cliObserver } from "@archeonis/unvibe-verification/cli-observer";
-import { examples } from "@archeonis/unvibe-verification/examples";
-import { modelBased } from "@archeonis/unvibe-verification/model";
-import { properties } from "@archeonis/unvibe-verification/property";
+import { cliObserver } from "@archeonis/unvibe-kernel/cli-observer";
+import { examples } from "@archeonis/unvibe-kernel/examples";
+import { modelBased } from "@archeonis/unvibe-kernel/model";
+import { properties } from "@archeonis/unvibe-kernel/property";
 
 test("one observer serves named, enumerated and sampled cases", async (t) => {
   const p = await project(t, a), seen: string[][] = [], observe = observer(doubling, seen);

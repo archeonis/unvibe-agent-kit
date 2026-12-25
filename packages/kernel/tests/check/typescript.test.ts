@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { createRequire } from "node:module";
-import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification } from "@archeonis/unvibe-verification";
-import { examples } from "@archeonis/unvibe-verification/examples";
+import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification } from "@archeonis/unvibe-kernel";
+import { examples } from "@archeonis/unvibe-kernel/examples";
 import { recordPoint } from "@archeonis/unvibe-language";
-import { callSession, typescriptFacts, type TypeScriptFactsOptions } from "@archeonis/unvibe-verification/typescript";
+import { callSession, typescriptFacts, type TypeScriptFactsOptions } from "@archeonis/unvibe-kernel/typescript";
 import { project, type Layout } from "./support/pipeline-project.ts";
 
 // A second project with its own vocabulary: nothing here names components, boundaries or attachments.

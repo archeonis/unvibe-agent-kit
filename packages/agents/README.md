@@ -95,7 +95,7 @@ npm install --save-dev --save-exact @archeonis/unvibe-cli@0.9.0
 npm exec -- unvibe validate --root .
 ```
 
-The CLI brings in pinned language and verification packages. Declare them as
+The CLI brings in pinned Language and Kernel packages. Declare them as
 direct dependencies too if the project imports their APIs itself:
 
 ```sh

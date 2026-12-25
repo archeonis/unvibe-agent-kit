@@ -55,7 +55,7 @@ The package includes the `.uv` standard library and examples under `stdlib/` and
 
 ## Internal layers
 
-`src/core/` defines the source model, values and diagnostics. `src/frontend/` parses and links source using `src/generated/`. `src/runtime/` implements formation and executable judgments; sampling and verifier bindings live in `@archeonis/unvibe-verification`.
+`src/core/` defines the source model, values and diagnostics. `src/frontend/` parses and links source using `src/generated/`. `src/runtime/` implements formation and executable judgments; sampling and verifier bindings live in `@archeonis/unvibe-kernel`.
 
 `loadModel` forms an immutable snapshot from a filesystem entry or explicit source snapshots and a resolver. Its digest identifies source content, resolved imports and the semantic revision. `resolveModelDescriptor` binds a qualified declaration and positional arguments to that snapshot; use `member`, `point`, or `quote` to select an observation. Neither loading nor binding discharges the model's outstanding obligations.
 

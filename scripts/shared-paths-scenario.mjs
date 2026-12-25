@@ -47,10 +47,10 @@ const specification = String.raw`module Shared
     record outcome: if s.value = "bad" then "threw" else "returned", classes: set[if s.value = "bad" then "ran" else "accepted"], result: if s.value = "bad" then "" else "\"ok\"" end record end type
 end module
 `;
-const binding = (compiler) => `import { refinement, source, specification } from '@archeonis/unvibe-verification';
-import { examples } from '@archeonis/unvibe-verification/examples';
-import { cliSession } from '@archeonis/unvibe-verification/cli-session';
-import { callSession, typescriptFacts } from '@archeonis/unvibe-verification/typescript';
+const binding = (compiler) => `import { refinement, source, specification } from '@archeonis/unvibe-kernel';
+import { examples } from '@archeonis/unvibe-kernel/examples';
+import { cliSession } from '@archeonis/unvibe-kernel/cli-session';
+import { callSession, typescriptFacts } from '@archeonis/unvibe-kernel/typescript';
 const spec = specification('../shared/shared.uv');
 const cliTool = source('../shared/tool.mjs'), implementation = source('../shared/impl.mjs');
 const typescript = ${JSON.stringify(compiler)};

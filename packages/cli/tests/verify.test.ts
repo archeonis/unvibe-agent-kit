@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 const cli=fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
-const pkg="@archeonis/unvibe-verification";
+const pkg="@archeonis/unvibe-kernel";
 const api=(sub="")=>JSON.stringify(import.meta.resolve(pkg+sub));
 const sha=(text:string)=>createHash("sha256").update(text).digest("hex");
 
@@ -430,7 +430,7 @@ async function installTypeScriptPlugin(root: string) {
 test("CLI SUT and derived examples use the same canonical application contracts", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "uv-cli-runtime-plugins-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await runExecutionBindingScenario(root,cli,(suffix = "")=>import.meta.resolve("@archeonis/unvibe-verification"+suffix));
+  await runExecutionBindingScenario(root,cli,(suffix = "")=>import.meta.resolve("@archeonis/unvibe-kernel"+suffix));
 });
 
 test("installed TypeScript and Pi plugins expose typed diagnostics and cited qualitative evidence", async (t) => {

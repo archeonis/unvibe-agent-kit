@@ -7,7 +7,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { AcquisitionResult, CoverageAuthority, NodeObservationAdapter, VerificationPolicy } from "@archeonis/unvibe-verification";
+import type { AcquisitionResult, CoverageAuthority, NodeObservationAdapter, VerificationPolicy } from "@archeonis/unvibe-kernel";
 import { encodePoint, identifyScope, RecordPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -40,7 +40,7 @@ test("withdrawal-live, complete-coverage and provider-unavailable", async (t) =>
     } };
   } } });
   const { createUnvibe, nodeBuildDigest, pinnedArtifact, buildVerificationPlan, executeVerificationPlan, readVerificationState,
-    refinement: bindRefinement, runVerifier, source, specification } = await import("@archeonis/unvibe-verification");
+    refinement: bindRefinement, runVerifier, source, specification } = await import("@archeonis/unvibe-kernel");
   const root = await mkdtemp(join(tmpdir(), "unvibe-withdrawal-"));
   t.after(() => rm(root, {recursive: true, force: true}));
   const ts = `export async function withdraw(balance: bigint, amount: bigint): Promise<bigint> { return balance-amount; }
@@ -413,7 +413,7 @@ end module`;
 });
 
 test("artifact input identity binds portable quotation bytes", async (t) => {
-  const {createUnvibe, nodeBuildDigest} = await import("@archeonis/unvibe-verification");
+  const {createUnvibe, nodeBuildDigest} = await import("@archeonis/unvibe-kernel");
   const {encodePoint, pointsEqual, resolveModelDescriptor} = await import("@archeonis/unvibe-language");
   const root = await mkdtemp(join(tmpdir(), "unvibe-input-identity-"));
   t.after(() => rm(root,{recursive:true,force:true}));

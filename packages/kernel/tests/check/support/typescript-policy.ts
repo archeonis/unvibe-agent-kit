@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildVerificationPlan, executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-verification";
+import { buildVerificationPlan, executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-kernel";
 
 type Rule = Readonly<{id:string;observation:string;predicate:string;argument?:string;message?:string;expect?:string;sources?:string}>;
 export const debuggerRule = {id:"debugger",observation:"Ast.Node",predicate:"StaticChecks.NoDebugger"};
