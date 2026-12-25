@@ -8,12 +8,14 @@ export const intentDecisionsFile = "intent.json";
 
 export type IntentApproval = Readonly<{ by: string; evidence: string }>;
 export type IntentRetirement = Readonly<{ approval: IntentApproval; reason: string }>;
+export type IntentReview = Readonly<{ by: string; outcome: "aligned" | "misaligned"; rationale: string; fingerprint: string }>;
 export type IntentLink = Readonly<{ entry: string; declaration: readonly [module: string, name: string] }>;
 export type IntentDecision = Readonly<{
   id: string;
   source: string;
   links: readonly IntentLink[];
   retirement?: IntentRetirement;
+  review?: IntentReview;
 }> & Readonly<
   { state: "confirmed"; approval: IntentApproval; note?: never } |
   { state: "assumption" | "delegated" | "open"; note: string; approval?: never }
@@ -69,6 +71,15 @@ function intentRetirement(value: unknown, id: string): IntentRetirement {
   return { reason: value.reason, approval: intentApproval(value.approval, `retirement of ${id}`) };
 }
 
+function intentReview(value: unknown, id: string): IntentReview {
+  if (!object(value) || !only(value, ["by", "outcome", "rationale", "fingerprint"]) || !text(value.by) ||
+      !text(value.rationale) || (value.outcome !== "aligned" && value.outcome !== "misaligned") ||
+      !text(value.fingerprint) || !/^[a-f0-9]{64}$/u.test(value.fingerprint)) {
+    throw new TypeError(`Invalid semantic review for intent decision ${id}`);
+  }
+  return { by: value.by, outcome: value.outcome, rationale: value.rationale, fingerprint: value.fingerprint };
+}
+
 /** Decode the decision register. Normative requirements live in its referenced .uv declarations. */
 export function parseIntentDecisions(source: string): IntentDecisions {
   if (Buffer.byteLength(source) > 1_000_000) throw new TypeError("Intent decisions exceed the byte limit");
@@ -78,7 +89,7 @@ export function parseIntentDecisions(source: string): IntentDecisions {
   }
   const ids = new Set<string>();
   const decisions = data.decisions.map((value, index): IntentDecision => {
-    if (!object(value) || !only(value, ["id", "state", "source", "approval", "links", "note", "retirement"]) ||
+    if (!object(value) || !only(value, ["id", "state", "source", "approval", "links", "note", "retirement", "review"]) ||
         !text(value.id) || !text(value.source) || !Array.isArray(value.links)) {
       throw new TypeError(`Invalid intent decision at index ${index}`);
     }
@@ -90,13 +101,14 @@ export function parseIntentDecisions(source: string): IntentDecisions {
       throw new TypeError(`Duplicate canonical declaration link for intent decision ${id}`);
     }
     const retirement = Object.hasOwn(value, "retirement") ? { retirement: intentRetirement(value.retirement, id) } : {};
+    const review = Object.hasOwn(value, "review") ? { review: intentReview(value.review, id) } : {};
     if (state === "confirmed" && !Object.hasOwn(value, "note")) {
-      return { id, source, state, links, approval: intentApproval(value.approval, `confirmed intent decision ${id}`), ...retirement };
+      return { id, source, state, links, approval: intentApproval(value.approval, `confirmed intent decision ${id}`), ...retirement, ...review };
     }
     if ((state !== "assumption" && state !== "delegated" && state !== "open") || (Object.hasOwn(value, "approval") || !text(value.note))) {
       throw new TypeError(`Invalid state, note or approval for intent decision ${id}`);
     }
-    return { id, source, state, links, note: value.note, ...retirement };
+    return { id, source, state, links, note: value.note, ...retirement, ...review };
   });
   return { version: 1, decisions };
 }

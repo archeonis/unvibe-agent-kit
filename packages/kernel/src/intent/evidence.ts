@@ -6,7 +6,8 @@ import { readIntentDecisions, resolveIntentDecisions, type IntentLinkResolution 
 type LinkedTarget = Extract<IntentLinkResolution, { status: "resolved" }>;
 type IntentIssue = Readonly<{
   code: Exclude<IntentLinkResolution["status"], "resolved"> |
-    "unlinked" | "no-obligation" | "subject-only" | "fixture-only" | "stale-evidence" | "open-obligation" | "refuted-obligation";
+    "unlinked" | "no-obligation" | "subject-only" | "fixture-only" | "stale-evidence" | "open-obligation" | "refuted-obligation" |
+    "semantic-review-misaligned";
   link?: number;
   obligation?: string;
 }>;
@@ -68,9 +69,16 @@ export async function inspectIntentEvidence({ decisionFile, ...options }: Intent
   return {
     version: 1 as const,
     decisions: matches.map(({ decision, links }) => {
-      const { links: _authoredLinks, ...record } = decision;
+      const { links: _authoredLinks, review, ...record } = decision;
       const findings: IntentIssue[] = [];
       if (decision.state === "confirmed" && !links.length) findings.push({ code: "unlinked" });
+      const targets = links.map(({ resolution }) => resolution);
+      const fingerprint = targets.length && targets.every(target => target.status === "resolved") ? createHash("sha256")
+        .update(JSON.stringify([1, record, targets.map(({ entry, declarationId, modelDigest }) =>
+          JSON.stringify([entry, declarationId, modelDigest])).sort()])).digest("hex") : undefined;
+      const reviewStatus = !review ? "absent" : review.fingerprint === fingerprint ? "current" : "stale";
+      const semanticReview = { status: reviewStatus, ...(fingerprint ? { fingerprint } : {}), ...(review ? { record: review } : {}) };
+      if (reviewStatus === "current" && review?.outcome === "misaligned") findings.push({ code: "semantic-review-misaligned" });
       const reportedLinks = links.map(({ resolution, obligations }, index) => {
         if (resolution.status !== "resolved") findings.push({ code: resolution.status, link: index });
         else if (!obligations.length) findings.push({ code: "no-obligation", link: index });
@@ -92,7 +100,8 @@ export async function inspectIntentEvidence({ decisionFile, ...options }: Intent
         }
         return { ...resolution, obligations: reports };
       });
-      return { ...record, links: reportedLinks, issues: decision.retirement ? [] : findings };
+      return { ...record, links: reportedLinks, semanticReview, issues: decision.retirement ? [] : findings };
     }),
   };
 }
+import { createHash } from "node:crypto";

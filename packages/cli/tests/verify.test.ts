@@ -503,3 +503,77 @@ test("changed verification reruns only new, stale and technically failed checks"
   assert.equal(absent.checks.material.execution,"unavailable");
   assert.equal(absent.checks.material.freshness,"stale");
 });
+
+test("intent text and JSON preserve decision IDs, scoped evidence and independently reviewed mismatches",async(t)=>{
+  const root=await mkdtemp(join(tmpdir(),"uv-cli-intent-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await mkdir(join(root,"spec"));
+  const invoke=(...args:string[])=>spawnSync(process.execPath,[cli,...args,"--root",root],{encoding:"utf8",timeout:20_000});
+  const run=(...args:string[])=>{
+    const checked=invoke(...args);
+    assert.ifError(checked.error);
+    assert.equal(checked.status,0,checked.stderr+checked.stdout);
+    return checked.stdout;
+  };
+  const entry="spec/permit.uv";
+  const setModel=(result:boolean)=>writeFile(join(root,entry),`module Permit
+    type MayUseRevoked:point Bool = ${result} end type
+    type DeclaredRule = MayUseRevoked=${result} end type
+    type Scope:point product kind:String end product = record kind:"finite" end record end type
+    refinement Check abstract truth Permit.DeclaredRule end abstract end refinement
+    refinement ScopedCheck abstract truth Permit.DeclaredRule end abstract scope Permit.Scope end refinement
+  end module`);
+  const modelFile=[
+    {id:"permit.revoked",state:"confirmed",source:"permit decision 1",approval:{by:"permit owner",evidence:"transcript/1"},
+      links:[{entry,declaration:["Permit","DeclaredRule"]}]},
+    {id:"permit.missing",state:"confirmed",source:"permit decision 2",approval:{by:"permit owner",evidence:"transcript/2"},links:[]},
+  ];
+  async function save(review?:{by:string;outcome:string;rationale:string;fingerprint:string}) {
+    await writeFile(join(root,"intent.json"),JSON.stringify({version:1,decisions:[{...modelFile[0],review},modelFile[1]]}));
+  }
+  const get=()=>JSON.parse(run("intent","--json"));
+  await setModel(false);
+  await save();
+  run("verify","--obligation","Permit.Check");
+  const correct=get();
+  assert.equal(correct.version,1);
+  assert.equal(correct.decisions[0].semanticReview.status,"absent");
+  const obligations=correct.decisions[0].links[0].obligations;
+  const check=obligations.find(({key})=>key==="Permit.ScopedCheck").checks[0];
+  const executed=obligations.find(({key})=>key==="Permit.Check").checks[0];
+  assert.equal(executed.result.basis,"selected-specification");
+  const text=run("intent");
+  assert.ok(text.includes(correct.decisions[0].id) && text.includes(correct.decisions[1].id));
+  assert.ok(text.includes(`scope ${check.scope}`));
+  assert.ok(text.includes(`planned ${check.plannedBasis}`));
+  assert.ok(text.includes(`current · passed/${executed.result.basis}`));
+  assert.ok(text.includes("unlinked") && correct.decisions[1].issues[0].code==="unlinked");
+
+  const independentInput=join(root,"approved-query.json");
+  const approvedUseAfterRevocation = "false";
+  await writeFile(independentInput,JSON.stringify({target:"Permit.MayUseRevoked",judgment:"point-contract"}));
+  const observe=()=>JSON.parse(run("verify","--entry",entry,"--request",independentInput));
+  assert.equal(observe().observation,approvedUseAfterRevocation);
+  const review={by:"permit assessor",outcome:"aligned",rationale:"The owner disallows use after revocation.",
+    fingerprint:correct.decisions[0].semanticReview.fingerprint};
+  await save(review);
+  assert.equal(get().decisions[0].semanticReview.status,"current");
+
+  await setModel(true);
+  run("verify","--obligation","Permit.Check");
+  assert.equal(observe().status,"verified");
+  assert.notEqual(observe().observation,approvedUseAfterRevocation);
+  const changed=get().decisions[0];
+  assert.equal(changed.links[0].status,"resolved");
+  assert.equal(changed.semanticReview.status,"stale");
+  await save({...review,outcome:"misaligned",rationale:"The linked rule allows using the revoked permit.",
+    fingerprint:changed.semanticReview.fingerprint});
+  const lock=join(root,"proof-obligations.lock");
+  const saved=await readFile(lock,"utf8");
+  const verified=get().decisions[0];
+  assert.equal(verified.semanticReview.status,"current");
+  assert.equal(verified.semanticReview.record.outcome,"misaligned");
+  assert.ok(verified.issues.some(({code})=>code==="semantic-review-misaligned"));
+  assert.match(run("intent"),/semantic review: current \(misaligned by permit assessor\)/u);
+  assert.equal(await readFile(lock,"utf8"),saved);
+});

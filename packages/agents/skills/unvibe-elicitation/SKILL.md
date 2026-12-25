@@ -19,6 +19,8 @@ When material user-owned uncertainty prevents a valid contract, ask the question
 
 ## Retain decisions
 
-Record confirmed decisions in the canonical .uv declarations (formal rules plus description for intent) through unvibe-specification. Retain unresolved questions explicitly, without inventing formal constraints. A temporary decision summary is acceptable for handoff, not a second canonical spec. Show a short plain-language summary of material behavior and unresolved decisions to the user; confirm new or materially ambiguous choices, not already explicit decisions.
+Record confirmed decisions in the canonical .uv declarations (formal rules plus description for intent) through unvibe-specification. Give each material decision a stable author-assigned ID in the project's `intent.json` register. Link each confirmed record to its canonical declaration and cite the user's approval. Record assumptions, delegated choices and open questions with a short note that identifies the decision or question. Keep the normative rule in .uv. Retain frozen acceptance observations independently of the implementing agent when measuring whether a specification still matches the approved outcome.
+
+Run `unvibe intent --json` to locate missing links and compare the reported evidence with the intended behavior. Relink a renamed declaration explicitly and retain the decision ID. Confirm new or materially ambiguous choices with the user.
 
 Use [decision examples](references/decisions.md). An elicitation assessment can identify omissions but cannot choose user-owned answers. Elicitation is sufficient for the affected scope when no material unresolved user-owned ambiguity blocks the intended contract.
