@@ -32,3 +32,5 @@ export { intentDecisionsFile, parseIntentDecisions, readIntentDecisions, resolve
   type IntentApproval, type IntentDecision, type IntentDecisions, type IntentLink, type IntentLinkResolution } from "./intent/decisions.ts";
 export { inspectIntentEvidence, type IntentEvidenceOptions } from "./intent/evidence.ts";
 export type { IntentRetirement, IntentReview } from "./intent/decisions.ts";
+export { ChallengeQueryError, parseChallengeQuery, readChallengeQuery, resolveChallengeQuery,
+  type ChallengeQuery } from "./challenge/query.ts";
