@@ -21,6 +21,15 @@ export function formRefinement(spec: Specification, declaration: AstRefinement, 
   }
   const invalid = (reason: string, reference: RefinementReference): SemanticDiagnostic =>
     ({kind:"invalid-model",reason,span:reference.span});
+  const sampling = "scope" in declaration ? declaration.scope.sampling
+    : "concrete" in declaration && declaration.concrete.kind === "concrete-artifact" ? declaration.concrete.sampling : undefined;
+  if (sampling) {
+    const bound = compile(sampling);
+    if (bound.kind !== "formed") return bound;
+    if (bound.parameters.length || bound.annotationKind !== "point" || bound.resultSort !== "Record") {
+      return invalid("Sampling scope must be a parameterless record point",sampling);
+    }
+  }
   if ("concrete" in declaration && declaration.concrete.kind === "concrete-artifact") {
     const {carrier,scope,coverage} = declaration.concrete;
     if (coverage) {

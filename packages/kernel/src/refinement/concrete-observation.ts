@@ -1,5 +1,5 @@
 import { stat } from "node:fs/promises";
-import { CollectionPoint, compileDeclaration, decodePoint, encodePoint, RecordPoint, selectDeclaration, setPoint,
+import { CollectionPoint, compileDeclaration, encodePoint, RecordPoint, selectDeclaration, setPoint,
   type AstRefinement, type Point } from "@archeonis/unvibe-language";
 import { collectObservation } from "./plugin-runtime.ts";
 import type { ObservationBatch } from "@archeonis/unvibe-plugin-api";
@@ -9,7 +9,7 @@ import type { loadConcreteModel } from "./concrete-model.ts";
 import { resolveLinkedPoint, type DeclarationValue } from "./linked-point.ts";
 import { isUnavailablePath } from "./file-availability.ts";
 import { confinedPath, qualifiedName, relativePath, type PluginRegistry } from "./plugin-registry.ts";
-import { observationHost } from "./observation-host.ts";
+import { observationContext } from "./observation-host.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import type { Verifier } from "./verifier-kernel.ts";
 
@@ -107,12 +107,13 @@ export async function planConcreteObservation(root: string, refinement: Extract<
       if (!capability || !observationType) return {verdict:"inconclusive",basis:"none",reason:selection.reason};
       if (!sourceSelection.files.length) return {verdict:"inconclusive",basis:"none",reason:"The source selection is empty"};
       try {
+        const context = observationContext(model);
         const batchKey = JSON.stringify([capability.identity,observation,pattern,input,sourceDigests]);
         let pending = batches.get(batchKey);
         if (!pending) {
           pending = capability.load().then((plugin)=>collectObservation(plugin,{
             capability:observation,root,files:sourceSelection.files,run,argument:input,sourceDigests,
-          }, observationHost(model)));
+          }, context.host));
           batches.set(batchKey,pending);
         }
         const batch = await pending;
@@ -120,7 +121,7 @@ export async function planConcreteObservation(root: string, refinement: Extract<
         if (batch.status !== "complete") return {verdict:batch.status === "incomplete" ? "inconclusive" : "invalid",basis:"none",reason:batch.reason};
         const rows = batch.rows.map(({value:point,location})=>{
           if (location && !files.has(location.file)) throw new TypeError(`Observation location is outside the selected source set: ${location.file}`);
-          const value = decodePoint(point,{models:[model]});
+          const value = context.readWire(point);
           const membership = observationType.member([],value);
           if (membership.kind !== "membership") throw new OracleError(membership.reason);
           if (!membership.member) throw new TypeError(`Observation does not belong to ${capability.type}`);

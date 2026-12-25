@@ -17,6 +17,7 @@ import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import { readCoverageReplay } from "./coverage-replay.ts";
 import { readSutConfigurations } from "./sut-configurations.ts";
+import { sharedScope } from "./shared-scope.ts";
 import type { ModelCaseSource } from "./model-case.ts";
 
 export async function buildConcreteObligations(root: string, options: BindingPlanOptions): Promise<readonly PlannedObligation[]> {
@@ -53,7 +54,10 @@ export async function buildConcreteObligations(root: string, options: BindingPla
           if (method === "pbt" || method === "mbt") await plugins.sampling(method);
           const coverage = "concrete" in refinement && refinement.concrete.kind === "concrete-artifact" && refinement.concrete.coverage;
           return {id:JSON.stringify([file.path,scopedKey,refinement.id,method]),key:method,required:true,verifier,
-            selection:coverage && method !== "examples" ? {...selection,coverage:coverage.segments.join(".")} : selection};
+            selection:{...selection,...(coverage && method !== "examples" ? {coverage:coverage.segments.join(".")} : {}),
+              ...(selection.sampling && refinement.mode === "operation" ? {
+                target:selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id,
+              } : {})}};
         }));
       }
       const formed = formRefinement(model.specification,refinement);
@@ -101,13 +105,14 @@ export async function buildConcreteObligations(root: string, options: BindingPla
         continue;
       }
       if (refinement.concrete.kind === "concrete-artifact") {
-        const {path,carrier,scope,coverage} = refinement.concrete;
+        const {path,carrier,scope,coverage,sampling: samplingReference} = refinement.concrete;
+        const sampling = samplingReference && sharedScope(model,file.path,samplingReference.segments.join("."));
         if (configurations.has(key)) matchedConfigurations.add(key);
         for (const sut of configurations.get(key) ?? [undefined]) {
           const scopedKey = sut ? `${key}@${sut.configuration}` : key;
           const scopedId = sut ? JSON.stringify([file.path,scopedKey,refinement.id]) : identity;
           const replay = saved && options.coverageReplay && [scopedKey,scopedId].includes(options.coverageReplay.obligation) ? saved : undefined;
-          if (replay && (!coverage || !(["mbt","pbt"].some(method=>
+          if (replay && ((!coverage && !sampling) || !(["mbt","pbt"].some(method=>
             (refinement.mode !== "operation" || method === "pbt") &&
             replay.data.check === JSON.stringify([file.path,scopedKey,refinement.id,method]))))) {
             throw new TypeError("Saved sampling coverage belongs to a different check");
@@ -121,8 +126,9 @@ export async function buildConcreteObligations(root: string, options: BindingPla
           const sourceDigests = authority && Object.fromEntries(await Promise.all(selected.files.map(async (source) =>
             [source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
           const bounds = {carrier:{declaration:carrier.segments.join(".")},scope:{declaration:scope.segments.join(".")},
-            coverage:coverage && {declaration:coverage.segments.join(".")},sut};
+            coverage:coverage && {declaration:coverage.segments.join(".")},sut,sampling};
           const caseTarget = options.modelCaseTarget && [scopedKey,scopedId].includes(options.modelCaseTarget);
+          if (caseTarget && sampling) throw new TypeError("Use scoped sampling replay for fixtures with explicit setup data");
           if (caseTarget) pendingCases.push({index:obligations.length,checks:(source)=>{
             if (refinement.mode === "operation" && source.kind === "assignment") {
               return prepareChecks(concreteOperationVerifier(model,file.path,bounds,undefined,source),scopedKey);

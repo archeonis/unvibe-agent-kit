@@ -31,7 +31,7 @@ export async function verify(values) {
     } finally { if (values.json) process.stdout.write = write; }
     return;
   }
-  if (values.list || values.changed || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values.traceCoverage !== undefined || values.modelReplay !== undefined || values.modelCaseFrom !== undefined || values.coverageReplay !== undefined) {
+  if (values.list || values.changed || values.scopeProof || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values.traceCoverage !== undefined || values.modelReplay !== undefined || values.modelCaseFrom !== undefined || values.coverageReplay !== undefined) {
     throw new Error("Binding workflow options cannot be combined with --entry or --request");
   }
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
@@ -100,6 +100,7 @@ async function bindingReport(values) {
       obligations: values.obligation,
       list: values.list,
       changed: values.changed,
+      scopeProofs: values.scopeProof,
       signal: abort.signal,
       persist: coverageReplay === undefined,
       ...(coverage === undefined ? {} : { requireTraceCoverage: true, traceCoverage: await readTraceCoverage(values.root, coverage) }),

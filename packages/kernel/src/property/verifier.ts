@@ -77,11 +77,12 @@ export function properties({
           guidance = {searched:plan.searched,targeted:priority.size,searchLimited:plan.limited,impossible:plan.impossible};
         }
         const boundaries = deriveArguments && coverage && path === undefined ? boundaryCandidates(fc, oracle.parameters, limits, sizes, seed) : undefined;
-        function withOperation<T>(use:(operation:Pick<Parameters<typeof runPointProperties>[1],"implementation"|"prepareImplementation">)=>Promise<T>) {
-          return withExecutableSession(request,request.sut,async (implementation,reset)=>{
+        function withOperation<T>(use:(operation:Pick<Parameters<typeof runPointProperties>[1],"implementation"|"prepareImplementation"|"readObservation">)=>Promise<T>) {
+          return withExecutableSession(request,request.sut,async (implementation,reset,read)=>{
             if (!implementation) throw new OracleError("Selected export is not callable");
             return use({
               implementation,
+              readObservation:read && (value=>read(value,numbers)),
               prepareImplementation:reset && (async inputs=>{
                 const callable = await reset({kind:"operation",arguments:inputs});
                 if (typeof callable !== "function") throw new SutSessionError("The operation session did not expose a callable");

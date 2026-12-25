@@ -1,9 +1,10 @@
 import { observeState } from "@archeonis/unvibe-sut-api";
-import { samplingRuntime, samplingVerifier } from "../bindings/fast-check-runtime.ts";
-import { CollectionPoint, decodePoint, encodePoint, findDeclaration, formRefinement, pointKey, RecordPoint, setPoint,
+import { samplingRuntime, samplingVerifier, type FastCheckRuntime } from "../bindings/fast-check-runtime.ts";
+import { CollectionPoint, decodePoint, encodePoint, findDeclaration, formRefinement, listPoint, pointKey, RecordPoint, recordPoint, setPoint,
   unit, variantPoint, type AstRefinement, type Point, type ResolvedModel, VariantPoint } from "@archeonis/unvibe-language";
 import { decode, encode } from "../bindings/host-points.ts";
 import { sessionFault, SutSessionError, withExecutableSession } from "../bindings/sut-session.ts";
+import type { SharedScope, TraceSample } from "./shared-scope.ts";
 import type { SutConfiguration } from "./sut-configurations.ts";
 import { OracleError } from "../specification/point-oracle.ts";
 import { resolveLinkedPoint, type DeclarationValue } from "./linked-point.ts";
@@ -11,7 +12,7 @@ import { selectRefinementVerifier } from "./select-verifier.ts";
 import { snapshotEvidenceData, type EvidenceValue, type Verifier, type VerifierRequest, type VerifierResult } from "./verifier-kernel.ts";
 import { behaviorCanEmit, behaviorCommands, behaviorSuccessors, passiveReachable, resolveBehavior } from "./concrete-behavior.ts";
 import { readModelCase, type ModelPathCase } from "./model-case.ts";
-import { coverageBudget, coveragePredicate, coverageRun, coverageSearch, currentCoverageReplay, traceEvent, traceObservation, type CoverageReplay } from "./sampling-coverage.ts";
+import { coverageBudget, coveragePredicate, coverageRun, coverageSearch, currentCoverageReplay, traceEvent, traceObservation, scopedReplay, type CoverageCase, type CoverageReplay } from "./sampling-coverage.ts";
 import { traceCoverageCandidates, type CoverageBranch } from "./trace-coverage-search.ts";
 import { InvalidEvidence, ModelUnavailable } from "../model/simulation-projection.ts";
 
@@ -39,8 +40,15 @@ function method(receiver: unknown, name: PropertyKey) {
 }
 type Failure = Readonly<{ failure: "gluing" | "output" | "event"; index: number; expected: string; observed: string; actualOutput?: string }>;
 type Target = Readonly<{state: Point; indices: readonly number[]}>;
+type TraceResult = Readonly<{
+  omitted?: boolean;
+  prefix?: string;
+  failure?: Failure;
+  targeted?: "confirmed"|"ambiguous";
+  observation?: Point;
+}>;
 class TraceMismatch extends Error {
-  constructor(readonly evidence: Failure) { super("Observed trace violates the refinement"); }
+  constructor(readonly evidence: Failure, readonly prefix?:string) { super("Observed trace violates the refinement"); }
 }
 class InvalidTraceObservation extends Error {}
 const different = (failure: Failure["failure"], index: number, expected: Point, observed: Point): Failure =>
@@ -75,6 +83,7 @@ function traceTargets(initial: readonly Point[], commands: readonly VariantPoint
 
 type DirectTraceBinding = Readonly<{
   sut?:SutConfiguration;
+  sampling?:SharedScope;
   artifact: string;
   carrier: DeclarationValue;
   scope: DeclarationValue;
@@ -91,13 +100,19 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   if (!(carrier instanceof RecordPoint) || !(scope instanceof RecordPoint) || scope.fields.kind !== "traces" ||
       typeof scope.fields.maxSteps !== "bigint" || scope.fields.maxSteps < 0n) throw new TypeError("Invalid trace carrier or scope");
   const maximum = scope.fields.maxSteps;
+  const shared = data.sampling;
+  if (shared && (!data.sut || shared.maxSteps === undefined || BigInt(shared.maxSteps) !== maximum)) {
+    throw new TypeError("Shared trace sampling requires a managed SUT and the same depth in both scopes");
+  }
   const concretePoints = items(carrier.fields.concreteStates,"concreteStates");
   const carrierPoint = encodePoint(carrier), scopePoint = encodePoint(scope);
   const observations = ["commands","state"];
   if (scope.fields.evaluationCarrier !== undefined && refinement.mode !== "behavior") {
     throw new TypeError("An evaluation carrier requires a behavior model");
   }
-  const evaluationScope = scope.fields.evaluationCarrier === undefined ? undefined
+  const evaluationScope = shared && refinement.mode === "behavior" ? {
+    carrier:setPoint(shared.carrier.map(wire=>decodePoint(wire,{models:[model]}))),provenance:shared.identity.declaration,
+  } : scope.fields.evaluationCarrier === undefined ? undefined
     : {carrier:setPoint(items(scope.fields.evaluationCarrier,"evaluationCarrier")),provenance:"linked trace scope"};
   const coverage = "concrete" in refinement && refinement.concrete.kind === "concrete-artifact" && refinement.concrete.coverage;
   const coverageName = coverage ? coverage.segments.join(".") : undefined;
@@ -110,6 +125,10 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   const searchBudget = coverageBudget(scope.fields.coverageSearch);
   const runs = scope.fields.runs ?? 100n;
   if (typeof runs !== "bigint" || runs < 1n || runs > 10_000n) throw new TypeError("Invalid trace sampling runs");
+  if (shared && scope.fields.evaluationCarrier !== undefined &&
+      JSON.stringify([...items(scope.fields.evaluationCarrier,"evaluationCarrier").map(encodePoint)].sort()) !== JSON.stringify([...shared.carrier].sort())) {
+    throw new TypeError("Trace evaluation carrier differs from the shared sampling scope");
+  }
   const formed = formRefinement(model.specification,refinement,evaluationScope);
   if (formed.kind !== "formed") throw new TypeError(`Invalid refinement ${refinement.id}: ${formed.reason}`);
   if (formed.mode !== "traces" && formed.mode !== "behavior") throw new TypeError("Expected a trace or behavior refinement");
@@ -117,7 +136,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   const step = formed.mode === "traces" ? formed.step : undefined;
   const projection = formed.mode === "behavior" ? resolveBehavior(model,formed.claim,evaluationScope) : undefined;
   if (projection?.kind === "open") {
-    const selection = {...selectRefinementVerifier({kind:"open",reason:projection.reason}),scope:scopePoint,observations};
+    const selection = {...selectRefinementVerifier({kind:"open",reason:projection.reason}),scope:scopePoint,observations,...(shared ? {sampling:shared.identity,...(refinement.mode === "behavior" ? {target:findDeclaration(model.specification,refinement.claim.segments,refinement.span.file).id} : {})} : {})};
     const verifier: Verifier = {
       descriptor:{id:"unvibe-concrete-open",version:"1",inputs:[],
         capabilities:[{target:"executable",bases:[selection.basis]}],
@@ -151,6 +170,20 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   };
   const initial = formed.mode === "traces" ? [point(formed.initial,[])] : [...behavior!.initial].map((index)=>behavior!.nodes[index]);
   if (initial.some((state)=>!abstractStates.has(pointKey(state)))) throw new TypeError("Carrier omits an abstract initial state");
+  const scopedStates = shared && new Set(shared.carrier.map(wire=>pointKey(decodePoint(wire,{models:[model]}))));
+  if (scopedStates && (abstractStates.size !== scopedStates.size || [...abstractStates].some(key=>!scopedStates.has(key)))) {
+    throw new TypeError("Trace state carrier differs from the shared sampling scope");
+  }
+  const starts = new Map<string,TraceSample>();
+  if (shared) {
+    for (const row of shared.traces ?? initial.map(state=>({state,setup:unit,commands:undefined}))) {
+      if (!initial.some(state=>pointKey(state) === pointKey(row.state)) ||
+          row.commands?.some(command=>!distinct.has(pointKey(command)))) {
+        throw new TypeError("A shared trace row has an inadmissible start or command");
+      }
+      starts.set(encodePoint(recordPoint({state:row.state,setup:row.setup,...(row.commands ? {commands:listPoint(row.commands)} : {})})),row);
+    }
+  }
   function glued(expected: Point, observed: Point, index: number) {
     const admitted = gluing.admits([expected,observed]);
     if (admitted.kind !== "admission") throw new OracleError(admitted.reason);
@@ -177,6 +210,23 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
         return { next:entry.fields.next, output:entry.fields.output };
       });
     });
+  }
+  function admitted(trace:readonly VariantPoint[], row:TraceSample|undefined) {
+    if (!row) return true;
+    if (row.commands && (row.commands.length !== trace.length ||
+        row.commands.some((command,index)=>pointKey(command) !== pointKey(trace[index])))) return false;
+    let states: readonly Point[] = [row.state];
+    for (const command of trace) {
+      const before = behavior ? passiveReachable(behavior,states) : states;
+      states = successors(before,command).map(({next})=>next);
+      if (!states.length) return false;
+    }
+    return true;
+  }
+  const authoredWord = (row:TraceSample) => row.commands?.map(command=>commands.find(candidate=>pointKey(candidate)===pointKey(command))!);
+  for (const row of starts.values()) {
+    const word = authoredWord(row);
+    if (word && !admitted(word,row)) throw new TypeError("An authored trace is not reachable from its selected initial state");
   }
   const outputLabel = (command: VariantPoint) => offered?.labels.get(command.tag) ?? command.tag;
   function* hypotheticalSnapshots(branch:CoverageBranch,spend:()=>boolean) {
@@ -216,7 +266,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
       ? "Exhaustive verification currently requires an explicit deterministic Step binding without passive events"
       : !canEnumerate ? "The selected trace scope exceeds the exhaustive trace budget"
         : "The coverage authority did not attest the complete pinned trace binding";
-    const selection = {...selectRefinementVerifier({kind:"open",reason}),scope:scopePoint,observations};
+    const selection = {...selectRefinementVerifier({kind:"open",reason}),scope:scopePoint,observations,...(shared ? {sampling:shared.identity,...(refinement.mode === "behavior" ? {target:findDeclaration(model.specification,refinement.claim.segments,refinement.span.file).id} : {})} : {})};
     const verifier: Verifier = {
       descriptor:{id:"unvibe-concrete-exhaustive-open",version:"1",inputs:[],
         capabilities:[{target:"executable",bases:[selection.basis]}],
@@ -225,9 +275,9 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
     };
     return [{selection,verifier}];
   }
-  const traceSelection = {...selectRefinementVerifier({kind:"traces",completeOutcomes:complete}),scope:scopePoint,observations};
-  const caseSelection = {...selectRefinementVerifier({kind:"examples"}),reason:"A rechecked model path supplies the input sequence",scope:scopePoint,observations};
-  const propertySelection = {...selectRefinementVerifier({kind:"traces",targeted:true}),scope:scopePoint,observations};
+  const traceSelection = {...selectRefinementVerifier({kind:"traces",completeOutcomes:complete}),scope:scopePoint,observations,...(shared ? {sampling:shared.identity,...(refinement.mode === "behavior" ? {target:findDeclaration(model.specification,refinement.claim.segments,refinement.span.file).id} : {})} : {})};
+  const caseSelection = {...selectRefinementVerifier({kind:"examples"}),reason:"A rechecked model path supplies the input sequence",scope:scopePoint,observations,...(shared ? {sampling:shared.identity,...(refinement.mode === "behavior" ? {target:findDeclaration(model.specification,refinement.claim.segments,refinement.span.file).id} : {})} : {})};
+  const propertySelection = {...selectRefinementVerifier({kind:"traces",targeted:true}),scope:scopePoint,observations,...(shared ? {sampling:shared.identity,...(refinement.mode === "behavior" ? {target:findDeclaration(model.specification,refinement.claim.segments,refinement.span.file).id} : {})} : {})};
   const {seed} = sampling;
   const inputs = [...new Set([...(data.sut?.inputs ?? []),...(modelCase?.verifier.descriptor.inputs ?? [])])];
   function verifier(selection: typeof traceSelection, replay?: string): Verifier {
@@ -253,11 +303,25 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
         request.reportInputDrift?.();
         return {verdict:"inconclusive",basis:"none",reason:"The trace coverage authority considered different source bytes"};
       }
-      const measured = predicate && coverageName ? coverageRun(predicate,coverageName,request) : undefined;
+      const measured = predicate && coverageName ? coverageRun(predicate,coverageName,request,shared?.identity.digest)
+        : shared ? coverageRun(()=>({value:true}),shared.identity.declaration,request,shared.identity.digest) : undefined;
       let guidance: {searched?:number;targeted?:number;searchLimited?:boolean;impossible?:boolean;open?:string;replayed?:boolean} = {};
-      const report = (): Record<string,EvidenceValue> => measured ? {samplingCoverage:measured.report({...guidance,replayable:!complete})} : {};
-      if (savedCoverage && !currentCoverageReplay(request,savedCoverage)) {
+      const report = (): Record<string,EvidenceValue> => {
+        if (!measured) return {};
+        const result = measured.report({...guidance,replayable:!complete});
+        return {...(predicate ? {samplingCoverage:result} : {}),...(shared && result.evidence ? {samplingReplay:result.evidence,...(guidance.replayed ? {replayed:true} : {})} : {})};
+      };
+      if (savedCoverage && !currentCoverageReplay(request,savedCoverage,shared?.identity.digest)) {
         return {verdict:"invalid",basis:"none",reason:"Saved coverage is stale or belongs to another check"};
+      }
+      if (shared && !starts.size) return {verdict:"inconclusive",basis:"none",reason:"The declared finite initial sample set is empty"};
+      if (shared && savedCoverage && savedCoverage.cases.some(row=>{
+        const start = row.initial && starts.get(row.initial);
+        const word = row.input.map(wire=>commands.find(command=>encodePoint(command) === wire));
+        return !start || word.length > Number(maximum) || word.some(command=>command === undefined) ||
+          !admitted(word as VariantPoint[],start);
+      })) {
+        return {verdict:"invalid",basis:"none",reason:"Saved initial sample is outside the shared scope"};
       }
       try {
         const derived: VariantPoint[] = [];
@@ -277,101 +341,134 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
           }
           if (derived.length > maximum) return {verdict:"inconclusive",basis:"none",reason:"The model path exceeds the concrete trace scope"};
         }
-        return await withExecutableSession(request,data.sut,async (factory,reset):Promise<VerifierResult> => {
-          if (!factory) return {verdict:"inconclusive",basis:"none",reason:"Selected SUT is not callable"};
-          const create = factory as () => unknown;
-          let attempts = 0;
-          function observation(value: unknown) {
-            try { return decode(value,false); }
-            catch (error) {
-              if (error instanceof OracleError) throw new InvalidTraceObservation(error.message,{cause:error});
-              throw error;
-            }
-          }
-          async function check(trace: readonly VariantPoint[], target?: Target, path?: ReturnType<typeof readModelCase>) {
-            request.signal?.throwIfAborted();
-            const instance = reset ? await reset({kind:"trace",initialStates:initial.map(state=>encode(state,false))}) : await create();
-            attempts++;
-            let snapshot: ReturnType<typeof method>;
-            let poll: ReturnType<typeof method> | undefined;
-            try {
-              snapshot = method(instance,observeState);
-              if (behavior && pollMethod) {
-                try { poll = method(instance,pollMethod); }
-                catch (error) { throw new OracleError("The concrete binding cannot observe passive visible events",{cause:error}); }
+        type CheckTrace = (trace:readonly VariantPoint[], target?:Target, path?:ReturnType<typeof readModelCase>, row?:TraceSample)=>Promise<TraceResult>;
+        function withTraceSession(use:(check:CheckTrace,attempts:()=>number)=>Promise<VerifierResult>) {
+          return withExecutableSession(request,data.sut,async (factory,reset,read):Promise<VerifierResult> => {
+            if (!factory) return {verdict:"inconclusive",basis:"none",reason:"Selected SUT is not callable"};
+            const create = factory as () => unknown;
+            let attempts = 0;
+            function observation(value: unknown) {
+              try { return read ? read(value) : decode(value,false); }
+              catch (error) {
+                if (error instanceof OracleError || error instanceof TypeError) throw new InvalidTraceObservation(error.message,{cause:error});
+                throw error;
               }
-            } catch (error) {
-              if (reset) throw new SutSessionError("The initialized SUT cannot supply its observations",{cause:error});
-              throw error;
             }
-            let events = 0;
-            const snapshots: Point[] = [], eventLog: Point[] = [];
-            async function observe(states: readonly Point[], index: number) {
-              while (poll && behavior) {
-                const raw = await poll();
-                if (raw === undefined) break;
-                if (++events > 100) throw new OracleError("The passive event budget was exhausted");
-                const event = observation(raw);
-                if (!(event instanceof RecordPoint)) throw new InvalidTraceObservation("Expected a passive event record");
-                const {label,input,output} = event.fields;
-                if (label === undefined || input === undefined || output === undefined) {
-                  throw new InvalidTraceObservation("A passive event requires label, input and output");
+            async function check(trace: readonly VariantPoint[], target?: Target, path?: ReturnType<typeof readModelCase>, row?:TraceSample):Promise<TraceResult> {
+              request.signal?.throwIfAborted();
+              const selectedInitial = row ? [row.state] : initial;
+              const instance = reset ? await reset({kind:"trace",initialStates:selectedInitial.map(state=>encode(state,false)),
+                ...(row ? {setup:encode(row.setup,false)} : {})}) : await create();
+              attempts++;
+              let snapshot: ReturnType<typeof method>;
+              let poll: ReturnType<typeof method> | undefined;
+              try {
+                snapshot = method(instance,observeState);
+                if (behavior && pollMethod) {
+                  try { poll = method(instance,pollMethod); }
+                  catch (error) { throw new OracleError("The concrete binding cannot observe passive visible events",{cause:error}); }
                 }
-                const permitted = behaviorSuccessors(behavior,states,{label,input},false);
-                states = permitted.filter((edge)=>pointKey(output) === pointKey(edge.output)).map(({next})=>next);
-                if (!states.length) return {states,failure:{failure:"event" as const,index,
-                  expected:permitted.length ? encodePoint(permitted[0].output) : "No matching passive event",observed:encodePoint(event)}};
-                if (measured) eventLog.push(traceEvent("passive",label,input,output));
+              } catch (error) {
+                if (reset) throw new SutSessionError("The initialized SUT cannot supply its observations",{cause:error});
+                throw error;
               }
-              const observed = observation(await snapshot());
-              const results = states.map((state)=>({state,failed:glued(state,observed,index)}));
-              const compatible = [...new Map(results.filter(({failed})=>!failed).map(({state})=>[pointKey(state),state])).values()];
-              if (compatible.length) {
-                if (measured) snapshots.push(observed);
-                return {states:compatible};
+              let events = 0;
+              const snapshots: Point[] = [], eventLog: Point[] = [];
+              const prefix = () => row ? encodePoint(traceObservation(snapshots,eventLog)) : undefined;
+              const omitted = () => ({omitted:true,prefix:prefix()});
+              async function observe(states: readonly Point[], index: number) {
+                while (poll && behavior) {
+                  const raw = await poll();
+                  if (raw === undefined) break;
+                  if (++events > 100) throw new OracleError("The passive event budget was exhausted");
+                  const event = observation(raw);
+                  if (!(event instanceof RecordPoint)) throw new InvalidTraceObservation("Expected a passive event record");
+                  const {label,input,output} = event.fields;
+                  if (label === undefined || input === undefined || output === undefined) {
+                    throw new InvalidTraceObservation("A passive event requires label, input and output");
+                  }
+                  const permitted = behaviorSuccessors(behavior,states,{label,input},false);
+                  states = permitted.filter((edge)=>pointKey(output) === pointKey(edge.output)).map(({next})=>next);
+                  if (!states.length) return {states,failure:{failure:"event" as const,index,
+                    expected:permitted.length ? encodePoint(permitted[0].output) : "No matching passive event",observed:encodePoint(event)}};
+                  if (measured) eventLog.push(traceEvent("passive",label,input,output));
+                }
+                const observed = observation(await snapshot());
+                const results = states.map((state)=>({state,failed:glued(state,observed,index)}));
+                const compatible = [...new Map(results.filter(({failed})=>!failed).map(({state})=>[pointKey(state),state])).values()];
+                if (compatible.length) {
+                  if (measured) snapshots.push(observed);
+                  return {states:compatible};
+                }
+                const failure = results.find(({failed})=>failed !== "invalid")?.failed;
+                if (!failure || failure === "invalid") throw new InvalidTraceObservation("Observed state does not belong to any compatible gluing domain");
+                return {states:compatible,failure};
               }
-              const failure = results.find(({failed})=>failed !== "invalid")?.failed;
-              if (!failure || failure === "invalid") throw new InvalidTraceObservation("Observed state does not belong to any compatible gluing domain");
-              return {states:compatible,failure};
-            }
-            const start = await observe(initial,-1).catch((error:unknown)=>{
-              if (reset) throw new SutSessionError("Could not observe the initialized SUT state",{cause:error});
-              throw error;
-            });
-            if (start.failure) {
-              if (reset) throw new SutSessionError("Initialized SUT state does not match the refinement");
-              return {failure:start.failure};
-            }
-            let states = start.states;
-            const follows = (states: readonly Point[], offset:number) =>
-              !path || events === 0 && states.length === 1 && encodePoint(states[0]) === path.states[offset];
-            if (!follows(states,0)) return {omitted:true};
-            let targeted: "confirmed" | "ambiguous" | undefined;
-            for (const [index, command] of trace.entries()) {
-              if (target && index === trace.length-1) {
-                const targetKey = pointKey(target.state);
-                if (!states.some((state)=>pointKey(state) === targetKey)) return {omitted:true};
-                targeted = states.length === 1 ? "confirmed" : "ambiguous";
+              if (row) {
+                try {
+                  const observed = observation(await snapshot());
+                  if (glued(row.state,observed,-1)) throw new Error("Initial observation does not match the selected state");
+                } catch (error) {
+                  throw new SutSessionError("Initialized SUT state does not match the selected sample",{cause:error});
+                }
               }
-              const expected = successors(states,command);
-              if (!expected.length) return {omitted:true};
-              const payload = encode(command.payload,false);
-              const output = observation(await method(instance,"step")({tag:command.tag,payload,
-                ...(offered ? {label:encode(offered.labels.get(command.tag)!,false)} : {})}));
-              const compatible = expected.filter((item)=>pointKey(output) === pointKey(item.output));
-              if (!compatible.length) return {failure:different("output",index,expected[0].output,output)};
-              if (measured) eventLog.push(traceEvent("command",outputLabel(command),command.payload,output));
-              const next = await observe(compatible.map((item)=>item.next),index);
-              if (next.failure) return {failure:{...next.failure,actualOutput:encodePoint(output)}};
-              states = next.states;
-              if (!follows(states,index+1) || path && encodePoint(output) !== path.events[index].output) return {omitted:true};
+              const start = await observe(selectedInitial,-1).catch((error:unknown)=>{
+                if (reset) throw new SutSessionError("Could not observe the initialized SUT state",{cause:error});
+                throw error;
+              });
+              if (start.failure) {
+                if (reset) throw new SutSessionError("Initialized SUT state does not match the refinement");
+                return {failure:start.failure};
+              }
+              let states = start.states;
+              const follows = (states: readonly Point[], offset:number) =>
+                !path || events === 0 && states.length === 1 && encodePoint(states[0]) === path.states[offset];
+              if (!follows(states,0)) return omitted();
+              let targeted: "confirmed" | "ambiguous" | undefined;
+              for (const [index, command] of trace.entries()) {
+                if (target && index === trace.length-1) {
+                  const targetKey = pointKey(target.state);
+                  if (!states.some((state)=>pointKey(state) === targetKey)) return omitted();
+                  targeted = states.length === 1 ? "confirmed" : "ambiguous";
+                }
+                const expected = successors(states,command);
+                if (!expected.length) return omitted();
+                const payload = encode(command.payload,false);
+                const output = observation(await method(instance,"step")({tag:command.tag,payload,
+                  ...(offered ? {label:encode(offered.labels.get(command.tag)!,false)} : {})}));
+                const compatible = expected.filter((item)=>pointKey(output) === pointKey(item.output));
+                if (!compatible.length) return {failure:different("output",index,expected[0].output,output),prefix:prefix()};
+                if (measured) eventLog.push(traceEvent("command",outputLabel(command),command.payload,output));
+                const next = await observe(compatible.map((item)=>item.next),index);
+                if (next.failure) return {failure:{...next.failure,actualOutput:encodePoint(output)},prefix:prefix()};
+                states = next.states;
+                if (!follows(states,index+1) || path && encodePoint(output) !== path.events[index].output) return omitted();
+              }
+              return {targeted,observation:measured && traceObservation(snapshots,eventLog)};
             }
-            return {targeted,observation:measured && traceObservation(snapshots,eventLog)};
-          }
+            return use(check,()=>attempts);
+          },inputs);
+        }
+        let pending: {trace:readonly VariantPoint[];target?:Target;starting?:string;row?:TraceSample;failure:Failure;prefix?:string;path:string} | undefined;
+        function confirmedFailure(trace:readonly VariantPoint[], target:Target|undefined, starting:string|undefined,
+            failure:Failure,prefix:string|undefined,counterexamplePath:string):VerifierResult {
+          if (measured) guidance.open = "The sample contains a conformance violation";
+          return {verdict:"refuted",basis:"empirical",detail:{strategy,scope:scopePoint,seed,
+            path:strategy === "pbt" ? `pbt:${counterexamplePath}` : counterexamplePath,replayed:true,
+            trace:trace.map(encodePoint),...(target ? {target:{abstractState:encodePoint(target.state),index:trace.length-1}} : {}),
+            ...failure,...report(),...replayFailure(trace,failure,starting,target,prefix)}};
+        }
+        function replayFailure(trace:readonly VariantPoint[], failure:Failure, starting?:string, target?:Target, prefix?:string): Record<string,EvidenceValue> {
+          if (!shared || !starting) return {};
+          const item:CoverageCase = {input:trace.map(encodePoint),initial:starting,observation:null,failure:JSON.stringify(failure),
+            ...(target ? {target:encodePoint(target.state)} : {}),...(prefix !== undefined ? {prefix} : {})};
+          return {samplingReplay:scopedReplay(request,shared.identity.digest,[item])};
+        }
+        const result = await withTraceSession(async (check,attempts):Promise<VerifierResult> => {
           const cap = Number(maximum);
           if (savedCoverage && measured) {
-            const admitted = new Map(commands.map(command=>[encodePoint(command),command]));
-            if (savedCoverage.cases.some(({input})=>input.length > cap || input.some(wire=>!admitted.has(wire)))) {
+            const allowedCommands = new Map(commands.map(command=>[encodePoint(command),command]));
+            if (savedCoverage.cases.some(({input})=>input.length > cap || input.some(wire=>!allowedCommands.has(wire)))) {
               return {verdict:"invalid",basis:"none",reason:"Saved coverage contains commands outside the trace carrier or scope"};
             }
             const gates = new Map<string,Point>();
@@ -389,33 +486,40 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
               }
               gates.set(target,state);
             }
+            let repeatedFailure: Failure | undefined;
             for (const row of savedCoverage.cases) {
-              const trace = row.input.map(wire=>admitted.get(wire)!);
+              const trace = row.input.map(wire=>allowedCommands.get(wire)!);
               const gate = row.target === undefined ? undefined : gates.get(row.target)!;
-              const result = await check(trace,gate === undefined ? undefined : {state:gate,indices:[]});
-              if (row.observation === null && result.omitted) {
-                measured.omit(trace,gate);
+              const result = await check(trace,gate === undefined ? undefined : {state:gate,indices:[]},
+                undefined,row.initial === undefined ? undefined : starts.get(row.initial));
+              if (row.failure !== undefined && result.failure && JSON.stringify(result.failure) === row.failure && result.prefix === row.prefix) {
+                repeatedFailure = result.failure;
+                continue;
+              }
+              if (row.observation === null && row.failure === undefined && result.omitted && result.prefix === row.prefix) {
+                measured.omit(trace,gate,row.initial,result.prefix);
                 continue;
               }
               if (!result.observation || encodePoint(result.observation) !== row.observation) {
                 guidance.open = "Saved coverage observation did not repeat";
                 return {verdict:"inconclusive",basis:"empirical",reason:guidance.open,detail:report()};
               }
-              measured.add(trace,result.observation,gate);
+              measured.add(trace,result.observation,gate,row.initial);
             }
+            if (repeatedFailure) return {verdict:"refuted",basis:"empirical",detail:{replayed:true,...repeatedFailure}};
             guidance.replayed = true;
             return {verdict:"inconclusive",basis:savedCoverage.cases.length ? "empirical" : "none",reason:"Rechecked the saved sample",detail:report()};
           }
           if (modelCase) {
             const {failure,omitted} = await check(derived,undefined,route);
-            const detail = {strategy:"examples",scope:scopePoint,trace:derived.map(encodePoint),attempts};
+            const detail = {strategy:"examples",scope:scopePoint,trace:derived.map(encodePoint),attempts:attempts()};
             if (omitted) return {verdict:"inconclusive",basis:"empirical",reason:"The concrete execution could not follow the selected input sequence",detail};
             if (failure) {
               const repeated = await check(derived,undefined,route);
               if (JSON.stringify(repeated.failure) !== JSON.stringify(failure)) {
                 return {verdict:"inconclusive",basis:"none",reason:"The selected model case failure did not repeat",detail};
               }
-              return {verdict:"refuted",basis:"empirical",detail:{...detail,attempts,replayed:true,...failure}};
+              return {verdict:"refuted",basis:"empirical",detail:{...detail,attempts:attempts(),replayed:true,...failure}};
             }
             return {verdict:"passed",basis:"empirical",detail};
           }
@@ -438,11 +542,11 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             }
             const assessed = measured?.report({...guidance,replayable:false});
             return {verdict:!assessed || assessed.status === "satisfied" ? "passed" : "inconclusive",basis:"exhaustive",
-              detail:{strategy:selection.key,scope:scopePoint,traces:visited.size-extended.size,prefixes:visited.size,attempts,
+              detail:{strategy:selection.key,scope:scopePoint,traces:visited.size-extended.size,prefixes:visited.size,attempts:attempts(),
                 ...(assessed ? {conformance:"passed",samplingCoverage:assessed} : {})}};
           }
-          const fc = await samplingRuntime(request.projectRoot, family, request.confirmInputs);
-          const targets = strategy === "pbt"
+          const fc: FastCheckRuntime = await samplingRuntime(request.projectRoot, family, request.confirmInputs);
+          const targets = strategy === "pbt" && !shared
             ? traceTargets(behavior ? passiveReachable(behavior,initial) : initial,commands,cap,(states,command)=>{
               const next = successors(states,command);
               return behavior ? passiveReachable(behavior,next.map(({next})=>next)).map((next)=>({next})) : next;
@@ -452,13 +556,34 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
               detail:{strategy,targets:0,planningLimited:targets.limited}};
           }
           let planned: readonly (readonly number[])[] = [];
+          const keys = [...starts.keys()];
           if (predicate) {
             try {
-              const search = traceCoverageCandidates({initial,commands,maximum:cap,budget:searchBudget,snapshots:hypotheticalSnapshots,
-                successors,label:outputLabel});
-              const plan = coverageSearch(predicate,[],search.candidates,searchBudget,!search.limited);
-              planned = plan.targets;
-              guidance = {searched:search.searched+plan.searched,targeted:planned.length,searchLimited:search.limited||plan.limited,impossible:plan.impossible};
+              const search = (states:readonly Point[],budget:number) => traceCoverageCandidates({
+                initial:states,commands,maximum:cap,budget,snapshots:hypotheticalSnapshots,successors,label:outputLabel,
+              });
+              if (shared) {
+                const count = Math.min(searchBudget,keys.length);
+                const budget = Math.floor(searchBudget/count);
+                const candidates = keys.slice(0,count).map((key,index)=>{
+                  const row = starts.get(key)!;
+                  const found = search([row.state],budget);
+                  return {...found,candidates:found.candidates.filter(candidate=>
+                    admitted(candidate.input.map(command=>commands[command]),row)).map(candidate=>({
+                    input:[index,...candidate.input],observation:candidate.observation,
+                  }))};
+                });
+                const plan = coverageSearch(predicate,[],candidates.flatMap(item=>item.candidates),searchBudget,false);
+                planned = plan.targets;
+                guidance = {searched:plan.searched+candidates.reduce((n,item)=>n+item.searched,0),targeted:planned.length,
+                  searchLimited:plan.limited || count < keys.length || candidates.some(item=>item.limited)};
+              } else {
+                const found = search(initial,searchBudget);
+                const plan = coverageSearch(predicate,[],found.candidates,searchBudget,!found.limited);
+                planned = plan.targets;
+                guidance = {searched:found.searched+plan.searched,targeted:planned.length,
+                  searchLimited:found.limited || plan.limited,impossible:plan.impossible};
+              }
             } catch (error) {
               if (!(error instanceof OracleError)) throw error;
               guidance.searchLimited = true;
@@ -473,39 +598,67 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
           const targetFor = (indices: readonly number[]) => indices[0] === -1 ? undefined : targets?.cases[indices[0]];
           const traceFor = (indices: readonly number[]) =>
             (indices[0] === -1 ? indices.slice(1) : targetFor(indices)?.indices ?? indices).map(index=>commands[index]);
+          const observedExamples = [...planned.map(word=>[-1,...word]),...examples];
+          const selectionArbitrary = shared
+            ? fc.tuple(fc.integer({min:0,max:keys.length-1}), arbitrary).map(([row,indices])=>[row,...indices])
+            : arbitrary;
+          const scheduledExamples = shared
+            ? [...planned,...keys.map((_,index)=>[index,...(examples[index % examples.length] ?? [])])]
+            : observedExamples;
+          function selected(indices:readonly number[]) {
+            const initial = shared ? keys[indices[0]] : undefined;
+            const row = initial === undefined ? undefined : starts.get(initial);
+            const word = shared ? indices.slice(1) : indices;
+            const trace = row && authoredWord(row) || traceFor(word);
+            return {trace,target:targetFor(word),initial,row};
+          }
           const confirmed = new Set<number>(), ambiguous = new Set<number>();
-          const property = fc.asyncProperty(arbitrary,async (indices)=>{
-            const trace = traceFor(indices);
-            const target = targetFor(indices);
-            const {failure,targeted,observation,omitted} = await check(trace,target);
-            if (observation) measured?.add(trace,observation,target?.state);
-            if (omitted) measured?.omit(trace,target?.state);
-            if (failure) throw new TraceMismatch(failure);
+          const property = fc.asyncProperty(selectionArbitrary,async (indices)=>{
+            const {trace,target,initial,row} = selected(indices);
+            fc.pre(admitted(trace,row));
+            const {failure,targeted,observation,omitted,prefix} = await check(trace,target,undefined,row);
+            if (observation) measured?.add(trace,observation,target?.state,initial);
+            if (omitted) measured?.omit(trace,target?.state,initial,prefix);
+            if (failure) throw new TraceMismatch(failure,prefix);
             if (targeted === "confirmed") confirmed.add(indices[0]);
             if (targeted === "ambiguous") ambiguous.add(indices[0]);
           });
-          const sample = await fc.check(property,{seed,path,numRuns:path === undefined ? planned.length+Number(runs) : 1,
-            endOnFailure:path !== undefined,examples:[...planned.map(word=>[-1,...word]),...examples].map((indices):[number[]]=>[indices])});
+          const sample = await fc.check(property,{seed,path,numRuns:path === undefined ? (shared ? scheduledExamples.length : planned.length)+Number(runs) : 1,
+            endOnFailure:path !== undefined,examples:scheduledExamples.map((indices):[number[]]=>[[...indices]])});
           if (!sample.failed) {
             if (path !== undefined) return {verdict:"inconclusive",basis:"none",reason:"Replay did not reproduce a trace violation"};
-            return {verdict:"inconclusive",basis:"empirical",reason:"No counterexample in the observed sample",detail:{strategy,seed,scope:scopePoint,attempts,...report(),
+            return {verdict:"inconclusive",basis:"empirical",reason:"No counterexample in the observed sample",detail:{strategy,seed,scope:scopePoint,attempts:attempts(),...report(),
               ...(targets ? {targets:targets.cases.length,confirmed:confirmed.size,ambiguous:[...ambiguous].filter((id)=>!confirmed.has(id)).length,
                 planningLimited:targets.limited} : {})}};
+          }
+          if (shared && !sample.errorInstance) {
+            guidance.open = "Sampling budget did not supply enough admitted trace candidates";
+            return {verdict:"inconclusive",basis:"none",reason:guidance.open,detail:report()};
           }
           if (!(sample.errorInstance instanceof TraceMismatch)) throw sample.errorInstance;
           const [indices] = sample.counterexample ?? [];
           if (!indices || sample.counterexamplePath === null) return {verdict:"inconclusive",basis:"none",reason:"Sampling did not supply a reproducible trace"};
-          const trace = traceFor(indices);
-          const target = targetFor(indices);
-          const {failure} = await check(trace,target);
-          if (JSON.stringify(failure) !== JSON.stringify(sample.errorInstance.evidence)) {
+          const {trace,target,initial:starting,row} = selected(indices);
+          if (shared) {
+            pending = {trace,target,starting,row,failure:sample.errorInstance.evidence,prefix:sample.errorInstance.prefix,
+              path:sample.counterexamplePath};
+            return {verdict:"inconclusive",basis:"none",reason:"The counterexample requires fresh-state confirmation"};
+          }
+          const {failure,prefix} = await check(trace,target,undefined,row);
+          if (!failure || JSON.stringify(failure) !== JSON.stringify(sample.errorInstance.evidence) || prefix !== sample.errorInstance.prefix) {
             return {verdict:"inconclusive",basis:"none",reason:"The counterexample did not repeat on a fresh instance"};
           }
-          if (measured) guidance.open = "The sample contains a conformance violation";
-          return {verdict:"refuted",basis:"empirical",detail:{strategy,scope:scopePoint,seed,
-            path:strategy === "pbt" ? `pbt:${sample.counterexamplePath}` : sample.counterexamplePath,replayed:true,
-            trace:trace.map(encodePoint),...(target ? {target:{abstractState:encodePoint(target.state),index:trace.length-1}} : {}),...failure,...report()}};
-        },inputs);
+          return confirmedFailure(trace,target,starting,failure,prefix,sample.counterexamplePath);
+        });
+        if (!pending) return result;
+        const {trace,target,starting,row,failure:expected,prefix:expectedPrefix,path:confirmationPath} = pending;
+        return await withTraceSession(async check=>{
+          const {failure,prefix} = await check(trace,target,undefined,row);
+          if (!failure || JSON.stringify(failure) !== JSON.stringify(expected) || prefix !== expectedPrefix) {
+            return {verdict:"inconclusive",basis:"none",reason:"The counterexample did not repeat in a fresh SUT session"};
+          }
+          return confirmedFailure(trace,target,starting,failure,prefix,confirmationPath);
+        });
       } catch (error) {
         if (error instanceof SutSessionError) return sessionFault(error);
         if (error instanceof InvalidEvidence) return {verdict:"invalid",basis:"none",reason:error.message};

@@ -42,6 +42,7 @@ export async function propertyTest(options: PropertyTestOptions): Promise<void> 
 export type PointObservation = (args: readonly Point[]) => Point | Promise<Point>;
 
 type RunOptions = Omit<PropertyTestOptions,keyof OracleOptions|"implementation"> & Readonly<{
+  readObservation?: (value:unknown)=>Point;
   prepareImplementation?: (inputs:readonly unknown[])=>Promise<(...args:never[])=>unknown>;
   implementation?: PropertyTestOptions["implementation"];
   observe?: PointObservation;
@@ -90,7 +91,7 @@ export async function runPointProperties(oracle: PointOracle, options: RunOption
       let raw: unknown;
       try { raw = await Reflect.apply(implementation, undefined, inputs); }
       catch { throw new PointViolation("the implementation threw instead of returning the specified point"); }
-      observed = mapping(() => options.output ? options.output(raw) : decode(raw, numbers));
+      observed = mapping(() => options.readObservation ? options.readObservation(raw) : options.output ? options.output(raw) : decode(raw, numbers));
     }
     const verdict = oracle.judge(args, observed);
     if (!verdict.ok) throw new PointViolation(verdict.reason, observed);

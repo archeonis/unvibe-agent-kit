@@ -96,6 +96,21 @@ and matches it to a declared capability. Observation refinements link the type o
 Install `@archeonis/unvibe-plugin-fast-check` to enable PBT and MBT.
 [Plugin registration and capability matching](../verification/README.md#plugin-registration-and-selection)
 
+## Link a finite model scope to a sampling run
+
+Link `sampling Module.Scope` on the model and concrete refinements. Run the
+model check, then require its current evidence when running the implementation.
+
+```sh
+unvibe verify --obligation Checkout.Safety --json
+unvibe verify --obligation Checkout.Trace@test --scope-proof Checkout.Safety --json
+unvibe verify --obligation Checkout.Trace@test --scope-proof Checkout.Safety --coverage-replay saved.json --json
+```
+
+The last command expects the saved `detail.samplingReplay` envelope from the
+scoped run. Repeat `--scope-proof` for additional required model obligations.
+[Shared scopes and generated setup](../kernel/README.md#shared-finite-sampling-scopes)
+
 ## Exhaustive trace coverage
 
 For an explicit deterministic `Step` binding without passive events, run

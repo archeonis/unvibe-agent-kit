@@ -10,12 +10,20 @@ function record(value:unknown): value is Record<string,unknown> {
 }
 
 function isReplay(value:unknown): value is CoverageReplay {
-  return record(value) && Object.keys(value).length === 5 && value.version === 1 &&
+  const digest = (value:unknown) => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
+  return record(value) &&
+    (value.version === 1 && Object.keys(value).length === 5 && !Object.hasOwn(value,"scope") ||
+     value.version === 2 && Object.keys(value).length === (Object.hasOwn(value,"proofs") ? 7 : 6) && digest(value.scope) &&
+       (!Object.hasOwn(value,"proofs") || Array.isArray(value.proofs) && value.proofs.every(proof=>typeof proof === "string"))) &&
     typeof value.check === "string" && typeof value.model === "string" &&
-    record(value.sources) && Object.values(value.sources).every(digest=>typeof digest === "string" && /^[a-f0-9]{64}$/u.test(digest)) &&
+    record(value.sources) && Object.values(value.sources).every(digest) &&
     Array.isArray(value.cases) && value.cases.length <= 10_000 &&
-    value.cases.every(row=>record(row) && Object.keys(row).length === (Object.hasOwn(row,"target") ? 3 : 2) &&
+    value.cases.every((row,index)=>record(row) && Object.keys(row).every(key=>
+      (value.version === 2 ? ["input","observation","target","initial","failure","prefix"] : ["input","observation","target"]).includes(key)) &&
+      (value.version === 1 || typeof row.initial === "string") &&
+      (!Object.hasOwn(row,"prefix") || typeof row.prefix === "string" && row.observation === null) &&
       (!Object.hasOwn(row,"target") || typeof row.target === "string") &&
+      (!Object.hasOwn(row,"failure") || typeof row.failure === "string" && row.observation === null && index === (value.cases as unknown[]).length-1) &&
       (typeof row.observation === "string" || row.observation === null) &&
       Array.isArray(row.input) && row.input.every(wire=>typeof wire === "string"));
 }

@@ -181,3 +181,11 @@ test("interrupting a managed SUT closes its session without recording a result",
   assert.equal(await readFile(ledger,"utf8"),"reset\nclosed\n");
   await assert.rejects(readFile(join(root,"proof-obligations.lock")),{code:"ENOENT"});
 });
+
+test("linked sampling scopes drive host observations, correlated setups and exact case replay",async(t)=>{
+  const root = await mkdtemp(join(tmpdir(),"uv-shared-scope-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
+  const {runSharedSutScopeScenario} = await import("../../../scripts/shared-sut-scope-scenario.mjs");
+  await runSharedSutScopeScenario({root,cli});
+});

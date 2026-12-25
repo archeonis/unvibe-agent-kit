@@ -16,6 +16,8 @@ export type RefinementSelection = Readonly<{
   basis: EvidenceBasis;
   reason: string;
   scope?: string;
+  target?: string;
+  sampling?: Readonly<{declaration:string;digest:string}>;
   observations?: readonly string[];
   coverage?: string;
 }>;
