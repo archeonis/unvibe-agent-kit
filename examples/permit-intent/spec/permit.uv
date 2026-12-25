@@ -1,0 +1,32 @@
+import Behavior.*
+module Permit requires Behavior.* end requires
+    type Model:point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(String)) =
+        record nodes:set[0,1,2],initial:set[0],terminal:set[2],
+            labels:set["DenyReview","Use"],inputLabels:set["DenyReview","Use"],edges:set[
+                record source:0,target:1,observation:Variant("Visible",record label:"DenyReview",input:unit,output:"recorded" end record) end record,
+                record source:1,target:2,observation:Variant("Visible",record label:"Use",input:unit,output:"rejected" end record) end record
+            ] end record
+    end type
+    type MayUseAfterDenial:point Bool =
+        if exists first in Model.edges,second in Model.edges
+            where first.source in Model.initial and first.target=second.source and
+                (match first.observation case Visible(event) then event.label="DenyReview" end case end match) and
+                (match second.observation case Visible(event) then event.label="Use" and event.output="allowed" end case end match)
+        end exists then true else false
+    end type
+    type DeniedReviewRevokes = MayUseAfterDenial=false end type
+    type InitiallyActive = 0 in Model.initial end type
+    type Concrete:point product concreteStates:Set(Int) end product =
+        record concreteStates:set[0,1,2] end record
+    end type
+    type TraceScope:point product kind:String,maxSteps:Int,runs:Int end product =
+        record kind:"traces",maxSteps:2,runs:6 end record
+    end type
+    type Gluing(abstractState:Int,observedState:Int) = abstractState=observedState end type
+
+    refinement RevocationRule abstract truth Permit.DeniedReviewRevokes end abstract end refinement
+    refinement InitialState abstract truth Permit.InitiallyActive end abstract end refinement
+    refinement Conforms abstract behavior Permit.Model end abstract concrete "../permit.mjs"
+        gluing Permit.Gluing carrier Permit.Concrete scope Permit.TraceScope
+    end refinement
+end module

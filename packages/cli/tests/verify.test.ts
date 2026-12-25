@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, writeFile, readFile, rename, rm, stat } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, writeFile, readFile, rename, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -576,4 +576,74 @@ test("intent text and JSON preserve decision IDs, scoped evidence and independen
   assert.ok(verified.issues.some(({code})=>code==="semantic-review-misaligned"));
   assert.match(run("intent"),/semantic review: current \(misaligned by permit assessor\)/u);
   assert.equal(await readFile(lock,"utf8"),saved);
+});
+
+test("the frozen permit example distinguishes authorized traces and reports a removed rule",async(t)=>{
+  const { CollectionPoint, createPointOracle, decodePoint, RecordPoint, VariantPoint } = await import("@archeonis/unvibe-kernel");
+  const source=fileURLToPath(new URL("../../../examples/permit-intent/",import.meta.url));
+  const root=await mkdtemp(join(tmpdir(),"uv-permit-evidence-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await cp(source,root,{recursive:true,filter:path=>!path.endsWith("proof-obligations.lock")});
+  const scope=join(root,"node_modules/@archeonis");
+  await mkdir(scope,{recursive:true});
+  await symlink(dirname(fileURLToPath(import.meta.resolve("@archeonis/unvibe-sut-api"))),join(scope,"unvibe-sut-api"),"dir");
+  const history=JSON.parse(await readFile(join(root,"decision-history.json"),"utf8"))["permit.revoked-on-denial"];
+  async function traces(projectRoot:string, declaration:string, commands:string[]) {
+    const oracle=await createPointOracle({projectRoot,specification:"spec/permit.uv",declaration});
+    const graph=oracle.expected([]);
+    assert.ok(graph instanceof RecordPoint);
+    const { initial, edges }=graph.fields;
+    assert.ok(initial instanceof CollectionPoint && edges instanceof CollectionPoint);
+    let paths=initial.items.map(state=>({state,observations:[] as string[]}));
+    for (const command of commands) {
+      paths=paths.flatMap(path=>edges.items.flatMap(edge=>{
+        assert.ok(edge instanceof RecordPoint);
+        const { source,target,observation }=edge.fields;
+        assert.ok(observation instanceof VariantPoint && observation.tag==="Visible" && observation.payload instanceof RecordPoint);
+        const {label,output}=observation.payload.fields;
+        assert.equal(typeof output,"string");
+        return source===path.state && label===command ? [{state:target,observations:[...path.observations,String(output)]}] : [];
+      }));
+    }
+    return paths.map(({observations})=>observations.join(",")).sort();
+  }
+  assert.deepEqual(await traces(join(root,"fixtures/underspecified"),"PermitBeforeDecision.Model",history.before.commands),
+    history.before.modelAlternatives.map((output:string)=>"recorded,"+output).sort());
+  assert.deepEqual(await traces(root,"Permit.Model",history.after.commands),["recorded,"+history.after.approvedObservation]);
+
+  function run(code:number,...args:string[]) {
+    const child=spawnSync(process.execPath,[cli,...args,"--root",root,"--json"],{encoding:"utf8",timeout:60_000});
+    assert.ifError(child.error);
+    assert.equal(child.status,code,child.stderr+child.stdout);
+    return JSON.parse(child.stdout);
+  }
+  assert.equal(run(0,"verify","--obligation","Permit.RevocationRule").status,"accepted");
+  const conformance=run(1,"verify","--obligation","Permit.Conforms").obligations[0];
+  assert.ok(conformance.checks.some(check=>check.key==="mbt" && check.result.basis==="empirical" && check.result.verdict==="inconclusive"));
+  assert.deepEqual(run(0,"intent").decisions[0].issues,[]);
+
+  const implementationFile=join(root,"permit.mjs");
+  const implementation=await readFile(implementationFile,"utf8");
+  const mutant=implementation.replace('return "rejected";', 'return "allowed";');
+  assert.notEqual(mutant,implementation);
+  await writeFile(implementationFile,mutant);
+  assert.equal(run(0,"verify","--obligation","Permit.RevocationRule").status,"accepted");
+  const broken=run(1,"verify","--obligation","Permit.Conforms").obligations[0].checks.find(check=>check.key==="mbt").result;
+  assert.equal(broken.verdict,"refuted");
+  assert.equal(broken.detail.replayed,true);
+  assert.deepEqual(broken.detail.trace.map((wire:string)=>{
+    const command=decodePoint(wire);
+    assert.ok(command instanceof VariantPoint);
+    return command.tag;
+  }),history.after.commands);
+  assert.equal(decodePoint(broken.detail.observed),"allowed");
+  await writeFile(implementationFile,implementation);
+
+  const file=join(root,"spec/permit.uv");
+  const active=await readFile(file,"utf8");
+  await writeFile(file,active.replace(/^    type DeniedReviewRevokes.*\n|^    refinement RevocationRule.*\n/gmu,""));
+  assert.equal(run(0,"verify","--obligation","Permit.InitialState").status,"accepted");
+  const impacted=run(0,"intent").decisions[0];
+  assert.equal(impacted.id,"permit.revoked-on-denial");
+  assert.deepEqual(impacted.issues.map(({code})=>code),["dangling"]);
 });

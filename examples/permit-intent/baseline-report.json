@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "manifest": "256777bfad310b98e771f88e23f51b1cd5b896ff055297ece74451f56dc36c93",
+  "approvalSet": "permit-evaluator-v1",
+  "approvalDigest": "23ee2acc1335078cb33f9b2914b57d73ccb567c08007fab0591ce285bcf6c304",
+  "modelDigest": "eb8f0fb95304ee13cb36df43631edadc64ec1c236e2dc2ae9120121126ce9f71",
+  "node": "v26.15.0",
+  "contract": {
+    "wrongAcceptances": {
+      "count": 1,
+      "denominator": 1
+    },
+    "wrongRejections": {
+      "count": 0,
+      "denominator": 7
+    },
+    "unresolved": {}
+  },
+  "reviewed": {
+    "wrongAcceptances": {
+      "count": 0,
+      "denominator": 1
+    },
+    "wrongRejections": {
+      "count": 0,
+      "denominator": 7
+    },
+    "unresolved": {}
+  },
+  "elapsedMs": 16058,
+  "rows": [
+    {
+      "id": "permit-corrected-v1",
+      "budgetMs": 15000,
+      "contract": "accepted",
+      "status": "verified",
+      "model": "unvibe-model-v1:5eac45db79345ce7fbf7012ce9a4aa0fc8c87f70a03df7bc5a08725c7a150cc7",
+      "elapsedMs": 5503
+    },
+    {
+      "id": "permit-underspecified-v1",
+      "budgetMs": 15000,
+      "contract": "accepted",
+      "status": "verified",
+      "model": "unvibe-model-v1:60c0d4ade8336af52c2a9b6270ed5bf2b3a9dc5551bcd147b23a54d663a7d256",
+      "elapsedMs": 3798
+    },
+    {
+      "id": "numeric-at-limit-v1",
+      "budgetMs": 15000,
+      "contract": "accepted",
+      "status": "verified",
+      "model": "unvibe-model-v1:528b06b1f79cbe12771dbd4ef1f3177629f14e31c85b064852d88d5857c7e07a",
+      "elapsedMs": 895
+    },
+    {
+      "id": "numeric-over-limit-v1",
+      "budgetMs": 15000,
+      "contract": "accepted",
+      "status": "verified",
+      "model": "unvibe-model-v1:528b06b1f79cbe12771dbd4ef1f3177629f14e31c85b064852d88d5857c7e07a",
+      "elapsedMs": 906
+    },
+    {
+      "id": "delegation-owner-v1",
+      "budgetMs": 15000,
+      "contract": "accepted",
+      "status": "verified",
+      "model": "unvibe-model-v1:528b06b1f79cbe12771dbd4ef1f3177629f14e31c85b064852d88d5857c7e07a",
+      "elapsedMs": 742
+    },
+    {
+      "id": "delegation-non-owner-v1",
+      "budgetMs": 15000,
+      "contract": "accepted",
+      "status": "verified",
+      "model": "unvibe-model-v1:528b06b1f79cbe12771dbd4ef1f3177629f14e31c85b064852d88d5857c7e07a",
+      "elapsedMs": 539
+    },
+    {
+      "id": "async-timeout-v1",
+      "budgetMs": 15000,
+      "contract": "accepted",
+      "status": "verified",
+      "model": "unvibe-model-v1:528b06b1f79cbe12771dbd4ef1f3177629f14e31c85b064852d88d5857c7e07a",
+      "elapsedMs": 576
+    },
+    {
+      "id": "async-late-acknowledgement-v1",
+      "budgetMs": 15000,
+      "contract": "accepted",
+      "status": "verified",
+      "model": "unvibe-model-v1:831edd9fbb1c318d0a3780db648cd95ab281aedee6083e94633e9423cb665be5",
+      "elapsedMs": 3099
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+import Behavior.*
+module PermitBeforeDecision requires Behavior.* end requires
+    type Model:point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(String)) =
+        record nodes:set[0,1,2,3,4],initial:set[0],terminal:set[2,4],
+            labels:set["DenyReview","Use"],inputLabels:set["DenyReview","Use"],edges:set[
+                record source:0,target:1,observation:Variant("Visible",record label:"DenyReview",input:unit,output:"recorded" end record) end record,
+                record source:0,target:3,observation:Variant("Visible",record label:"DenyReview",input:unit,output:"recorded" end record) end record,
+                record source:1,target:2,observation:Variant("Visible",record label:"Use",input:unit,output:"rejected" end record) end record,
+                record source:3,target:4,observation:Variant("Visible",record label:"Use",input:unit,output:"allowed" end record) end record
+            ] end record
+    end type
+    type MayUseAfterDenial:point Bool =
+        if exists first in Model.edges,second in Model.edges
+            where first.source in Model.initial and first.target=second.source and
+                (match first.observation case Visible(event) then event.label="DenyReview" end case end match) and
+                (match second.observation case Visible(event) then event.label="Use" and event.output="allowed" end case end match)
+        end exists then true else false
+    end type
+end module
