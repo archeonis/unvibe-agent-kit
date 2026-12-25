@@ -1,0 +1,98 @@
+import { buildVerificationPlan, type BindingPlanOptions, type IntentReference, type PlannedObligation } from "../refinement/binding-plan.ts";
+import { assessObligation } from "../refinement/verifier-kernel.ts";
+import { readVerificationState } from "../refinement/verifier-state.ts";
+import { readIntentDecisions, resolveIntentDecisions, type IntentLinkResolution } from "./decisions.ts";
+
+type LinkedTarget = Extract<IntentLinkResolution, { status: "resolved" }>;
+type IntentIssue = Readonly<{
+  code: Exclude<IntentLinkResolution["status"], "resolved"> |
+    "unlinked" | "no-obligation" | "subject-only" | "fixture-only" | "stale-evidence" | "open-obligation" | "refuted-obligation";
+  link?: number;
+  obligation?: string;
+}>;
+
+function referencesTarget(obligation: PlannedObligation, link: LinkedTarget) {
+  const { claim } = obligation;
+  const declarations: readonly IntentReference[] = obligation.intentReferences ?? [{ declarationId: claim.declarationId, role: "rule" }];
+  const roles = declarations.filter(({ declarationId }) => declarationId === link.declarationId).map(({ role }) => role);
+  if (!roles.length) return [];
+  const file = claim.model.specification.files.find(({ path }) => path === link.declarationFile);
+  if (file?.sourceDigest !== link.declarationDigest) return [];
+  const matches = file.declarations.some(({ id }) => id === link.declarationId) ||
+    file.ast.modules.some(module => module.refinements?.some(({ id }) => id === link.declarationId));
+  return matches ? [...new Set(roles)] : [];
+}
+
+export type IntentEvidenceOptions = BindingPlanOptions & Readonly<{ decisionFile?: string }>;
+
+/** Inspect evidence with fresh input snapshots. Trusted acquisition hooks may run to fingerprint evidence. */
+export async function inspectIntentEvidence({ decisionFile, ...options }: IntentEvidenceOptions = {}) {
+  const plan = await buildVerificationPlan(options);
+  const register = await readIntentDecisions(plan.projectRoot, decisionFile);
+  const linked = await resolveIntentDecisions(plan.projectRoot, register);
+  const selected = new Set<string>();
+  const matches = linked.decisions.map(({ decision, links }) => ({
+    decision,
+    links: links.map(resolution => {
+      const obligations = resolution.status === "resolved" && !decision.retirement ? plan.obligations.flatMap(obligation => {
+        const roles = referencesTarget(obligation, resolution);
+        return roles.length ? [{ obligation, roles }] : [];
+      }) : [];
+      for (const { obligation } of obligations) selected.add(obligation.id);
+      return { resolution, obligations };
+    }),
+  }));
+  const rows = await readVerificationState({
+    ...plan, obligations: plan.obligations.filter(({ id }) => selected.has(id)),
+  });
+  const state = new Map(rows.map(row => [row.id, row]));
+  const current = new Map(rows.flatMap(({ id, result, freshness }) =>
+    result && freshness === "current" ? [[id, result] as const] : []));
+  function reportObligation({ obligation, roles }: { obligation: PlannedObligation; roles: readonly IntentReference["role"][] }) {
+    return {
+      id: obligation.id,
+      key: obligation.key,
+      kind: obligation.kind,
+      roles,
+      subject: obligation.subject,
+      expectedFindings: obligation.expectedFindings,
+      configuration: obligation.sut?.configuration,
+      assessment: assessObligation(obligation, current),
+      checks: obligation.verifiers.map(({ id, key, required, requireBasis, selection }) => {
+        const row = state.get(id)!;
+        return { ...row, key, required, requireBasis, plannedBasis: selection?.basis,
+          scope: selection?.scope, sampling: selection?.sampling };
+      }),
+    };
+  }
+  return {
+    version: 1 as const,
+    decisions: matches.map(({ decision, links }) => {
+      const { links: _authoredLinks, ...record } = decision;
+      const findings: IntentIssue[] = [];
+      if (decision.state === "confirmed" && !links.length) findings.push({ code: "unlinked" });
+      const reportedLinks = links.map(({ resolution, obligations }, index) => {
+        if (resolution.status !== "resolved") findings.push({ code: resolution.status, link: index });
+        else if (!obligations.length) findings.push({ code: "no-obligation", link: index });
+        const reports = obligations.map(reportObligation);
+        const governing = reports.filter(({ roles }) => roles.some(role => role === "rule" || role === "refinement"));
+        if (reports.length && !governing.length) {
+          findings.push({ code: "subject-only", link: index });
+        } else if (governing.length && governing.every(({ expectedFindings }) => expectedFindings !== undefined)) {
+          findings.push({ code: "fixture-only", link: index });
+        }
+        for (const { id, checks, assessment } of governing) {
+          if (checks.some(({ freshness }) => freshness === "stale")) {
+            findings.push({ code: "stale-evidence", link: index, obligation: id });
+          }
+          if (assessment !== "accepted") findings.push({
+            code: assessment === "open" ? "open-obligation" : "refuted-obligation",
+            link: index, obligation: id,
+          });
+        }
+        return { ...resolution, obligations: reports };
+      });
+      return { ...record, links: reportedLinks, issues: decision.retirement ? [] : findings };
+    }),
+  };
+}

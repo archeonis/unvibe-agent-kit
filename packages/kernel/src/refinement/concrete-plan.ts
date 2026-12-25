@@ -3,7 +3,7 @@ import { globSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { formRefinement, parseSpecification, selectDeclaration } from "@archeonis/unvibe-language";
-import { resolveSubjectExport, type BindingPlanOptions, type PlannedObligation } from "./binding-plan.ts";
+import { resolveSubjectExport, type BindingPlanOptions, type IntentReference, type PlannedObligation } from "./binding-plan.ts";
 import { resolveFile } from "./file-availability.ts";
 import { planConcreteObservation, type ObservationPlanCache } from "./concrete-observation.ts";
 import { concreteTraceVerifier } from "./concrete-traces.ts";
@@ -48,6 +48,23 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       const identity = JSON.stringify([file.path,key,refinement.id]);
       if (seen.has(identity)) continue;
       seen.add(identity);
+      const contract = refinement.mode === "traces" ? refinement.step : refinement.claim;
+      const declaration = (target: typeof contract) => selectDeclaration(model.specification,target.segments,file.path).target.id;
+      const contractId = declaration(contract);
+      const checksRule = refinement.mode === "truth" || refinement.mode === "constructive" || refinement.mode === "operation" ||
+        refinement.mode === "predicate" || refinement.mode === "traces";
+      const intentReferences: IntentReference[] = [
+        { declarationId: refinement.id, role: "refinement" },
+        { declarationId: contractId, role: checksRule ? "rule" : "subject" },
+      ];
+      if ("scope" in refinement && refinement.scope.kind === "model-scope" && refinement.scope.invariant) {
+        intentReferences.push({ declarationId: declaration(refinement.scope.invariant), role: "rule" });
+      }
+      const conditions = refinement.mode === "leadsTo" ? [refinement.trigger,refinement.response]
+        : refinement.mode === "reachability" ? [refinement.target]
+        : refinement.mode === "precedence" || refinement.mode === "neverAfter" ? [refinement.first,refinement.second]
+        : refinement.mode === "atMostOnce" ? [refinement.first] : [];
+      for (const condition of conditions) intentReferences.push({ declarationId: declaration(condition), role: "condition" });
       function prepareChecks(checks: ReturnType<typeof concreteTraceVerifier>, scopedKey = key) {
         return Promise.all(checks.map(async ({selection,verifier}) => {
           const method = selection.key;
@@ -56,7 +73,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
           return {id:JSON.stringify([file.path,scopedKey,refinement.id,method]),key:method,required:true,verifier,
             selection:{...selection,...(coverage && method !== "examples" ? {coverage:coverage.segments.join(".")} : {}),
               ...(selection.sampling && refinement.mode === "operation" ? {
-                target:selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id,
+                target:contractId,
               } : {})}};
         }));
       }
@@ -64,7 +81,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       if (formed.kind !== "formed") throw new TypeError(`${file.path}:${formed.span.start.line}: ${formed.reason}`);
       const bindingDigest = file.sourceDigest ?? createHash("sha256").update(await readFile(resolve(root,file.path))).digest("hex");
       if (refinement.mode === "truth" && !("scope" in refinement)) {
-        const declarationId = selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id;
+        const declarationId = contractId;
         const base = selectRefinementVerifier({kind:"semantic"});
         const capability = await plugins.modelCheck("truth", "finite");
         const replayPath = options.modelReplay && [key,identity].includes(options.modelReplay.obligation)
@@ -75,7 +92,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
           ? pluginModelVerifier(model, capability, base, () => ({ claim: { kind: "truth", declaration: declarationId }, scope: { kind: "finite" } }),
             {claimId:refinement.id,replay:replay?.evidence})
           : { selection: base, verifier: semanticVerifier({judgment:"truth"}) };
-        obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,
+        obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,intentReferences,
           ...(replay ? {bindingInputs:[[replay.file,replay.digest]],bindingLookups:[[replay.requested,replay.file]]} : {}),
           claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
           verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
@@ -90,7 +107,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
             if (caseSource) throw new TypeError("The source model obligation is ambiguous");
             caseSource = {...planned.example,tracked};
           }
-          obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,...tracked,
+          obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,intentReferences,...tracked,
             claim:{model,entry:file.path,declarationId:refinement.id,externalSources,sourceOrigins:localSources},
             verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
         } catch (error) {
@@ -100,8 +117,9 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       }
       if (refinement.concrete.kind === "observation-refinement" && refinement.mode === "predicate") {
         const {observation,scope,carrier} = refinement.concrete;
-        obligations.push(await planConcreteObservation(root,refinement,context,{type:observation.segments.join("."),
-          scope:{declaration:scope.segments.join(".")},carrier:carrier && {declaration:carrier.segments.join(".")}},key,cache));
+        const observationPlan = await planConcreteObservation(root,refinement,context,{type:observation.segments.join("."),
+          scope:{declaration:scope.segments.join(".")},carrier:carrier && {declaration:carrier.segments.join(".")}},key,cache);
+        obligations.push({...observationPlan,intentReferences});
         continue;
       }
       if (refinement.concrete.kind === "concrete-artifact") {
@@ -143,9 +161,8 @@ export async function buildConcreteObligations(root: string, options: BindingPla
             : concreteTraceVerifier(model,refinement,{artifact:path,...bounds},options.traceSampling,
               authority && sourceDigests ? {authority,sourceDigests,specificationDigest:bindingDigest} : undefined,
               options.requireTraceCoverage,undefined,replay?.data);
-          const declarationId = refinement.mode === "operation"
-            ? selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id : refinement.id;
-          obligations.push({id:scopedId,file:file.path,key:scopedKey,kind:"implementation",sut,bindingDigest,subject,trackObservedSources:true,
+          const declarationId = refinement.mode === "operation" ? contractId : refinement.id;
+          obligations.push({id:scopedId,file:file.path,key:scopedKey,kind:"implementation",sut,bindingDigest,subject,trackObservedSources:true,intentReferences,
             claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
             ...(replay ? {bindingInputs:[[replay.file,replay.digest]],bindingLookups:[[replay.requested,replay.file]]} : {}),
             verifiers:await prepareChecks(checks,scopedKey)});

@@ -157,7 +157,7 @@ export async function planConcreteObservation(root: string, refinement: Extract<
     },
   };
   return {id:JSON.stringify([entry,key,refinement.id]),file:entry,bindingDigest:owner.digest,
-    key,kind:"implementation",
+    key,kind:"implementation",...(typeof expected === "string" ? {expectedFindings:expected} : {}),
     claim:{model,entry,declarationId:refinement.id,externalSources,sourceOrigins:localSources},
     subject:{kind:"source",path:pattern,files:sourceSelection.files,lookups:sourceSelection.lookups},trackObservedSources:true,
     subjectByteLimit:capability?.subjectByteLimit,

@@ -1,17 +1,19 @@
 import { readFile, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
-import { findDeclaration, loadModel, SpecificationError } from "@archeonis/unvibe-language";
+import { DeclarationNotFoundError, findDeclaration, loadModel } from "@archeonis/unvibe-language";
 import { parseStrictJson } from "../core/strict-json.ts";
 import { isUnavailablePath, resolveFile } from "../refinement/file-availability.ts";
 
 export const intentDecisionsFile = "intent.json";
 
 export type IntentApproval = Readonly<{ by: string; evidence: string }>;
+export type IntentRetirement = Readonly<{ approval: IntentApproval; reason: string }>;
 export type IntentLink = Readonly<{ entry: string; declaration: readonly [module: string, name: string] }>;
 export type IntentDecision = Readonly<{
   id: string;
   source: string;
   links: readonly IntentLink[];
+  retirement?: IntentRetirement;
 }> & Readonly<
   { state: "confirmed"; approval: IntentApproval; note?: never } |
   { state: "assumption" | "delegated" | "open"; note: string; approval?: never }
@@ -24,6 +26,7 @@ export type IntentLinkResolution = Readonly<{
   entry: string;
   declarationId: string;
   declarationFile: string;
+  declarationDigest: string;
   modelDigest: string;
 }> | Readonly<{
   status: "dangling" | "invalid" | "incomplete" | "execution-fault";
@@ -52,11 +55,18 @@ function intentLink(value: unknown, id: string): IntentLink {
   return { entry: value.entry, declaration: [value.declaration[0], value.declaration[1]] };
 }
 
-function intentApproval(value: unknown, id: string): IntentApproval {
+function intentApproval(value: unknown, label: string): IntentApproval {
   if (!object(value) || !only(value, ["by", "evidence"]) || !text(value.by) || !text(value.evidence)) {
-    throw new TypeError(`Missing or invalid approval for confirmed intent decision ${id}`);
+    throw new TypeError(`Missing or invalid approval for ${label}`);
   }
   return { by: value.by, evidence: value.evidence };
+}
+
+function intentRetirement(value: unknown, id: string): IntentRetirement {
+  if (!object(value) || !only(value, ["approval", "reason"]) || !text(value.reason)) {
+    throw new TypeError(`Invalid retirement for intent decision ${id}`);
+  }
+  return { reason: value.reason, approval: intentApproval(value.approval, `retirement of ${id}`) };
 }
 
 /** Decode the decision register. Normative requirements live in its referenced .uv declarations. */
@@ -68,7 +78,7 @@ export function parseIntentDecisions(source: string): IntentDecisions {
   }
   const ids = new Set<string>();
   const decisions = data.decisions.map((value, index): IntentDecision => {
-    if (!object(value) || !only(value, ["id", "state", "source", "approval", "links", "note"]) ||
+    if (!object(value) || !only(value, ["id", "state", "source", "approval", "links", "note", "retirement"]) ||
         !text(value.id) || !text(value.source) || !Array.isArray(value.links)) {
       throw new TypeError(`Invalid intent decision at index ${index}`);
     }
@@ -79,13 +89,14 @@ export function parseIntentDecisions(source: string): IntentDecisions {
     if (new Set(links.map(link => JSON.stringify([link.entry, link.declaration]))).size !== links.length) {
       throw new TypeError(`Duplicate canonical declaration link for intent decision ${id}`);
     }
+    const retirement = Object.hasOwn(value, "retirement") ? { retirement: intentRetirement(value.retirement, id) } : {};
     if (state === "confirmed" && !Object.hasOwn(value, "note")) {
-      return { id, source, state, links, approval: intentApproval(value.approval, id) };
+      return { id, source, state, links, approval: intentApproval(value.approval, `confirmed intent decision ${id}`), ...retirement };
     }
     if ((state !== "assumption" && state !== "delegated" && state !== "open") || (Object.hasOwn(value, "approval") || !text(value.note))) {
       throw new TypeError(`Invalid state, note or approval for intent decision ${id}`);
     }
-    return { id, source, state, links, note: value.note };
+    return { id, source, state, links, note: value.note, ...retirement };
   });
   return { version: 1, decisions };
 }
@@ -113,14 +124,20 @@ export async function resolveIntentDecisions(projectRoot: string, register: Inte
     if (loaded.status !== "loaded") {
       return { status: loaded.status, link, reason: loaded.diagnostics.map(({ reason }) => reason).join("; ") };
     }
+    let target: { id: string; file: string };
     try {
-      const target = findDeclaration(loaded.model.specification, link.declaration, entry);
-      return { status: "resolved", link, entry, declarationId: target.id, declarationFile: target.syntax.span.file,
-        modelDigest: loaded.model.digest };
+      const declaration = findDeclaration(loaded.model.specification, link.declaration, entry);
+      target = { id: declaration.id, file: declaration.syntax.span.file };
     } catch (error) {
-      if (error instanceof SpecificationError) return { status: "dangling", link, reason: error.message };
-      throw error;
+      if (!(error instanceof DeclarationNotFoundError)) throw error;
+      const [owner,name] = link.declaration;
+      const refinement = loaded.model.specification.files.find(({ path }) => path === entry)?.ast.modules
+        .find(module => module.name.name === owner)?.refinements?.find(item => item.name.name === name);
+      if (!refinement) return { status: "dangling", link, reason: error.message };
+      target = { id: refinement.id, file: entry };
     }
+    return { status: "resolved", link, entry, declarationId: target.id, declarationFile: target.file,
+      declarationDigest: loaded.model.sources.find(({ id }) => id === target.file)!.digest, modelDigest: loaded.model.digest };
   }
   const decisions = await Promise.all(register.decisions.map(async decision => {
     const seen = new Set<string>();

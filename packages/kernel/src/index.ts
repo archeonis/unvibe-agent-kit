@@ -30,3 +30,5 @@ export { generate, listGenerators, type GenerateOptions } from "./generation/gen
 export { verify, type VerifyOptions } from "./refinement/verify-project.ts";
 export { intentDecisionsFile, parseIntentDecisions, readIntentDecisions, resolveIntentDecisions,
   type IntentApproval, type IntentDecision, type IntentDecisions, type IntentLink, type IntentLinkResolution } from "./intent/decisions.ts";
+export { inspectIntentEvidence, type IntentEvidenceOptions } from "./intent/evidence.ts";
+export type { IntentRetirement } from "./intent/decisions.ts";
