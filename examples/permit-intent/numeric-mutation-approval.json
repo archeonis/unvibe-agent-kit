@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "id": "at-most-limit-includes-the-limit",
+  "case": "numeric-at-limit-v1",
+  "args": [10, 10],
+  "expected": true,
+  "source": "Independent review of the frozen I4 inputs against the inclusive meaning of at most the limit. Equality satisfies the requirement."
+}

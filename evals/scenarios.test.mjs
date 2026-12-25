@@ -234,3 +234,44 @@ test("mutation experiments isolate source and state and resume stable selections
   await symlink(join(scratch,"state"),join(source,"shared-state"));
   await assert.rejects(runMutationExperiment({...options,state:join(scratch,"unsafe")}),/ordinary files/u);
 });
+
+test("frozen permit and numerical oracles detect well-typed specification mutants",async t=>{
+  const {mkdtemp,readFile,rm,writeFile} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {runMutationExperiment} = await import("./mutation/experiment.mjs");
+  const {specificationAttempt} = await import("./mutation/specification.mjs");
+  const temporary = await mkdtemp(join(tmpdir(),"unvibe-specification-mutation-"));
+  t.after(()=>rm(temporary,{recursive:true,force:true}));
+  const cases = JSON.parse(await readFile(new URL("./mutation/specification-cases.json",import.meta.url),"utf8"));
+  const run = await runMutationExperiment({
+    fixtures:fileURLToPath(new URL("../",import.meta.url)),state:join(temporary,"journal"),
+    definition:{version:1,profile:"specification",seed:83143,cases},sourceRevision:"f".repeat(40),
+    execute:async ({item,withProject})=>({
+      baseline:await withProject(false,root=>specificationAttempt(root,item)),
+      mutant:await withProject(true,root=>specificationAttempt(root,item)),
+      repeat:await withProject(true,root=>specificationAttempt(root,item)),
+      ...(item.oracle.approvedFile ? {changedApproval:await withProject(false,async root=>{
+        const file = join(root,item.oracle.approvedFile);
+        const approval = JSON.parse(await readFile(file,"utf8"));
+        await writeFile(file,JSON.stringify({...approval,expected:false}));
+        return specificationAttempt(root,item);
+      })} : {}),
+    }),
+  });
+  for (const {id,result} of run.results) {
+    assert.equal(result.baseline.state,"clear",JSON.stringify({id,result}));
+    assert.equal(result.mutant.state,"violation",JSON.stringify({id,result}));
+    assert.equal(result.mutant.evidence.pointStatus,"verified");
+    assert.equal(result.baseline.evidence.pointStatus,"verified");
+    const stable = ({elapsedMs,...row})=>row;
+    assert.deepEqual(stable(result.repeat),stable(result.mutant));
+    if (result.changedApproval) assert.deepEqual(stable(result.changedApproval),{
+      state:"unresolved",reason:"approval-digest-mismatch",pointStatus:"verified",
+    });
+  }
+  const permit = run.results.find(({id})=>id === "permit-use-after-denial").result;
+  assert.deepEqual(permit.baseline.evidence.trace,{rejected:"admitted",allowed:"rejected"});
+  assert.equal(permit.mutant.evidence.trace.rejected,"rejected");
+  assert.equal(permit.mutant.evidence.observation,"true");
+});

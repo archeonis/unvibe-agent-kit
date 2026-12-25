@@ -1,0 +1,58 @@
+[
+  {
+    "id": "permit-use-after-denial",
+    "project": "examples/permit-intent",
+    "file": "spec/permit.uv",
+    "operator": "retain-revoked-permit",
+    "before": "label:\"Use\",input:unit,output:\"rejected\"",
+    "after": "label:\"Use\",input:unit,output:\"allowed\"",
+    "budgetMs": 15000,
+    "critical": true,
+    "scope": {
+      "kind": "specification",
+      "maxSteps": 2
+    },
+    "oracle": {
+      "case": "permit-corrected-v1",
+      "approval": "permit.revoked-on-denial",
+      "entry": "spec/permit.uv",
+      "declaration": "Permit.MayUseAfterDenial",
+      "args": [],
+      "expected": false,
+      "approvedTrace": "rejected",
+      "graph": [
+        "Permit",
+        "Model"
+      ]
+    }
+  },
+  {
+    "id": "numerical-limit-off-by-one",
+    "project": "examples/permit-intent",
+    "file": "fixtures/baseline/spec/rules.uv",
+    "operator": "exclude-approved-boundary",
+    "before": "value<=limit",
+    "after": "value<limit",
+    "budgetMs": 15000,
+    "critical": true,
+    "scope": {
+      "kind": "specification",
+      "arguments": [
+        10,
+        10
+      ]
+    },
+    "oracle": {
+      "case": "numeric-at-limit-v1",
+      "approval": "at-most-limit-includes-the-limit",
+      "entry": "fixtures/baseline/spec/rules.uv",
+      "declaration": "Baseline.IsAtMostLimit",
+      "args": [
+        10,
+        10
+      ],
+      "approvedFile": "numeric-mutation-approval.json",
+      "approvalDigest": "450fc16a2ec8f083ad158a9e89b7be0c9e3cfb4ae9d3a78d0c4186fcd4164c90"
+    }
+  }
+]
