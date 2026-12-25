@@ -430,3 +430,13 @@ test("symbolic TypeScript boundaries are screened by the point contract and repl
   assert.equal(unsupported.environment,"exact bigint arithmetic without external bindings");
   assert.equal(unsupported.limits.comparisons,32);
 });
+
+test("linked runtime monitor distinguishes violating, pending and incomplete prefixes",async t=>{
+  const {mkdtemp,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {auditRuntimeMonitor} = await import("../scripts/runtime-monitor-scenario.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-runtime-monitor-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await auditRuntimeMonitor(root);
+});
