@@ -2,6 +2,40 @@
 
 Pilot machine-checked proofs for a small, well-defined Unvibe fragment. Use the linked `.uv` specification as the source of each generated statement. Use Lean for independently checked proof artifacts and a precise reference for selected semantic rules.
 
+## Baseline and integration
+
+Keep existing finite graph and scalar routing and retain trusted solver
+conclusions as a separate kind of evidence. Add an opt-in checked-proof
+capability to the existing built-in plugin package. A project registers it
+through the standard plugin setup, which supplies the pinned toolchain and
+saved artifact. No new workspace package or CI inventory entries are
+needed. The pilot routes an explicit unbounded symbolic invariant over an
+exact integer state domain. The existing model-check capability receives
+the linked declaration IDs and ASTs. No finite carrier, depth, terminal
+predicate, fairness constraint, or ambient program behavior enters this
+induction claim.
+
+The executable reference covers integer points and partial truth, bounded
+fixture comparisons for integer membership and inclusion, and the
+strong-Kleene connectives. The statement generator translates only linked
+linear integer arithmetic and total Boolean comparisons and connectives.
+It rejects missing or unsupported bindings without broadening the admitted
+domain. The generated theorem proves reachability safety by base and
+preservation on arbitrary finite traces. The separate correspondence
+theorem checks the reference membership interpretation on this fragment.
+
+Use the official Lean 4.19.0 Linux x64 distribution with a locally pinned
+installation, including the executable and imported runtime roots. The
+artifact is a bounded proof recipe containing explicitly supported
+tactics. The backend renders only recognized recipes into Lean and checks
+the theorem and axiom dependencies in a fresh directory, with a fixed set
+of imports and a bounded execution budget. Hash the recipe and pin the
+linked model, theorem, toolchain, import set and axiom policy separately.
+This restriction is part of the pilot and supports replay without opening
+arbitrary Lean source as a project proof artifact. A changed artifact
+binding is stale, malformed or forbidden proof material is invalid, and
+a tactic that cannot close an otherwise valid goal leaves the check open.
+
 ## Tasks and acceptance criteria
 
 | ID | Task | Acceptance criteria |
@@ -27,4 +61,7 @@ See the [solver](04-z3-and-alloy.md) and [implementation evidence](06-implementa
 
 ## Exit gate
 
+Run the native checker against the pinned distribution explicitly in a clean
+package consumer. Standard test runs cover translation, evidence routing
+and fail-closed paths without requiring Lean on contributors’ machines.
 Recheck the generated theorem and its saved proof in a clean environment with pinned inputs. Report the exact modeled contract and proof assumptions. Connect runtime behavior to a separate implementation conformance result.
