@@ -275,6 +275,15 @@ Requires: `Collection.FieldSet Relation.* Graph.* Behavior.* Session.* Role.*`
 | `Compatible` | `(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀,c:AssignedPlan(S,E,L,V,O))` |
 | `ValidComposition` | `(S:U₀,E:U₀,L:U₀,V:U₀,O:U₀)` |
 
+## Sampling observations
+
+`Coverage.Call(A,R)` describes an admitted argument or argument tuple and its
+actual return value. `Coverage.Event(L,I,O)` records the kind, label, input and
+output of a controllable command or an observed passive event.
+`Coverage.Trace(S,L,I,O)` keeps one execution's ordered events and concrete
+boundary snapshots. A concrete refinement can bind a unary truth predicate over
+a set of calls or traces with `coverage Module.Predicate`.
+
 ## Observation models
 
 `Ast` describes source nodes, identifiers, keywords and control bodies.

@@ -22,7 +22,28 @@ export function formRefinement(spec: Specification, declaration: AstRefinement, 
   const invalid = (reason: string, reference: RefinementReference): SemanticDiagnostic =>
     ({kind:"invalid-model",reason,span:reference.span});
   if ("concrete" in declaration && declaration.concrete.kind === "concrete-artifact") {
-    const {carrier,scope} = declaration.concrete;
+    const {carrier,scope,coverage} = declaration.concrete;
+    if (coverage) {
+      const predicate = compile(coverage);
+      if (predicate.kind !== "formed") return predicate;
+      const parameter = predicate.parameters[0];
+      if (!predicate.truthDomain || predicate.parameters.length !== 1 || parameter.sort !== "Set") {
+        return invalid("Coverage must be a unary truth predicate over a set of observations",coverage);
+      }
+      const fields = declaration.mode === "operation" ? {arguments:undefined,result:undefined}
+        : {states:"List",events:"List"};
+      const unknown = ["Dynamic","Recursive"];
+      const incompatible = (field:{name:string;shape:PointShape}) => {
+        if (!Object.hasOwn(fields,field.name)) return true;
+        const expected = (fields as Record<string,string|undefined>)[field.name];
+        return expected && expected !== field.shape.sort && !unknown.includes(field.shape.sort);
+      };
+      const member = parameter.element;
+      if (member && (member.sort !== "Record" && !unknown.includes(member.sort) || member.fields &&
+          (member.fields.length !== Object.keys(fields).length || member.fields.some(incompatible)))) {
+        return invalid("Coverage is incompatible with the observation shape of this refinement",coverage);
+      }
+    }
     for (const reference of [carrier,scope]) {
       const bound = compile(reference);
       if (bound.kind !== "formed") return bound;

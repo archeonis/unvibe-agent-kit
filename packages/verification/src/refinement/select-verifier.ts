@@ -17,6 +17,7 @@ export type RefinementSelection = Readonly<{
   reason: string;
   scope?: string;
   observations?: readonly string[];
+  coverage?: string;
 }>;
 
 export function selectRefinementVerifier(method: RefinementMethod): RefinementSelection {

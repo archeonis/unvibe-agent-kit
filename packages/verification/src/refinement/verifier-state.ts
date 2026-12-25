@@ -209,8 +209,8 @@ export async function readVerificationState(plan:VerificationPlanInventory, {sna
 }
 
 /** Evaluate selected checks and commit against the original state revision. */
-export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
-  plan:()=>Promise<VerificationPlanInventory>; checkIds?:readonly string[];
+export async function executeVerificationPlan({plan: build,checkIds,persist = true}: Readonly<{
+  plan:()=>Promise<VerificationPlanInventory>; checkIds?:readonly string[]; persist?:boolean;
 }>): Promise<readonly VerificationCheckState[]> {
   const plan = await build(), root = plan.projectRoot;
   const before = await readState(root);
@@ -239,6 +239,7 @@ export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
     assertDescriptor();
     before.records.set(check.id,{fingerprint,result});
   }
+  if (!persist) return view(await confirmCurrent(),before.records);
   const mutex = resolve(root,mutexName);
   try { await mkdir(mutex); }
   catch (error) {
@@ -252,6 +253,15 @@ export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
     const pending = resolve(temp,"state.json");
     const records = Object.fromEntries([...before.records].sort(([a],[b])=>a < b ? -1 : a > b ? 1 : 0));
     await writeFile(pending,JSON.stringify({format,revision:randomUUID(),records},null,2)+"\n",{flag:"wx"});
+    const current = await confirmCurrent();
+    await rename(pending,resolve(root,verificationStateFile));
+    return view(current,before.records);
+  } finally {
+    try { if (temp) await rm(temp,{recursive:true,force:true}); }
+    finally { await rmdir(mutex); }
+  }
+
+  async function confirmCurrent() {
     const current = await build().then((next)=>next.projectRoot === root ? prepare(next,requested) : undefined).catch(()=>undefined);
     const byId = new Map(current?.map((row)=>[row.check.id,row]));
     if (!current || selected.some(({check,fingerprint,obligation})=>{
@@ -260,10 +270,6 @@ export async function executeVerificationPlan({plan: build,checkIds}: Readonly<{
     })) {
       throw new Error("Tracked inputs changed during verification; state not updated");
     }
-    await rename(pending,resolve(root,verificationStateFile));
-    return view(current,before.records);
-  } finally {
-    try { if (temp) await rm(temp,{recursive:true,force:true}); }
-    finally { await rmdir(mutex); }
+    return current;
   }
 }

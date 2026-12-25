@@ -1,0 +1,116 @@
+import { compileDeclaration, encodePoint, findDeclaration, listPoint, pointKey, recordPoint, setPoint,
+  type EvaluationScope, type Point, type ResolvedModel } from "@archeonis/unvibe-language";
+import type { DeclarationValue } from "./linked-point.ts";
+import type { EvidenceValue, VerifierRequest } from "./verifier-kernel.ts";
+
+export type CoverageCase = Readonly<{input: readonly string[]; observation: string | null; target?: string}>;
+export type CoverageReplay = Readonly<{
+  version: 1;
+  check: string;
+  model: string;
+  sources: Readonly<Record<string, string>>;
+  cases: readonly CoverageCase[];
+}>;
+export type CoveragePredicate = ReturnType<typeof coveragePredicate>;
+
+const defaultSearch = 2_048;
+const maxObservations = 10_000;
+
+export function coverageBudget(value: Point | undefined) {
+  if (value === undefined) return defaultSearch;
+  if (typeof value !== "bigint" || value < 1n || value > 100_000n) throw new TypeError("Invalid coverageSearch budget");
+  return Number(value);
+}
+
+export function coveragePredicate(model: ResolvedModel, entry: string, value: DeclarationValue, scope?: EvaluationScope) {
+  const predicate = compileDeclaration(model.specification,findDeclaration(model.specification,value.declaration,entry).id,undefined,scope);
+  if (predicate.kind !== "formed" || !predicate.truthDomain || predicate.parameters.length !== 1 || predicate.parameters[0].sort !== "Set") {
+    throw new TypeError("Coverage must be a unary truth predicate over a set of observations");
+  }
+  return (points: Iterable<Point>) => {
+    const result = predicate.truth([setPoint(points)]);
+    return result.kind === "truth" ? {value:result.value} : {reason:result.reason};
+  };
+}
+
+export const callObservation = (args: readonly Point[], result: Point) =>
+  recordPoint({arguments:args.length === 1 ? args[0] : listPoint(args),result});
+
+export const traceEvent = (kind: "command"|"passive", label: Point, input: Point, output: Point) =>
+  recordPoint({kind,label,input,output});
+
+export const traceObservation = (states: readonly Point[], events: readonly Point[]) =>
+  recordPoint({states:listPoint(states),events:listPoint(events)});
+
+function identity(request: VerifierRequest) {
+  return {version:1 as const, check:request.verifierId, model:request.claim.model.digest, sources:request.sourceDigests ?? {}};
+}
+
+export function currentCoverageReplay(request: VerifierRequest, replay: CoverageReplay) {
+  const {check,model,sources} = identity(request);
+  return !!request.sourceDigests && check === replay.check && model === replay.model &&
+    Object.keys(sources).length === Object.keys(replay.sources).length &&
+    Object.entries(sources).every(([file,digest])=>Object.hasOwn(replay.sources,file) && digest === replay.sources[file]);
+}
+
+export function coverageRun(predicate: CoveragePredicate, declaration: string, request: VerifierRequest) {
+  const observed = new Map<string,Point>();
+  const cases: CoverageCase[] = [];
+  let omitted = 0, limited = false, size = 0;
+  function record(input:readonly Point[], observation:string|null, target?:Point) {
+    if (limited) return;
+    const encoded = input.map(encodePoint);
+    const encodedTarget = target === undefined ? undefined : encodePoint(target);
+    size += (encodedTarget?.length ?? 0) + (observation?.length ?? 0) + encoded.reduce((sum,value)=>sum+value.length,0);
+    if (cases.length >= maxObservations || size > 1_000_000) {
+      limited = true;
+      return;
+    }
+    cases.push({input:encoded,observation,...(encodedTarget === undefined ? {} : {target:encodedTarget})});
+  }
+  return {
+    add(input: readonly Point[], point: Point, target?:Point) {
+      record(input,encodePoint(point),target);
+      if (!limited) observed.set(pointKey(point),point);
+    },
+    omit(input:readonly Point[], target?:Point) { omitted++; record(input,null,target); },
+    report({impossible = false, searched = 0, targeted = 0, searchLimited = false, open, replayed = false, replayable = true}:
+      {impossible?:boolean;searched?:number;targeted?:number;searchLimited?:boolean;open?:string;replayed?:boolean;replayable?:boolean} = {}) {
+      const result = predicate(observed.values());
+      const reason = open ?? (limited ? "Observation evidence exceeded its budget" : result.reason);
+      const status = reason ? "open" : result.value ? "satisfied" : impossible ? "impossible" : "open";
+      return {declaration,status,observed:observed.size,omitted,searched,targeted,searchLimited,
+        ...(reason ? {reason} : {}),...(replayed ? {replayed} : {}),
+        ...(replayable && !limited && !open ? {evidence:{...identity(request),cases}} : {})} satisfies EvidenceValue;
+    },
+  };
+}
+
+export type Candidate<T> = Readonly<{input:T; observation:Point}>;
+
+/** Speculation only. A negative judgment on the union cannot exclude a satisfying subset. */
+export function coverageSearch<T>(predicate:CoveragePredicate, observed:readonly Point[], candidates:readonly Candidate<T>[],
+  budget:number, completeUniverse=false) {
+  let searched = 0, unavailable = false;
+  const unique = [...new Map(candidates.map(candidate=>[pointKey(candidate.observation),candidate])).values()];
+  function accepts(points:readonly Point[]) {
+    searched++;
+    const judgment = predicate(points);
+    unavailable ||= judgment.reason !== undefined;
+    return judgment.value === true;
+  }
+  const done = (targets:readonly T[], impossible=false, limited=false) => ({targets,impossible,searched,limited});
+  if (accepts(observed)) return done([]);
+  const pending: number[][] = [[]];
+  for (const prefix of pending) {
+    for (let index = (prefix.at(-1) ?? -1)+1; index < unique.length; index++) {
+      if (searched >= budget) return done([],false,true);
+      const selected = [...prefix,index];
+      if (accepts([...observed,...selected.map(member=>unique[member].observation)])) {
+        return done(selected.map(member=>unique[member].input));
+      }
+      if (index+1 < unique.length) pending.push(selected);
+    }
+  }
+  return done([],completeUniverse && !observed.length && !unavailable);
+}

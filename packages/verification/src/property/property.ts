@@ -52,6 +52,7 @@ type RunOptions = Omit<PropertyTestOptions,keyof OracleOptions|"implementation">
   replay?: { caseId: string; args: readonly Point[] };
   boundaries?: readonly BoundaryCandidates[];
   onProgress?: (progress: PropertyProgress) => void;
+  onObserved?: (args: readonly Point[], observed: Point) => void;
 }>;
 
 export type PropertyProgress = {
@@ -91,6 +92,7 @@ export async function runPointProperties(oracle: PointOracle, options: RunOption
     }
     const verdict = oracle.judge(args, observed);
     if (!verdict.ok) throw new PointViolation(verdict.reason, observed);
+    options.onObserved?.(args, observed);
     for (const { group, boundary } of groups) {
       if (group.status === "open" && boundary.matches?.(args)) group.status = "exercised";
     }

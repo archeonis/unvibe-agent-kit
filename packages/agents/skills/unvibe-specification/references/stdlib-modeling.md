@@ -76,7 +76,7 @@ module Allocation
 end module
 ```
 
-For a callable implementation with a parameterized point contract, see [the operation refinement and manifest](../../unvibe-verification/references/concrete-refinements.md#one-function-call).
+For a callable implementation with a parameterized point contract, see [the concrete operation refinement](../../unvibe-verification/references/concrete-refinements.md#one-function-call).
 
 ## Specify transitions and participant interaction
 

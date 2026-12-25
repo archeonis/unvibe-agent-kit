@@ -52,6 +52,8 @@ npm exec -- unvibe verify --obligation Next.IsSuccessor --json
 
 Validation checks syntax, linking and supported formation. Verification runs examples and property-based tests against the exported function and records results in `proof-obligations.lock`. Change `n + 1n` to `n + 2n` to see a refutation. Read each check's verdict and evidence basis in the report. An obligation with a required empirical check can stay open after sampling finds no counterexample. [CLI reference](packages/cli/README.md)
 
+Specify a sampling goal with a `.uv` predicate over actual calls or traces. The predicate directs case selection and is checked against the execution evidence. [PBT and MBT coverage](examples/sampling-coverage.md)
+
 ## Choose evidence for your claim
 
 The clauses below go inside `.uv` refinement declarations. Link a `scope` point for scoped checks and a `carrier` where the check needs a finite set of values. Use `concrete` for the artifact path relative to the declaring file or link an `observation` type for an external projection.

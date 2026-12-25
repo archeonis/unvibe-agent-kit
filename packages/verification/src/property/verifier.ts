@@ -1,9 +1,10 @@
-import { pointsEqual, type Point } from "@archeonis/unvibe-language";
+import { decodePoint, encodePoint, pointsEqual, type Point } from "@archeonis/unvibe-language";
 import { samplingRuntime, samplingVerifier } from "../bindings/fast-check-runtime.ts";
 import { withSelectedExecutable } from "../bindings/selected-executable.ts";
 import { encodedArguments, evidencePoint, samplingGenerator, verifyCoverageMode, type CoverageMode, type SamplingGenerator } from "../bindings/sampling.ts";
 import { caseLimit, prepareDomain, type SamplingDomain } from "../specification/case-domain.ts";
 import { pointOracleFromSpecification, OracleError } from "../specification/point-oracle.ts";
+import { callObservation, coverageRun, coverageSearch, currentCoverageReplay, type CoveragePredicate, type CoverageReplay } from "../refinement/sampling-coverage.ts";
 import type { EvidenceValue, Verifier, VerifierResult } from "../refinement/verifier-kernel.ts";
 import { observerIdentity, pipelineVersion, readPointObservation, validateObserver, type PointObserver } from "../observation.ts";
 import { boundaryCandidates, collectionLimits, type CollectionMaxLength } from "./generation.ts";
@@ -20,11 +21,12 @@ export type PropertyVerifierOptions = Pick<PropertyTestOptions,"runs"|"seed"|"pa
   modelCase?: Readonly<{caseId:string;args:readonly Point[]}>;
   /** Draw only from the provided domain or generator when false. */
   deriveArguments?: boolean;
+  specificationCoverage?: Readonly<{declaration:string;predicate:CoveragePredicate;budget:number;replay?:CoverageReplay}>;
 }>;
 
 export function properties({
   runs = 200, seed = 0x756e7669, path, numbers = false, bounds = { min: -1000n, max: 1000n }, samples = 20_000,
-  inputs = [], observe: observer, coverage, domain, collectionMaxLength, arbitrary, deriveArguments = true, modelCase,
+  inputs = [], observe: observer, coverage, domain, collectionMaxLength, arbitrary, deriveArguments = true, modelCase, specificationCoverage,
 }: PropertyVerifierOptions = {}): Verifier {
   if (observer) validateObserver(observer);
   if (modelCase && path !== undefined) throw new TypeError("A model case has its own replay identity");
@@ -41,11 +43,17 @@ export function properties({
       capabilities: [{ target: observer?.target ?? "executable", bases: ["empirical"] }],
       settings: { runs, seed, path: path ?? null, numbers, samples, bounds: [limits.min.toString(), limits.max.toString()],
         ...(fixedCase ? {modelCase:{id:fixedCase.caseId,args:encodedArguments(fixedCase.args)}} : {}),
+        ...(specificationCoverage ? {samplingCoverage:{declaration:specificationCoverage.declaration,budget:specificationCoverage.budget}} : {}),
         coverage: coverage ?? null, domain: scope ?? null, collectionMaxLength: sizes, arbitrary: generator?.identity ?? null,
         observer: observer ? observerIdentity(observer) : null, ...(deriveArguments ? {} : {deriveArguments}) } },
     async verify(request): Promise<VerifierResult> {
       let progress: PropertyProgress | undefined;
-      const report = (): Record<string, EvidenceValue> => enabled && progress ? { coverage: { ...progress, domain: { declaration: scope?.declaration ?? null, ...progress.domain }, collectionMaxLength: sizes } } : {};
+      const measured = specificationCoverage && coverageRun(specificationCoverage.predicate,specificationCoverage.declaration,request);
+      let guidance: {searched?:number;targeted?:number;searchLimited?:boolean;impossible?:boolean;open?:string;replayed?:boolean} = {};
+      const report = (): Record<string, EvidenceValue> => ({
+        ...(enabled && progress ? { coverage: { ...progress, domain: { declaration: scope?.declaration ?? null, ...progress.domain }, collectionMaxLength: sizes } } : {}),
+        ...(measured ? {samplingCoverage:measured.report(guidance)} : {}),
+      });
       try {
         const { claim } = request;
         const fc = await samplingRuntime(request.projectRoot, "pbt", request.confirmInputs);
@@ -56,15 +64,29 @@ export function properties({
         }
         if (observer && request.subject?.kind !== observer.target) return { verdict: "inconclusive", basis: "none", reason: "The observer does not support the selected subject" };
         const prepared = scope && prepareDomain(request, oracle, scope);
+        const saved = specificationCoverage?.replay;
+        if (saved && !currentCoverageReplay(request,saved)) {
+          return {verdict:"invalid",basis:"none",reason:"Saved coverage is stale or belongs to another check"};
+        }
+        let ordered = prepared;
+        if (specificationCoverage && prepared && !saved && path === undefined) {
+          const candidates = prepared.map((item)=>({input:item,observation:callObservation(item.args,item.expected)}));
+          const plan = coverageSearch(specificationCoverage.predicate,[],candidates,specificationCoverage.budget,!generator && !deriveArguments);
+          const priority = new Set(plan.targets);
+          ordered = [...plan.targets,...prepared.filter(item=>!priority.has(item))];
+          guidance = {searched:plan.searched,targeted:priority.size,searchLimited:plan.limited,impossible:plan.impossible};
+        }
         const boundaries = deriveArguments && coverage && path === undefined ? boundaryCandidates(fc, oracle.parameters, limits, sizes, seed) : undefined;
         function run(attemptSeed: number, attemptPath?: string, replay?: DeterministicPropertyCounterexample) {
           const fixed = replay ?? fixedCase;
+          const primary = !replay && (!progress || !!saved);
           const options = {
             runs: attemptPath === undefined ? runs : 1, seed: attemptSeed, path: attemptPath, numbers, bounds: limits,
             samples, collectionMaxLength: sizes, sampleDomain: prepared, deriveArguments,
-            domain: attemptPath === undefined ? prepared : undefined, boundaries: attemptPath === undefined ? boundaries : undefined,
+            domain: attemptPath === undefined ? ordered : undefined, boundaries: attemptPath === undefined ? boundaries : undefined,
             replay: fixed && { caseId: fixed.caseId, args: fixed.args },
             arbitrary: !fixed && generator ? generator.create(fc) : undefined,
+            onObserved: measured && primary ? (args:readonly Point[],value:Point) => measured.add(args,callObservation(args,value)) : undefined,
             onProgress: !progress ? (current: PropertyProgress) => { progress = current; } : undefined,
           };
           return observer
@@ -73,6 +95,36 @@ export function properties({
               if (!implementation) throw new OracleError("Selected export is not callable");
               await runPointProperties(oracle, { ...options, implementation }, fc);
             }, tracked);
+        }
+        if (saved) {
+          const allowed = new Set(prepared?.map(({args})=>JSON.stringify(encodedArguments(args))));
+          if (saved.cases.some(({input,observation,target})=>target !== undefined || observation === null || !allowed.has(JSON.stringify(input)))) {
+            return {verdict:"invalid",basis:"none",reason:"Saved coverage contains inputs outside the operation carrier"};
+          }
+          return await withSelectedExecutable(request,async (implementation):Promise<VerifierResult>=>{
+            if (!implementation) throw new OracleError("Selected export is not callable");
+            for (const [index,row] of saved.cases.entries()) {
+              const args = row.input.map((wire)=>decodePoint(wire,{models:[claim.model]}));
+              let actual: Point | undefined;
+              try {
+                await runPointProperties(oracle,{numbers,implementation,replay:{caseId:String(index),args},
+                  onObserved:(_,value)=>{actual=callObservation(args,value);}},fc);
+              } catch (error) {
+                if (error instanceof DeterministicPropertyCounterexample) {
+                  guidance.open = "Saved coverage no longer conforms";
+                  return {verdict:"inconclusive",basis:"empirical",reason:guidance.open,detail:{...report(),case:String(index)}};
+                }
+                throw error;
+              }
+              if (actual === undefined || encodePoint(actual) !== row.observation) {
+                guidance.open = "Saved coverage observation did not repeat";
+                return {verdict:"inconclusive",basis:"empirical",reason:guidance.open,detail:report()};
+              }
+              measured!.add(args,actual);
+            }
+            guidance.replayed = true;
+            return {verdict:"inconclusive",basis:saved.cases.length ? "empirical" : "none",reason:"Rechecked the saved sample",detail:report()};
+          },tracked);
         }
         try { await run(seed, path); }
         catch (error) {
@@ -90,6 +142,7 @@ export function properties({
                 && (actual === undefined ? observed === undefined : observed !== undefined && pointsEqual(actual, observed));
             }
           }
+          guidance.open = "The sample contains a conformance violation";
           if (!replayed) return { verdict: "inconclusive", basis: "none", reason: "Generated counterexample did not replay from fresh state", detail: report() };
           return { verdict: "refuted", basis: "empirical", reason: error.message,
             detail: { provenance: "specification-derived", args, expected: evidencePoint(oracle.expected(error.args)),
@@ -104,6 +157,7 @@ export function properties({
         return { verdict: "passed", basis: "empirical", detail: { provenance: "specification-derived", runs, seed, path: null,
           ...(fixedCase ? {case:fixedCase.caseId,args:encodedArguments(fixedCase.args)} : {}), ...report() } };
       } catch (error) {
+        if (error instanceof OracleError) guidance.open = error.message;
         if (error instanceof OracleError) return { verdict: "inconclusive", basis: "none", reason: error.message, ...(enabled ? { detail: report() } : {}) };
         throw error;
       }

@@ -56,6 +56,7 @@ export type AstRefinement = AstNode<"refinement", {
     path: string;
     carrier: RefinementReference;
     scope: RefinementReference;
+    coverage?: RefinementReference;
   }> | AstNode<"observation-refinement", {
     observation: RefinementReference;
     scope: RefinementReference;

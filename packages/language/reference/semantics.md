@@ -399,7 +399,7 @@ Set/map equality and deterministic traversal must use one documented total struc
 
 ## 7. Refinement as ordinary type families
 
-Express the interpretation, admissibility and coverage using ordinary descriptors and truth-domain families. The standard library supplies reusable families. A `refinement` declaration selects an obligation with `abstract truth`, `abstract safety`, `abstract simulation`, or a model linked to a `concrete` manifest. The resulting evidence comes from the verifier.
+Express the interpretation, admissibility and coverage using ordinary descriptors and truth-domain families. The standard library supplies reusable families. A `refinement` declaration selects an obligation with `abstract truth`, `abstract safety`, `abstract simulation`, or a model linked to a `concrete` artifact. An executable refinement may use `coverage Module.Predicate` to check a truth predicate over a set of actual operation or trace observations. The resulting evidence comes from the verifier.
 
 ### 7.1 Scoped inclusion
 

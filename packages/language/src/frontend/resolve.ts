@@ -183,6 +183,7 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
         : refinement.mode === "behavior" ? [refinement.claim,refinement.gluing] : [refinement.claim];
       if ("concrete" in refinement && refinement.concrete.kind === "concrete-artifact") {
         roles.push(refinement.concrete.carrier,refinement.concrete.scope);
+        if (refinement.concrete.coverage) roles.push(refinement.concrete.coverage);
       }
       if ("concrete" in refinement && refinement.concrete.kind === "observation-refinement") {
         const {observation,scope,carrier} = refinement.concrete;

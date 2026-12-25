@@ -6,6 +6,7 @@ import type { TraceSampling } from "./concrete-traces.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import { snapshotEvidenceData, type Verifier } from "./verifier-kernel.ts";
 import { argumentsFor } from "../specification/case-domain.ts";
+import { coverageBudget, coveragePredicate, type CoverageReplay } from "./sampling-coverage.ts";
 import type { ModelAssignmentCase } from "./model-case.ts";
 
 function numericSetting(value: unknown, min: number, max: number, name: string) {
@@ -15,7 +16,7 @@ function numericSetting(value: unknown, min: number, max: number, name: string) 
 }
 
 export function concreteOperationVerifier(model: ResolvedModel, entry: string,
-  data: Readonly<{ carrier: DeclarationValue; scope: DeclarationValue }>, replay?: TraceSampling, modelCase?:ModelAssignmentCase) {
+  data: Readonly<{ carrier: DeclarationValue; scope: DeclarationValue; coverage?: DeclarationValue }>, replay?: TraceSampling, modelCase?:ModelAssignmentCase, savedCoverage?:CoverageReplay) {
   const scope = resolveLinkedPoint(model,entry,data.scope);
   if (!(scope instanceof RecordPoint) || scope.fields.kind !== "inputs") throw new TypeError("Expected an operation input scope");
   const encoding = scope.fields.integers;
@@ -24,6 +25,10 @@ export function concreteOperationVerifier(model: ResolvedModel, entry: string,
   const runs = numericSetting(scope.fields.runs,1,10_000,"runs");
   const seed = replay?.seed ?? numericSetting(scope.fields.seed,-2147483648,2147483647,"seed");
   const maxLength = numericSetting(scope.fields.maxLength,0,128,"maxLength");
+  const specificationCoverage = data.coverage && {
+    declaration:data.coverage.declaration,predicate:coveragePredicate(model,entry,data.coverage),
+    budget:coverageBudget(scope.fields.coverageSearch),replay:savedCoverage,
+  };
   const scopeIdentity = encodePoint(scope);
   const observations = ["return-value"];
   const selection = {...selectRefinementVerifier({kind:"operation"}),scope:scopeIdentity,observations};
@@ -33,6 +38,7 @@ export function concreteOperationVerifier(model: ResolvedModel, entry: string,
     descriptor:{id:"unvibe-concrete-pbt",version:"1",inputs:modelCase?.verifier.descriptor.inputs ?? [],
       capabilities:[{target:"executable",bases:["empirical"]}],
       settings:{strategy:selection.key,reason:selection.reason,scope:scopeIdentity,seed:seed ?? null,path:replay?.path ?? null,
+        coverage:data.coverage?.declaration ?? null, ...(savedCoverage ? {savedCoverage:savedCoverage.cases.length} : {}),
         ...(modelCase ? {evidence:snapshotEvidenceData(modelCase.proof),source:snapshotEvidenceData(modelCase.verifier.descriptor)} : {})}},
     async verify(request) {
       if (replay?.path?.startsWith("pbt:")) {
@@ -59,7 +65,7 @@ export function concreteOperationVerifier(model: ResolvedModel, entry: string,
       const property = properties({
         runs,seed,path:replay?.path,numbers,
         collectionMaxLength:maxLength === undefined ? undefined : {list:maxLength,set:maxLength,map:maxLength},
-        domain:data.carrier,deriveArguments:false,
+        domain:data.carrier,deriveArguments:false,specificationCoverage,
       });
       const result = await property.verify(request);
       if (result.verdict === "passed") return {...result,verdict:"inconclusive",reason:"No counterexample in the observed sample"};
@@ -67,7 +73,7 @@ export function concreteOperationVerifier(model: ResolvedModel, entry: string,
     },
   }, "pbt");
   const checks = [{selection,verifier}];
-  if (!modelCase && replay?.path === undefined) {
+  if (!modelCase && !savedCoverage && replay?.path === undefined) {
     checks.push({selection:{...selectRefinementVerifier({kind:"examples"}),scope:scopeIdentity,observations},
       verifier:examples({cases:{domain:data.carrier.declaration},numbers})});
   }
