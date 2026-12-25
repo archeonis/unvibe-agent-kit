@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { CollectionPoint, RecordPoint, encodePoint, findDeclaration, pointKey,
+import { CollectionPoint, RecordPoint, encodePoint, findDeclaration, pointKey, setPoint,
   type Point, type ResolvedModel } from "@archeonis/unvibe-language";
 import { resolveLinkedPoint } from "./linked-point.ts";
 
@@ -50,6 +50,7 @@ export function sharedScope(model:ResolvedModel, entry:string, name:string) {
   });
   const digest = createHash("sha256").update(JSON.stringify([1,declaration,pointKey(point)])).digest("hex");
   return {identity:{declaration,digest},carrier:order(carrier).map(encodePoint),operations,traces,
+    evaluation:{carrier:setPoint(carrier),provenance:declaration,completeness:"complete" as const},
     maxSteps:maximum === undefined ? undefined : Number(maximum)};
 }
 

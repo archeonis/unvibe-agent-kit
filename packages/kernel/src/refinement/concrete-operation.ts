@@ -29,7 +29,7 @@ export function concreteOperationVerifier(model: ResolvedModel, entry: string,
   const seed = replay?.seed ?? numericSetting(scope.fields.seed,-2147483648,2147483647,"seed");
   const maxLength = numericSetting(scope.fields.maxLength,0,128,"maxLength");
   const specificationCoverage = data.coverage && {
-    declaration:data.coverage.declaration,predicate:coveragePredicate(model,entry,data.coverage),
+    declaration:data.coverage.declaration,predicate:coveragePredicate(model,entry,data.coverage,data.sampling?.evaluation),
     budget:coverageBudget(scope.fields.coverageSearch),replay:savedCoverage,
   };
   const scopeIdentity = encodePoint(scope);

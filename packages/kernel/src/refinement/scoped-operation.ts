@@ -1,4 +1,4 @@
-import { decodePoint, encodePoint, recordPoint, unit, type Point } from "@archeonis/unvibe-language";
+import { encodePoint, recordPoint, unit, type Point } from "@archeonis/unvibe-language";
 import { withExecutableSession, SutSessionError, sessionFault } from "../bindings/sut-session.ts";
 import { decode, encode } from "../bindings/host-points.ts";
 import { samplingRuntime } from "../bindings/fast-check-runtime.ts";
@@ -20,22 +20,24 @@ export async function verifyScopedOperation(request:VerifierRequest, scope:Share
   const {claim} = request;
   const {replay,numbers} = options;
   const scopeId = scope.identity.digest;
-  const decodeWire = (wire:string)=>decodePoint(wire,{models:[claim.model]});
   const oracle = pointOracleFromSpecification(claim.model.specification,{entry:claim.entry,
-    declaration:JSON.parse(claim.declarationId) as string[]});
+    declaration:JSON.parse(claim.declarationId) as string[],scope:scope.evaluation});
   const open = (reason:string) => ({verdict:"inconclusive",basis:"none",reason} as const);
   const invalid = (reason:string) => ({verdict:"invalid",basis:"none",reason} as const);
   if (replay && !currentCoverageReplay(request,replay,scopeId)) return invalid("Saved sampling scope or inputs changed");
   if (scope.operations && !request.sut) return invalid("Operation setup rows require a managed SUT");
   const carrier = new Set(options.carrier);
   const rows = new Map<string,{args:readonly Point[];setup:Point;input:readonly string[];expected:Point}>();
-  for (const {input,setup} of scope.operations ?? scope.carrier.map(wire=>({input:decodeWire(wire),setup:unit}))) {
+  for (const {input,setup} of scope.operations ?? scope.evaluation.carrier.items.map(input=>({input,setup:unit}))) {
     const args = argumentsFor(input,oracle.parameters.length);
-    if (!carrier.has(encodePoint(input)) || !args || !oracle.admits(args)) {
+    if (!carrier.has(encodePoint(input)) || !args) {
       return invalid("The sampling scope contains an operation row outside the concrete contract");
     }
     let expected:Point;
-    try { expected = oracle.expected(args); }
+    try {
+      if (!oracle.admits(args)) return invalid("The sampling scope contains an operation row outside the abstract contract");
+      expected = oracle.expected(args);
+    }
     catch (error) {
       if (!(error instanceof OracleError)) throw error;
       return open("The scoped operation is not constructive for an admitted row: "+error.message);

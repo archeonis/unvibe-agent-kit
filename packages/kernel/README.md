@@ -326,7 +326,9 @@ commands lets the sampler explore words admitted from that state. Generate
 rows in `.uv` using ordinary comprehensions and contracts. Fast-check
 samples the linked rows together with the permitted cases. It checks case
 admission before dispatch and can prioritize modeled coverage candidates
-within the configured budget.
+within the configured budget. If `operations` is absent, every carrier
+point must be a valid operation input. Evaluation uses the same finite
+carrier for scoped quantifiers in model checks and sampling.
 
 Setup values are ordinary model points. For a managed trace, the adapter
 receives the selected state as the sole element of `initialStates`, together

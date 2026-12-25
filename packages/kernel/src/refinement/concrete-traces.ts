@@ -110,10 +110,8 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   if (scope.fields.evaluationCarrier !== undefined && refinement.mode !== "behavior") {
     throw new TypeError("An evaluation carrier requires a behavior model");
   }
-  const evaluationScope = shared && refinement.mode === "behavior" ? {
-    carrier:setPoint(shared.carrier.map(wire=>decodePoint(wire,{models:[model]}))),provenance:shared.identity.declaration,
-  } : scope.fields.evaluationCarrier === undefined ? undefined
-    : {carrier:setPoint(items(scope.fields.evaluationCarrier,"evaluationCarrier")),provenance:"linked trace scope"};
+  const evaluationScope = shared?.evaluation ?? (scope.fields.evaluationCarrier === undefined ? undefined
+    : {carrier:setPoint(items(scope.fields.evaluationCarrier,"evaluationCarrier")),provenance:"linked trace scope"});
   const coverage = "concrete" in refinement && refinement.concrete.kind === "concrete-artifact" && refinement.concrete.coverage;
   const coverageName = coverage ? coverage.segments.join(".") : undefined;
   const predicate = coverageName && coveragePredicate(model,refinement.span.file,{declaration:coverageName},evaluationScope);

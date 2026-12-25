@@ -1,4 +1,4 @@
-import { compileDeclaration, decodePoint, encodePoint, findDeclaration, setPoint,
+import { compileDeclaration, encodePoint, findDeclaration,
   type AstRefinement, type RefinementReference, type EvaluationScope, type Point, type ResolvedModel, CollectionPoint, RecordPoint, recordPoint } from "@archeonis/unvibe-language";
 import type { ModelCheckQuery, ModelCheckScope } from "@archeonis/unvibe-plugin-api";
 import { argumentsFor } from "../specification/case-domain.ts";
@@ -153,8 +153,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const query = (): ModelCheckQuery => {
     const authored = carrier === undefined ? undefined : modelScope(contracted(form(carrier)),data.scope.evaluationCarrier!.provenance);
     const authoredCarrier = authored && authored.carrier.items.map(encodePoint);
-    const evaluation = sampling ? modelScope(setPoint(sampling.carrier.map(wire=>decodePoint(wire,{models:[model]}))),
-      sampling.identity.declaration) : authored;
+    const evaluation = sampling?.evaluation ?? authored;
     if (sampling && authoredCarrier && JSON.stringify([...authoredCarrier].sort()) !== JSON.stringify([...sampling.carrier].sort())) {
       throw new InvalidEvidence("Model carrier differs from the shared sampling scope");
     }
@@ -178,11 +177,15 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     if (isConstructive) {
       const cases = caseDeclaration === undefined ? undefined
         : modelScope(contracted(form(caseDeclaration,evaluation)),data.argumentCases!.provenance);
-      const parameters = form(target,evaluation).parameters;
-      const sharedInputs = sampling && (sampling.operations?.map(({input})=>input) ?? sampling.carrier.map(wire=>decodePoint(wire,{models:[model]})));
+      const contract = form(target,evaluation);
+      const {parameters} = contract;
+      const sharedInputs = sampling && (sampling.operations?.map(({input})=>input) ?? sampling.evaluation.carrier.items);
       const sharedCases = sharedInputs?.map(input=>{
         const args = argumentsFor(input,parameters.length);
         if (!args) throw new InvalidEvidence("Shared operation row does not match the model signature");
+        const admission = contract.admits(args);
+        if (admission.kind !== "admission") throw new ModelUnavailable(admission.reason);
+        if (!admission.admitted) throw new InvalidEvidence("The sampling scope contains an operation row outside the abstract contract");
         return encodePoint(recordPoint(Object.fromEntries(parameters.map(({name},index)=>[name,args[index]]))));
       });
       claim = {kind:"constructive",declaration:target,...(sharedCases ? {cases:{values:[...new Set(sharedCases)],provenance:sampling!.identity.declaration}}

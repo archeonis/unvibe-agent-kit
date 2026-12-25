@@ -10,7 +10,7 @@ module Shared requires Behavior.* Coverage.Trace end requires
   type Command = sum Warm:Unit,Read:Unit end sum end type
   type Setup = product mode:String,amount:Int end product end type
   type Concrete = product count:Int end product end type
-  type Operation(n:Int):point Int = n+1 end type
+  type Operation(n:Int):point Int = n+cardinality(Members(Int))-2 end type
   type Other(n:Int):point Int = n end type
   type Safe(n:Int) = n>=0 end type
   type Graph:point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Int)) =
@@ -187,6 +187,12 @@ export async function runSharedSutScopeScenario({root,cli,installed=false,proofs
     assert.equal(check(verify("Call@test","--coverage-replay","call.json"),"pbt").result.detail.replayed,true);
     await save("package.json",packageText);
   }
+
+  await specification(model.replace("type Operation(n:Int)","type Operation(n:0)"));
+  const admitted = await ledger();
+  assert.equal(check(verify("Call@test"),"pbt").result.verdict,"invalid");
+  if (proofs) assert.equal(check(verify("OperationProof")).result.verdict,"invalid");
+  assert.equal(await ledger(),admitted);
 
   await specification(model.replace('commands:[Variant("Read",unit)]','commands:[Variant("Warm",unit)]'));
   const authored = await ledger();
