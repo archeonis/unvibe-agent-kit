@@ -177,3 +177,60 @@ test("wallet refinement: ledger abstraction preserves initialization and withdra
   assert.deepEqual(oracle(spec, "Wallet", "Balance").member([], counterexample.mapped), { kind: "membership", member: false });
   assert.throws(() => ensure("RejectedWithdrawal", [100n, 101n, counterexample.mapped], "excessive withdrawal did not preserve balance"), /excessive withdrawal did not preserve balance/);
 });
+
+test("mutation experiments isolate source and state and resume stable selections",async t=>{
+  const {mkdtemp,mkdir,readFile,rm,writeFile,readdir,symlink} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {runMutationExperiment} = await import("./mutation/experiment.mjs");
+  const scratch = await mkdtemp(join(tmpdir(),"unvibe-mutation-eval-"));
+  t.after(()=>rm(scratch,{recursive:true,force:true}));
+  const fixtures = join(scratch,"fixtures"), source = join(fixtures,"unit");
+  const state = join(scratch,"state");
+  await mkdir(source,{recursive:true});
+  await writeFile(join(source,"code.mjs"),"const first = 1;\nconst second = 2;\n");
+  await writeFile(join(source,"proof-obligations.lock"),"existing tracked state");
+  const item = (id,before,after)=>({id,project:"unit",file:"code.mjs",operator:"integer-literal",
+    before,after,scope:{kind:"fixture"},budgetMs:250});
+  const definition = {version:1,profile:"calibrate",seed:83143,
+    cases:[item("experiment","first = 1","first = 11"),item("second","second = 2","second = 22")]};
+  const calls = [];
+  const execute = async ({item,withProject})=>{
+    calls.push(item.id);
+    const baseline = await withProject(false,async root=>{
+      assert.deepEqual(await readdir(root),["code.mjs"]);
+      await writeFile(join(root,"proof-obligations.lock"),"ephemeral");
+      return readFile(join(root,"code.mjs"),"utf8");
+    });
+    const mutation = await withProject(true,async root=>{
+      assert.deepEqual(await readdir(root),["code.mjs"]);
+      return readFile(join(root,"code.mjs"),"utf8");
+    });
+    assert.equal(mutation,baseline.replace(item.before,item.after));
+    return {outcome:"observed",baseline,mutation};
+  };
+  const options = {fixtures,state,definition,sourceRevision:"f".repeat(40),execute};
+  const partial = await runMutationExperiment({...options,stopAfter:1});
+  assert.equal(partial.completed,1);
+  assert.equal(partial.executed,1);
+  const complete = await runMutationExperiment(options);
+  assert.equal(complete.completed,2);
+  assert.equal(complete.executed,1);
+  assert.equal(calls.length,2);
+  assert.deepEqual(complete.results[0],partial.results[0]);
+  assert.equal((await runMutationExperiment(options)).executed,0);
+  const repeated = await runMutationExperiment({...options,state:join(scratch,"separate")});
+  assert.equal(repeated.identity,complete.identity);
+  assert.deepEqual(repeated.selection,complete.selection);
+  const stable = ({results})=>results.map(({elapsedMs,...row})=>row);
+  assert.deepEqual(stable(repeated),stable(complete));
+  assert.equal(await readFile(join(source,"proof-obligations.lock"),"utf8"),"existing tracked state");
+  assert.ok(!(await readdir(state)).some(path=>path.startsWith(".trial")));
+  await assert.rejects(runMutationExperiment({...options,definition:{...definition,seed:1}}),/another mutation experiment/u);
+  await assert.rejects(runMutationExperiment({...options,sourceRevision:"d".repeat(40)}),/another mutation experiment/u);
+  await assert.rejects(runMutationExperiment({...options,state:join(fixtures,"state")}),/disjoint/u);
+  await writeFile(join(source,"extra.txt"),"source changed");
+  await assert.rejects(runMutationExperiment(options),/another mutation experiment/u);
+  await symlink(join(scratch,"state"),join(source,"shared-state"));
+  await assert.rejects(runMutationExperiment({...options,state:join(scratch,"unsafe")}),/ordinary files/u);
+});
