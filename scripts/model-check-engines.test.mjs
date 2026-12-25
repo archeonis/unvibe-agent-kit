@@ -886,7 +886,7 @@ for (const name of ["counter","handshake","simulation"]) test(`installed model p
 
 test("derived Behavior obligations reuse engine-backed reachability, liveness and simulation", async t => {
   const { root } = await inputs(t);
-  const { verify } = await import(join(packageRoot("kernel"),"dist/index.js"));
+  const { inspectIntentEvidence, verify } = await import(join(packageRoot("kernel"),"dist/index.js"));
   const file = "spec/derived.uv";
   const mapping = (name, broken, divergent=false)=>finiteSimulationFixture()
     .replaceAll("RefinementExample",name)
@@ -947,7 +947,7 @@ end module`);
     ["divergent","preservation","refuted"],
   ];
   const key = (id,judgment)=>[id,id,judgment].join(":");
-  const report = await verify({projectRoot:root,persist:false,obligations:criteria.map(([id,judgment])=>key(id,judgment))});
+  const report = await verify({projectRoot:root,obligations:criteria.map(([id,judgment])=>key(id,judgment))});
   const checks = new Map(report.obligations.map(obligation=>[obligation.key,obligation.checks[0]]));
   for (const [id,judgment,expected] of criteria) {
     const check = checks.get(key(id,judgment));
@@ -960,6 +960,13 @@ end module`);
   assert.deepEqual(checks.get(key("reachable","liveness")).result.detail.evidence.query,
     checks.get(key("fair-reworded","liveness")).result.detail.evidence.query);
   assert.equal(checks.get(key("divergent","preservation")).result.detail.query.claim.property.kind,"no-silent-divergence");
+  const intent = await inspectIntentEvidence({projectRoot:root});
+  for (const [id,judgment,expected] of criteria) {
+    if (expected !== "refuted") continue;
+    const candidate = report.derived.find(item=>item.surface === id && item.judgment === judgment);
+    const decision = intent.decisions.find(decision=>decision.id === id);
+    assert.ok(decision.issues.some(({code,obligation})=>code === "refuted-obligation" && obligation === candidate.id),id);
+  }
   assert.equal(report.derived.filter(({disposition})=>disposition === "inapplicable").length,3);
   assert.doesNotMatch(JSON.stringify(report),/"(?:plugin|capability|engine)"|\b(?:Alloy|TLC)\b/u);
 });

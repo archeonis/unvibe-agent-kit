@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { verify } from "@archeonis/unvibe-kernel";
+import { inspectIntentEvidence, verify } from "@archeonis/unvibe-kernel";
 
 const entry = "spec/demo.uv";
 const name = (declaration: string) => ["Demo", declaration];
@@ -77,7 +77,7 @@ test("derives witnessed consistency, inhabitation, non-vacuity and valid constru
   }])).values()];
   await writeFile(join(root,"intent.json"),JSON.stringify({version:1,decisions}));
   await writeFile(join(root,"obligation-surfaces.json"),JSON.stringify({version:1,surfaces,waivers:[]}));
-  const report = await verify({projectRoot:root,persist:false});
+  const report = await verify({projectRoot:root});
   const result = (id: string, judgment: string) =>
     report.obligations.find(({key})=>key.split(":").slice(1).join(":") === `${id}:${judgment}`)?.checks[0].result;
   const verdict = (id: string, judgment: string) => result(id,judgment)?.verdict;
@@ -112,6 +112,26 @@ test("derives witnessed consistency, inhabitation, non-vacuity and valid constru
   assert.match(JSON.stringify(result("contradictory","independence:Nonnegative")!.detail),/"classification":"contradictory-premises"/u);
   assert.equal(verdict("contradictory","independence:Nonnegative"),"inconclusive");
   assert.equal(verdict("open-entailment","independence:Nonnegative"),"inconclusive");
+  const intent = await inspectIntentEvidence({projectRoot:root});
+  for (const [id,judgment] of [["disjoint","consistency"],["empty","inhabitation"],["vacuous","non-vacuity"],
+    ["invalid-result","constructivity"],["undefined-result","constructivity"],["incompatible","compatibility"]]) {
+    const candidate = report.derived?.find(item=>item.surface === id && item.judgment === judgment);
+    assert.ok(candidate);
+    const decision = intent.decisions.find(({id})=>id === candidate.decision);
+    assert.ok(decision?.issues.some(({code,obligation})=>code === "refuted-obligation" && obligation === candidate.id),id);
+  }
+  for (const [id,slot,code,classification] of [
+    ["shared","Nonnegative","refuted-obligation","entailed"],
+    ["equivalent","Zero","refuted-obligation","equivalent"],
+    ["contradictory","Nonnegative","open-obligation","contradictory-premises"],
+  ]) {
+    const candidate = report.derived?.find(item=>item.surface === id && item.judgment === "independence" && item.slot === slot);
+    assert.ok(candidate);
+    const decision = intent.decisions.find(({id})=>id === candidate.decision);
+    assert.ok(decision?.issues.some(issue=>issue.code === code && issue.obligation === candidate.id),id);
+    const evidence = decision.links[0].obligations.find(({id})=>id === candidate.id)?.checks[0].result?.detail;
+    assert.equal((evidence as Record<string,unknown>).classification,classification);
+  }
   assert.ok(report.derived?.filter(({surface})=>["helper","unapproved","unapproved-init","unapproved-composition"].includes(surface))
     .every(({disposition})=>disposition === "inapplicable"));
 });

@@ -132,7 +132,8 @@ async function resolveSubject(root: string, base: string, raw: unknown): Promise
 }
 
 /** Resolve trusted definitions without running verifiers or importing subjects. */
-export async function buildVerificationPlan(options: BindingPlanOptions = {}): Promise<VerificationPlanInventory> {
+export async function buildVerificationPlan(options: BindingPlanOptions = {},
+  { includeDerived = true }: { includeDerived?: boolean } = {}): Promise<VerificationPlanInventory> {
   const projectRoot = await realpath(options.projectRoot ?? process.cwd());
   const listed = options.bindingFiles ?? globSync(["refinements/**/*.refinement.ts","refinements/**/*.refinement.mts"],{cwd:projectRoot,exclude:ignored});
   const files = await Promise.all(listed.map(async (path) => {
@@ -209,11 +210,13 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
   if (options.bindingFiles === undefined) {
     const { buildConcreteObligations } = await import("./concrete-plan.ts");
     obligations.push(...await buildConcreteObligations(projectRoot,options));
-    const { planDerivedObligations } = await import("../obligations/plan.ts");
-    const planned = await planDerivedObligations(projectRoot);
-    if (planned) {
-      derived = planned.candidates;
-      obligations.push(...planned.obligations);
+    if (includeDerived) {
+      const { planDerivedObligations } = await import("../obligations/plan.ts");
+      const planned = await planDerivedObligations(projectRoot);
+      if (planned) {
+        derived = planned.candidates;
+        obligations.push(...planned.obligations);
+      }
     }
   }
   return Object.freeze({projectRoot,obligations:Object.freeze(obligations),...(derived ? {derived} : {})});

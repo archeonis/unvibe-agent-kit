@@ -243,3 +243,61 @@ To print a single contract without reading generation targets, run
 `unvibe generate --sut Orders.Submit --entry spec/orders.uv`.
 The original `generate-sut --entry FILE --refinement Module.Name` remains a
 compatibility command.
+
+### Derive checks for an approved surface
+
+Add a version 1 **obligation-surfaces.json** in the project root and link its
+surface to the same entry and declaration as the governing **intent.json**
+decision. This example derives non-vacuity and constructivity for a point
+contract called **Order.Total**. The **Order.Inputs** declaration returns a
+set of named argument records supplying the valuations.
+
+~~~json
+{
+  "version": 1,
+  "surfaces": [{
+    "id": "total",
+    "decision": "order.total-defined",
+    "entry": "spec/order.uv",
+    "declaration": ["Order", "Total"],
+    "kind": "operation",
+    "scope": {
+      "population": ["Order", "Inputs"],
+      "complete": true,
+      "workLimit": 100
+    }
+  }],
+  "waivers": []
+}
+~~~
+
+~~~sh
+unvibe verify --changed
+unvibe intent --json
+~~~
+
+The intent report shows each candidate, its disposition, and the evidence
+under the governing decision. A waiver names the decision, surface, judgment,
+and any premise slot, and includes its reviewer and reason. A separate
+**evaluationCarrier** with its own **evaluationComplete** flag supplies
+points for evaluating scoped expressions inside the specification.
+
+A **premises** surface names the predicates in a conjunction with stable
+IDs. An **initializer** checks whether the domain has a member in the
+selected population. A **composition** checks whether a guarantee implies
+a peer assumption. The implication can hold if the guarantee is never
+enabled. Pair it with a consistency or non-vacuity check for feasibility.
+
+A **preservation** surface selects a **Behavior.MappedRefinement**. A
+**behavior** surface names a target predicate and can add a trigger for a
+leads-to check. Reachability and preservation use the linked graph
+population. The **environment** value describes the context of that graph.
+Its transitions supply the executable environment model. Choose **none**,
+**weak**, or **strong** fairness. Weak and strong fairness require a
+**fairnessAction** predicate over two states. A leads-to result is
+conditional on the trigger. Add a reachability surface for the trigger when
+it must be reachable.
+
+An existence witness can establish feasibility in an incomplete scope.
+Absence and universal results need complete evidence for the selected scope.
+Constructivity and non-vacuity remain separate obligations.

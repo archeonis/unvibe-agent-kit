@@ -31,6 +31,11 @@ export async function intent({ root, file, json }) {
         }
       }
     }
+    for (const candidate of decision.derived ?? []) {
+      if (candidate.disposition === "scheduled") continue;
+      const slot = candidate.slot === undefined ? "" : `/${candidate.slot}`;
+      console.log(`  ${candidate.surface}/${candidate.judgment}${slot}: ${candidate.disposition} · ${candidate.reason}${candidate.waiver ? ` (${candidate.waiver.by})` : ""}`);
+    }
     for (const issue of decision.issues) {
       console.log(`  ${issue.code}${issue.link === undefined ? "" : ` (link ${issue.link + 1})`}`);
     }
