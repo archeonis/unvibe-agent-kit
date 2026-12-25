@@ -71,6 +71,33 @@ flowchart LR
 
 The O-series tasks are defined in the [derived obligations plan](03-derived-obligations.md).
 
+## Direct finite evaluation assessment
+
+A checked finite construction projection already contains each admitted tuple
+and its defined, accepted or rejected result. An experimental direct check
+uses that evidence to identify a counterexample and retains the existing
+finite empty-population disposition. The comparison replays emitted argument
+witnesses with the native evaluator. The four named fixture outcomes agreed
+with Alloy. Direct processing took 0.9–5.4 ms per fixture and the Alloy
+path took 1.96–2.51 seconds, including its projection and solver invocation.
+
+For mapped simulation, the experimental check drops pairs without an admitted
+match for each required transition until the relation stabilizes. It then
+checks initial coverage. The experiment matched an independent exhaustive
+relation enumeration on 256 tiny projections and matched Alloy on five
+linked graphs covering valid preservation, failed gluing, initial coverage,
+observable mismatch, and terminal correspondence. Relations from both
+paths were checked against the projected obligations. Direct processing
+including projection and relation checking took 127–234 ms for those
+fixtures. Alloy took 2.08–2.49 seconds. The production progress and temporal
+checks remain separate.
+
+These bounded measurements justify considering a direct route for exact
+finite construction tables and mapped-simulation projections. Keep Alloy
+production routing until the comparison covers the required judgments and
+meets the exit gate on independent cases. Other observations and solver
+capabilities remain outside this experiment.
+
 ## Exit gate
 
 Demonstrate additional correct results on previously open cases and disclose processing costs. Decide on Alloy separately by capability. TLC continues to check temporal behavior through the model-check plugin contract.

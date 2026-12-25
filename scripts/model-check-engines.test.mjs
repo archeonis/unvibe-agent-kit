@@ -1093,3 +1093,63 @@ test("installed scalar solver checks mathematical integers and replays checked w
     return BigInt(JSON.parse(value)[1][1]);
   }
 });
+
+test("direct finite construction and fixed-point simulation agree with installed Alloy on selected projections",async t=>{
+  const {root,settings} = await inputs(t);
+  const loaded = await loadFixture(root);
+  const {acceptsRelation,compareModelCheckers,directSimulation,exhaustiveRelation} =
+    await import("./direct-finite-comparison.mjs");
+
+  for (let mask=0;mask<256;mask++) {
+    const bit = index=>(mask & 1<<index) !== 0;
+    const choices = (a,b)=>[...(bit(a) ? [0] : []),...(bit(b) ? [1] : [])];
+    const projection = {
+      pairs:[{admitted:bit(0),matches:[choices(2,3)]},{admitted:bit(1),matches:[choices(4,5)]}],
+      coverage:[choices(6,7)],
+    };
+    const result = directSimulation(projection);
+    assert.equal(result.status === "verified",exhaustiveRelation(projection),`mask ${mask}`);
+    if (result.status === "verified") assert.ok(acceptsRelation(projection,new Set(result.selected)));
+  }
+
+  const metrics = [];
+  async function compare(name,model,query,expected,diagnostic) {
+    const record = {name,result:expected};
+    const backends = compareModelCheckers(alloy(settings.alloy),record);
+    for (const [which,backend] of Object.entries(backends)) {
+      const report = await runModelCheck(model,query,backend,{capability:"alloy"});
+      assert.equal(report.result.status,expected,JSON.stringify({name,which,result:report.result}));
+      if (diagnostic) assert.equal(report.result.diagnostic,diagnostic,JSON.stringify({name,which,result:report.result}));
+      if (report.assignment) {
+        const replay = await runModelCheck(model,query,backend,{capability:"alloy",assignmentReplay:report.assignment});
+        assert.equal(replay.result.status,expected);
+      }
+    }
+    metrics.push(record);
+  }
+
+  const cases = {provenance:"checked fixture arguments",values:[1n,2n].map(n=>encodePoint(recordPoint({n})))};
+  for (const [name,status,diagnostic] of [
+    ["Construct","verified"],["NoConstruction","refuted","empty-input-domain"],
+    ["Undefined","refuted","undefined-result"],["BadConstruction","refuted","inadmissible-result"],
+  ]) {
+    await compare(name,loaded,{scope:{kind:"finite"},claim:{kind:"constructive",declaration:id(name),cases}},status,diagnostic);
+  }
+
+  const original = finiteSimulationFixture();
+  const variants = [
+    ["mapping",original,"verified"],
+    ["gluing",original.replace("gluing:Good","gluing:NoTarget"),"refuted"],
+    ["initial",original.replace("requiredInitial:set[]","requiredInitial:set[20]"),"refuted"],
+    ["observables",original.replace('label:"Offer",input:unit,output:1','label:"Offer",input:unit,output:2'),"refuted"],
+    ["terminal",original.replace("terminal:set[13]","terminal:set[11]"),"refuted"],
+  ];
+  for (const [name,source,status] of variants) {
+    await writeFile(join(root,"spec","projection.uv"),source);
+    const model = await loadModel({projectRoot:root,specification:"spec/projection.uv"});
+    assert.equal(model.status,"loaded");
+    const query = {scope:{kind:"finite"},claim:{kind:"simulation",declaration:JSON.stringify(["RefinementExample","Mapping"])}};
+    await compare(name,model.model,query,status);
+  }
+  t.diagnostic("finite-projection-comparison "+JSON.stringify(metrics));
+});
