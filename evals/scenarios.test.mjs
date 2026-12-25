@@ -384,3 +384,49 @@ test("controlled SUT evidence replays faults, scheduling and clock decisions",as
   t.after(()=>rm(root,{recursive:true,force:true}));
   await auditControlledSut(root,fileURLToPath(new URL("../packages/cli/bin/unvibe.mjs",import.meta.url)));
 });
+
+test("symbolic TypeScript boundaries are screened by the point contract and replayed",async t=>{
+  const {mkdtemp,rm,writeFile} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {symbolicBoundaries} = await import("../scripts/symbolic-boundaries.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-symbolic-boundary-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const file = join(root,"quote.ts");
+  const modelFile = join(root,"quote.uv");
+  const model = `module Pricing
+    type Amount = Restricted(Int,x=>x>0) end type
+    type PriceQuote(amount:Amount):point Int = amount+1 end type
+  end module`;
+  await writeFile(modelFile,model);
+  const options = {file,symbol:"quote",contract:{projectRoot:root,specification:"quote.uv",declaration:"Pricing.PriceQuote"},
+    baseline:[0n,1n,10n,100n]};
+  const boundary = `export function quote(amount: bigint): bigint {
+    if (amount === 32768n) { return amount - 1n; } else { return amount + 1n; }
+  }`;
+  await writeFile(file,boundary);
+  const result = await symbolicBoundaries(options);
+  assert.equal(result.status,"refuted");
+  assert.equal(result.fixedSample.checked,3);
+  assert.equal(result.fixedSample.skipped,1);
+  assert.equal(result.generated.skipped,1);
+  assert.equal(result.fixedSample.case,undefined);
+  assert.equal(result.generated.case.input,"32768");
+  const repeat = await symbolicBoundaries({...options,replay:result.generated.case});
+  assert.equal(repeat.replayed,true);
+  assert.deepEqual(repeat.case,result.generated.case);
+  await writeFile(modelFile, model.replace("x>0","x>1"));
+  const staleModel = await symbolicBoundaries({...options,replay:result.generated.case});
+  assert.equal(staleModel.status,"open");
+  assert.match(staleModel.reason,/linked model/u);
+  await writeFile(modelFile,model);
+  await writeFile(file,boundary.replace("amount - 1n","amount + 1n"));
+  assert.equal((await symbolicBoundaries(options)).status,"sampled");
+  assert.equal((await symbolicBoundaries({...options,replay:result.generated.case})).replayed,undefined);
+  await writeFile(file,boundary.replace("amount - 1n","BigInt(Date.now())"));
+  const unsupported = await symbolicBoundaries(options);
+  assert.equal(unsupported.status,"open");
+  assert.match(unsupported.reason,/pure numeric TypeScript/u);
+  assert.equal(unsupported.environment,"exact bigint arithmetic without external bindings");
+  assert.equal(unsupported.limits.comparisons,32);
+});
