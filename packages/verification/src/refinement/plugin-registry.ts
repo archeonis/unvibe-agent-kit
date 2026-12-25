@@ -3,8 +3,8 @@ import { createRequire } from "node:module";
 import { readFile, readdir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { fastCheckSamplingProtocol, modelCheckClaims, pluginApiVersion, type ModelCheckCapability, type ModelCheckClaim,
-  type ObservationCapability, type PluginManifest, type SamplingCapability, type SamplingFamily, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
+import { fastCheckSamplingProtocol, modelCheckClaims, pluginApiVersion } from "./plugin-runtime.ts";
+import type { ModelCheckCapability, ModelCheckClaim, ObservationCapability, PluginManifest, SamplingCapability, SamplingFamily, VerificationPlugin } from "@archeonis/unvibe-plugin-api";
 import { parseStrictJson } from "../core/strict-json.ts";
 import { isUnavailablePath } from "./file-availability.ts";
 

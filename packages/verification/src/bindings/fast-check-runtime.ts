@@ -1,4 +1,5 @@
-import { fastCheckSamplingProtocol, samplingFunctions, type SamplingFamily } from "@archeonis/unvibe-plugin-api";
+import { fastCheckSamplingProtocol, samplingFunctions } from "../refinement/plugin-runtime.ts";
+import type { SamplingFamily } from "@archeonis/unvibe-plugin-api";
 import { pluginRegistry } from "../refinement/plugin-registry.ts";
 import type { Verifier, VerifierRequest } from "../refinement/verifier-kernel.ts";
 import { OracleError } from "../specification/point-oracle.ts";

@@ -1,4 +1,4 @@
-import { observeValue } from "@archeonis/unvibe-plugin-api";
+import { observeValue } from "./refinement/plugin-runtime.ts";
 import { createHash } from "node:crypto";
 import type { Point } from "@archeonis/unvibe-language";
 import type { EvidenceValue, VerifierRequest, VerifierTarget } from "./refinement/verifier-kernel.ts";

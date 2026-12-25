@@ -9,8 +9,7 @@ export type ObservationCapability = Readonly<{
   subjectByteLimit?: number;
   basis?: ObservationBasis;
 }>;
-export const modelCheckClaims: readonly ["truth", "inhabitation", "invariant", "deadlock-free", "leads-to", "simulation", "no-silent-divergence", "no-preterminal-cycles", "constructive", "reachability", "precedence", "never-after", "at-most-once"];
-export type ModelCheckClaim = typeof modelCheckClaims[number];
+export type ModelCheckClaim = "truth" | "inhabitation" | "invariant" | "deadlock-free" | "leads-to" | "simulation" | "no-silent-divergence" | "no-preterminal-cycles" | "constructive" | "reachability" | "precedence" | "never-after" | "at-most-once";
 export type ModelCheckCapability = Readonly<{
   kind: "model-check";
   id: string;
@@ -20,24 +19,22 @@ export type ModelCheckCapability = Readonly<{
   claimScopes?: Readonly<Partial<Record<ModelCheckClaim, readonly ("finite" | "depth")[]>>>;
 }>;
 
-export const fastCheckSamplingProtocol: "fast-check";
 export type SamplingFamily = "pbt" | "mbt";
 export type SamplingCapability = Readonly<{
   kind: "sampling";
   id: string;
-  protocol: typeof fastCheckSamplingProtocol;
+  protocol: "fast-check";
   families: readonly SamplingFamily[];
 }>;
-export const samplingFunctions: readonly ["array", "asyncProperty", "bigInt", "boolean", "check", "constant",
-  "constantFrom", "integer", "nat", "oneof", "pre", "sample", "string", "tuple", "uniqueArray"];
+type SamplingFunction = "array" | "asyncProperty" | "bigInt" | "boolean" | "check" | "constant" | "constantFrom" | "integer" | "nat" | "oneof" | "pre" | "sample" | "string" | "tuple" | "uniqueArray";
 /** Fast-check's native combinators are opaque to the manifest. The library version binds their protocol. */
 export type SamplingRuntime = Readonly<{ __version: string } &
-  Record<typeof samplingFunctions[number], (...args: never[]) => unknown>>;
+  Record<SamplingFunction, (...args: never[]) => unknown>>;
 
 export type PluginManifest = Readonly<{
-  apiVersion: 4;
+  apiVersion: 4 | 5;
   entry: string;
-  capabilities: readonly (ObservationCapability | ModelCheckCapability | SamplingCapability)[];
+  capabilities: readonly (ObservationCapability | ModelCheckCapability | SamplingCapability | GenerationCapability)[];
   inputs?: readonly string[];
   tools?: readonly string[];
 }>;
@@ -68,7 +65,7 @@ export type EncodedObservationValue = string;
 export type ObservationValue = bigint | string | boolean | null | Readonly<{ [valueHandle]: true }>;
 
 /** Services are supplied by the verification host for the selected model. Handles belong to that host. */
-export interface ObservationHost {
+export type ObservationHost = Readonly<{
   readonly decodeValue: (wire: EncodedObservationValue) => ObservationValue;
   readonly encodeValue: (value: ObservationValue) => EncodedObservationValue;
   readonly recordValue: (fields: Readonly<Record<string, ObservationValue>>) => ObservationValue;
@@ -76,7 +73,7 @@ export interface ObservationHost {
   readonly setValue: (items: Iterable<ObservationValue>) => ObservationValue;
   readonly readRecord: (value: ObservationValue) => Readonly<Record<string, ObservationValue>> | undefined;
   readonly readList: (value: ObservationValue) => readonly ObservationValue[] | undefined;
-}
+}>;
 
 export type PluginInvocation =
   | Readonly<{ kind: "observation"; request: ObservationRequest; host: ObservationHost }>
@@ -86,16 +83,47 @@ export type PluginInvocation =
 export type PluginResponse =
   | Readonly<{ kind: "observation"; batch: ObservationBatch }>
   | Readonly<{ kind: "model-check"; result: ModelCheckResult }>
-  | Readonly<{ kind: "sampling"; protocol: typeof fastCheckSamplingProtocol; runtime: SamplingRuntime }>;
+  | Readonly<{ kind: "sampling"; protocol: "fast-check"; runtime: SamplingRuntime }>;
 
-export interface VerificationPlugin {
+/** Legacy v4 invocation contract. */
+export type VerificationPlugin = Readonly<{
   readonly engine?: Readonly<{ name: string; version: string }>;
   run(invocation: PluginInvocation): PluginResponse | Promise<PluginResponse>;
-}
-
-export const pluginApiVersion: 4;
-export function validateObservationBatch(value: unknown): ObservationBatch;
-export function collectObservation(plugin: VerificationPlugin, request: ObservationRequest, host: ObservationHost): Promise<ObservationBatch>;
-export function observeValue<Request, Value>(source: ObservationSource<Request, Value>, request: Request): Promise<Value>;
+}>;
 
 export type * from "./model-check.mjs";
+
+export type { Specification, AstModule, Span } from "@archeonis/unvibe-language";
+import type { Specification, AstModule, Span } from "@archeonis/unvibe-language";
+
+export type GenerationCapability = Readonly<{ kind: "generation"; id: string }>;
+export type Artifact = Readonly<{
+  path: string;
+  content: string | Uint8Array;
+  mode: "overwrite" | "create-once";
+}>;
+export type GenerationDiagnostic = Readonly<{ severity: "warning" | "error"; message: string; span?: Span }>;
+export type GenerationResult = Readonly<{ artifacts: readonly Artifact[]; diagnostics?: readonly GenerationDiagnostic[] }>;
+export type GenerationContext = Readonly<{
+  specification: Specification;
+  modules: readonly AstModule[];
+  options: Readonly<Record<string, unknown>>;
+  host: Readonly<{ sutContract(refinementId: string): Promise<Readonly<{ kind: "operation" | "behavior" | "traces"; content: string }>> }>;
+}>;
+type Awaitable<T> = T | Promise<T>;
+export type ObservationProvider = Readonly<{
+  observe(request: ObservationRequest, host: ObservationHost): Awaitable<ObservationBatch>;
+}>;
+export type ModelChecker = Readonly<{
+  engine: Readonly<{ name: string; version: string }>;
+  check(request: ModelCheckRequest, host: ModelCheckHost, signal?: AbortSignal): Awaitable<ModelCheckResult>;
+}>;
+export type Sampler = Readonly<{ sample(family: SamplingFamily): Awaitable<SamplingRuntime> }>;
+export type Generator = Readonly<{ generate(context: GenerationContext): Awaitable<GenerationResult> }>;
+export type UnvibePlugin = Readonly<{
+  observations?: Readonly<Record<string, ObservationProvider>>;
+  modelChecks?: Readonly<Record<string, ModelChecker>>;
+  samplers?: Readonly<Record<string, Sampler>>;
+  generators?: Readonly<Record<string, Generator>>;
+}>;
+export type PluginFactory<Settings = unknown> = (settings: Settings) => Awaitable<UnvibePlugin>;

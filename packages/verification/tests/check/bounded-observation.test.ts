@@ -4,7 +4,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pluginApiVersion } from "@archeonis/unvibe-plugin-api";
+import { pluginApiVersion } from "../../src/refinement/plugin-runtime.ts";
 import { buildVerificationPlan, executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-verification";
 
 test("an observation's aggregate material limit is enforced before reading either selected file", async (t) => {
