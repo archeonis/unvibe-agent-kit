@@ -1,7 +1,8 @@
 import { compileDeclaration, encodePoint, findDeclaration,
-  type AstRefinement, type RefinementReference, type EvaluationScope, type Point, type ResolvedModel, CollectionPoint, RecordPoint } from "@archeonis/unvibe-language";
+  type AstRefinement, type RefinementReference, type EvaluationScope, type Point, type ResolvedModel, CollectionPoint, RecordPoint, recordPoint } from "@archeonis/unvibe-language";
 import type { ModelCheckQuery, ModelCheckScope } from "@archeonis/unvibe-plugin-api";
-import { contracted, InvalidEvidence } from "../model/simulation-projection.ts";
+import { argumentsFor } from "../specification/case-domain.ts";
+import { contracted, InvalidEvidence, ModelUnavailable } from "../model/simulation-projection.ts";
 import { readModelEvidence } from "./model-evidence.ts";
 import { encode } from "../bindings/host-points.ts";
 import { resolveLinkedPoint } from "./linked-point.ts";
@@ -9,6 +10,8 @@ import { selectRefinementVerifier } from "./select-verifier.ts";
 import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import type { PluginRegistry } from "./plugin-registry.ts";
 import type { Verifier } from "./verifier-kernel.ts";
+import { resolveBehavior } from "./concrete-behavior.ts";
+import { sharedScope } from "./shared-scope.ts";
 import type { ModelCaseSource } from "./model-case.ts";
 
 const version = "1";
@@ -94,6 +97,13 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     if (declaration.kind !== "formed") throw new InvalidEvidence(`${declaration.span.file}:${declaration.span.start.line}: ${declaration.reason}`);
     return declaration;
   }
+  const sampling = refinement.scope.sampling && sharedScope(model,entry,refinement.scope.sampling.segments.join("."));
+  if (sampling?.maxSteps !== undefined && data.scope.kind === "depth" && data.scope.maxSteps !== sampling.maxSteps) {
+    throw new TypeError("Model depth differs from the shared sampling scope");
+  }
+  if (sampling && isConstructive && data.argumentCases) {
+    throw new TypeError("Constructive checks with shared operation cases derive their cases from the sampling scope");
+  }
   const caseDeclaration = data.argumentCases && lookup(data.argumentCases.declaration);
   for (const id of [isTruth || isInhabitation || isConstructive || symbolic ? undefined : target,witness,carrier,caseDeclaration]) if (id !== undefined) {
     const declaration = form(id);
@@ -115,9 +125,9 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   }
 
   const scopeSummary = {kind:data.scope.kind,maxSteps:data.scope.maxSteps ?? null,
-    evaluationCarrier:data.scope.evaluationCarrier ?? null,requireProgress:data.requireProgress ?? false};
+    evaluationCarrier:data.scope.evaluationCarrier ?? sampling?.identity ?? null,requireProgress:data.requireProgress ?? false};
   const scopeIdentity = JSON.stringify(scopeSummary);
-  const selection = {...selectRefinementVerifier({kind:isTruth ? "semantic" : refinement.mode}),scope:scopeIdentity};
+  const selection = {...selectRefinementVerifier({kind:isTruth ? "semantic" : refinement.mode}),scope:scopeIdentity,...(sampling ? {sampling:sampling.identity,target} : {})};
   const correlation = refinement.scope.key?.segments;
   const property = refinement.mode === "leadsTo"
     ? { kind: "leads-to" as const, trigger: lookup(refinement.trigger.segments), response: lookup(refinement.response.segments) }
@@ -141,17 +151,45 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const capability = await plugins.modelCheck(required, data.scope.kind);
   const proofOptions = {claimId:refinement.id,replay};
   const query = (): ModelCheckQuery => {
-    const evaluation = carrier === undefined ? undefined : modelScope(contracted(form(carrier)),data.scope.evaluationCarrier!.provenance);
+    const authored = carrier === undefined ? undefined : modelScope(contracted(form(carrier)),data.scope.evaluationCarrier!.provenance);
+    const authoredCarrier = authored && authored.carrier.items.map(encodePoint);
+    const evaluation = sampling?.evaluation ?? authored;
+    if (sampling && authoredCarrier && JSON.stringify([...authoredCarrier].sort()) !== JSON.stringify([...sampling.carrier].sort())) {
+      throw new InvalidEvidence("Model carrier differs from the shared sampling scope");
+    }
     const scope: ModelCheckScope = {
       ...(data.scope.kind === "depth" ? { kind: "depth", maxSteps: data.scope.maxSteps! } : { kind: "finite" }),
       ...(data.scope.workLimit === undefined ? {} : { workLimit: data.scope.workLimit }),
-      ...(evaluation ? { carrier: { values: evaluation.carrier.items.map(encodePoint), provenance: evaluation.provenance } } : {}),
+      ...(sampling ? {carrier:{values:sampling.carrier,provenance:sampling.identity.declaration}}
+        : evaluation ? {carrier:{values:authoredCarrier!,provenance:evaluation.provenance}} : {}),
     };
+    if (sampling && !symbolic && !isTruth && !isInhabitation && !isConstructive && !isSimulation) {
+      const projected = resolveBehavior(model,form(target,evaluation),evaluation);
+      if (projected.kind !== "model") throw new ModelUnavailable(projected.reason);
+      const states = projected.nodes.map(encodePoint).sort();
+      const initial = new Set([...projected.initial].map(index=>encodePoint(projected.nodes[index])));
+      if (JSON.stringify(states) !== JSON.stringify([...sampling.carrier].sort()) ||
+          sampling.traces?.some(row=>!initial.has(encodePoint(row.state)))) {
+        throw new InvalidEvidence("Behavior states or initial rows differ from the shared sampling scope");
+      }
+    }
     let claim: ModelCheckQuery["claim"];
     if (isConstructive) {
       const cases = caseDeclaration === undefined ? undefined
         : modelScope(contracted(form(caseDeclaration,evaluation)),data.argumentCases!.provenance);
-      claim = {kind:"constructive",declaration:target,...(cases ? {cases:{values:cases.carrier.items.map(encodePoint),provenance:cases.provenance}} : {})};
+      const contract = form(target,evaluation);
+      const {parameters} = contract;
+      const sharedInputs = sampling && (sampling.operations?.map(({input})=>input) ?? sampling.evaluation.carrier.items);
+      const sharedCases = sharedInputs?.map(input=>{
+        const args = argumentsFor(input,parameters.length);
+        if (!args) throw new InvalidEvidence("Shared operation row does not match the model signature");
+        const admission = contract.admits(args);
+        if (admission.kind !== "admission") throw new ModelUnavailable(admission.reason);
+        if (!admission.admitted) throw new InvalidEvidence("The sampling scope contains an operation row outside the abstract contract");
+        return encodePoint(recordPoint(Object.fromEntries(parameters.map(({name},index)=>[name,args[index]]))));
+      });
+      claim = {kind:"constructive",declaration:target,...(sharedCases ? {cases:{values:[...new Set(sharedCases)],provenance:sampling!.identity.declaration}}
+        : cases ? {cases:{values:cases.carrier.items.map(encodePoint),provenance:cases.provenance}} : {})};
     } else claim = isTruth ? {kind:"truth",declaration:target} : isInhabitation ? {kind:"inhabitation",declaration:target} : isSimulation
       ? { kind: "simulation", declaration: target }
       : { kind: "behavior", system: symbolic ? {kind:"symbolic",state:target,initial:lookup(symbolic.initial.segments),

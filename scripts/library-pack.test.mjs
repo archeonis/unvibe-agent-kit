@@ -1,3 +1,4 @@
+import { runSharedSutScopeScenario } from "./shared-sut-scope-scenario.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -616,6 +617,8 @@ import lsp from "vscode-languageserver/node.js";
   await runExecutionBindingScenario(executionRoot, installedCli);
   await runEvidencePluginScenario(evidenceRoot, installedCli);
 
+  await runSharedSutScopeScenario({root:join(consumer,"shared-sut-scope"),cli:counterCli,installed:true,
+    proofs:!!process.env.UNVIBE_ALLOY_JAR && !!process.env.UNVIBE_TLC_JAR});
   if (process.env.UNVIBE_ALLOY_JAR && process.env.UNVIBE_TLC_JAR) {
     const engines = spawnSync(process.execPath,["--test",fileURLToPath(new URL("model-check-engines.test.mjs",import.meta.url))], {
       cwd:consumer,encoding:"utf8",env:{...childEnv,UNVIBE_MODEL_PLUGIN_CONSUMER:consumer},timeout:1_800_000,

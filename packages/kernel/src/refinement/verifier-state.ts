@@ -193,7 +193,7 @@ async function prepare(plan:VerificationPlanInventory, selected?:ReadonlySet<str
     const observations = ready ? await snapshotVerifierInputs(obligation,check,root) : null;
     return {obligation,check,ready,observations,sourceDigests,descriptor:identity,fingerprint:fingerprint(JSON.stringify([format,check.id,obligation.kind,
       obligation.claim.model.digest,obligation.claim.entry,obligation.claim.declarationId,obligation.subject ?? null,
-      check.required,check.requireBasis ?? null,identity,binding,files,sources.map(({actual})=>actual),lookups.map(({actual})=>actual),currentSubject ?? null,unmatched,...(observations === null ? [] : [observations])]))};
+      check.required,check.requireBasis ?? null,identity,binding,files,sources.map(({actual})=>actual),lookups.map(({actual})=>actual),currentSubject ?? null,unmatched,...(observations === null ? [] : [observations]),...(check.scopeProofs ? [{scopeProofs:check.scopeProofs}] : [])]))};
   })));
 }
 function view(prepared:readonly Prepared[], records:ReadonlyMap<string,StateRecord>): VerificationCheckState[] {

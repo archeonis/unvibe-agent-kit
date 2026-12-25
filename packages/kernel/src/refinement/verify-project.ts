@@ -1,3 +1,4 @@
+import { scopeProofs as confirmScopeProofs } from "./scope-proof.ts";
 import { buildVerificationPlan, type BindingPlanOptions, type VerificationPlanInventory } from "./binding-plan.ts";
 import { assessObligation } from "./verifier-kernel.ts";
 import { executeVerificationPlan, readVerificationState } from "./verifier-state.ts";
@@ -7,11 +8,12 @@ export type VerifyOptions = BindingPlanOptions & Readonly<{
   list?: boolean;
   changed?: boolean;
   signal?: AbortSignal;
+  scopeProofs?: readonly string[];
   persist?: boolean;
 }>;
 
 /** Run or inspect project obligations and return their Unvibe evidence. */
-export async function verify({ obligations: selectors, list = false, persist = true, changed = false, signal, ...options }: VerifyOptions = {}) {
+export async function verify({ obligations: selectors, list = false, persist = true, changed = false, signal, scopeProofs, ...options }: VerifyOptions = {}) {
   if (changed && (list || options.coverageReplay || options.modelReplay || options.traceSampling?.path !== undefined)) {
     throw new TypeError("Changed verification cannot be combined with listing or replay");
   }
@@ -26,7 +28,11 @@ export async function verify({ obligations: selectors, list = false, persist = t
     }
     return plan.obligations.filter(({id})=>selected.has(id));
   }
-  const planVerification = () => buildVerificationPlan(options);
+  const planVerification = async () => {
+    const plan = await buildVerificationPlan(options);
+    if (!scopeProofs?.length) return plan;
+    return {...plan,obligations:await confirmScopeProofs(plan,select(plan),scopeProofs)};
+  };
   const initial = await planVerification();
   const selection = select(initial);
   const ids = (obligations: VerificationPlanInventory["obligations"]) => JSON.stringify(obligations.map(({id,verifiers})=>[id,verifiers.map(({id,required,requireBasis})=>[id,required,requireBasis])]));
@@ -50,8 +56,8 @@ export async function verify({ obligations: selectors, list = false, persist = t
   const obligations = reportPlan.map((obligation)=>{
     const {id,key,file,kind,claim,subject,verifiers} = obligation;
     return {id,key,file,kind,...(obligation.sut ? {configuration:obligation.sut.configuration} : {}),claim:{entry:claim.entry,declarationId:claim.declarationId,modelDigest:claim.model.digest},...(subject ? {subject} : {}),
-      assessment:assessObligation(obligation,current),checks:verifiers.map(({id,key,required,requireBasis,selection})=>({
-        key,required,requireBasis,...(selection ? {selection} : {}),...byId.get(id)}))};
+      assessment:assessObligation(obligation,current),checks:verifiers.map(({id,key,required,requireBasis,selection,scopeProofs})=>({
+        key,required,requireBasis,...(scopeProofs ? {scopeProofs} : {}),...(selection ? {selection} : {}),...byId.get(id)}))};
   });
   const status = obligations.length && obligations.every(({assessment})=>assessment === "accepted") ? "accepted" : "unmet";
   return {mode:"bindings" as const,status,obligations};

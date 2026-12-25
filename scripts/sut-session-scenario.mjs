@@ -33,6 +33,16 @@ module Checkout requires Coverage.Trace end requires
     record kind:"traces",maxSteps:2,runs:2 end record end type
   type Repeat(xs:Set(Coverage.Trace(Quote(Int),Quote(String),Quote(Unit),Quote(Int)))) =
     exists t in xs where cardinality(t.events)=2 end exists end type
+  type GeneratedScope:point product carrier:Set(Int),maxSteps:Int,
+      traces:Set(product state:Int,setup:product amount:Int end product end product) end product =
+    record carrier:set[0,1],maxSteps:2,
+      traces:collect set n in set[10,20] yield record state:0,setup:record amount:n end record end record end collect
+    end record
+  end type
+  refinement Generated abstract initial Checkout.Pending step Checkout.Step end abstract
+    concrete "../checkout.mjs" gluing Checkout.Gluing carrier Checkout.Carrier scope Checkout.Traces
+    sampling Checkout.GeneratedScope coverage Checkout.Repeat
+  end refinement
   type Inputs:point Set(Int) = set[0,1] end type
   type Calls:point product kind:String,runs:Int end product = record kind:"inputs",runs:2 end record end type
   type QuotePrice(n:Int):point Int = n+1 end type
@@ -83,7 +93,13 @@ direct[openSutSession] = async ({configuration,projectRoot})=>{
       async reset(initial) {
         const state = initial.kind === "trace" && initial.initialStates[0] === 1n ? 1n : 0n;
         await record("reset:"+configuration+":"+state);
-        await query("TRUNCATE orders,payments; "+await readFile(join(projectRoot,configuration+".sql"),"utf8"));
+        await query("TRUNCATE orders,payments,setup_data; "+await readFile(join(projectRoot,configuration+".sql"),"utf8"));
+        if (initial.setup !== undefined) {
+          const amount = initial.setup.amount;
+          if (typeof amount !== "bigint") throw new Error("Expected generated startup amount");
+          await query("INSERT INTO setup_data VALUES ("+amount+")");
+          await record("generated:"+configuration+":"+await query("SELECT amount FROM setup_data"));
+        }
         if (state === 1n) await query("UPDATE orders SET status=1");
         if (initial.kind === "operation") return async n=>{
           const price = BigInt(await query("SELECT status FROM orders"))+n+1n;
@@ -127,7 +143,7 @@ export async function runSutSessionScenario({root,cli,installedApi=false}) {
     pg("pg_ctl",["-D",data,"-l",join(cluster,"postgres.log"),"-o",`-k ${cluster} -c listen_addresses=''`,"-w","start"]);
     await mkdir(join(root,"spec"),{recursive:true});
     const save = (file,value)=>writeFile(join(root,file),value);
-    const migration = "CREATE TABLE orders (status integer); CREATE TABLE payments (amount integer);";
+    const migration = "CREATE TABLE orders (status integer); CREATE TABLE payments (amount integer); CREATE TABLE setup_data (amount integer);";
     const baseline = "INSERT INTO orders VALUES (0);";
     await save("migration.sql",migration);
     await save("stub.sql",baseline);
@@ -140,6 +156,7 @@ export async function runSutSessionScenario({root,cli,installedApi=false}) {
     const configuration = (refinement,name)=>({refinement:"Checkout."+refinement,configuration:name,inputs:["migration.sql",name+".sql"]});
     const registrations = [
       configuration("Route","stub"),configuration("Route","sql"),configuration("Prefilled","sql"),configuration("Quote","stub"),
+      configuration("Generated","stub"),configuration("Generated","sql"),
     ];
     const register = (sut)=>save("package.json",JSON.stringify({type:"module",unvibe:{sut}}));
     await register(registrations);
@@ -161,6 +178,11 @@ export async function runSutSessionScenario({root,cli,installedApi=false}) {
       assert.equal(check.result.basis,"empirical",JSON.stringify(check));
     });
     let calls = await ledger();
+    for (const profile of ["stub","sql"]) {
+      assert.ok(calls.includes("generated:"+profile+":10"));
+      assert.ok(calls.includes("generated:"+profile+":20"));
+      each(first["Checkout.Generated@"+profile],check=>assert.equal(check.result.detail.samplingReplay.version,2));
+    }
     assert.match(calls,/reset:sql:1/u);
     assert.match(calls,/reset:stub:0/u);
     assert.equal((calls.match(/^open:/gmu)??[]).length,(calls.match(/^close:/gmu)??[]).length);

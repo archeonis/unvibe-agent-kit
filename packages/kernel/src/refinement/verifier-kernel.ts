@@ -21,6 +21,7 @@ export type VerifierDescriptor = Readonly<{
   settings?: EvidenceValue;
 }>;
 export type VerifierRequest = Readonly<Omit<PlannedObligation,"verifiers"> & { verifierId: string; projectRoot: string;
+  scopeProofs?: readonly EvidenceValue[];
   sourceDigests?: Readonly<Record<string, string>>;
   signal?: AbortSignal;
   reportInputDrift?: () => never;
@@ -131,7 +132,7 @@ function normalizeDescriptor(raw: unknown): VerifierDescriptor {
 
 function verifierRequest({id,file,key,kind,claim,subject,bindingLookups,sut}:PlannedObligation, check:PlannedVerifier, projectRoot:string,
     confirmInputs?:VerifierRequest["confirmInputs"], sourceDigests?: VerifierRequest["sourceDigests"], reportInputDrift?: VerifierRequest["reportInputDrift"], signal?:AbortSignal): VerifierRequest {
-  return Object.freeze({id,file,key,kind,claim,subject,bindingLookups,sut,signal,verifierId:check.id,projectRoot,...(confirmInputs ? {confirmInputs} : {}),...(sourceDigests ? {sourceDigests} : {}),...(reportInputDrift ? {reportInputDrift} : {})});
+  return Object.freeze({id,file,key,kind,claim,subject,bindingLookups,sut,signal,scopeProofs:check.scopeProofs,verifierId:check.id,projectRoot,...(confirmInputs ? {confirmInputs} : {}),...(sourceDigests ? {sourceDigests} : {}),...(reportInputDrift ? {reportInputDrift} : {})});
 }
 
 function capabilityFor(obligation:PlannedObligation, descriptor:VerifierDescriptor) {

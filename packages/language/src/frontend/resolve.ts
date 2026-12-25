@@ -184,6 +184,7 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
       if ("concrete" in refinement && refinement.concrete.kind === "concrete-artifact") {
         roles.push(refinement.concrete.carrier,refinement.concrete.scope);
         if (refinement.concrete.coverage) roles.push(refinement.concrete.coverage);
+        if (refinement.concrete.sampling) roles.push(refinement.concrete.sampling);
       }
       if ("concrete" in refinement && refinement.concrete.kind === "observation-refinement") {
         const {observation,scope,carrier} = refinement.concrete;
@@ -191,8 +192,8 @@ export function resolveDocuments(entries: readonly string[], files: readonly Loa
         if (carrier) roles.push(carrier);
       }
       if ("scope" in refinement && refinement.scope.kind === "model-scope") {
-        const {settings,carrier,invariant,witness,cases,key,symbolic} = refinement.scope;
-        for (const role of [settings,carrier,invariant,witness,cases,key,symbolic?.initial,symbolic?.next,symbolic?.terminal]) {
+        const {settings,sampling,carrier,invariant,witness,cases,key,symbolic} = refinement.scope;
+        for (const role of [settings,sampling,carrier,invariant,witness,cases,key,symbolic?.initial,symbolic?.next,symbolic?.terminal]) {
           if (role) roles.push(role);
         }
       }

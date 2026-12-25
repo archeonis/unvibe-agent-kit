@@ -15,7 +15,7 @@ export type PlannedSubject = Readonly<SubjectReference & { unavailable?:true; su
 import { evidenceBases, type EvidenceBasis } from "./verifier-kernel.ts";
 import type { TraceCoverageAuthority, TraceSampling } from "./concrete-traces.ts";
 import type { RefinementSelection } from "./select-verifier.ts";
-export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; selection?: RefinementSelection; verifier: object }>;
+export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; selection?: RefinementSelection; scopeProofs?: readonly import("./verifier-kernel.ts").EvidenceValue[]; verifier: object }>;
 export type PlannedObligation = Readonly<{
   sut?: SutConfiguration;
   id: string; file: string; bindingDigest?: string; bindingInputs?: readonly ProjectModuleInput[]; bindingLookups?: readonly ProjectModuleLookup[]; key: string; kind: RefinementBinding["kind"];

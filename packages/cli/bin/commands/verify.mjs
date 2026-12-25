@@ -17,6 +17,7 @@ export class VerifyCommand extends Command {
       .option("--path <path>", "Replay path")
       .option("--trace-coverage <file>", "Exhaustive trace coverage attestations")
       .option("--coverage-replay <file>", "Re-execute saved sampling coverage for one obligation")
+      .option("--scope-proof <obligation>", "Require current model evidence from the same sampling scope (repeatable)", collect)
       .option("--model-replay <file>", "Replay saved model evidence for one obligation")
       .option("--model-case-from <key-or-id>", "Use rechecked model evidence as a case for the selected concrete refinement")
       .addHelpText("after", "\nBinding modules are trusted project code.")

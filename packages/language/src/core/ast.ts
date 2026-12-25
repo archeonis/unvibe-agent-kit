@@ -24,6 +24,7 @@ export type AstDeclaration = AstNode<"type", {
 export type RefinementReference = AstNode<"refinement-reference", { segments: readonly [string, string] }>;
 export type ModelRefinementScope = AstNode<"model-scope", {
   settings: RefinementReference;
+  sampling?: RefinementReference;
   carrier?: RefinementReference;
   invariant?: RefinementReference;
   witness?: RefinementReference;
@@ -57,6 +58,7 @@ export type AstRefinement = AstNode<"refinement", {
     carrier: RefinementReference;
     scope: RefinementReference;
     coverage?: RefinementReference;
+    sampling?: RefinementReference;
   }> | AstNode<"observation-refinement", {
     observation: RefinementReference;
     scope: RefinementReference;

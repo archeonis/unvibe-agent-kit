@@ -310,6 +310,54 @@ implementation. It also checks the zero-work changed run. Set
 `UNVIBE_POSTGRES_BIN` to the directory containing `initdb`, `pg_ctl` and
 `psql` if they are installed outside the standard Debian-style directory.
 
+## Shared finite sampling scopes
+
+Use `sampling Module.Scope` on a concrete operation or trace refinement and
+on the relevant scoped model refinements. The declaration is a parameterless
+point record with `carrier` and optional `operations`, `traces` and `maxSteps`.
+The carrier is a finite set. The shared trace scope gives a depth equal to
+the concrete trace scope. Use the same carrier for the actual Behavior graph.
+
+An operation row carries `input` and `setup`. A unary input is a single point.
+A multi-argument input uses a list in parameter order. A trace row carries
+`state` and `setup`, with an optional ordered `commands` list. A row with
+commands makes that word available as one correlated case. A row without
+commands lets the sampler explore words admitted from that state. Generate
+rows in `.uv` using ordinary comprehensions and contracts. Fast-check
+samples the linked rows together with the permitted cases. It checks case
+admission before dispatch and can prioritize modeled coverage candidates
+within the configured budget. If `operations` is absent, every carrier
+point must be a valid operation input. Evaluation uses the same finite
+carrier for scoped quantifiers in model checks and sampling.
+
+Setup values are ordinary model points. For a managed trace, the adapter
+receives the selected state as the sole element of `initialStates`, together
+with the selected `setup`. A managed operation receives its admitted arguments
+and the setup value. The setup value is passed as host data. The adapter
+materializes it using the configured SUT environment. The kernel checks the
+observed start against that selected trace state before the first command.
+
+A session opener also receives the current `ObservationHost` as `host`. Set
+`observations: "host"` on the returned session to use that host's values for
+operation results, states, step outputs and polled events. Structured handles
+must belong to the supplied host. Sessions returning ordinary Node values
+and direct executable bindings continue to work.
+
+To require model evidence, first verify the named scoped model obligations.
+Then pass `--scope-proof MODULE.CLAIM` for each one while running the concrete
+obligation. These must be current passed checks for the same target, model and
+shared scope. The model check retains its specific judgment and solver limits.
+Implementation results remain empirical. A constructive proof projects the
+shared operation rows to records keyed by parameter name. A behavior proof
+checks the graph and its initial states against the shared trace scope.
+
+A scoped result can include `detail.samplingReplay`. Save that evidence and
+pass `--coverage-replay FILE` with the concrete obligation and the same
+required proof options. Format 2 pins the scope, source inputs, configuration
+and any required model evidence. It replays the saved setup and ordered
+inputs directly. The version 1 coverage format remains portable within its
+original direct or legacy managed binding path.
+
 ## Observation refinements
 
 The TypeScript observer projects the TypeScript compiler API into the ordinary
