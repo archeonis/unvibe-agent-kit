@@ -23,4 +23,6 @@ Record confirmed decisions in the canonical .uv declarations (formal rules plus 
 
 Run `unvibe intent --json` to locate missing links and compare the reported evidence with the intended behavior. Relink a renamed declaration explicitly and retain the decision ID. Confirm new or materially ambiguous choices with the user.
 
+When a finite behavior model admits different answers to the same decision, run `unvibe challenge --request FILE --json` with a query linked to the decision. Present the common starting situation and commands, then show the two differing observations. Ask which outcomes should remain possible. After explicit approval, update the canonical .uv rule and record the confirmed decision with its original ID and approval reference. Record the rationale when the user deliberately allows both outcomes. A completed search with no pair is evidence about the stated scenario and depth. An open search still leaves the question open.
+
 Use [decision examples](references/decisions.md). An elicitation assessment can identify omissions but cannot choose user-owned answers. Elicitation is sufficient for the affected scope when no material unresolved user-owned ambiguity blocks the intended contract.

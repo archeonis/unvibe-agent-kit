@@ -34,5 +34,5 @@ export { inspectIntentEvidence, type IntentEvidenceOptions } from "./intent/evid
 export type { IntentRetirement, IntentReview } from "./intent/decisions.ts";
 export { ChallengeQueryError, parseChallengeQuery, readChallengeQuery, resolveChallengeQuery,
   type ChallengeQuery } from "./challenge/query.ts";
-export { readChallengeWitnesses, replayChallenge, searchChallenge,
+export { challengeWitnessByteLimit, readChallengeWitnesses, replayChallenge, searchChallenge,
   type ChallengeEdge, type ChallengeEvent, type ChallengeTrace, type ChallengeWitnessPair } from "./challenge/traces.ts";

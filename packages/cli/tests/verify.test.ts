@@ -647,3 +647,67 @@ test("the frozen permit example distinguishes authorized traces and reports a re
   assert.equal(impacted.id,"permit.revoked-on-denial");
   assert.deepEqual(impacted.issues.map(({code})=>code),["dangling"]);
 });
+
+test("challenge presents both permit traces and leaves user approval untouched",async(t)=>{
+  const fixture=fileURLToPath(new URL("../../../examples/permit-intent/fixtures/underspecified/",import.meta.url));
+  const root=await mkdtemp(join(tmpdir(),"uv-cli-challenge-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await cp(fixture,root,{recursive:true});
+  const intentPath=join(root,"intent.json");
+  const pending=await readFile(intentPath,"utf8");
+  function run(code:number,...args:string[]) {
+    const child=spawnSync(process.execPath,[cli,"challenge","--root",root,"--request","challenge.json",...args],
+      {encoding:"utf8",timeout:60_000});
+    assert.ifError(child.error);
+    assert.equal(child.status,code,child.stderr+child.stdout);
+    return child.stdout;
+  }
+  const text=run(0);
+  assert.match(text,/Decision permit\.revoked-on-denial: open/u);
+  assert.match(text,/Trace 1[\s\S]+DenyReview[\s\S]+Use[\s\S]+Trace 2[\s\S]+DenyReview[\s\S]+Use/u);
+  assert.match(text,/Distinct results: ("rejected"; "allowed"|"allowed"; "rejected")/u);
+  const found=JSON.parse(run(0,"--json","--save","pair.json"));
+  assert.equal(found.version,1);
+  assert.equal(found.status,"pair-found");
+  assert.deepEqual(JSON.parse(await readFile(join(root,"pair.json"),"utf8")),found.witnesses);
+  assert.equal(JSON.parse(run(0,"--json","--replay","pair.json")).status,"rechecked");
+  assert.equal(await readFile(intentPath,"utf8"),pending);
+
+  const alternative=JSON.parse(pending);
+  const {note:_question,...decision}=alternative.decisions[0];
+  const evidence="rationale/temporary-permits";
+  const deliberate={...decision,state:"confirmed",approval:{by:"example permit owner",evidence}};
+  await mkdir(join(root,"rationale"));
+  await writeFile(join(root,evidence),"Both results are permitted until the independent authority completes review.\n");
+  const approved=JSON.stringify({...alternative,decisions:[deliberate]});
+  await writeFile(intentPath,approved);
+  const stillBoth=JSON.parse(run(0,"--json"));
+  assert.equal(stillBoth.status,"pair-found");
+  assert.equal(stillBoth.decision.approval.evidence,evidence);
+  assert.equal(await readFile(intentPath,"utf8"),approved);
+  const before=await readFile(join(root,"pair.json"),"utf8");
+  assert.equal(JSON.parse(run(1,"--json","--save","pair.json")).status,"execution-fault");
+  assert.equal(await readFile(join(root,"pair.json"),"utf8"),before);
+
+  const approvedExample=fileURLToPath(new URL("../../../examples/permit-intent/",import.meta.url));
+  const confirmedRevocation=JSON.parse(await readFile(join(approvedExample,"intent.json"),"utf8")).decisions[0];
+  const history=JSON.parse(await readFile(join(approvedExample,"decision-history.json"),"utf8"));
+  assert.equal(confirmedRevocation.id,stillBoth.decision.id);
+  assert.equal(confirmedRevocation.state,"confirmed");
+  assert.notEqual(confirmedRevocation.approval.evidence,stillBoth.decision.approval.evidence);
+  assert.equal(history[confirmedRevocation.id].after.approvedObservation,"rejected");
+
+  const timed=JSON.parse(run(1,"--json","--timeout","0"));
+  assert.equal(timed.status,"open");
+  assert.equal(timed.reason,"timeout");
+  const queryPath=join(root,"challenge.json");
+  const query=JSON.parse(await readFile(queryPath,"utf8"));
+  query.scope.maxSteps=1;
+  await writeFile(queryPath,JSON.stringify(query));
+  const bounded=JSON.parse(run(0,"--json"));
+  assert.equal(bounded.status,"no-pair");
+  assert.equal(bounded.scope.maxSteps,1);
+  assert.equal(JSON.parse(run(1,"--json","--replay","pair.json")).status,"stale");
+  await writeFile(join(root,"malformed.json"),'{"version":1,"version":1}');
+  assert.equal(JSON.parse(run(1,"--json","--replay","malformed.json")).status,"invalid");
+});

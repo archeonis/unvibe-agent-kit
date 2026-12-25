@@ -18,6 +18,7 @@ export type ChallengeWitnessPair = Readonly<{
   queryDigest: string;
   traces: readonly [ChallengeTrace, ChallengeTrace];
 }>;
+export const challengeWitnessByteLimit = 4_000_000;
 type SearchOptions = Readonly<{ decisionFile?: string; timeoutMs?: number }>;
 type Limit = "budget" | "timeout";
 type Path = Readonly<{
@@ -58,7 +59,7 @@ function initialPath(graph: ProjectedGraph,node: number): Path {
 }
 
 /** Recheck the ordered portable edges against one model, independently of search. */
-function recheckTrace(query: ResolvedQuery, graph: ProjectedGraph, trace: ChallengeTrace, charge: () => Limit | undefined):
+export function recheckTrace(query: ResolvedQuery, graph: ProjectedGraph, trace: ChallengeTrace, charge: () => Limit | undefined):
   { status: "admitted"; path: Path } | { status: "rejected" } | { status: "open"; reason: Limit } {
   const start = graph.starting.find(node => encodePoint(graph.nodes[node]) === trace.start);
   if (start === undefined || trace.edges.length > query.query.scope.maxSteps) return { status:"rejected" };
@@ -164,8 +165,10 @@ function validTrace(value: unknown): value is ChallengeTrace {
 
 export async function readChallengeWitnesses(file: string): Promise<unknown> {
   const info = await stat(file);
-  if (!info.isFile() || info.size > 4_000_000) throw new ChallengeQueryError("invalid", "Invalid challenge witness file size or type");
-  try { return parseStrictJson(await readFile(file,"utf8")); }
+  if (!info.isFile() || info.size > challengeWitnessByteLimit) throw new ChallengeQueryError("invalid", "Invalid challenge witness file size or type");
+  const content = await readFile(file);
+  if (content.length > challengeWitnessByteLimit) throw new ChallengeQueryError("invalid", "Invalid challenge witness file size or type");
+  try { return parseStrictJson(content.toString("utf8")); }
   catch (error) {
     if (error instanceof SyntaxError || error instanceof TypeError) {
       throw new ChallengeQueryError("invalid", "Invalid challenge witness JSON", { cause:error });
@@ -174,7 +177,7 @@ export async function readChallengeWitnesses(file: string): Promise<unknown> {
   }
 }
 
-export async function replayChallenge(projectRoot: string, query: ChallengeQuery, saved: unknown, decisionFile?: string) {
+export async function recheckPinnedPair(projectRoot: string, query: ChallengeQuery, saved: unknown, decisionFile?: string) {
   if (!exact(saved,["version","modelDigest","queryDigest","traces"]) || saved.version !== 1 ||
       typeof saved.modelDigest !== "string" || typeof saved.queryDigest !== "string" ||
       !Array.isArray(saved.traces) || saved.traces.length !== 2 || !Array.from(saved.traces).every(validTrace)) {
@@ -193,5 +196,12 @@ export async function replayChallenge(projectRoot: string, query: ChallengeQuery
   if (left.status !== "admitted" || right.status !== "admitted" || !paired(left.path,right.path)) {
     return { status:"invalid" as const, reason:"Saved traces do not distinguish the scenario" };
   }
-  return {status:"rechecked" as const,observations:[left.path.output!,right.path.output!]};
+  return {status:"rechecked" as const,observations:[left.path.output!,right.path.output!], resolved,
+    traces:[saved.traces[0],saved.traces[1]] as readonly [ChallengeTrace,ChallengeTrace]};
+}
+
+export async function replayChallenge(projectRoot: string, query: ChallengeQuery, saved: unknown, decisionFile?: string) {
+  const result = await recheckPinnedPair(projectRoot,query,saved,decisionFile);
+  if (result.status !== "rechecked") return result;
+  return { status: result.status, observations:result.observations };
 }
