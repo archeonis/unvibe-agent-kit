@@ -632,6 +632,23 @@ import lsp from "vscode-languageserver/node.js";
   assert.ifError(controlled.error);
   assert.equal(controlled.status,0,controlled.stdout+controlled.stderr);
 
+  if (process.env.UNVIBE_LEAN_TOOLCHAIN) {
+    for (const helper of ["lean-counter-fixture.mjs","lean-integration-scenario.mjs"]) {
+      cpSync(new URL(helper,import.meta.url),join(consumer,helper));
+    }
+    const proof = spawnSync(process.execPath,["--input-type=module","--eval",`
+      import assert from "node:assert/strict";
+      import { auditInductionRouting } from "./lean-integration-scenario.mjs";
+      const report = await auditInductionRouting(process.cwd()+"/checked-induction",${JSON.stringify(installedCli)},
+        process.env.UNVIBE_LEAN_TOOLCHAIN);
+      assert.equal(report.checked,true);
+      console.log(JSON.stringify(report));
+    `],{cwd:consumer,encoding:"utf8",env:childEnv,timeout:180_000});
+    assert.ifError(proof.error);
+    assert.equal(proof.status,0,proof.stdout+proof.stderr);
+    t.diagnostic(proof.stdout.trim());
+  }
+
   if (process.env.UNVIBE_ALLOY_JAR && process.env.UNVIBE_TLC_JAR) {
     const engines = spawnSync(process.execPath,["--test",fileURLToPath(new URL("model-check-engines.test.mjs",import.meta.url))], {
       cwd:consumer,encoding:"utf8",env:{...childEnv,UNVIBE_MODEL_PLUGIN_CONSUMER:consumer},timeout:1_800_000,

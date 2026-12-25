@@ -1,8 +1,9 @@
 {
-  "apiVersion": 5,
+  "apiVersion": 6,
   "entry": "generate.mjs",
   "capabilities": [
     { "kind": "generation", "id": "docs.markdown" },
-    { "kind": "generation", "id": "typescript.sut" }
+    { "kind": "generation", "id": "typescript.sut" },
+    { "kind": "model-check", "id": "checked-induction", "claims": ["invariant"], "scopes": ["unbounded"] }
   ]
 }

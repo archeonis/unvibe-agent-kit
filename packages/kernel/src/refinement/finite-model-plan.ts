@@ -80,9 +80,16 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const isConstructive = refinement.mode === "constructive";
   const isInclusion = refinement.mode === "inclusion";
   const scalar = isTruth || isInhabitation || isConstructive || isInclusion;
-  if (data.scope.kind === "unbounded" && (!scalar || data.scope.evaluationCarrier ||
-      data.argumentCases || refinement.scope.sampling)) {
-    throw new TypeError(`${source}: An unbounded scalar scope cannot select a finite carrier, argument cases, or sampling scope`);
+  const symbolic = refinement.scope.symbolic;
+  const inducted = isSafety && symbolic && !symbolic.terminal;
+  if (symbolic && data.scope.kind !== "unbounded" && !data.scope.evaluationCarrier) {
+    throw new TypeError(`${source}: A finite symbolic model requires an explicit state carrier`);
+  }
+  if (data.scope.kind === "unbounded") {
+    if (data.scope.evaluationCarrier || data.argumentCases || refinement.scope.sampling) {
+      throw new TypeError(`${source}: An unbounded scope cannot select a finite carrier, argument cases, or sampling scope`);
+    }
+    if (!scalar && !inducted) throw new TypeError(`${source}: An unbounded scope requires a supported scalar or symbolic safety claim`);
   }
   if (isSafety !== (data.invariant !== undefined) ||
       !isSimulation && data.requireProgress !== undefined || isSimulation && data.scope.kind !== "finite" ||
@@ -96,7 +103,6 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const spec = model.specification;
   const lookup = (name:string | readonly [string,string])=>findDeclaration(spec,name,entry).id;
   const target = lookup(refinement.claim.segments);
-  const symbolic = refinement.scope.symbolic;
   const invariant = data.invariant === undefined ? undefined : lookup(data.invariant);
   const witness = data.witness === undefined ? undefined : lookup(data.witness);
   const carrier = data.scope.evaluationCarrier === undefined ? undefined : lookup(data.scope.evaluationCarrier.declaration);

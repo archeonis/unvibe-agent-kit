@@ -173,7 +173,27 @@ export type SolverConclusion = Readonly<{
   conclusion: "unsat";
   translationRevision: string;
 }>;
-export type ModelCheckResult = Readonly<{ diagnostic?: string; solver?: SolverConclusion } & (
+export type ProofIdentity = Readonly<{
+  version: 1;
+  scope: "unbounded";
+  fragment: string;
+  model: string;
+  semanticRevision: string;
+  statement: string;
+  claim: Readonly<{state:DeclarationId;initial:DeclarationId;next:DeclarationId;invariant:DeclarationId}>;
+  toolchain: Readonly<{version:string;binary:string;runtime:string}>;
+  imports: readonly string[];
+  axioms: readonly string[];
+}>;
+export type CheckedModelProof = ProofIdentity & Readonly<{
+  proof: string;
+  usedAxioms: Readonly<Record<string,readonly string[]>>;
+  witnesses: Readonly<{initial:string;step:readonly [string,string]}>;
+}>;
+export type ModelCheckResult = Readonly<{ diagnostic?: string; solver?: SolverConclusion;
+  checkedProof?: CheckedModelProof;
+  proofDraft?: Readonly<{identity:ProofIdentity;source:string}>;
+} & (
   | { status: "verified"; witness?: ModelWitness; evidence?: string }
   | { status: "refuted"; counterexample: ModelCounterexample }
   | { status: "unsupported" | "inconclusive" | "invalid" | "execution-fault"; reason: string }

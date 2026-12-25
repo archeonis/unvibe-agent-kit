@@ -174,8 +174,8 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
       const settings = references.get("scope");
       if (!settings) throw new SpecificationSyntaxError("A model refinement requires a «scope» declaration",bounds[0].span);
       const initial = references.get("initial"), next = references.get("next"), terminal = references.get("terminal");
-      if ((initial || next || terminal) && (!initial || !next || !references.has("carrier"))) {
-        throw new SpecificationSyntaxError("A symbolic model requires «initial», «next» and «carrier» declarations",settings.span);
+      if ((initial || next || terminal) && (!initial || !next || !references.has("carrier") && tokens(abstract)[1].text !== "safety")) {
+        throw new SpecificationSyntaxError("A symbolic model requires «initial» and «next» plus a «carrier» for finite checks",settings.span);
       }
       return modelRefinement({kind:"model-scope",span:settings.span,settings,carrier:references.get("carrier"),
         sampling:references.get("sampling"),invariant:references.get("invariant"),witness:references.get("witness"),cases:references.get("cases"),key:references.get("key"),

@@ -88,6 +88,7 @@ export type PluginResponse =
 /** Legacy v4 invocation contract. */
 export type VerificationPlugin = Readonly<{
   readonly engine?: Readonly<{ name: string; version: string }>;
+  inputFingerprint?(): string | null | Promise<string | null>;
   run(invocation: PluginInvocation): PluginResponse | Promise<PluginResponse>;
 }>;
 
@@ -116,6 +117,7 @@ export type ObservationProvider = Readonly<{
 }>;
 export type ModelChecker = Readonly<{
   engine: Readonly<{ name: string; version: string }>;
+  inputFingerprint?(): Awaitable<string | null>;
   check(request: ModelCheckRequest, host: ModelCheckHost, signal?: AbortSignal): Awaitable<ModelCheckResult>;
 }>;
 export type Sampler = Readonly<{ sample(family: SamplingFamily): Awaitable<SamplingRuntime> }>;

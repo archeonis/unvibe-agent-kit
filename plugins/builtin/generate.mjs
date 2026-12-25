@@ -1,3 +1,4 @@
+import { capability as induction, inductionChecker } from "./lean/check.mjs";
 const filename = (name) => {
   // Dots are structural delimiters when combining names.
   const encoded = encodeURIComponent(name).replace(/[.!'()*]/gu, (char) => "%" + char.codePointAt(0).toString(16).toUpperCase());
@@ -72,6 +73,10 @@ const typescript = {
   },
 };
 
-export default {
-  generators: { "docs.markdown": markdown, "typescript.sut": typescript },
-};
+export function createPlugin(settings) {
+  return {
+    generators: { "docs.markdown": markdown, "typescript.sut": typescript },
+    modelChecks: {[induction]:inductionChecker(settings)},
+  };
+}
+export default createPlugin();
