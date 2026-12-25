@@ -17,7 +17,7 @@ A model refinement can link its scope and evaluation carrier directly. Declare t
 Omit the carrier clause when the model does not need an explicit evaluation carrier. Link an authored proof witness with `witness Module.Witness`, or recheck saved evidence from the project root using `unvibe verify --obligation Module.Refinement --model-replay path/to/evidence.json`. The latter reads evidence for the selected obligation and keeps the model and its scope intact.
 
 
-Register TLC in `package.json` with a setup module that pins the JAR digest. Simulation also needs Alloy. See the [package setup](../../../../verification/README.md#external-model-checker-contract).
+Register TLC in `package.json` with a setup module that pins the JAR digest. Simulation also needs Alloy. See the [package setup](../../../../kernel/README.md#external-model-checker-contract).
 
 Start with the [Switch transition model](../../unvibe-specification/references/stdlib-modeling.md#specify-transitions-and-participant-interaction). Save it as `spec/switch.uv`. Add the following declarations inside `Switch`, before its closing `end module`.
 

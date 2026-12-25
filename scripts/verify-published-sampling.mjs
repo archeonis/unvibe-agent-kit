@@ -9,9 +9,9 @@ import { runConcreteCounterScenario, runExhaustiveTraceScenario, verifyTrustedCo
 import { runCommunicationScenario } from "./communication-scenario.mjs";
 import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs";
 
-const workspaceManifest = (name) => JSON.parse(readFileSync(new URL(`../packages/${name}/package.json`, import.meta.url), "utf8"));
+const workspaceManifest = (name) => JSON.parse(readFileSync(new URL(`../${name === "plugin-fast-check" ? "plugins" : "packages"}/${name}/package.json`, import.meta.url), "utf8"));
 const cli = workspaceManifest("cli");
-const verification = workspaceManifest("verification");
+const verification = workspaceManifest("kernel");
 const sampler = workspaceManifest("plugin-fast-check");
 assert.equal(cli.dependencies[verification.name], verification.version);
 for (const name of ["UNVIBE_ALLOY_JAR","UNVIBE_TLC_JAR"]) {

@@ -23,7 +23,7 @@ test("one concrete refinement derives and replays both MBT and targeted PBT coun
   runConcreteCounterScenario({root,verify:(...args:string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
     {cwd:root,encoding:"utf8",timeout:30_000}),
   verifyWithAuthority: (source: string) => verifyTrustedCounter({
-    root,source,verifier:new URL("../../verification/dist/index.js",import.meta.url).href,
+    root,source,verifier:new URL("../../kernel/dist/index.js",import.meta.url).href,
   })});
 });
 

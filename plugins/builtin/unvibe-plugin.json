@@ -1,0 +1,8 @@
+{
+  "apiVersion": 5,
+  "entry": "generate.mjs",
+  "capabilities": [
+    { "kind": "generation", "id": "docs.markdown" },
+    { "kind": "generation", "id": "typescript.sut" }
+  ]
+}

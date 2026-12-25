@@ -15,7 +15,7 @@ export class ValidateCommand extends Command {
 
 async function validate(values) {
   try {
-    const { validateProject, validateFormation, SpecificationError, SpecificationSyntaxError } = await import("@archeonis/unvibe-language");
+    const { validateProject, validateFormation, SpecificationError, SpecificationSyntaxError } = await import("@archeonis/unvibe-kernel");
     const moduleSources = parseModuleSources(values.moduleSource);
     let graph;
     try { graph = await validateProject({ projectRoot: values.root, entries: values.entry, moduleSources }); }

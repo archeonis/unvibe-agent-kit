@@ -8,7 +8,7 @@ export class GenerateSutCommand extends Command {
       .requiredOption("--refinement <module.name>", "Qualified refinement name")
       .option("--root <dir>", "Project root")
       .action(async (values) => {
-        const { generateSutContract } = await import("@archeonis/unvibe-verification");
+        const { generateSutContract } = await import("@archeonis/unvibe-kernel");
         process.stdout.write(await generateSutContract(values));
       });
   }

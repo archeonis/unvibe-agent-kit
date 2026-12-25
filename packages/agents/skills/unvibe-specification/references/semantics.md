@@ -584,7 +584,7 @@ Variant/TagIs do not confer permission to access private source symbols. Quote/E
 
 ## 11. Executable verification
 
-The runtime separates syntax, linking, formation, and verification. A finite check covers only its declared scope. Saved witnesses and counterexample paths are rechecked against the selected model and scope. [Executable semantics](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/SEMANTICS.md) · [Verification guide](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/verification/README.md)
+The runtime separates syntax, linking, formation, and verification. A finite check covers only its declared scope. Saved witnesses and counterexample paths are rechecked against the selected model and scope. [Executable semantics](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/language/SEMANTICS.md) · [Verification guide](https://github.com/archeonis/unvibe-agent-kit/blob/main/packages/kernel/README.md)
 
 ## 12. Minimum semantic acceptance cases
 

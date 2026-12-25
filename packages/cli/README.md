@@ -147,3 +147,36 @@ Add `--enable-obligations` if you trust the project's verification bindings.
 `unvibe verify --list --json`. These tools can load trusted Node bindings and
 use the verifier's listing mode, which leaves `proof-obligations.lock`
 unchanged and does not run verifiers.
+
+## Generate UV artifacts
+
+Register output targets in the project's `package.json`.
+
+```json
+{
+  "unvibe": {
+    "generate": [
+      { "generator": "docs.markdown", "output": "docs/spec" },
+      { "generator": "typescript.sut", "output": "src" }
+    ]
+  }
+}
+```
+
+Run `unvibe generate --list` to see the available generators. Use `--only <id>`
+to select configured targets, `--dry-run` to preview changes or `--check` to
+detect missing or stale output. The check exits with 1 on drift. Usage and
+generation errors exit with 2. Entry selection and wildcard import mappings
+work as they do with `validate`.
+
+`docs.markdown` writes an index and pages for the selected modules.
+`typescript.sut` writes contracts in `contracts/` and initial implementations
+in `implementations/` below its output directory. Generated contracts can be
+updated on subsequent runs. Implementation files are created once, and old
+files are kept when a refinement is removed. Stateful outputs use
+`@archeonis/unvibe-sut-api`.
+
+To print a single contract without reading generation targets, run
+`unvibe generate --sut Orders.Submit --entry spec/orders.uv`.
+The original `generate-sut --entry FILE --refinement Module.Name` remains a
+compatibility command.

@@ -4,7 +4,7 @@ Install the [CLI](../README.md#get-started) in the target project. The examples 
 
 ## Check that a model has a solution
 
-Install and register the [Alloy plugin](../packages/verification/README.md#external-model-checker-contract). Put this in `spec/counter-domain.uv`.
+Install and register the [Alloy plugin](../packages/kernel/README.md#external-model-checker-contract). Put this in `spec/counter-domain.uv`.
 
 ```uv
 module CounterDomain
@@ -31,11 +31,11 @@ end module
 npm exec -- unvibe verify --obligation CounterDomain.CanStart --obligation CounterDomain.HasResults --json
 ```
 
-Alloy can exhibit an admitted initial value and check that all admitted tuples in the supplied scope produce defined, admissible results. Changing the body of `Inc` to `n+2` produces an inadmissible-result counterexample. An empty admitted domain refutes the construction claim. [Feasibility and construction details](../packages/verification/README.md#feasibility-and-construction)
+Alloy can exhibit an admitted initial value and check that all admitted tuples in the supplied scope produce defined, admissible results. Changing the body of `Inc` to `n+2` produces an inadmissible-result counterexample. An empty admitted domain refutes the construction claim. [Feasibility and construction details](../packages/kernel/README.md#feasibility-and-construction)
 
 ## Check a transition model with TLC
 
-Install and register the [TLC plugin](../packages/verification/README.md#external-model-checker-contract). Save this as `spec/switch.uv`.
+Install and register the [TLC plugin](../packages/kernel/README.md#external-model-checker-contract). Save this as `spec/switch.uv`.
 
 ```uv
 import Behavior.*

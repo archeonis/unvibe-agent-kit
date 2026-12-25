@@ -1,0 +1,32 @@
+{
+  "name": "@archeonis/unvibe-plugin-alloy",
+  "version": "0.2.0",
+  "description": "Alloy bounded model checks for Unvibe.",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/archeonis/unvibe-agent-kit.git",
+    "directory": "plugins/plugin-alloy"
+  },
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=26.15.0"
+  },
+  "exports": {
+    "./unvibe-plugin.json": "./unvibe-plugin.json"
+  },
+  "files": [
+    "unvibe-plugin.json",
+    "check.mjs",
+    "finite-sets.mjs",
+    "translate.mjs",
+    "simulation.mjs",
+    "construction.mjs"
+  ],
+  "dependencies": {
+    "@archeonis/unvibe-plugin-api": "0.3.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  }
+}

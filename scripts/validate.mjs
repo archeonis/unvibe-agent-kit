@@ -83,7 +83,7 @@ assert.deepEqual(marketplace.plugins,[{name:claude.name,source:{
   source:"npm",package:metadata.name,version:metadata.version,registry:metadata.publishConfig.registry,
 }}]);
 const compatibility = await readJson(join(pkg,"compatibility.json"));
-assert.equal(compatibility.verificationApiReferenceVersion,(await readJson(join(root,"packages/verification/package.json"))).version);
+assert.equal(compatibility.verificationApiReferenceVersion,(await readJson(join(root,"packages/kernel/package.json"))).version);
 assert.deepEqual(await readFile(join(skillRoot,"unvibe-specification/references/Unvibe.g4")),
   await readFile(join(root,"packages/language/grammar/Unvibe.g4")),"Packaged grammar diverges from the parser source; run npm run build:agents");
 for (const [source, target] of [["language.md", "language-reference.md"], ["semantics.md", "semantics.md"]]) {
@@ -91,10 +91,10 @@ for (const [source, target] of [["language.md", "language-reference.md"], ["sema
     await readFile(join(root,"packages/language/reference",source)), "Packaged language reference diverges; run npm run build:agents");
 }
 const workspace = await readJson(join(root,"package-lock.json"));
-const verification = await readJson(join(root,"packages/verification/package.json"));
+const verification = await readJson(join(root,"packages/kernel/package.json"));
 const language = await readJson(join(root,"packages/language/package.json"));
 const cli = await readJson(join(root,"packages/cli/package.json"));
-assert.equal(verification.name,"@archeonis/unvibe-verification");
+assert.equal(verification.name,"@archeonis/unvibe-kernel");
 assert.equal(language.name,"@archeonis/unvibe-language");
 assert.equal(verification.dependencies[language.name],language.version);
 assert.equal(cli.dependencies[verification.name],verification.version);
@@ -103,7 +103,7 @@ const oldName = ["@archeonis/", "unvibe", "-check"].join("");
 const oldPath = ["packages", "check"].join("/");
 assert.ok(!Object.hasOwn(workspace.packages, `node_modules/${oldName}`));
 assert.ok(!Object.hasOwn(workspace.packages,oldPath));
-assert.ok((await readdir(join(root,"packages"))).includes("verification"));
+assert.ok((await readdir(join(root,"packages"))).includes("kernel"));
 assert.ok(!(await readdir(join(root,"packages"))).includes("check"));
 const active = execFileSync("git",["ls-files","--cached","--others","--exclude-standard","-z"],{cwd:root,encoding:"utf8"}).split("\0");
 for (const path of new Set(active)) {
@@ -111,7 +111,7 @@ for (const path of new Set(active)) {
   const text = await readFile(join(root,path),"utf8").catch((error) => { if (error.code !== "ENOENT") throw error; });
   if (text !== undefined) assert.ok(!text.includes(oldName) && !text.includes(oldPath), `Obsolete Verification package identity in ${path}`);
 }
-for (const folder of ["packages/language/dist", "packages/verification/dist"]) {
+for (const folder of ["packages/language/dist", "packages/kernel/dist"]) {
   const compiled = await files(join(root,folder)).catch((error) => {if (error.code !== "ENOENT") throw error; return [];});
   for (const path of compiled) {
     const text = await readFile(path,"utf8");

@@ -46,10 +46,11 @@ test("install the public packages and validate and check canonical entries in a 
   }
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     const { buildVerificationPlan, runModelCheck } = await import('@archeonis/unvibe-verification');
-    const { pluginApiVersion } = await import('@archeonis/unvibe-plugin-api');
-    if (pluginApiVersion !== 4 || typeof runModelCheck !== 'function') {
-      throw Error('Expected the model check and observation value contracts');
-    }
+    const assert = (await import("node:assert/strict")).default;
+    await assert.rejects(import('@archeonis/unvibe-plugin-api'), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+    assert.equal(typeof runModelCheck, 'function');
+    const { generate, verify, validate } = await import('@archeonis/unvibe-kernel');
+    for (const entry of [generate, verify, validate]) assert.equal(typeof entry, "function");
     await import('@archeonis/unvibe-verification/examples');
     const { cliObserver } = await import('@archeonis/unvibe-verification/cli-observer');
     if (typeof cliObserver !== 'function') throw Error('Expected the standalone CLI observer');
@@ -57,6 +58,23 @@ test("install the public packages and validate and check canonical entries in a 
     if (typeof (await import('@archeonis/unvibe-verification/typescript')).typescriptFacts !== 'function') throw Error('Expected the TypeScript facts adapter');
     if ((await buildVerificationPlan()).obligations.length) throw Error('Expected an empty plan');
   `], { cwd: consumer });
+
+  const generatedRoot = join(consumer, "generated-consumer");
+  mkdirSync(join(generatedRoot, "spec"), { recursive: true });
+  cpSync(new URL("../packages/cli/tests/fixtures/generation/operation.uv", import.meta.url), join(generatedRoot, "spec/model.uv"));
+  writeFileSync(join(generatedRoot, "package.json"), JSON.stringify({ unvibe: { generate: [
+    { generator: "docs.markdown", output: "docs" },
+    { generator: "typescript.sut", output: "src" },
+  ] } }));
+  const generate = (...args) => spawnSync(process.execPath, [
+    join(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs"), "generate", ...args,
+  ], { cwd: generatedRoot, encoding: "utf8" });
+  const generated = generate();
+  assert.equal(generated.status, 0, generated.stdout + generated.stderr);
+  assert.match(readFileSync(join(generatedRoot, "docs/Next.md"), "utf8"), /IsSuccessor/u);
+  assert.match(readFileSync(join(generatedRoot, "src/implementations/Next.IsSuccessor.ts"), "utf8"), /export default sut/u);
+  const generatedCheck = generate("--check");
+  assert.equal(generatedCheck.status, 0, generatedCheck.stdout + generatedCheck.stderr);
 
   const neutral = join(consumer, "neutral");
   mkdirSync(join(neutral, "refinements"), { recursive: true });
@@ -94,7 +112,7 @@ test("install the public packages and validate and check canonical entries in a 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
     join(packs, sampler), ...consumerTools.filter((tool) => !tool.startsWith("fast-check@")), ...localParser);
   const lock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
-  for (const name of ["@archeonis/unvibe-verification", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli", "@archeonis/unvibe-sut-api"]) {
+  for (const name of ["@archeonis/unvibe-kernel", "@archeonis/unvibe-verification", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli", "@archeonis/unvibe-sut-api"]) {
     const installed = lock.packages[`node_modules/${name}`];
     assert.match(installed.resolved, /^file:.*\.tgz$/);
     assert.ok(installed.integrity);
@@ -111,12 +129,12 @@ test("install the public packages and validate and check canonical entries in a 
     assert.equal(manifest.peerDependencies, undefined, `${name} declares peer dependencies`);
     assert.equal(manifest.peerDependenciesMeta, undefined, `${name} declares peer dependency metadata`);
   }
-  auditVerifierDistribution(join(consumer,"node_modules/@archeonis/unvibe-verification/dist"));
+  auditVerifierDistribution(join(consumer,"node_modules/@archeonis/unvibe-kernel/dist"));
   const skillsDir=join(consumer,"node_modules/@archeonis/unvibe-agents/skills");
   for(const path of readdirSync(skillsDir,{recursive:true}).filter((file)=>file.endsWith(".md"))) {
     assert.doesNotMatch(readFileSync(join(skillsDir,path),"utf8"),/unvibe (?:obligations|refinement) (?:list|status|evaluate|verify|register|review|scaffold)|recorded with `review`|reasoned obligations .* by default/u,path);
   }
-  const verificationVersion = JSON.parse(readFileSync(join(consumer, "node_modules/@archeonis/unvibe-verification/package.json"), "utf8")).version;
+  const verificationVersion = JSON.parse(readFileSync(join(consumer, "node_modules/@archeonis/unvibe-kernel/package.json"), "utf8")).version;
   const verificationGuide = readFileSync(join(skillsDir, "unvibe-verification/references/verification-api.md"), "utf8");
   assert.equal(verificationGuide.match(/workspace reference (\d+\.\d+\.\d+)\)/u)?.[1], verificationVersion);
   const languageVersion = JSON.parse(readFileSync(join(consumer, "node_modules/@archeonis/unvibe-language/package.json"), "utf8")).version;
@@ -223,9 +241,9 @@ import lsp from "vscode-languageserver/node.js";
     });
     test("public exports, CLI graph, assertion callback and independent oracle", async () => {
       assert.equal(typeof parseSpecification, "function");
-      const modelUrl = new URL(import.meta.resolve("@archeonis/unvibe-verification/model"));
+      const modelUrl = new URL(import.meta.resolve("@archeonis/unvibe-kernel/model"));
       assert.match(readFileSync(modelUrl, "utf8"), /export async function modelBasedTest/);
-      assert.match(import.meta.resolve("@archeonis/unvibe-verification/property"), /dist\\/property\\.js$/);
+      assert.match(import.meta.resolve("@archeonis/unvibe-kernel/property"), /dist\\/property\\.js$/);
       assert.deepEqual((await buildVerificationPlan()).obligations, []);
       const publicApi=await import('@archeonis/unvibe-verification');
       for(const retired of ['createObligationWorkflow','createAutoWorkflow','defineRefinementProject','scaffoldPropertyTest','scanVerificationAnnotations']) {
@@ -500,6 +518,47 @@ import lsp from "vscode-languageserver/node.js";
   assert.deepEqual(installed.obligations.flatMap(({checks})=>checks.map(({result})=>result.basis)).sort(),["empirical","empirical"]);
 
   // TypeScript is installed explicitly by the consumer.
+  const typePlugin = join(generatedRoot, "node_modules/local-generator");
+  mkdirSync(typePlugin, { recursive: true });
+  writeFileSync(join(typePlugin, "package.json"), JSON.stringify({
+    name: "local-generator", version: "1.0.0", type: "module",
+    exports: { "./unvibe-plugin.json": "./unvibe-plugin.json" },
+    dependencies: { "@archeonis/unvibe-plugin-api": "0.3.0" },
+  }));
+  writeFileSync(join(typePlugin, "unvibe-plugin.json"), JSON.stringify({
+    apiVersion: 5, entry: "plugin.mjs", capabilities: [{ kind: "generation", id: "local.catalog" }],
+  }));
+  writeFileSync(join(typePlugin, "plugin.mts"), `
+    import type { UnvibePlugin } from "@archeonis/unvibe-plugin-api";
+    export default { generators: { "local.catalog": {
+      generate({ modules }) {
+        return { artifacts: [{ path: "catalog.txt", mode: "overwrite", content: modules.map(({ name }) => name.name).join(",") }] };
+      }
+    } } } satisfies UnvibePlugin;
+    const invalid: UnvibePlugin = { generators: {
+      // @ts-expect-error A generator must return an artifact collection.
+      broken: { generate: () => 1 },
+    } };
+    void invalid;
+  `);
+  const typecheck = spawnSync(process.execPath, [
+    join(consumer, "node_modules/typescript/lib/tsc.js"), "--noEmit", "--strict", "--skipLibCheck", "--module", "nodenext",
+    join(typePlugin, "plugin.mts"), join(generatedRoot, "src/implementations/Next.IsSuccessor.ts"),
+  ], { cwd: generatedRoot, encoding: "utf8" });
+  assert.equal(typecheck.status, 0, typecheck.stdout + typecheck.stderr);
+  const compiledPlugin = spawnSync(process.execPath, [
+    join(consumer, "node_modules/typescript/lib/tsc.js"), "--strict", "--skipLibCheck", "--module", "nodenext",
+    join(typePlugin, "plugin.mts"),
+  ], { cwd: generatedRoot, encoding: "utf8" });
+  assert.equal(compiledPlugin.status, 0, compiledPlugin.stdout + compiledPlugin.stderr);
+
+  writeFileSync(join(generatedRoot, "package.json"), JSON.stringify({ unvibe: {
+    plugins: ["local-generator"], generate: [{ generator: "local.catalog", output: "custom" }],
+  } }));
+  const custom = generate();
+  assert.equal(custom.status, 0, custom.stdout + custom.stderr);
+  assert.equal(readFileSync(join(generatedRoot, "custom/catalog.txt"), "utf8"), "Next");
+
   const compilerRoot = join(consumer, "node_modules/typescript");
   assert.equal(JSON.parse(readFileSync(join(compilerRoot,"package.json"),"utf8")).version,consumerTypeScriptVersion);
   runSharedPaths({ consumer, unified, compiler: compilerRoot });
@@ -547,7 +606,7 @@ import lsp from "vscode-languageserver/node.js";
     const unvibeDependencies = Object.keys(metadata.dependencies).filter((dependency) => dependency.startsWith("@archeonis/unvibe-"));
     assert.deepEqual(unvibeDependencies, ["@archeonis/unvibe-plugin-api"], name);
   }
-  const corePackage = JSON.parse(readFileSync(join(consumer,"node_modules/@archeonis/unvibe-verification/package.json"),"utf8"));
+  const corePackage = JSON.parse(readFileSync(join(consumer,"node_modules/@archeonis/unvibe-kernel/package.json"),"utf8"));
   for (const removed of ["./judge","./pi-judge","./archunit","./oxlint","./oxlint-policy","./observation-runtime"]) {
     assert.equal(corePackage.exports[removed],undefined);
   }
@@ -564,7 +623,7 @@ import lsp from "vscode-languageserver/node.js";
   }
 
   // Materialize a second installed copy beneath Verification, as in a wrongly deduplicated install.
-  const nestedScopes = join(consumer, "node_modules/@archeonis/unvibe-verification/node_modules/@archeonis");
+  const nestedScopes = join(consumer, "node_modules/@archeonis/unvibe-kernel/node_modules/@archeonis");
   mkdirSync(nestedScopes, {recursive:true});
   try {
     cpSync(join(consumer,"node_modules/@archeonis/unvibe-language"),join(nestedScopes,"unvibe-language"),{recursive:true});
@@ -584,7 +643,7 @@ import lsp from "vscode-languageserver/node.js";
   const demo = join(consumer, "unvibe-demo");
   mkdirSync(demo);
   for (const directory of ["examples", "tests"]) {
-    cpSync(join(consumer, "node_modules/@archeonis/unvibe-verification", directory), join(demo, directory), { recursive: true });
+    cpSync(join(consumer, "node_modules/@archeonis/unvibe-kernel", directory), join(demo, directory), { recursive: true });
   }
   // The documented demo has an extra development dependency; keep it separate from the tarball install.
   npm(demo, "install", "--prefix", demo, "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "fast-check@4.11.0");
