@@ -18,6 +18,8 @@
   "files": [
     "unvibe-plugin.json",
     "check.mjs",
+    "monitor.mjs",
+    "symbolic.mjs",
     "translate.mjs",
     "witness.mjs"
   ],

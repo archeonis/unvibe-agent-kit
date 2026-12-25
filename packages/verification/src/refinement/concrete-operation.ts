@@ -1,10 +1,12 @@
 import { samplingVerifier } from "../bindings/fast-check-runtime.ts";
-import { RecordPoint, encodePoint, type ResolvedModel } from "@archeonis/unvibe-language";
+import { CollectionPoint, RecordPoint, decodePoint, encodePoint, findAstDeclaration, pointKey, type ResolvedModel } from "@archeonis/unvibe-language";
 import { examples } from "../examples.ts";
 import { resolveLinkedPoint, type DeclarationValue } from "./linked-point.ts";
 import type { TraceSampling } from "./concrete-traces.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
-import type { Verifier } from "./verifier-kernel.ts";
+import { snapshotEvidenceData, type Verifier } from "./verifier-kernel.ts";
+import { argumentsFor } from "../specification/case-domain.ts";
+import type { ModelAssignmentCase } from "./model-case.ts";
 
 function numericSetting(value: unknown, min: number, max: number, name: string) {
   if (value === undefined) return undefined;
@@ -13,7 +15,7 @@ function numericSetting(value: unknown, min: number, max: number, name: string) 
 }
 
 export function concreteOperationVerifier(model: ResolvedModel, entry: string,
-  data: Readonly<{ carrier: DeclarationValue; scope: DeclarationValue }>, replay?: TraceSampling) {
+  data: Readonly<{ carrier: DeclarationValue; scope: DeclarationValue }>, replay?: TraceSampling, modelCase?:ModelAssignmentCase) {
   const scope = resolveLinkedPoint(model,entry,data.scope);
   if (!(scope instanceof RecordPoint) || scope.fields.kind !== "inputs") throw new TypeError("Expected an operation input scope");
   const encoding = scope.fields.integers;
@@ -25,15 +27,35 @@ export function concreteOperationVerifier(model: ResolvedModel, entry: string,
   const scopeIdentity = encodePoint(scope);
   const observations = ["return-value"];
   const selection = {...selectRefinementVerifier({kind:"operation"}),scope:scopeIdentity,observations};
+  if (modelCase && modelCase.model !== model.digest) throw new TypeError("The saved assignment belongs to another specification");
   // Delay loading fast-check during inventory so projects without it can still list their checks.
   const verifier: Verifier = samplingVerifier({
-    descriptor:{id:"unvibe-concrete-pbt",version:"1",inputs:[],capabilities:[{target:"executable",bases:["empirical"]}],
-      settings:{strategy:selection.key,reason:selection.reason,scope:scopeIdentity,seed:seed ?? null,path:replay?.path ?? null}},
+    descriptor:{id:"unvibe-concrete-pbt",version:"1",inputs:modelCase?.verifier.descriptor.inputs ?? [],
+      capabilities:[{target:"executable",bases:["empirical"]}],
+      settings:{strategy:selection.key,reason:selection.reason,scope:scopeIdentity,seed:seed ?? null,path:replay?.path ?? null,
+        ...(modelCase ? {evidence:snapshotEvidenceData(modelCase.proof),source:snapshotEvidenceData(modelCase.verifier.descriptor)} : {})}},
     async verify(request) {
       if (replay?.path?.startsWith("pbt:")) {
         return {verdict:"inconclusive",basis:"none",reason:"The replay path belongs to a stateful property generator"};
       }
       const {properties} = await import("../property/verifier.ts");
+      if (modelCase) {
+        const checked = await modelCase.verifier.verify(request);
+        if (checked.verdict !== "passed") {
+          return {verdict:checked.verdict === "refuted" ? "invalid" : checked.verdict,
+            basis:"none",reason:checked.reason ?? "The saved model witness did not validate"};
+        }
+        const wire = modelCase.proof.values[modelCase.domain];
+        const value = decodePoint(wire,{models:[model]});
+        const carrier = resolveLinkedPoint(model,entry,data.carrier);
+        const target = findAstDeclaration(model.specification,request.claim.declarationId);
+        const args = target && argumentsFor(value,target.parameters.length);
+        if (!args || !(carrier instanceof CollectionPoint && carrier.sort === "Set") ||
+            !carrier.items.some(point=>pointKey(point) === pointKey(value))) {
+          return {verdict:"invalid",basis:"none",reason:"The model witness is outside the operation's input carrier"};
+        }
+        return properties({numbers,runs:1,modelCase:{caseId:"model-witness",args}}).verify(request);
+      }
       const property = properties({
         runs,seed,path:replay?.path,numbers,
         collectionMaxLength:maxLength === undefined ? undefined : {list:maxLength,set:maxLength,map:maxLength},
@@ -45,7 +67,7 @@ export function concreteOperationVerifier(model: ResolvedModel, entry: string,
     },
   }, "pbt");
   const checks = [{selection,verifier}];
-  if (replay?.path === undefined) {
+  if (!modelCase && replay?.path === undefined) {
     checks.push({selection:{...selectRefinementVerifier({kind:"examples"}),scope:scopeIdentity,observations},
       verifier:examples({cases:{domain:data.carrier.declaration},numbers})});
   }

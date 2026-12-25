@@ -7,6 +7,10 @@
       "id": "tlc",
       "claims": [
         "invariant",
+        "reachability",
+        "precedence",
+        "never-after",
+        "at-most-once",
         "deadlock-free",
         "leads-to",
         "no-silent-divergence",

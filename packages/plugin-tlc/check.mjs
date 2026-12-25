@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { checkSafetyWitness, InvalidWitness, readReachableDump, readWitness, recheckTrace } from "./witness.mjs";
 import { evidence, translate, Unavailable, Unsupported } from "./translate.mjs";
+import { symbolicEvidence, translateSymbolic, SymbolicUnsupported } from "./symbolic.mjs";
 
 const exec = promisify(execFile);
 const response = (result) => ({ kind: "model-check", result });
@@ -27,10 +28,14 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
     engine: { name: "TLC", version: version + "+sha256." + sha256 },
     async run({ kind, capability, request, host, signal }) {
       if (kind !== "model-check" || capability !== "tlc") throw new TypeError("Expected the TLC model-check capability");
+      const symbolic = request.claim.kind === "behavior" && request.claim.system.kind === "symbolic";
+      if (symbolic && (request.witness !== undefined || request.replay !== undefined)) {
+        return response({status:"unsupported",reason:"A symbolic check uses portable path replay"});
+      }
       let translated;
-      try { translated = translate(request, host); }
+      try { translated = symbolic ? translateSymbolic(request,host) : translate(request,host); }
       catch (error) {
-        if (error instanceof Unsupported) return response({ status: "unsupported", reason: error.message });
+        if (error instanceof Unsupported || error instanceof SymbolicUnsupported) return response({ status: "unsupported", reason: error.message });
         if (error instanceof Unavailable) return unavailable(error.message);
         throw error;
       }
@@ -43,11 +48,15 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
         if (!info?.isFile() || info.size > 128 * 1024 * 1024) return unavailable("The configured TLC JAR is unavailable or too large");
         const bytes = await readFile(artifact);
         if (createHash("sha256").update(bytes).digest("hex") !== sha256) return unavailable("The TLC JAR does not match the configured SHA-256");
-        const {graph,accepted,conditions,charge,safety} = translated;
+        const {graph,accepted,conditions,charge,safety,reachability,monitor} = translated;
+        function checkedTrace(trace) {
+          const proof = recheckTrace(graph,request.scope,request.claim,trace,accepted,conditions,charge,monitor);
+          return response(reachability ? {status:"verified",witness:proof} : {status:"refuted",counterexample:proof});
+        }
         const proof = request.replay ?? (request.witness === undefined ? undefined : readWitness(graph,request.witness,host));
         if (proof) {
           if (proof.kind === "trace") {
-            return response({status:"refuted",counterexample:recheckTrace(graph,request.scope,request.claim,proof,accepted,conditions,charge)});
+            return checkedTrace(proof);
           }
           if (!safety || proof.kind !== "closed" && proof.kind !== "reachable") {
             return response({status:"invalid",reason:"The supplied witness does not apply to this model check"});
@@ -65,6 +74,10 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
           throw error;
         });
         if (result.status === 0 && /^Model checking completed\. No error has been found\./m.test(result.stdout)) {
+          if (reachability) {
+            return request.scope.kind === "depth" ? unavailable("No target state was reached within the selected depth")
+              : response({status:"refuted",counterexample:{kind:"absence",evidence:"The target is unreachable in the selected finite model"}});
+          }
           if (safety) {
             const dump = await readFile(join(root,"reachable.dump"),"utf8");
             const origins = new Map(graph.transitions.map(({id,from}) => [id,from]));
@@ -77,7 +90,12 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
         }
         const violated = translated.temporal ? /^Error: Temporal property Claim was violated\./m : /^Error: Invariant Claim is violated(?:\.| by the initial state)/m;
         if (result.status !== 0 && violated.test(result.stdout)) {
-          return response({ status: "refuted", counterexample: evidence(result.stdout, translated.graph, translated.temporal) });
+          if (symbolic) {
+            const trace = symbolicEvidence(result.stdout,translated.states,translated.temporal);
+            return response(reachability ? {status:"verified",witness:trace} : {status:"refuted",counterexample:trace});
+          }
+          const trace = evidence(result.stdout,translated.graph,translated.temporal);
+          return reachability || monitor ? checkedTrace(trace) : response({status:"refuted",counterexample:trace});
         }
         const summary = String(result.stderr?.trim() || result.stdout).trim().split("\n").filter((line) => /error|exception/iu.test(line)).join(" ");
         return response({ status: "execution-fault", reason: "TLC did not complete the selected check: " + (summary.slice(0, 1200) || result.status) });

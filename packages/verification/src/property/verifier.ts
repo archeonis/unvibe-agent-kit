@@ -16,15 +16,19 @@ export type PropertyVerifierOptions = Pick<PropertyTestOptions,"runs"|"seed"|"pa
   domain?: SamplingDomain;
   collectionMaxLength?: CollectionMaxLength;
   arbitrary?: SamplingGenerator<readonly Point[]>;
+  /** Recheck a deterministic case using the existing property oracle and fresh-state replay. */
+  modelCase?: Readonly<{caseId:string;args:readonly Point[]}>;
   /** Draw only from the provided domain or generator when false. */
   deriveArguments?: boolean;
 }>;
 
 export function properties({
   runs = 200, seed = 0x756e7669, path, numbers = false, bounds = { min: -1000n, max: 1000n }, samples = 20_000,
-  inputs = [], observe: observer, coverage, domain, collectionMaxLength, arbitrary, deriveArguments = true,
+  inputs = [], observe: observer, coverage, domain, collectionMaxLength, arbitrary, deriveArguments = true, modelCase,
 }: PropertyVerifierOptions = {}): Verifier {
   if (observer) validateObserver(observer);
+  if (modelCase && path !== undefined) throw new TypeError("A model case has its own replay identity");
+  const fixedCase = modelCase && Object.freeze({caseId:modelCase.caseId,args:Object.freeze([...modelCase.args])});
   verifyCoverageMode(coverage);
   const scope = domain && { declaration: domain.declaration, maxCases: caseLimit(domain.declaration, domain.maxCases) };
   const limits = Object.freeze({ min: bounds.min, max: bounds.max });
@@ -36,6 +40,7 @@ export function properties({
     descriptor: { id: "unvibe-properties", version: `4:${pipelineVersion}:${process.version}`, inputs: tracked,
       capabilities: [{ target: observer?.target ?? "executable", bases: ["empirical"] }],
       settings: { runs, seed, path: path ?? null, numbers, samples, bounds: [limits.min.toString(), limits.max.toString()],
+        ...(fixedCase ? {modelCase:{id:fixedCase.caseId,args:encodedArguments(fixedCase.args)}} : {}),
         coverage: coverage ?? null, domain: scope ?? null, collectionMaxLength: sizes, arbitrary: generator?.identity ?? null,
         observer: observer ? observerIdentity(observer) : null, ...(deriveArguments ? {} : {deriveArguments}) } },
     async verify(request): Promise<VerifierResult> {
@@ -45,16 +50,21 @@ export function properties({
         const { claim } = request;
         const fc = await samplingRuntime(request.projectRoot, "pbt", request.confirmInputs);
         const oracle = pointOracleFromSpecification(claim.model.specification, { entry: claim.entry, declaration: JSON.parse(claim.declarationId) as string[] });
+        if (fixedCase) {
+          if (!oracle.admits(fixedCase.args)) return {verdict:"invalid",basis:"none",reason:"The point contract does not admit the model witness"};
+          oracle.expected(fixedCase.args);
+        }
         if (observer && request.subject?.kind !== observer.target) return { verdict: "inconclusive", basis: "none", reason: "The observer does not support the selected subject" };
         const prepared = scope && prepareDomain(request, oracle, scope);
         const boundaries = deriveArguments && coverage && path === undefined ? boundaryCandidates(fc, oracle.parameters, limits, sizes, seed) : undefined;
         function run(attemptSeed: number, attemptPath?: string, replay?: DeterministicPropertyCounterexample) {
+          const fixed = replay ?? fixedCase;
           const options = {
             runs: attemptPath === undefined ? runs : 1, seed: attemptSeed, path: attemptPath, numbers, bounds: limits,
             samples, collectionMaxLength: sizes, sampleDomain: prepared, deriveArguments,
             domain: attemptPath === undefined ? prepared : undefined, boundaries: attemptPath === undefined ? boundaries : undefined,
-            replay: replay && { caseId: replay.caseId, args: replay.args },
-            arbitrary: !replay && generator ? generator.create(fc) : undefined,
+            replay: fixed && { caseId: fixed.caseId, args: fixed.args },
+            arbitrary: !fixed && generator ? generator.create(fc) : undefined,
             onProgress: !progress ? (current: PropertyProgress) => { progress = current; } : undefined,
           };
           return observer
@@ -91,7 +101,8 @@ export function properties({
         if (coverage === "required" && progress?.groups.some((group) => group.status === "open")) {
           return { verdict: "inconclusive", basis: "none", reason: "Required property coverage is incomplete", detail: report() };
         }
-        return { verdict: "passed", basis: "empirical", detail: { provenance: "specification-derived", runs, seed, path: null, ...report() } };
+        return { verdict: "passed", basis: "empirical", detail: { provenance: "specification-derived", runs, seed, path: null,
+          ...(fixedCase ? {case:fixedCase.caseId,args:encodedArguments(fixedCase.args)} : {}), ...report() } };
       } catch (error) {
         if (error instanceof OracleError) return { verdict: "inconclusive", basis: "none", reason: error.message, ...(enabled ? { detail: report() } : {}) };
         throw error;

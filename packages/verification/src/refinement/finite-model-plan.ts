@@ -9,6 +9,7 @@ import { selectRefinementVerifier } from "./select-verifier.ts";
 import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import type { PluginRegistry } from "./plugin-registry.ts";
 import type { Verifier } from "./verifier-kernel.ts";
+import type { ModelCaseSource } from "./model-case.ts";
 
 const version = "1";
 
@@ -69,21 +70,22 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const isSafety = refinement.mode === "safety";
   const isSimulation = refinement.mode === "simulation";
   const isLiveness = refinement.mode === "leadsTo";
-  const isDeadlock = refinement.mode === "deadlock";
   const isInhabitation = refinement.mode === "inhabitation";
+  const isTruth = refinement.mode === "truth";
   const isConstructive = refinement.mode === "constructive";
   if (isSafety !== (data.invariant !== undefined) ||
       !isSimulation && data.requireProgress !== undefined || isSimulation && data.scope.kind !== "finite" ||
       !isLiveness && (data.fairness !== undefined || data.stuttering !== undefined) ||
-      (isLiveness || isDeadlock || isInhabitation || isConstructive) && data.witness !== undefined ||
-      (isInhabitation || isConstructive) && (data.scope.kind !== "finite" || replay !== undefined) ||
-      isConstructive !== (data.argumentCases !== undefined)) {
+      (!isSafety && !isSimulation || refinement.scope.symbolic) && data.witness !== undefined ||
+      (isTruth || isInhabitation || isConstructive) && data.scope.kind !== "finite" ||
+      !isConstructive && data.argumentCases !== undefined) {
     throw new TypeError(`${source}: model settings do not match the refinement mode`);
   }
 
   const spec = model.specification;
   const lookup = (name:string | readonly [string,string])=>findDeclaration(spec,name,entry).id;
   const target = lookup(refinement.claim.segments);
+  const symbolic = refinement.scope.symbolic;
   const invariant = data.invariant === undefined ? undefined : lookup(data.invariant);
   const witness = data.witness === undefined ? undefined : lookup(data.witness);
   const carrier = data.scope.evaluationCarrier === undefined ? undefined : lookup(data.scope.evaluationCarrier.declaration);
@@ -93,7 +95,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     return declaration;
   }
   const caseDeclaration = data.argumentCases && lookup(data.argumentCases.declaration);
-  for (const id of [isInhabitation || isConstructive ? undefined : target,witness,carrier,caseDeclaration]) if (id !== undefined) {
+  for (const id of [isTruth || isInhabitation || isConstructive || symbolic ? undefined : target,witness,carrier,caseDeclaration]) if (id !== undefined) {
     const declaration = form(id);
     if (declaration.annotationKind !== "point" || declaration.parameters.length) {
       throw new TypeError(`${source}: ${id} must be a parameterless point contract`);
@@ -104,7 +106,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     if (declaration.parameters.length !== 1 || !declaration.truthDomain) {
       throw new TypeError(`${source}: invariant must take one state and return truth`);
     }
-    const modelShape = form(target).resultShape;
+    const modelShape = symbolic ? undefined : form(target).resultShape;
     const stateShape = modelShape?.fields?.find(({name})=>name === "nodes" || name === "states")?.shape.element;
     const parameter = declaration.parameters[0];
     if (stateShape && ![stateShape.sort,parameter.sort].includes("Dynamic") && stateShape.sort !== parameter.sort) {
@@ -115,10 +117,17 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const scopeSummary = {kind:data.scope.kind,maxSteps:data.scope.maxSteps ?? null,
     evaluationCarrier:data.scope.evaluationCarrier ?? null,requireProgress:data.requireProgress ?? false};
   const scopeIdentity = JSON.stringify(scopeSummary);
-  const selection = {...selectRefinementVerifier({kind:refinement.mode}),scope:scopeIdentity};
+  const selection = {...selectRefinementVerifier({kind:isTruth ? "semantic" : refinement.mode}),scope:scopeIdentity};
+  const correlation = refinement.scope.key?.segments;
   const property = refinement.mode === "leadsTo"
     ? { kind: "leads-to" as const, trigger: lookup(refinement.trigger.segments), response: lookup(refinement.response.segments) }
-    : isDeadlock ? { kind: "deadlock-free" as const }
+    : refinement.mode === "reachability" ? {kind:"reachability" as const,target:lookup(refinement.target.segments)}
+    : refinement.mode === "precedence" || refinement.mode === "neverAfter"
+      ? {kind:refinement.mode === "precedence" ? "precedence" as const : "never-after" as const,
+          first:lookup(refinement.first.segments),second:lookup(refinement.second.segments),key:lookup(correlation!)}
+    : refinement.mode === "atMostOnce"
+      ? {kind:"at-most-once" as const,first:lookup(refinement.first.segments),key:lookup(correlation!)}
+    : refinement.mode === "deadlock" ? { kind: "deadlock-free" as const }
       : { kind: "invariant" as const, predicate: invariant! };
   const fairness = data.fairness?.map(({kind,action}) => {
     const id = lookup(action);
@@ -128,7 +137,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     }
     return { kind, action:id };
   });
-  const required = isSimulation ? "simulation" : isInhabitation ? "inhabitation" : isConstructive ? "constructive" : property.kind;
+  const required = isTruth ? "truth" : isSimulation ? "simulation" : isInhabitation ? "inhabitation" : isConstructive ? "constructive" : property.kind;
   const capability = await plugins.modelCheck(required, data.scope.kind);
   const proofOptions = {claimId:refinement.id,replay};
   const query = (): ModelCheckQuery => {
@@ -140,14 +149,29 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     };
     let claim: ModelCheckQuery["claim"];
     if (isConstructive) {
-      const cases = modelScope(contracted(form(caseDeclaration!,evaluation)),data.argumentCases!.provenance);
-      claim = {kind:"constructive",declaration:target,cases:{values:cases.carrier.items.map(encodePoint),provenance:cases.provenance}};
-    } else claim = isInhabitation ? {kind:"inhabitation",declaration:target} : isSimulation
+      const cases = caseDeclaration === undefined ? undefined
+        : modelScope(contracted(form(caseDeclaration,evaluation)),data.argumentCases!.provenance);
+      claim = {kind:"constructive",declaration:target,...(cases ? {cases:{values:cases.carrier.items.map(encodePoint),provenance:cases.provenance}} : {})};
+    } else claim = isTruth ? {kind:"truth",declaration:target} : isInhabitation ? {kind:"inhabitation",declaration:target} : isSimulation
       ? { kind: "simulation", declaration: target }
-      : { kind: "behavior", system: { kind: "behavior", declaration: target }, property,...(fairness ? {fairness} : {}),...(data.stuttering ? {stuttering:data.stuttering} : {}) };
+      : { kind: "behavior", system: symbolic ? {kind:"symbolic",state:target,initial:lookup(symbolic.initial.segments),
+          next:lookup(symbolic.next.segments),...(symbolic.terminal ? {terminal:lookup(symbolic.terminal.segments)} : {})}
+          : { kind: "behavior", declaration: target }, property,...(fairness ? {fairness} : {}),...(data.stuttering ? {stuttering:data.stuttering} : {}) };
     return { scope, claim, ...(witness === undefined ? {} : {witness:encodePoint(contracted(form(witness,evaluation)))}) };
   };
-  if (capability && !isSimulation) return {tracked,...pluginModelVerifier(model,capability,selection,query,proofOptions)};
+  if (capability && !isSimulation) {
+    const planned = pluginModelVerifier(model,capability,selection,query,proofOptions);
+    let example:ModelCaseSource | undefined;
+    if (replay?.version === 3) {
+      const source = {model:model.digest,verifier:planned.verifier};
+      if (isInhabitation && replay.proof.kind === "assignment") {
+        example = {...source,kind:"assignment",domain:target,proof:replay.proof};
+      } else if (replay.proof.kind === "trace" && !isTruth && !isInhabitation && !isConstructive) {
+        example = {...source,kind:"trace",behavior:target,symbolic:Boolean(symbolic),proof:replay.proof};
+      }
+    }
+    return {tracked,...planned,example};
+  }
   let missing: import("@archeonis/unvibe-plugin-api").ModelCheckClaim = required;
   if (capability) {
     const properties = data.requireProgress ? ["no-silent-divergence","deadlock-free"] as const : ["no-silent-divergence"] as const;

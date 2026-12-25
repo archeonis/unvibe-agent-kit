@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { constructionResult, translateConstruction } from "./construction.mjs";
 import { simulationResult, translateSimulation } from "./simulation.mjs";
 import { translate, Unsupported } from "./translate.mjs";
+import { translateFiniteSets, FiniteExpressionUnsupported } from "./finite-sets.mjs";
 
 const exec = promisify(execFile);
 const response = (result) => ({ kind: "model-check", result });
@@ -45,7 +46,7 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
         simulation = projection.value;
       }
       let construction;
-      if (request.claim.kind === "constructive") {
+      if (request.claim.kind === "constructive" && request.claim.cases) {
         if (request.scope.kind !== "finite" || request.scope.bounds?.length) {
           return response({status:"unsupported",reason:"Construction requires an explicit finite argument carrier"});
         }
@@ -55,10 +56,11 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
       }
       try {
         translated = simulation ? {source:translateSimulation(simulation)}
-          : construction ? translateConstruction(construction) : translate(request,host);
+          : construction ? translateConstruction(construction)
+            : request.claim.kind === "constructive" ? translateFiniteSets(request,host) : translateClaim(request,host);
       }
       catch (error) {
-        if (error instanceof Unsupported) return response({ status: "unsupported", reason: error.message });
+        if (error instanceof Unsupported || error instanceof FiniteExpressionUnsupported) return response({ status: "unsupported", reason: error.message });
         throw error;
       }
       const root = await mkdtemp(join(tmpdir(), "unvibe-alloy-"));
@@ -88,6 +90,14 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
           return response(simulation ? simulationResult(simulation,instances,host) : constructionResult(construction,instances));
         }
         if (!command.solution?.length) {
+          if (translated.construction) {
+            const coverage = receipt.commands?.Coverage;
+            if (coverage?.type !== "run" || coverage.solution !== undefined && !Array.isArray(coverage.solution)) {
+              throw new TypeError("Alloy did not report symbolic input feasibility");
+            }
+            return response(coverage.solution?.length ? {status:"verified",evidence:"Every admitted argument tuple has an admitted result"}
+              : {status:"refuted",diagnostic:"empty-input-domain",counterexample:{kind:"absence",evidence:"No admitted argument tuple was found"}});
+          }
           const evidence = "Alloy found no instance in the selected finite scope";
           return response(inhabitation ? { status: "refuted", counterexample: { kind: "absence", evidence } }
             : { status: "verified", evidence });
@@ -95,7 +105,7 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
         const solution = JSON.parse(await readFile(join(output, "Search-solution-0.json"), "utf8"));
         const fields = solution.instances?.[0]?.values?.["Witness$0"];
         if (!Array.isArray(solution.instances) || !solution.instances.length) throw new TypeError("Alloy did not supply a solution instance");
-        const values = Object.fromEntries(translated.picks.map(({ id, alias }) => {
+        const values = translated.decodeAssignment ? translated.decodeAssignment(fields) : Object.fromEntries(translated.picks.map(({ id, alias }) => {
           const value = fields?.[alias]?.[0]?.[0];
           if (typeof value !== "string" || !/^(0|-?[1-9][0-9]*)$/u.test(value)) throw new TypeError("Alloy solution is missing an integer witness");
           return [id, host.encodeValue(BigInt(value))];
@@ -112,4 +122,16 @@ export function createPlugin({ jar, sha256, version, java = "java", timeoutMs = 
       } finally { await rm(root, { force: true, recursive: true }); }
     },
   };
+}
+
+function translateClaim(request,host) {
+  try { return translate(request,host); }
+  catch (error) {
+    if (!(error instanceof Unsupported)) throw error;
+    try { return translateFiniteSets(request,host); }
+    catch (fallback) {
+      if (!(fallback instanceof FiniteExpressionUnsupported)) throw fallback;
+      throw new Unsupported(error.message + "; " + fallback.message);
+    }
+  }
 }

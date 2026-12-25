@@ -71,6 +71,9 @@ export type ModelSystem =
   | Readonly<{ kind: "symbolic"; state: DeclarationId; initial: DeclarationId; next: DeclarationId; terminal?: DeclarationId }>;
 export type ModelProperty =
   | Readonly<{ kind: "invariant"; predicate: DeclarationId }>
+  | Readonly<{ kind: "reachability"; target: DeclarationId }>
+  | Readonly<{ kind: "precedence" | "never-after"; first: DeclarationId; second: DeclarationId; key: DeclarationId }>
+  | Readonly<{ kind: "at-most-once"; first: DeclarationId; key: DeclarationId }>
   /** Every reachable nonterminal state has at least one outgoing model transition. */
   | Readonly<{ kind: "deadlock-free" | "no-silent-divergence" | "no-preterminal-cycles" }>
   /** Whenever trigger holds, response holds at that or a later state on each admitted execution. */
@@ -84,14 +87,15 @@ export type ModelCheckQuery = Readonly<{
   replay?: ModelWitness;
   claim: Readonly<{ kind: "truth" | "inhabitation"; declaration: DeclarationId; arguments?: readonly EncodedObservationValue[] }>
     | Readonly<{ kind:"constructive"; declaration:DeclarationId;
-        cases:Readonly<{values:readonly EncodedObservationValue[]; provenance:string}> }>
+        cases?:Readonly<{values:readonly EncodedObservationValue[]; provenance:string}> }>
     /** Relation existence. Check progress independently on the concrete graph. */
     | Readonly<{ kind: "simulation"; declaration: DeclarationId }>
     | Readonly<{ kind: "behavior"; system: ModelSystem; property: ModelProperty;
         /** Each action is a two-state predicate on a transition of the system. */
         fairness?: readonly ModelFairness[];
-        /** Add implicit self-loops at every state or only at terminal states (default).
-         * This completion applies to temporal evaluation, not the deadlock check. */
+        /** The default excludes an infinite implicit pause while a nonterminal step is enabled.
+         * The "all" setting admits implicit pauses even when steps are enabled.
+         * These settings apply to temporal evaluation. */
         stuttering?: "terminal" | "all" }>;
 }>;
 export type ModelCheckRequest = ModelCheckQuery & Readonly<{
@@ -132,6 +136,9 @@ export interface ModelCheckHost extends ObservationHost {
   readonly readSet: (value: ObservationValue) => readonly ObservationValue[] | undefined;
   readonly readSimulation: (declaration: DeclarationId, witness?: EncodedObservationValue) => ModelEvaluation<ModelSimulation>;
   readonly evaluateTruth: (declaration: DeclarationId, args: readonly EncodedObservationValue[]) => ModelEvaluation<boolean>;
+  readonly evaluateMembership: (declaration: DeclarationId, args: readonly EncodedObservationValue[],
+    value: EncodedObservationValue) => ModelEvaluation<boolean>;
+  readonly evaluatePoint: (declaration: DeclarationId, args: readonly EncodedObservationValue[]) => ModelEvaluation<EncodedObservationValue>;
 }
 
 export type ConstructionCase = Readonly<{args:readonly EncodedObservationValue[]; outcome?:EncodedObservationValue; failure?:"undefined-result" | "inadmissible-result"}>;
@@ -144,6 +151,9 @@ export type ModelWitness =
   | Readonly<{ kind: "trace"; states: readonly EncodedObservationValue[];
       /** Projected edge IDs. Null denotes a stutter. A lasso closes at loopStart. */
       transitions?: readonly (number | null)[]; loopStart?: number }>;
+/** Evidence for an actual path, with edge identities independent of projection order. */
+export type ModelTrace = Readonly<{ kind: "trace"; states: readonly EncodedObservationValue[];
+  transitions: readonly (string | null)[]; loopStart?: number }>;
 /** Refuted inhabitation and relation existence can report scoped absence. */
 export type ModelCounterexample = ModelWitness | Readonly<{ kind: "absence"; evidence?: string }>;
 export type ModelCheckResult = Readonly<{ diagnostic?: string } & (

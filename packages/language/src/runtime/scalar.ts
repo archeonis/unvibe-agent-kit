@@ -54,6 +54,7 @@ type Plan = Shape & Provenance & {
   point: boolean;
   comparable: boolean;
   evaluate(env: Env): Descriptor;
+  checkUniversalAssignment?(env: Env, values: readonly Point[]): {admitted:boolean;refuted:boolean};
   inspectPath?(env: Env, path: InspectionPath): Descriptor;
 };
 type Formal = { name: string; domain: Plan; node: Located };
@@ -130,6 +131,8 @@ export type FormedDeclaration = Readonly<{
   accepts(args: readonly Point[], value: Point): Judgment<{ kind: "membership"; member: boolean }>;
   member(args: readonly Point[], value: Point, coverage?: "scoped"): Judgment<{ kind: "membership"; member: boolean }>;
   truth(args: readonly Point[]): Judgment<{ kind: "truth"; value: boolean }>;
+  /** Recheck a proposed counterexample to a closed, outer universal quantifier. */
+  checkUniversalAssignment(values: readonly Point[]): Judgment<{kind:"universal-assignment";admitted:boolean;refuted:boolean}>;
   scopedMember(args: readonly Point[], value: Point): Judgment<{ kind: "scoped-membership"; member: boolean; scope: ScopeEvidence }>;
   enumerate(args: readonly Point[]): Judgment<{ kind: "enumeration"; members: CollectionPoint<"Set">; scope: ScopeEvidence }>;
   inhabits(args: readonly Point[]): Judgment<{ kind: "inhabitation"; inhabited: boolean; scope: ScopeEvidence }>;
@@ -1641,7 +1644,7 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
     }
     const body = form(node.body, localScope);
     requireTruth(node.body, body);
-    return plan(node, "Unit", false, true, (env) => {
+    const quantified = plan(node, "Unit", false, true, (env) => {
       const all = node.kind === "forall";
       let verdict: Truth = all;
       traverse(env, (local) => {
@@ -1650,6 +1653,20 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       }, () => { verdict = all ? and(verdict, undefined) : or(verdict, undefined); });
       return truthResult(node, verdict);
     });
+    if (node.kind !== "forall" || !binders.every(({typed}) => typed)) return quantified;
+    return {...quantified,checkUniversalAssignment(initial,values) {
+      if (values.length !== binders.length) return invalid(node,"Expected one value for every universally bound variable");
+      const local = new Map(initial);
+      for (const [index,{source,name}] of binders.entries()) {
+        const descriptor = source.evaluate(local);
+        const value = values[index];
+        const explicit = evaluationScope && scopedCarrier(node,descriptor);
+        if (explicit && !explicit.scope.carrier.items.some(candidate=>pointsEqual(candidate,value)) ||
+            !member(value,descriptor,explicit?.requireCatalog)) return {admitted:false,refuted:false};
+        local.set(name!,point(value));
+      }
+      return {admitted:true,refuted:!member(unit,body.evaluate(local))};
+    }};
   }
   function requireCollection(node: Located, part: Plan): void {
     if (!part.point || (part.bound !== "List" && part.bound !== "Set")) invalid(node, "Expected a finite collection point");
@@ -2384,6 +2401,10 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       parameters: formals.map(({ name, domain }) => ({ name, ...publicShape(domain) })),
       ...(result && annotationKind ? { annotationKind, ...(annotationKind === "point" ? { resultSort: result.bound, resultShape: publicShape(result) } : {}) } : {}),
       verifyAnnotation: (args) => attempt(() => observeAnnotation(args), "contract"),
+      checkUniversalAssignment: (values) => attempt(() => {
+        if (formals.length || !body.checkUniversalAssignment) return unsupported(node,"Expected a closed outer universal quantifier");
+        return {kind:"universal-assignment",...body.checkUniversalAssignment(admitted([]),values)};
+      }),
       resultApplication: (args, targets) => attempt(() => ({kind:"result-application",application:resultApplication(args,targets)})),
       descriptorIsPoint: body.point,
       descriptorSorts: possibleSorts(body),

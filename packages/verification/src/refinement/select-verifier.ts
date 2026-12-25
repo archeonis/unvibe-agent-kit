@@ -3,13 +3,16 @@ import type { EvidenceBasis } from "./verifier-kernel.ts";
 export type RefinementMethod =
   | { kind: "traces"; completeOutcomes?: boolean; targeted?: boolean }
   | { kind: "operation" }
-  | { kind: "safety" | "simulation" | "deadlock" | "leadsTo" | "inhabitation" | "constructive" }
+  | { kind: ModelCheck }
   | { kind: "semantic" | "examples" }
   | { kind: "open"; reason: string }
   | { kind: "predicate"; observationBasis?: "static" | "empirical" | "qualitative" };
 
+const modelChecks = ["safety","simulation","deadlock","leadsTo","inhabitation","constructive","reachability","precedence","neverAfter","atMostOnce"] as const;
+type ModelCheck = typeof modelChecks[number];
+
 export type RefinementSelection = Readonly<{
-  key: "safety" | "simulation" | "deadlock" | "leadsTo" | "inhabitation" | "constructive" | "mbt" | "exhaustive" | "pbt" | "examples" | "semantic" | "static" | "observed" | "qualitative" | "open";
+  key: ModelCheck | "mbt" | "exhaustive" | "pbt" | "examples" | "semantic" | "static" | "observed" | "qualitative" | "open";
   basis: EvidenceBasis;
   reason: string;
   scope?: string;
@@ -17,7 +20,8 @@ export type RefinementSelection = Readonly<{
 }>;
 
 export function selectRefinementVerifier(method: RefinementMethod): RefinementSelection {
-  if (method.kind === "safety" || method.kind === "simulation" || method.kind === "deadlock" || method.kind === "leadsTo" || method.kind === "inhabitation" || method.kind === "constructive") return {key:method.kind,basis:"selected-specification",reason:"The verifier checks evidence against the selected finite model"};
+  const modelCheck = modelChecks.find(kind=>kind === method.kind);
+  if (modelCheck) return {key:modelCheck,basis:"selected-specification",reason:"The verifier checks evidence against the selected finite model"};
   if (method.kind === "open") return {key:"open",basis:"empirical",reason:method.reason};
   if (method.kind === "semantic") return {key:"semantic",basis:"selected-specification",reason:"The claim can be decided on the selected specification"};
   if (method.kind === "examples") return {key:"examples",basis:"empirical",reason:"The point contract supplies expected results for selected examples"};

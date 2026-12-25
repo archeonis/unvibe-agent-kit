@@ -5,10 +5,38 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test, type TestContext } from "node:test";
-import { pluginApiVersion, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
+import { pluginApiVersion, type ModelTransitionGraph, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
 import { encodePoint, loadModel, runModelCheck } from "@archeonis/unvibe-verification";
+import { portableModelTrace, projectModelTrace } from "../../src/refinement/model-trace.ts";
 
 const id = (name: string) => JSON.stringify(["Fixture", name]);
+
+test("portable paths identify events independently of edge numbering and keep explicit self-loops", () => {
+  const states = [encodePoint(0n),encodePoint(1n)];
+  const event = {kind:"visible" as const,direction:"input" as const,
+    label:encodePoint("first"),input:encodePoint(0n),output:encodePoint(1n)};
+  const graph: ModelTransitionGraph = {states,initial:[0],terminal:[1],transitions:[
+    {id:0,from:0,to:1,event},
+    {id:1,from:0,to:1,event:{...event,label:encodePoint("second")}},
+    {id:2,from:0,to:0,event:{kind:"silent"}},
+  ]};
+  const trace = portableModelTrace(graph,{kind:"trace",states,transitions:[0]});
+  assert.ok(trace);
+  const reordered = {...graph,transitions:graph.transitions.toReversed().map((edge,index)=>({...edge,id:index}))};
+  assert.deepEqual(projectModelTrace(reordered,trace).transitions,[2]);
+  const different = portableModelTrace(graph,{kind:"trace",states,transitions:[1]});
+  assert.notDeepEqual(trace,different);
+  assert.throws(() => projectModelTrace({...graph,transitions:graph.transitions.slice(1)},trace),/unique transition/);
+  assert.throws(() => projectModelTrace(graph,{...trace,states:states.toReversed()}),/initial state/);
+  assert.throws(() => projectModelTrace(graph,{...trace,loopStart:1}),/shape/);
+  assert.throws(() => projectModelTrace(graph,trace,graph.transitions.length),/work limit/);
+  const indistinguishable = {...graph,transitions:[...graph.transitions,{...graph.transitions[0],id:3}]};
+  assert.equal(portableModelTrace(indistinguishable,{kind:"trace",states,transitions:[0]}),undefined);
+  assert.throws(() => projectModelTrace(indistinguishable,trace),/unique transition/);
+  assert.equal(portableModelTrace(graph,{kind:"trace",states:[states[0]],loopStart:0,transitions:[null]})?.transitions[0],null);
+  const explicit = portableModelTrace(graph,{kind:"trace",states:[states[0]],loopStart:0,transitions:[2]});
+  assert.equal(typeof explicit?.transitions[0],"string");
+});
 
 async function file(t: TestContext, spec: string) {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-model-plugin-"));
@@ -51,6 +79,24 @@ test("a model plugin receives a quantified Alloy query with resolved expressions
   const result = await runModelCheck(model, { scope, claim: { kind: "truth", declaration: id("Claim") } }, backend);
   assert.deepEqual(result.result, { status: "refuted", counterexample: { kind: "assignment", values: { [bound]: encodePoint(10n) } } });
   assert.deepEqual(result.query.scope, scope);
+  const counterexample = { kind:"assignment",values:{[bound]:encodePoint(10n)} } as const;
+  const wrongTruth = await runModelCheck(model,result.query,{
+    ...backend,run:() => ({kind:"model-check",result:{status:"verified",witness:counterexample}}),
+  });
+  assert.equal(wrongTruth.result.status,"invalid");
+  const inhabitation = {scope:{kind:"finite"},claim:{kind:"inhabitation",declaration:id("Allowed")}} as const;
+  const member = {kind:"assignment",values:{[id("Allowed")]:encodePoint(10n)}} as const;
+  const wrongInhabitation = await runModelCheck(model,inhabitation,{
+    ...backend,run:() => ({kind:"model-check",result:{status:"refuted",counterexample:member}}),
+  });
+  assert.equal(wrongInhabitation.result.status,"invalid");
+  const missingInhabitation = await runModelCheck(model,inhabitation,{
+    ...backend,run:() => ({kind:"model-check",result:{status:"verified"}}),
+  });
+  assert.equal(missingInhabitation.result.status,"invalid");
+  const boundedReplay = await runModelCheck(model,{...result.query,scope:{kind:"depth",maxSteps:1}},backend,
+    {assignmentReplay:counterexample});
+  assert.equal(boundedReplay.result.status,"invalid");
   const unsupported = await runModelCheck(model, result.query, {
     ...backend, run: () => ({ kind: "model-check", result: { status: "unsupported", reason: "The required encoding is unavailable" } }),
   });
@@ -110,6 +156,22 @@ end module`);
   assert.equal(result.result.counterexample.kind, "trace");
   assert.deepEqual(result.result.counterexample.states, [encodePoint(0n), encodePoint(1n)]);
   assert.equal(result.result.counterexample.loopStart, 1);
+
+  const search = {...claim,property:{kind:"reachability",target:id("Acknowledged")}} as const;
+  const unchecked = await runModelCheck(source,{scope:{kind:"finite"},claim:search}, {
+    ...backend,run:() => ({kind:"model-check",result:{status:"verified"}}),
+  });
+  assert.equal(unchecked.result.status,"invalid");
+  const truncated = await runModelCheck(source,{scope:{kind:"depth",maxSteps:1},claim:search}, {
+    ...backend,run:() => ({kind:"model-check",result:{status:"refuted",counterexample:{kind:"absence"}}}),
+  });
+  assert.equal(truncated.result.status,"invalid");
+  const wrongTarget = await runModelCheck(source,{scope:{kind:"finite"},claim:search}, {
+    ...backend,run:() => ({kind:"model-check",result:{status:"verified",witness:{
+      kind:"trace",states:[encodePoint(0n)],transitions:[],
+    }}}),
+  });
+  assert.equal(wrongTarget.result.status,"invalid");
 });
 
 test("the CLI discovers one plugin for observations, truth and depth-limited safety", async (t) => {

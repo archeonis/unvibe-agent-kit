@@ -1,3 +1,5 @@
+import { projectMonitor } from "./monitor.mjs";
+
 export class Unsupported extends Error {}
 export class Unavailable extends Error {}
 
@@ -17,6 +19,7 @@ export function translate({ scope, claim }, host) {
   const progress = silentDivergence || preterminalCycles;
   const temporal = leadsTo || progress;
   const safety = claim.property.kind === "invariant";
+  const reachability = claim.property.kind === "reachability";
   const bounded = scope.kind === "depth";
   const trackDepth = bounded || safety;
   if (scope.bounds?.length || (temporal && bounded) || (!leadsTo && claim.fairness?.length)) {
@@ -35,16 +38,20 @@ export function translate({ scope, claim }, host) {
   const terminal = new Set(graph.terminal);
   const edges = progress ? graph.transitions.filter(({from}) => !terminal.has(from)) : graph.transitions;
   const outgoing = new Set(edges.map(({ from }) => from));
+  const monitor = projectMonitor(claim.property,edges,host,charge,reason=>new Unavailable(reason));
   const module = [
     "---- MODULE UnvibeModel ----",
     "EXTENDS Naturals",
-    "VARIABLE " + (trackDepth ? "s, edgeId, depth" : temporal ? "s, edgeId, tick" : "s, edgeId"),
-    "Init == " + member("s", graph.initial) + and + "edgeId = 0" + (temporal ? and + "tick = FALSE" : trackDepth ? and + "depth = 0" : ""),
+    "VARIABLE " + (trackDepth ? "s, edgeId, depth" : temporal ? "s, edgeId, tick" : "s, edgeId") + (monitor ? ", seen, bad" : ""),
+    "Init == " + member("s", graph.initial) + and + "edgeId = 0" + (temporal ? and + "tick = FALSE" : trackDepth ? and + "depth = 0" : "") +
+      (monitor ? and + "seen = {}" + and + "bad = FALSE" : ""),
   ];
   const extra = temporal ? ["tick' = ~tick"] : trackDepth ? [...(bounded ? ["depth < " + scope.maxSteps] : []), "depth' = depth + 1"] : [];
   function action(edges) {
-    return edges.length ? edges.map((edge) => "(" + [...step(edge), "edgeId' = " + (edge.id + 1), ...extra].join(and) + ")").join(or) : "(FALSE" + and + "s' = s" + and + "edgeId' = edgeId" +
-      (temporal ? and + "tick' = tick" : trackDepth ? and + "depth' = depth" : "") + ")";
+    return edges.length ? edges.map((edge) => "(" + [...step(edge), "edgeId' = " + (edge.id + 1), ...extra,
+      ...(monitor?.update(edge) ?? [])].join(and) + ")").join(or) : "(FALSE" + and + "s' = s" + and + "edgeId' = edgeId" +
+      (temporal ? and + "tick' = tick" : trackDepth ? and + "depth' = depth" : "") +
+      (monitor ? and + "seen' = seen" + and + "bad' = bad" : "") + ")";
   }
   module.push("Next == " + action(edges));
   function holds(predicate, values) {
@@ -89,16 +96,22 @@ export function translate({ scope, claim }, host) {
     }
     config.push("SPECIFICATION Spec", "PROPERTY Claim");
   } else {
-    accepted = new Set(claim.property.kind === "deadlock-free" ? [...graph.terminal, ...outgoing] : statesWhere(claim.property.predicate));
-    module.push("Claim == " + member("s", [...accepted]));
-    if (safety) {
+    if (reachability) {
+      const targets = new Set(statesWhere(claim.property.target));
+      accepted = new Set(graph.states.flatMap((_,index) => targets.has(index) ? [] : [index]));
+    } else if (!monitor) {
+      accepted = new Set(claim.property.kind === "deadlock-free" ? [...graph.terminal, ...outgoing] : statesWhere(claim.property.predicate));
+    }
+    module.push("Claim == " + (monitor ? "~bad" : member("s", [...accepted])));
+    if (safety || reachability) {
       // TLC visits states breadth-first with one worker. The first state at this view has minimum depth.
       module.push("StateView == s");
       config.push("VIEW StateView");
     }
     config.push("INIT Init", "NEXT Next", "INVARIANT Claim");
   }
-  return { graph:{...graph,transitions:edges}, temporal, conditions, accepted, safety, charge, module: [...module, "===="].join("\n"), config: config.join("\n") + "\n" };
+  return { graph:{...graph,transitions:edges}, temporal, conditions, accepted, safety, reachability, monitor, charge,
+    module: [...module, "===="].join("\n"), config: config.join("\n") + "\n" };
 }
 
 export function evidence(stdout, graph, temporal) {

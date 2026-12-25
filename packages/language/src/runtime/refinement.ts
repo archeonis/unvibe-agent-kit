@@ -80,14 +80,41 @@ export function formRefinement(spec: Specification, declaration: AstRefinement, 
       return {kind:"formed" as const,mode:declaration.mode,claim};
     }
     if ("scope" in declaration) {
-      if (claim.parameters.length || claim.annotationKind !== "point") {
-        return invalid("Finite model verification requires a parameterless point contract",declaration.claim);
+      const {symbolic} = declaration.scope;
+      if (claim.parameters.length || (symbolic ? claim.annotationKind !== undefined : claim.annotationKind !== "point")) {
+        return invalid(symbolic ? "A symbolic state domain must be a parameterless declaration"
+          : "Finite model verification requires a parameterless point contract",declaration.claim);
       }
-      if (declaration.mode === "leadsTo") for (const reference of [declaration.trigger,declaration.response]) {
+      if (symbolic) {
+        for (const [reference,arity] of [[symbolic.initial,1],[symbolic.next,2],[symbolic.terminal,1]] as const) {
+          if (!reference) continue;
+          const predicate = compile(reference);
+          if (predicate.kind !== "formed") return predicate;
+          if (predicate.parameters.length !== arity || !predicate.truthDomain) {
+            return invalid(`A symbolic model predicate must take ${arity} state values and return truth`,reference);
+          }
+        }
+      }
+      const monitor = declaration.mode === "precedence" || declaration.mode === "neverAfter" || declaration.mode === "atMostOnce";
+      const predicateReferences = declaration.mode === "leadsTo" ? [declaration.trigger,declaration.response]
+        : declaration.mode === "reachability" ? [declaration.target]
+        : declaration.mode === "precedence" || declaration.mode === "neverAfter" ? [declaration.first,declaration.second]
+        : declaration.mode === "atMostOnce" ? [declaration.first] : [];
+      const key = declaration.scope.key;
+      if (monitor !== Boolean(key)) return invalid("Event monitors require a correlation key",declaration.scope.settings);
+      if (key) {
+        const point = compile(key);
+        if (point.kind !== "formed") return point;
+        if (point.parameters.length !== 1 || point.annotationKind !== "point" ||
+            !point.resultSort || !["Int","String","Bool"].includes(point.resultSort)) {
+          return invalid("A correlation key must take one event and return an integer, string or boolean point",key);
+        }
+      }
+      for (const reference of predicateReferences) {
         const predicate = compile(reference);
         if (predicate.kind !== "formed") return predicate;
         if (predicate.parameters.length !== 1 || !predicate.truthDomain) {
-          return invalid("A leadsTo predicate must take one state and return truth",reference);
+          return invalid("A model predicate must take one value and return truth",reference);
         }
       }
       return {kind:"formed" as const,mode:declaration.mode,claim};

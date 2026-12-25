@@ -164,8 +164,22 @@ module CheckedHandshake requires Behavior.* Session.* Composition.* HandshakeExa
       s.endpoints["Client"].machine=1 and s.endpoints["Service"].machine=1
   end type
   type Scope:point product kind:String end product = record kind:"finite" end record end type
+  type Retrying:point ${shape} = let g=Model in
+    record nodes:g.nodes,initial:g.initial,terminal:g.terminal,labels:g.labels,inputLabels:g.inputLabels,
+      edges:g.edges union collect set s in g.initial yield
+        record source:s,target:s,observation:Variant("Tau",unit) end record end collect end record
+  end type
+  type Delivered(s:Composition.State(Quote(Int))) = s.control=[Variant("Slot","halt")] end type
+  type Pending(s:Composition.State(Quote(Int))) = not Delivered(s) end type
+  type Progress(s:Composition.State(Quote(Int)),t:Composition.State(Quote(Int))) = s!=t end type
+  type FairScope:point product kind:String,fairness:List(product kind:String,action:String end product) end product =
+    record kind:"finite",fairness:[record kind:"weak",action:"CheckedHandshake.Progress" end record] end record end type
   refinement Transfer abstract safety CheckedHandshake.Model end abstract
     scope CheckedHandshake.Scope carrier CheckedHandshake.WireValues invariant CheckedHandshake.Safe end refinement
+  refinement RetriesCanStarve abstract leadsTo CheckedHandshake.Retrying CheckedHandshake.Pending CheckedHandshake.Delivered end abstract
+    scope CheckedHandshake.Scope carrier CheckedHandshake.WireValues end refinement
+  refinement FairRetry abstract leadsTo CheckedHandshake.Retrying CheckedHandshake.Pending CheckedHandshake.Delivered end abstract
+    scope CheckedHandshake.FairScope carrier CheckedHandshake.WireValues end refinement
 end module`;
   const mutant = `let g=HandshakeExample.Graph in
     let changed=collect set e in g.edges where TagIs(e.observation,"Visible") yield
@@ -178,6 +192,9 @@ end module`;
       edges:(collect set e in g.edges where not TagIs(e.observation,"Visible") yield e end collect) union changed end record`;
   put("check.uv",source);
   assert.equal(run("CheckedHandshake.Transfer","passed").result.detail.evidence.proof.states.length,2);
+  const retry = run("CheckedHandshake.RetriesCanStarve","refuted").result.detail.evidence;
+  assert.equal(typeof retry.proof.loopStart,"number");
+  run("CheckedHandshake.FairRetry","passed");
   put("check.uv",source.replace("= HandshakeExample.Graph end type",`= ${mutant} end type`));
   const result = run("CheckedHandshake.Transfer","refuted").result.detail;
   assert.equal(result.path.length,2);

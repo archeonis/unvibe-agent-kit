@@ -28,6 +28,7 @@ export type BindingPlanOptions = Readonly<{
   requireTraceCoverage?: boolean;
   traceSampling?: TraceSampling;
   modelReplay?: Readonly<{ obligation: string; path: string }>;
+  modelCaseTarget?: string;
   /** Optional host module loader; returns the module's default export. */
   loadBindings?: (absolute: string, projectRelative: string) => Promise<unknown>;
 }>;

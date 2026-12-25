@@ -12,11 +12,19 @@ import { loadConcreteModel } from "./concrete-model.ts";
 import { confinedPath, pluginRegistry } from "./plugin-registry.ts";
 import { semanticVerifier } from "./semantic-verifier.ts";
 import { planFiniteModel } from "./finite-model-plan.ts";
+import { readModelEvidence } from "./model-evidence.ts";
 import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
+import type { ModelCaseSource } from "./model-case.ts";
 
 export async function buildConcreteObligations(root: string, options: BindingPlanOptions): Promise<readonly PlannedObligation[]> {
+  if (options.modelCaseTarget && !options.modelReplay) throw new TypeError("A model case requires saved model evidence");
+  if (options.modelCaseTarget && (options.traceSampling || options.traceCoverage || options.requireTraceCoverage)) {
+    throw new TypeError("A saved model case has its own replay and scope");
+  }
   const obligations: PlannedObligation[] = [];
+  const pendingCases: {index:number;checks:(source:ModelCaseSource)=>Promise<PlannedObligation["verifiers"]>}[] = [];
+  let caseSource: (ModelCaseSource & {tracked:Pick<PlannedObligation,"bindingInputs"|"bindingLookups">}) | undefined;
   const seen = new Set<string>();
   const plugins = pluginRegistry(root);
   const cache: ObservationPlanCache = {plugins,batches:new Map(),runs:new Map()};
@@ -40,14 +48,20 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       const formed = formRefinement(model.specification,refinement);
       if (formed.kind !== "formed") throw new TypeError(`${file.path}:${formed.span.start.line}: ${formed.reason}`);
       const bindingDigest = file.sourceDigest ?? createHash("sha256").update(await readFile(resolve(root,file.path))).digest("hex");
-      if (refinement.mode === "truth") {
+      if (refinement.mode === "truth" && !("scope" in refinement)) {
         const declarationId = selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id;
         const base = selectRefinementVerifier({kind:"semantic"});
         const capability = await plugins.modelCheck("truth", "finite");
+        const replayPath = options.modelReplay && [key,identity].includes(options.modelReplay.obligation)
+          ? options.modelReplay.path : undefined;
+        const replay = replayPath === undefined ? undefined : await readModelEvidence(root,root,replayPath);
+        if (replay && !capability) throw new TypeError("No model checker supports this saved truth claim");
         const { selection, verifier } = capability
-          ? pluginModelVerifier(model, capability, base, () => ({ claim: { kind: "truth", declaration: declarationId }, scope: { kind: "finite" } }))
+          ? pluginModelVerifier(model, capability, base, () => ({ claim: { kind: "truth", declaration: declarationId }, scope: { kind: "finite" } }),
+            {claimId:refinement.id,replay:replay?.evidence})
           : { selection: base, verifier: semanticVerifier({judgment:"truth"}) };
         obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,
+          ...(replay ? {bindingInputs:[[replay.file,replay.digest]],bindingLookups:[[replay.requested,replay.file]]} : {}),
           claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
           verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
         continue;
@@ -55,7 +69,12 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       if ("scope" in refinement) {
         try {
           const replay = options.modelReplay && [key,identity].includes(options.modelReplay.obligation) ? options.modelReplay.path : undefined;
-          const {selection,verifier,tracked} = await planFiniteModel(root,model,refinement,plugins,replay);
+          const planned = await planFiniteModel(root,model,refinement,plugins,replay);
+          const {selection,verifier,tracked} = planned;
+          if (options.modelCaseTarget && "example" in planned && planned.example) {
+            if (caseSource) throw new TypeError("The source model obligation is ambiguous");
+            caseSource = {...planned.example,tracked};
+          }
           obligations.push({id:identity,file:file.path,key,kind:"specification",bindingDigest,...tracked,
             claim:{model,entry:file.path,declarationId:refinement.id,externalSources,sourceOrigins:localSources},
             verifiers:[{id:JSON.stringify([file.path,key,refinement.id,selection.key]),key:selection.key,required:true,selection,verifier}]});
@@ -80,7 +99,17 @@ export async function buildConcreteObligations(root: string, options: BindingPla
         const sourceDigests = authority && Object.fromEntries(await Promise.all(selected.files.map(async (source) =>
           [source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
         const bounds = {carrier:{declaration:carrier.segments.join(".")},scope:{declaration:scope.segments.join(".")}};
-        const checks = refinement.mode === "operation"
+        const caseTarget = options.modelCaseTarget && [key,identity].includes(options.modelCaseTarget);
+        if (caseTarget) pendingCases.push({index:obligations.length,checks:(source)=>{
+          if (refinement.mode === "operation" && source.kind === "assignment") {
+            return prepareChecks(concreteOperationVerifier(model,file.path,bounds,undefined,source));
+          }
+          if (refinement.mode === "behavior" && source.kind === "trace") {
+            return prepareChecks(concreteTraceVerifier(model,refinement,{artifact:path,...bounds},undefined,undefined,false,source));
+          }
+          throw new TypeError("Select a concrete operation for a model assignment or a concrete behavior for a model path");
+        }});
+        const checks = caseTarget ? [] : refinement.mode === "operation"
           ? concreteOperationVerifier(model,file.path,bounds,options.traceSampling)
           : concreteTraceVerifier(model,refinement,{artifact:path,...bounds},options.traceSampling,
             authority && sourceDigests ? {authority,sourceDigests,specificationDigest:bindingDigest} : undefined,
@@ -95,10 +124,16 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       throw new TypeError("Invalid refinement binding");
     }
   }
+  if (options.modelCaseTarget) {
+    if (pendingCases.length !== 1) throw new TypeError("Select exactly one concrete refinement for the model case");
+    if (!caseSource) throw new TypeError("A model case requires a version 3 behavior path or inhabitation witness");
+    const [{index,checks}] = pendingCases;
+    obligations[index] = {...obligations[index],...caseSource.tracked,verifiers:await checks(caseSource)};
+  }
   if (options.modelReplay) {
     const {obligation:target} = options.modelReplay;
     if (!obligations.some(({id,key,verifiers}) => (id === target || key === target) &&
-      verifiers.some(({key}) => ["safety","simulation","deadlock","leadsTo"].includes(key)))) {
+      verifiers.some(({key}) => ["safety","simulation","deadlock","leadsTo","reachability","precedence","neverAfter","atMostOnce","semantic","inhabitation","constructive"].includes(key)))) {
       throw new TypeError("Model evidence replay requires a scoped model obligation");
     }
   }
