@@ -476,6 +476,7 @@ test("changed verification reruns only new, stale and technically failed checks"
   assert.equal(first.status,1);
   assert.equal(first.checks.stable.execution,"ran");
   assert.equal(first.checks.material.execution,"ran");
+  assert.equal(first.checks.material.executionReason,"new");
   const lock = await readFile(join(root,"proof-obligations.lock"),"utf8");
   const second = verify();
   assert.equal(second.status,1);
@@ -486,7 +487,7 @@ test("changed verification reruns only new, stale and technically failed checks"
   assert.deepEqual((await readFile(join(root,"calls"),"utf8")).trim().split("\n").sort(),["material","stable"]);
   await writeFile(join(root,"outcome"),"fault");
   assert.equal(verify().checks.material.result.verdict,"execution-fault");
-  assert.equal(verify().checks.material.execution,"ran");
+  assert.equal(verify().checks.material.executionReason,"execution-fault");
   await writeFile(join(root,"outcome"),"inconclusive");
   assert.equal(verify().checks.material.execution,"ran");
   assert.equal(verify().checks.material.execution,"reused");
@@ -495,6 +496,7 @@ test("changed verification reruns only new, stale and technically failed checks"
   assert.equal(fixed.status,0);
   assert.equal(fixed.checks.stable.execution,"reused");
   assert.equal(fixed.checks.material.execution,"ran");
+  assert.equal(fixed.checks.material.executionReason,"stale");
   await rm(join(root,"outcome"));
   const absent = verify();
   assert.equal(absent.status,1);

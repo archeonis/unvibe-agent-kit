@@ -15,6 +15,7 @@ import { runTypeScriptPolicyScenario } from "./typescript-policy-scenario.mjs";
 import { runStaticPluginScenario } from "./static-plugin-scenario.mjs";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
 import { runConcreteCounterScenario, runExhaustiveTraceScenario } from "./concrete-counter-scenario.mjs";
+import { runSutSessionScenario } from "./sut-session-scenario.mjs";
 import { runManifestlessCounterScenario } from "./manifestless-counter-scenario.mjs";
 import { runSamplingCoverageScenario } from "./sampling-coverage-scenario.mjs";
 import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs";
@@ -579,6 +580,7 @@ import lsp from "vscode-languageserver/node.js";
   runExhaustiveTraceScenario(traceCoverageRoot,(...args)=>spawnSync(process.execPath,[counterCli,"verify","--json",...args],
     {cwd:traceCoverageRoot,encoding:"utf8",timeout:60_000}));
   await runSamplingCoverageScenario({root:join(consumer,"sampling-coverage"),cli:counterCli});
+  await runSutSessionScenario({root:join(consumer,"sut-sessions"),cli:counterCli,installedApi:true});
   const operationRoot = join(consumer,"concrete-operation");
   await runConcreteOperationScenario({root:operationRoot,verify:(...args)=>spawnSync(process.execPath,[
     counterCli,"verify","--json",...args,

@@ -16,8 +16,8 @@ export async function verify(values) {
         if (!report.obligations.length) console.log("No verification obligations found.");
         for (const {key,id,kind,assessment,checks} of report.obligations) {
           console.log(`${key}: ${assessment} (${kind}) ${id}`);
-          for (const {key,freshness,result,execution} of checks) {
-            console.log(`  ${key}: ${freshness}${execution ? ` (${execution})` : ""}${result ? ` ${result.verdict}/${result.basis}` : ""}`);
+          for (const {key,freshness,result,execution,executionReason} of checks) {
+            console.log(`  ${key}: ${freshness}${execution ? ` (${execution}: ${executionReason})` : ""}${result ? ` ${result.verdict}/${result.basis}` : ""}`);
             const coverage = result?.detail?.samplingCoverage;
             if (coverage) console.log(`    coverage ${coverage.declaration}: ${coverage.status} (${coverage.observed} distinct observations)`);
           }
@@ -90,12 +90,22 @@ async function bindingReport(values) {
     ...(replay === undefined ? {} : {modelReplay:{path:replay,obligation:values.modelCaseFrom ?? values.obligation[0]}}),
     ...(values.modelCaseFrom === undefined ? {} : {modelCaseTarget:values.obligation[0]}),
     ...(seed === undefined ? {} : {traceSampling:{seed,path:values.path}})};
-  return verifyProject({
-    ...options,
-    obligations: values.obligation,
-    list: values.list,
-    changed: values.changed,
-    persist: coverageReplay === undefined,
-    ...(coverage === undefined ? {} : { requireTraceCoverage: true, traceCoverage: await readTraceCoverage(values.root, coverage) }),
-  });
+  const abort = new AbortController();
+  const interrupt = () => abort.abort(new Error("Verification interrupted"));
+  process.once("SIGINT",interrupt);
+  process.once("SIGTERM",interrupt);
+  try {
+    return await verifyProject({
+      ...options,
+      obligations: values.obligation,
+      list: values.list,
+      changed: values.changed,
+      signal: abort.signal,
+      persist: coverageReplay === undefined,
+      ...(coverage === undefined ? {} : { requireTraceCoverage: true, traceCoverage: await readTraceCoverage(values.root, coverage) }),
+    });
+  } finally {
+    process.off("SIGINT",interrupt);
+    process.off("SIGTERM",interrupt);
+  }
 }

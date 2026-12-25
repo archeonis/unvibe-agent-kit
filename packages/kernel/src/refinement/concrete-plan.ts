@@ -16,6 +16,7 @@ import { readModelEvidence } from "./model-evidence.ts";
 import { pluginModelVerifier } from "./plugin-model-verifier.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
 import { readCoverageReplay } from "./coverage-replay.ts";
+import { readSutConfigurations } from "./sut-configurations.ts";
 import type { ModelCaseSource } from "./model-case.ts";
 
 export async function buildConcreteObligations(root: string, options: BindingPlanOptions): Promise<readonly PlannedObligation[]> {
@@ -28,6 +29,8 @@ export async function buildConcreteObligations(root: string, options: BindingPla
   }
   const saved = options.coverageReplay && await readCoverageReplay(root,options.coverageReplay.path);
   let replayMatches = 0;
+  const configurations = await readSutConfigurations(root);
+  const matchedConfigurations = new Set<string>();
   const obligations: PlannedObligation[] = [];
   const pendingCases: {index:number;checks:(source:ModelCaseSource)=>Promise<PlannedObligation["verifiers"]>}[] = [];
   let caseSource: (ModelCaseSource & {tracked:Pick<PlannedObligation,"bindingInputs"|"bindingLookups">}) | undefined;
@@ -44,12 +47,12 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       const identity = JSON.stringify([file.path,key,refinement.id]);
       if (seen.has(identity)) continue;
       seen.add(identity);
-      function prepareChecks(checks: ReturnType<typeof concreteTraceVerifier>) {
+      function prepareChecks(checks: ReturnType<typeof concreteTraceVerifier>, scopedKey = key) {
         return Promise.all(checks.map(async ({selection,verifier}) => {
           const method = selection.key;
           if (method === "pbt" || method === "mbt") await plugins.sampling(method);
           const coverage = "concrete" in refinement && refinement.concrete.kind === "concrete-artifact" && refinement.concrete.coverage;
-          return {id:JSON.stringify([file.path,key,refinement.id,method]),key:method,required:true,verifier,
+          return {id:JSON.stringify([file.path,scopedKey,refinement.id,method]),key:method,required:true,verifier,
             selection:coverage && method !== "examples" ? {...selection,coverage:coverage.segments.join(".")} : selection};
         }));
       }
@@ -99,47 +102,55 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       }
       if (refinement.concrete.kind === "concrete-artifact") {
         const {path,carrier,scope,coverage} = refinement.concrete;
-        const replay = saved && options.coverageReplay && [key,identity].includes(options.coverageReplay.obligation) ? saved : undefined;
-        if (replay && (!coverage || !(["mbt","pbt"].some(method=>
-          (refinement.mode !== "operation" || method === "pbt") &&
-          replay.data.check === JSON.stringify([file.path,key,refinement.id,method]))))) {
-          throw new TypeError("Saved sampling coverage belongs to a different check");
+        if (configurations.has(key)) matchedConfigurations.add(key);
+        for (const sut of configurations.get(key) ?? [undefined]) {
+          const scopedKey = sut ? `${key}@${sut.configuration}` : key;
+          const scopedId = sut ? JSON.stringify([file.path,scopedKey,refinement.id]) : identity;
+          const replay = saved && options.coverageReplay && [scopedKey,scopedId].includes(options.coverageReplay.obligation) ? saved : undefined;
+          if (replay && (!coverage || !(["mbt","pbt"].some(method=>
+            (refinement.mode !== "operation" || method === "pbt") &&
+            replay.data.check === JSON.stringify([file.path,scopedKey,refinement.id,method]))))) {
+            throw new TypeError("Saved sampling coverage belongs to a different check");
+          }
+          if (replay) replayMatches++;
+          const artifact = await resolveFile(root,dirname(resolve(root,file.path)),path,"concrete artifact");
+          const selected = await resolveSubjectExport(root,artifact.requested,"default",true,true);
+          const subject = {kind:"executable" as const,path:selected.file,requested:artifact.requested,
+            export:"default",discoverInputs:true as const,files:selected.files,lookups:selected.lookups,substitutedExport:selected.substitutedExport};
+          const authority = refinement.mode !== "operation" && options.traceCoverage;
+          const sourceDigests = authority && Object.fromEntries(await Promise.all(selected.files.map(async (source) =>
+            [source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
+          const bounds = {carrier:{declaration:carrier.segments.join(".")},scope:{declaration:scope.segments.join(".")},
+            coverage:coverage && {declaration:coverage.segments.join(".")},sut};
+          const caseTarget = options.modelCaseTarget && [scopedKey,scopedId].includes(options.modelCaseTarget);
+          if (caseTarget) pendingCases.push({index:obligations.length,checks:(source)=>{
+            if (refinement.mode === "operation" && source.kind === "assignment") {
+              return prepareChecks(concreteOperationVerifier(model,file.path,bounds,undefined,source),scopedKey);
+            }
+            if (refinement.mode === "behavior" && source.kind === "trace") {
+              return prepareChecks(concreteTraceVerifier(model,refinement,{artifact:path,...bounds},undefined,undefined,false,source),scopedKey);
+            }
+            throw new TypeError("Select a concrete operation for a model assignment or a concrete behavior for a model path");
+          }});
+          const checks = caseTarget ? [] : refinement.mode === "operation"
+            ? concreteOperationVerifier(model,file.path,bounds,options.traceSampling,undefined,replay?.data)
+            : concreteTraceVerifier(model,refinement,{artifact:path,...bounds},options.traceSampling,
+              authority && sourceDigests ? {authority,sourceDigests,specificationDigest:bindingDigest} : undefined,
+              options.requireTraceCoverage,undefined,replay?.data);
+          const declarationId = refinement.mode === "operation"
+            ? selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id : refinement.id;
+          obligations.push({id:scopedId,file:file.path,key:scopedKey,kind:"implementation",sut,bindingDigest,subject,trackObservedSources:true,
+            claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
+            ...(replay ? {bindingInputs:[[replay.file,replay.digest]],bindingLookups:[[replay.requested,replay.file]]} : {}),
+            verifiers:await prepareChecks(checks,scopedKey)});
         }
-        if (replay) replayMatches++;
-        const artifact = await resolveFile(root,dirname(resolve(root,file.path)),path,"concrete artifact");
-        const selected = await resolveSubjectExport(root,artifact.requested,"default",true,true);
-        const subject = {kind:"executable" as const,path:selected.file,requested:artifact.requested,
-          export:"default",discoverInputs:true as const,files:selected.files,lookups:selected.lookups,substitutedExport:selected.substitutedExport};
-        const authority = refinement.mode !== "operation" && options.traceCoverage;
-        const sourceDigests = authority && Object.fromEntries(await Promise.all(selected.files.map(async (source) =>
-          [source,createHash("sha256").update(await readFile(await confinedPath(root,source))).digest("hex")])));
-        const bounds = {carrier:{declaration:carrier.segments.join(".")},scope:{declaration:scope.segments.join(".")},
-          coverage:coverage && {declaration:coverage.segments.join(".")}};
-        const caseTarget = options.modelCaseTarget && [key,identity].includes(options.modelCaseTarget);
-        if (caseTarget) pendingCases.push({index:obligations.length,checks:(source)=>{
-          if (refinement.mode === "operation" && source.kind === "assignment") {
-            return prepareChecks(concreteOperationVerifier(model,file.path,bounds,undefined,source));
-          }
-          if (refinement.mode === "behavior" && source.kind === "trace") {
-            return prepareChecks(concreteTraceVerifier(model,refinement,{artifact:path,...bounds},undefined,undefined,false,source));
-          }
-          throw new TypeError("Select a concrete operation for a model assignment or a concrete behavior for a model path");
-        }});
-        const checks = caseTarget ? [] : refinement.mode === "operation"
-          ? concreteOperationVerifier(model,file.path,bounds,options.traceSampling,undefined,replay?.data)
-          : concreteTraceVerifier(model,refinement,{artifact:path,...bounds},options.traceSampling,
-            authority && sourceDigests ? {authority,sourceDigests,specificationDigest:bindingDigest} : undefined,
-            options.requireTraceCoverage,undefined,replay?.data);
-        const declarationId = refinement.mode === "operation"
-          ? selectDeclaration(model.specification,refinement.claim.segments,file.path).target.id : refinement.id;
-        obligations.push({id:identity,file:file.path,key,kind:"implementation",bindingDigest,subject,trackObservedSources:true,
-          claim:{model,entry:file.path,declarationId,externalSources,sourceOrigins:localSources},
-          ...(replay ? {bindingInputs:[[replay.file,replay.digest]],bindingLookups:[[replay.requested,replay.file]]} : {}),
-          verifiers:await prepareChecks(checks)});
         continue;
       }
       throw new TypeError("Invalid refinement binding");
     }
+  }
+  for (const key of configurations.keys()) {
+    if (!matchedConfigurations.has(key)) throw new TypeError("SUT registration has no concrete refinement: "+key);
   }
   if (saved && replayMatches !== 1) throw new TypeError("Select exactly one concrete sampling coverage obligation");
   if (options.modelCaseTarget) {

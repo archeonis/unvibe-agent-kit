@@ -1,3 +1,4 @@
+import type { SutConfiguration } from "./sut-configurations.ts";
 import { createHash } from "node:crypto";
 import { globSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -16,6 +17,7 @@ import type { TraceCoverageAuthority, TraceSampling } from "./concrete-traces.ts
 import type { RefinementSelection } from "./select-verifier.ts";
 export type PlannedVerifier = Readonly<{ id: string; key: string; required: boolean; requireBasis?: EvidenceBasis; selection?: RefinementSelection; verifier: object }>;
 export type PlannedObligation = Readonly<{
+  sut?: SutConfiguration;
   id: string; file: string; bindingDigest?: string; bindingInputs?: readonly ProjectModuleInput[]; bindingLookups?: readonly ProjectModuleLookup[]; key: string; kind: RefinementBinding["kind"];
   claim: Readonly<{ model: ResolvedModel; entry: string; declarationId: string; lookups?: readonly (readonly [string,string])[]; externalSources?: Readonly<Record<string,string>>; sourceOrigins?: Readonly<Record<string,string>> }>;
   subject?: PlannedSubject; subjectByteLimit?: number; trackObservedSources?: true; verifiers: readonly PlannedVerifier[];
