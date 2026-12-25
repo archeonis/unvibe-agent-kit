@@ -275,3 +275,66 @@ test("frozen permit and numerical oracles detect well-typed specification mutant
   assert.equal(permit.mutant.evidence.trace.rejected,"rejected");
   assert.equal(permit.mutant.evidence.observation,"true");
 });
+
+test("unchanged .uv checks detect PBT, MBT and static implementation mutants",async t=>{
+  const {mkdtemp,readFile,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {runMutationExperiment} = await import("./mutation/experiment.mjs");
+  const {runImplementationTrials} = await import("./mutation/implementation.mjs");
+  const temporary = await mkdtemp(join(tmpdir(),"unvibe-implementation-mutation-"));
+  t.after(()=>rm(temporary,{recursive:true,force:true}));
+  const cases = JSON.parse(await readFile(new URL("./mutation/implementation-cases.json",import.meta.url),"utf8"));
+  const run = await runMutationExperiment({
+    fixtures:fileURLToPath(new URL("../",import.meta.url)),state:join(temporary,"journal"),
+    definition:{version:1,profile:"implementation",seed:83143,cases},sourceRevision:"f".repeat(40),
+    execute:runImplementationTrials,
+  });
+  const stable = ({elapsedMs,...row})=>row;
+  const byId = Object.fromEntries(run.results.map(({id,result})=>[id,result]));
+  for (const [id,result] of Object.entries(byId)) {
+    assert.equal(result.baseline.state,"clear",JSON.stringify({id,result}));
+    assert.ok(result.baseline.evidence.observed > 0);
+    assert.deepEqual(stable(result.baseline),stable(result.baselineRepeat));
+    assert.deepEqual(stable(result.mutant),stable(result.repeat));
+    assert.equal(result.mutant.evidence.model,result.baseline.evidence.model);
+    assert.equal(result.mutant.evidence.scope,result.baseline.evidence.scope);
+  }
+  for (const id of ["calculation-offset","missing-counter-transition","extra-logical-statement"]) {
+    assert.equal(byId[id].mutant.state,"violation",id);
+  }
+  const calculation = byId["calculation-offset"];
+  assert.equal(calculation.replay,undefined);
+  assert.match(calculation.mutant.evidence.counterexample.case,/^domain:[0-9]+$/u);
+  const transition = byId["missing-counter-transition"];
+  assert.match(transition.mutant.evidence.path,/^[0-9]+(?::[0-9]+)*$/u);
+  assert.deepEqual(stable(transition.replay),stable(transition.mutant));
+  assert.equal(byId["calculation-outside-carrier"].mutant.state,"clear");
+  assert.equal(byId["missing-counter-transition"].mutant.evidence.counterexample.failure,"gluing");
+  assert.equal(byId["extra-logical-statement"].mutant.evidence.counterexample.findings[0].location.file,"src/style.ts");
+});
+
+test("incomplete or unpinned CLI evidence stays unresolved",async ()=>{
+  const {implementationEvidence} = await import("./mutation/implementation.mjs");
+  const scope = JSON.stringify(["unvibe-point-v1",["record",[["kind",["string","inputs"]],["runs",["int","2"]]]]]);
+  const item = {scope:{kind:"pbt",obligation:"Fixture.Operation",runs:2,carrier:[0]}};
+  const check = {key:"pbt",freshness:"current",execution:"ran",selection:{scope},result:{
+    verdict:"refuted",basis:"empirical",detail:{args:[],expected:"expected",actual:"actual",seed:83143,replayed:true},
+  }};
+  const report = {obligations:[{key:"Fixture.Operation",claim:{modelDigest:"model"},checks:[check]}]};
+  const read = ()=>implementationEvidence(item,83143,report,0);
+  assert.equal(read().state,"unresolved");
+  check.result.detail.path = "0";
+  assert.equal(read().state,"violation");
+  check.execution = "reused";
+  assert.equal(read().state,"unresolved");
+  check.execution = "ran";
+  check.selection.scope = "invalid";
+  assert.equal(read().state,"unresolved");
+  check.selection.scope = scope;
+  check.result = {verdict:"inconclusive",basis:"empirical",reason:"No counterexample in the observed sample",
+    detail:{coverage:{sampled:{executed:2}},seed:83143}};
+  assert.equal(read().state,"unresolved");
+  delete report.obligations[0].checks;
+  assert.equal(read().state,"unresolved");
+});
