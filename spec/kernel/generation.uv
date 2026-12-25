@@ -1,0 +1,12 @@
+module ArtifactGeneration
+    describe "Generators receive the linked specification and the modules of explicitly selected or discovered entries. Imported modules are available for resolution. The kernel checks all results, destinations and collisions before writing any artifact."
+    type MayWrite(valid:Bool, confined:Bool, collision:Bool, apply:Bool) =
+        valid = true and confined = true and collision = false and apply = true
+    end type
+    describe "Overwrite replaces changed bytes and skips identical bytes. Create-once creates a missing file and preserves any existing regular file. Preview and check perform no writes."
+    type ChangesFile(present:Bool, identical:Bool, overwrite:Bool) =
+        present = false or (overwrite = true and identical = false)
+    end type
+    describe "SUT generation selects a single concrete artifact refinement and renders its contract to stdout independently of configured artifact targets."
+    type Sut = Unit end type
+end module

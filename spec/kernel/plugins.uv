@@ -1,0 +1,8 @@
+module KernelPlugins
+    describe "Manifest discovery reads capabilities without evaluating plugin entry or setup code. On demand, each advertised ID binds to exactly one implementation in the matching capability group. A plugin may implement any nonempty subset of the supported capabilities."
+    type CapabilityBinding(declared:Bool, implemented:Bool, matchingGroup:Bool) =
+        declared = implemented and (declared = false or matchingGroup = true)
+    end type
+    describe "A verification report presents the claim, verdict, scope, evidence basis and available counterexample in Unvibe terms. Backend identity remains available to the evidence store for drift detection and replay. An unavailable or incompatible backend cannot corroborate a claim. A v4 plugin remains usable through its declared capabilities."
+    type ReplayCurrent(recorded:String, current:String) = recorded = current end type
+end module

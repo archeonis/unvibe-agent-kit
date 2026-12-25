@@ -1,0 +1,12 @@
+import type { StateObservable } from "@archeonis/unvibe-sut-api";
+
+export type Command = { readonly tag: string; readonly label: string; readonly payload: unknown };
+export type State = { readonly "base": bigint; readonly "delta": bigint; };
+export type Output = bigint;
+
+export interface Sut extends StateObservable<State> {
+  step(command: Command): Output | Promise<Output>;
+  poll?(): { readonly label: string; readonly input: unknown; readonly output: bigint } | undefined | Promise<{ readonly label: string; readonly input: unknown; readonly output: bigint } | undefined>;
+}
+
+export type CreateSut = () => Sut | Promise<Sut>;
