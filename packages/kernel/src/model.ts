@@ -425,3 +425,5 @@ export async function observeBoundedProgress(options: Readonly<{
   } catch { return { ...report, status: "incomplete" }; }
   finally { if (deadline !== undefined) clearTimeout(deadline); }
 }
+
+export { monitorRuntimePrefix, type RuntimeMonitorOptions, type RuntimeObservation } from "./model/runtime-monitor.ts";

@@ -3,9 +3,9 @@ import { compileDeclaration, encodePoint, findDeclaration, listPoint, pointKey, 
 import type { DeclarationValue } from "./linked-point.ts";
 import type { EvidenceValue, VerifierRequest } from "./verifier-kernel.ts";
 
-export type CoverageCase = Readonly<{input: readonly string[]; observation: string | null; target?: string; initial?:string; failure?:string; prefix?:string}>;
+export type CoverageCase = Readonly<{input: readonly string[]; observation: string | null; target?: string; initial?:string; failure?:string; prefix?:string; environment?:string}>;
 export type CoverageReplay = Readonly<{
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   scope?:string;
   proofs?:readonly string[];
   check: string;
@@ -48,12 +48,12 @@ function proofIdentities(request: VerifierRequest) {
   return request.scopeProofs?.map(proof=>JSON.stringify(proof)).sort();
 }
 function identity(request: VerifierRequest, scope?:string) {
-  return {version:scope ? 2 as const : 1 as const, ...(scope ? {scope,...(request.scopeProofs?.length ? {proofs:proofIdentities(request)!} : {})} : {}),check:request.verifierId, model:request.claim.model.digest, sources:request.sourceDigests ?? {}};
+  return {version:scope ? request.sut?.environment ? 3 as const : 2 as const : 1 as const, ...(scope ? {scope,...(request.scopeProofs?.length ? {proofs:proofIdentities(request)!} : {})} : {}),check:request.verifierId, model:request.claim.model.digest, sources:request.sourceDigests ?? {}};
 }
 
 export function currentCoverageReplay(request: VerifierRequest, replay: CoverageReplay, scope?:string) {
-  const {check,model,sources} = identity(request);
-  return !!request.sourceDigests && replay.version === (scope ? 2 : 1) && replay.scope === scope && JSON.stringify(replay.proofs ?? []) === JSON.stringify(proofIdentities(request) ?? []) && check === replay.check && model === replay.model &&
+  const {version,check,model,sources} = identity(request,scope);
+  return !!request.sourceDigests && replay.version === version && replay.scope === scope && JSON.stringify(replay.proofs ?? []) === JSON.stringify(proofIdentities(request) ?? []) && check === replay.check && model === replay.model &&
     Object.keys(sources).length === Object.keys(replay.sources).length &&
     Object.entries(sources).every(([file,digest])=>Object.hasOwn(replay.sources,file) && digest === replay.sources[file]);
 }
@@ -66,23 +66,23 @@ export function coverageRun(predicate: CoveragePredicate, declaration: string, r
   const observed = new Map<string,Point>();
   const cases: CoverageCase[] = [];
   let omitted = 0, limited = false, size = 0;
-  function record(input:readonly Point[], observation:string|null, target?:Point, initial?:string, prefix?:string) {
+  function record(input:readonly Point[], observation:string|null, target?:Point, initial?:string, prefix?:string, environment?:string) {
     if (limited) return;
     const encoded = input.map(encodePoint);
     const encodedTarget = target === undefined ? undefined : encodePoint(target);
-    size += (prefix?.length ?? 0) + (initial?.length ?? 0) + (encodedTarget?.length ?? 0) + (observation?.length ?? 0) + encoded.reduce((sum,value)=>sum+value.length,0);
+    size += (environment?.length ?? 0) + (prefix?.length ?? 0) + (initial?.length ?? 0) + (encodedTarget?.length ?? 0) + (observation?.length ?? 0) + encoded.reduce((sum,value)=>sum+value.length,0);
     if (cases.length >= maxObservations || size > 1_000_000) {
       limited = true;
       return;
     }
-    cases.push({input:encoded,observation,...(initial === undefined ? {} : {initial}),...(prefix === undefined ? {} : {prefix}),...(encodedTarget === undefined ? {} : {target:encodedTarget})});
+    cases.push({input:encoded,observation,...(initial === undefined ? {} : {initial}),...(prefix === undefined ? {} : {prefix}),...(environment === undefined ? {} : {environment}),...(encodedTarget === undefined ? {} : {target:encodedTarget})});
   }
   return {
-    add(input: readonly Point[], point: Point, target?:Point, initial?:string) {
-      record(input,encodePoint(point),target,initial);
+    add(input: readonly Point[], point: Point, target?:Point, initial?:string, environment?:string) {
+      record(input,encodePoint(point),target,initial,undefined,environment);
       if (!limited) observed.set(pointKey(point),point);
     },
-    omit(input:readonly Point[], target?:Point, initial?:string, prefix?:string) { omitted++; record(input,null,target,initial,prefix); },
+    omit(input:readonly Point[], target?:Point, initial?:string, prefix?:string, environment?:string) { omitted++; record(input,null,target,initial,prefix,environment); },
     report({impossible = false, searched = 0, targeted = 0, searchLimited = false, open, replayed = false, replayable = true}:
       {impossible?:boolean;searched?:number;targeted?:number;searchLimited?:boolean;open?:string;replayed?:boolean;replayable?:boolean} = {}) {
       const result = predicate(observed.values());

@@ -619,6 +619,19 @@ import lsp from "vscode-languageserver/node.js";
 
   await runSharedSutScopeScenario({root:join(consumer,"shared-sut-scope"),cli:counterCli,installed:true,
     proofs:!!process.env.UNVIBE_ALLOY_JAR && !!process.env.UNVIBE_TLC_JAR});
+  for (const helper of ["managed-evidence-scenario.mjs","runtime-evidence-comparison.mjs"]) {
+    cpSync(new URL(helper,import.meta.url),join(consumer,helper));
+  }
+  const controlled = spawnSync(process.execPath,["--input-type=module","--eval",`
+    import assert from "node:assert/strict";
+    import { compareRuntimeEvidence } from "./runtime-evidence-comparison.mjs";
+    const report = await compareRuntimeEvidence(process.cwd()+"/runtime-evidence",${JSON.stringify(installedCli)},
+      {only:"timing",installed:true});
+    assert.equal(report.findings.length,2);
+  `],{cwd:consumer,encoding:"utf8",env:childEnv,timeout:180_000});
+  assert.ifError(controlled.error);
+  assert.equal(controlled.status,0,controlled.stdout+controlled.stderr);
+
   if (process.env.UNVIBE_ALLOY_JAR && process.env.UNVIBE_TLC_JAR) {
     const engines = spawnSync(process.execPath,["--test",fileURLToPath(new URL("model-check-engines.test.mjs",import.meta.url))], {
       cwd:consumer,encoding:"utf8",env:{...childEnv,UNVIBE_MODEL_PLUGIN_CONSUMER:consumer},timeout:1_800_000,

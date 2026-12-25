@@ -3,11 +3,13 @@ import { resolve } from "node:path";
 import { parseStrictJson } from "../core/strict-json.ts";
 import { bindingData } from "./binding-data.ts";
 import { isUnavailablePath } from "./file-availability.ts";
+import { environmentSchedule, type EnvironmentSchedule } from "../bindings/environment-tape.ts";
 
 export type SutConfiguration = Readonly<{
   configuration: string;
   inputs: readonly string[];
   reusable: boolean;
+  environment?: EnvironmentSchedule;
 }>;
 
 export async function readSutConfigurations(root: string) {
@@ -23,7 +25,7 @@ export async function readSutConfigurations(root: string) {
   if (sut === undefined) return configurations;
   if (!Array.isArray(sut)) throw new TypeError("Expected unvibe.sut to contain SUT registrations");
   for (const raw of sut) {
-    const {refinement,configuration,inputs = [],reusable = true,...other} = bindingData(raw,"SUT registration");
+    const {refinement,configuration,inputs = [],reusable = true,environment,...other} = bindingData(raw,"SUT registration");
     if (Object.keys(other).length || typeof refinement !== "string" || !refinement.trim() || refinement.includes("@") ||
         typeof configuration !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/u.test(configuration) ||
         typeof reusable !== "boolean" || !Array.isArray(inputs) || inputs.some(path=>
@@ -33,7 +35,8 @@ export async function readSutConfigurations(root: string) {
     }
     const group = configurations.get(refinement) ?? [];
     if (group.some(item=>item.configuration === configuration)) throw new TypeError("Duplicate SUT configuration for "+refinement);
-    group.push({configuration,inputs:[...inputs].sort(),reusable});
+    group.push({configuration,inputs:[...inputs].sort(),reusable,
+      ...(environment === undefined ? {} : {environment:environmentSchedule(environment)})});
     configurations.set(refinement,group);
   }
   return configurations;

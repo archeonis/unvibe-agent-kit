@@ -364,3 +364,97 @@ test("mutation reporting separates unresolved attempts, reviewed equivalence and
   const critical = items.map(entry=>entry.id === "survived" ? {...entry,critical:true} : entry);
   assert.throws(()=>summarizeMutationExperiment(experiment,critical,{equivalent}),/critical survivor needs/u);
 });
+
+test("managed observation fidelity distinguishes missing state and lossy gluing",async t=>{
+  const {mkdtemp,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {auditManagedEvidence} = await import("../scripts/managed-evidence-scenario.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-managed-evidence-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await auditManagedEvidence(root,fileURLToPath(new URL("../packages/cli/bin/unvibe.mjs",import.meta.url)));
+});
+
+test("controlled SUT evidence replays faults, scheduling and clock decisions",async t=>{
+  const {mkdtemp,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {auditControlledSut} = await import("../scripts/controlled-sut-scenario.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-controlled-sut-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await auditControlledSut(root,fileURLToPath(new URL("../packages/cli/bin/unvibe.mjs",import.meta.url)));
+});
+
+test("symbolic TypeScript boundaries are screened by the point contract and replayed",async t=>{
+  const {mkdtemp,rm,writeFile} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {symbolicBoundaries} = await import("../scripts/symbolic-boundaries.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-symbolic-boundary-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const file = join(root,"quote.ts");
+  const modelFile = join(root,"quote.uv");
+  const model = `module Pricing
+    type Amount = Restricted(Int,x=>x>0) end type
+    type PriceQuote(amount:Amount):point Int = amount+1 end type
+  end module`;
+  await writeFile(modelFile,model);
+  const options = {file,symbol:"quote",contract:{projectRoot:root,specification:"quote.uv",declaration:"Pricing.PriceQuote"},
+    baseline:[0n,1n,10n,100n]};
+  const boundary = `export function quote(amount: bigint): bigint {
+    if (amount === 32768n) { return amount - 1n; } else { return amount + 1n; }
+  }`;
+  await writeFile(file,boundary);
+  const result = await symbolicBoundaries(options);
+  assert.equal(result.status,"refuted");
+  assert.equal(result.fixedSample.checked,3);
+  assert.equal(result.fixedSample.skipped,1);
+  assert.equal(result.generated.skipped,1);
+  assert.equal(result.fixedSample.case,undefined);
+  assert.equal(result.generated.case.input,"32768");
+  const repeat = await symbolicBoundaries({...options,replay:result.generated.case});
+  assert.equal(repeat.replayed,true);
+  assert.deepEqual(repeat.case,result.generated.case);
+  await writeFile(modelFile, model.replace("x>0","x>1"));
+  const staleModel = await symbolicBoundaries({...options,replay:result.generated.case});
+  assert.equal(staleModel.status,"open");
+  assert.match(staleModel.reason,/linked model/u);
+  await writeFile(modelFile,model);
+  await writeFile(file,boundary.replace("amount - 1n","amount + 1n"));
+  assert.equal((await symbolicBoundaries(options)).status,"sampled");
+  assert.equal((await symbolicBoundaries({...options,replay:result.generated.case})).replayed,undefined);
+  await writeFile(file,boundary.replace("amount - 1n","BigInt(Date.now())"));
+  const unsupported = await symbolicBoundaries(options);
+  assert.equal(unsupported.status,"open");
+  assert.match(unsupported.reason,/pure numeric TypeScript/u);
+  assert.equal(unsupported.environment,"exact bigint arithmetic without external bindings");
+  assert.equal(unsupported.limits.comparisons,32);
+});
+
+test("linked runtime monitor distinguishes violating, pending and incomplete prefixes",async t=>{
+  const {mkdtemp,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {auditRuntimeMonitor} = await import("../scripts/runtime-monitor-scenario.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-runtime-monitor-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await auditRuntimeMonitor(root);
+});
+
+test("fixed sampling budget compares timing, recovery and authorization evidence",async t=>{
+  const {mkdtemp,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {compareRuntimeEvidence} = await import("../scripts/runtime-evidence-comparison.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-runtime-comparison-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const report = await compareRuntimeEvidence(root,fileURLToPath(new URL("../packages/cli/bin/unvibe.mjs",import.meta.url)));
+  assert.equal(report.findings.length,6);
+  for (const row of report.findings) {
+    t.diagnostic(JSON.stringify({configuration:row.configuration,jointBaselineElapsedMs:row.jointBaselineElapsedMs,
+      methods:Object.fromEntries(Object.entries(row.methods).map(([method,value])=>[
+        method,{verdict:value.verdict,monitor:value.monitor.reason,replayed:value.replayed,
+          replayElapsedMs:value.replayElapsedMs,monitorElapsedMs:value.monitor.elapsedMs},
+      ]))}));
+  }
+});

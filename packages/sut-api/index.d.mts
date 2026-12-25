@@ -11,11 +11,25 @@ export interface StateObservable<State> {
 /** Optional session opener on the artifact's default executable export. */
 export declare const openSutSession: unique symbol;
 
+/** Host-controlled choices for an explicitly scheduled SUT profile. */
+export interface SutEnvironment {
+  /** Monotonic logical time in integer milliseconds. */
+  now(): number;
+  /** Consume the next named clock decision and return its logical time. */
+  advance(label: string): number;
+  /** Consume a named fault decision, with profile-defined outcome labels. */
+  fault(label: string): string;
+  /** Consume a named scheduler choice, with profile-defined outcome labels. */
+  schedule(label: string): string;
+}
+
 export interface SutSessionRequest {
   readonly configuration: string;
   readonly projectRoot: string;
   readonly signal?: AbortSignal;
   readonly host: ObservationHost;
+  /** Trials share the session host. Reset must quiesce work from the previous trial before using it. */
+  readonly environment?: SutEnvironment;
 }
 
 export type SutInitial<State, Arguments extends readonly unknown[] = readonly unknown[], Setup = unknown> =
