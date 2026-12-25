@@ -7,6 +7,7 @@ import { selectRefinementVerifier } from "./select-verifier.ts";
 import { snapshotEvidenceData, type Verifier } from "./verifier-kernel.ts";
 import { argumentsFor } from "../specification/case-domain.ts";
 import { coverageBudget, coveragePredicate, type CoverageReplay } from "./sampling-coverage.ts";
+import type { SutConfiguration } from "./sut-configurations.ts";
 import type { ModelAssignmentCase } from "./model-case.ts";
 
 function numericSetting(value: unknown, min: number, max: number, name: string) {
@@ -16,7 +17,7 @@ function numericSetting(value: unknown, min: number, max: number, name: string) 
 }
 
 export function concreteOperationVerifier(model: ResolvedModel, entry: string,
-  data: Readonly<{ carrier: DeclarationValue; scope: DeclarationValue; coverage?: DeclarationValue }>, replay?: TraceSampling, modelCase?:ModelAssignmentCase, savedCoverage?:CoverageReplay) {
+  data: Readonly<{ carrier: DeclarationValue; scope: DeclarationValue; coverage?: DeclarationValue; sut?:SutConfiguration }>, replay?: TraceSampling, modelCase?:ModelAssignmentCase, savedCoverage?:CoverageReplay) {
   const scope = resolveLinkedPoint(model,entry,data.scope);
   if (!(scope instanceof RecordPoint) || scope.fields.kind !== "inputs") throw new TypeError("Expected an operation input scope");
   const encoding = scope.fields.integers;
@@ -30,15 +31,16 @@ export function concreteOperationVerifier(model: ResolvedModel, entry: string,
     budget:coverageBudget(scope.fields.coverageSearch),replay:savedCoverage,
   };
   const scopeIdentity = encodePoint(scope);
+  const inputs = [...new Set([...(data.sut?.inputs ?? []),...(modelCase?.verifier.descriptor.inputs ?? [])])];
   const observations = ["return-value"];
   const selection = {...selectRefinementVerifier({kind:"operation"}),scope:scopeIdentity,observations};
   if (modelCase && modelCase.model !== model.digest) throw new TypeError("The saved assignment belongs to another specification");
   // Delay loading fast-check during inventory so projects without it can still list their checks.
   const verifier: Verifier = samplingVerifier({
-    descriptor:{id:"unvibe-concrete-pbt",version:"1",inputs:modelCase?.verifier.descriptor.inputs ?? [],
+    descriptor:{id:"unvibe-concrete-pbt",version:"1",inputs,
       capabilities:[{target:"executable",bases:["empirical"]}],
       settings:{strategy:selection.key,reason:selection.reason,scope:scopeIdentity,seed:seed ?? null,path:replay?.path ?? null,
-        coverage:data.coverage?.declaration ?? null, ...(savedCoverage ? {savedCoverage:savedCoverage.cases.length} : {}),
+        coverage:data.coverage?.declaration ?? null,sut:data.sut ?? null, ...(savedCoverage ? {savedCoverage:savedCoverage.cases.length} : {}),
         ...(modelCase ? {evidence:snapshotEvidenceData(modelCase.proof),source:snapshotEvidenceData(modelCase.verifier.descriptor)} : {})}},
     async verify(request) {
       if (replay?.path?.startsWith("pbt:")) {
@@ -60,10 +62,10 @@ export function concreteOperationVerifier(model: ResolvedModel, entry: string,
             !carrier.items.some(point=>pointKey(point) === pointKey(value))) {
           return {verdict:"invalid",basis:"none",reason:"The model witness is outside the operation's input carrier"};
         }
-        return properties({numbers,runs:1,modelCase:{caseId:"model-witness",args}}).verify(request);
+        return properties({inputs,numbers,runs:1,modelCase:{caseId:"model-witness",args}}).verify(request);
       }
       const property = properties({
-        runs,seed,path:replay?.path,numbers,
+        inputs,runs,seed,path:replay?.path,numbers,
         collectionMaxLength:maxLength === undefined ? undefined : {list:maxLength,set:maxLength,map:maxLength},
         domain:data.carrier,deriveArguments:false,specificationCoverage,
       });
@@ -73,7 +75,7 @@ export function concreteOperationVerifier(model: ResolvedModel, entry: string,
     },
   }, "pbt");
   const checks = [{selection,verifier}];
-  if (!modelCase && !savedCoverage && replay?.path === undefined) {
+  if (!data.sut && !modelCase && !savedCoverage && replay?.path === undefined) {
     checks.push({selection:{...selectRefinementVerifier({kind:"examples"}),scope:scopeIdentity,observations},
       verifier:examples({cases:{domain:data.carrier.declaration},numbers})});
   }

@@ -5,11 +5,16 @@ import { executeVerificationPlan, readVerificationState } from "./verifier-state
 export type VerifyOptions = BindingPlanOptions & Readonly<{
   obligations?: readonly string[];
   list?: boolean;
+  changed?: boolean;
+  signal?: AbortSignal;
   persist?: boolean;
 }>;
 
 /** Run or inspect project obligations and return their Unvibe evidence. */
-export async function verify({ obligations: selectors, list = false, persist = true, ...options }: VerifyOptions = {}) {
+export async function verify({ obligations: selectors, list = false, persist = true, changed = false, signal, ...options }: VerifyOptions = {}) {
+  if (changed && (list || options.coverageReplay || options.modelReplay || options.traceSampling?.path !== undefined)) {
+    throw new TypeError("Changed verification cannot be combined with listing or replay");
+  }
   function select(plan: VerificationPlanInventory) {
     if (!selectors) return plan.obligations;
     const selected = new Set<string>();
@@ -29,7 +34,7 @@ export async function verify({ obligations: selectors, list = false, persist = t
   let reportPlan = selection;
   let preparedPlan: VerificationPlanInventory | undefined = initial;
   const rows = list ? await readVerificationState({...initial,obligations:selection},{snapshots:false}) : await executeVerificationPlan({
-    persist,
+    persist,changed,signal,
     checkIds:selection.flatMap(({verifiers})=>verifiers.map(({id})=>id)),
     async plan() {
       const next = preparedPlan ?? await planVerification();
@@ -44,7 +49,7 @@ export async function verify({ obligations: selectors, list = false, persist = t
   const current = new Map(rows.flatMap(({ id, freshness, result }) => freshness === "current" && result ? [[id, result] as const] : []));
   const obligations = reportPlan.map((obligation)=>{
     const {id,key,file,kind,claim,subject,verifiers} = obligation;
-    return {id,key,file,kind,claim:{entry:claim.entry,declarationId:claim.declarationId,modelDigest:claim.model.digest},...(subject ? {subject} : {}),
+    return {id,key,file,kind,...(obligation.sut ? {configuration:obligation.sut.configuration} : {}),claim:{entry:claim.entry,declarationId:claim.declarationId,modelDigest:claim.model.digest},...(subject ? {subject} : {}),
       assessment:assessObligation(obligation,current),checks:verifiers.map(({id,key,required,requireBasis,selection})=>({
         key,required,requireBasis,...(selection ? {selection} : {}),...byId.get(id)}))};
   });

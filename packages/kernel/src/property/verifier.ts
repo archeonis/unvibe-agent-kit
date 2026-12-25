@@ -1,6 +1,6 @@
 import { decodePoint, encodePoint, pointsEqual, type Point } from "@archeonis/unvibe-language";
 import { samplingRuntime, samplingVerifier } from "../bindings/fast-check-runtime.ts";
-import { withSelectedExecutable } from "../bindings/selected-executable.ts";
+import { sessionFault, SutSessionError, withExecutableSession } from "../bindings/sut-session.ts";
 import { encodedArguments, evidencePoint, samplingGenerator, verifyCoverageMode, type CoverageMode, type SamplingGenerator } from "../bindings/sampling.ts";
 import { caseLimit, prepareDomain, type SamplingDomain } from "../specification/case-domain.ts";
 import { pointOracleFromSpecification, OracleError } from "../specification/point-oracle.ts";
@@ -77,6 +77,19 @@ export function properties({
           guidance = {searched:plan.searched,targeted:priority.size,searchLimited:plan.limited,impossible:plan.impossible};
         }
         const boundaries = deriveArguments && coverage && path === undefined ? boundaryCandidates(fc, oracle.parameters, limits, sizes, seed) : undefined;
+        function withOperation<T>(use:(operation:Pick<Parameters<typeof runPointProperties>[1],"implementation"|"prepareImplementation">)=>Promise<T>) {
+          return withExecutableSession(request,request.sut,async (implementation,reset)=>{
+            if (!implementation) throw new OracleError("Selected export is not callable");
+            return use({
+              implementation,
+              prepareImplementation:reset && (async inputs=>{
+                const callable = await reset({kind:"operation",arguments:inputs});
+                if (typeof callable !== "function") throw new SutSessionError("The operation session did not expose a callable");
+                return callable as typeof implementation;
+              }),
+            });
+          },tracked);
+        }
         function run(attemptSeed: number, attemptPath?: string, replay?: DeterministicPropertyCounterexample) {
           const fixed = replay ?? fixedCase;
           const primary = !replay && (!progress || !!saved);
@@ -91,23 +104,19 @@ export function properties({
           };
           return observer
             ? runPointProperties(oracle, { ...options, observe: (args) => readPointObservation(observer, request, args) }, fc)
-            : withSelectedExecutable(request, async (implementation) => {
-              if (!implementation) throw new OracleError("Selected export is not callable");
-              await runPointProperties(oracle, { ...options, implementation }, fc);
-            }, tracked);
+            : withOperation(operation=>runPointProperties(oracle,{...options,...operation},fc));
         }
         if (saved) {
           const allowed = new Set(prepared?.map(({args})=>JSON.stringify(encodedArguments(args))));
           if (saved.cases.some(({input,observation,target})=>target !== undefined || observation === null || !allowed.has(JSON.stringify(input)))) {
             return {verdict:"invalid",basis:"none",reason:"Saved coverage contains inputs outside the operation carrier"};
           }
-          return await withSelectedExecutable(request,async (implementation):Promise<VerifierResult>=>{
-            if (!implementation) throw new OracleError("Selected export is not callable");
+          return await withOperation(async (operation):Promise<VerifierResult>=>{
             for (const [index,row] of saved.cases.entries()) {
               const args = row.input.map((wire)=>decodePoint(wire,{models:[claim.model]}));
               let actual: Point | undefined;
               try {
-                await runPointProperties(oracle,{numbers,implementation,replay:{caseId:String(index),args},
+                await runPointProperties(oracle,{numbers,...operation,replay:{caseId:String(index),args},
                   onObserved:(_,value)=>{actual=callObservation(args,value);}},fc);
               } catch (error) {
                 if (error instanceof DeterministicPropertyCounterexample) {
@@ -124,7 +133,7 @@ export function properties({
             }
             guidance.replayed = true;
             return {verdict:"inconclusive",basis:saved.cases.length ? "empirical" : "none",reason:"Rechecked the saved sample",detail:report()};
-          },tracked);
+          });
         }
         try { await run(seed, path); }
         catch (error) {
@@ -135,7 +144,7 @@ export function properties({
           let replayed = false;
           try { await run(generated ? error.seed : seed, generated ? error.path : undefined, generated ? undefined : error); }
           catch (replay) {
-            if (replay instanceof TypeError) throw replay;
+            if (replay instanceof TypeError || replay instanceof SutSessionError) throw replay;
             if (replay instanceof PropertyCounterexample || replay instanceof DeterministicPropertyCounterexample) {
               const actual = replay instanceof PropertyCounterexample ? replay.observed : replay.violation.observed;
               replayed = replay.message === error.message && JSON.stringify(encodedArguments(replay.args)) === JSON.stringify(args)
@@ -157,6 +166,7 @@ export function properties({
         return { verdict: "passed", basis: "empirical", detail: { provenance: "specification-derived", runs, seed, path: null,
           ...(fixedCase ? {case:fixedCase.caseId,args:encodedArguments(fixedCase.args)} : {}), ...report() } };
       } catch (error) {
+        if (error instanceof SutSessionError) return sessionFault(error);
         if (error instanceof OracleError) guidance.open = error.message;
         if (error instanceof OracleError) return { verdict: "inconclusive", basis: "none", reason: error.message, ...(enabled ? { detail: report() } : {}) };
         throw error;

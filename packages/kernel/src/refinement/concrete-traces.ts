@@ -3,7 +3,8 @@ import { samplingRuntime, samplingVerifier } from "../bindings/fast-check-runtim
 import { CollectionPoint, decodePoint, encodePoint, findDeclaration, formRefinement, pointKey, RecordPoint, setPoint,
   unit, variantPoint, type AstRefinement, type Point, type ResolvedModel, VariantPoint } from "@archeonis/unvibe-language";
 import { decode, encode } from "../bindings/host-points.ts";
-import { withSelectedExecutable } from "../bindings/selected-executable.ts";
+import { sessionFault, SutSessionError, withExecutableSession } from "../bindings/sut-session.ts";
+import type { SutConfiguration } from "./sut-configurations.ts";
 import { OracleError } from "../specification/point-oracle.ts";
 import { resolveLinkedPoint, type DeclarationValue } from "./linked-point.ts";
 import { selectRefinementVerifier } from "./select-verifier.ts";
@@ -73,6 +74,7 @@ function traceTargets(initial: readonly Point[], commands: readonly VariantPoint
 }
 
 type DirectTraceBinding = Readonly<{
+  sut?:SutConfiguration;
   artifact: string;
   carrier: DeclarationValue;
   scope: DeclarationValue;
@@ -208,9 +210,9 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
     prefixes += width;
   }
   const canEnumerate = maximum <= 128n && prefixes <= 10_000n;
-  const complete = !behavior && canEnumerate && !!justification?.trim() && sampling.path === undefined;
+  const complete = !data.sut && !behavior && canEnumerate && !!justification?.trim() && sampling.path === undefined;
   if (requireCoverage && !complete) {
-    const reason = behavior
+    const reason = data.sut ? "Exhaustive verification requires a direct deterministic Step binding" : behavior
       ? "Exhaustive verification currently requires an explicit deterministic Step binding without passive events"
       : !canEnumerate ? "The selected trace scope exceeds the exhaustive trace budget"
         : "The coverage authority did not attest the complete pinned trace binding";
@@ -227,13 +229,14 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   const caseSelection = {...selectRefinementVerifier({kind:"examples"}),reason:"A rechecked model path supplies the input sequence",scope:scopePoint,observations};
   const propertySelection = {...selectRefinementVerifier({kind:"traces",targeted:true}),scope:scopePoint,observations};
   const {seed} = sampling;
+  const inputs = [...new Set([...(data.sut?.inputs ?? []),...(modelCase?.verifier.descriptor.inputs ?? [])])];
   function verifier(selection: typeof traceSelection, replay?: string): Verifier {
     const strategy = selection.key;
     const path = strategy === "pbt" ? replay?.slice("pbt:".length) : replay;
-    const descriptor: Verifier["descriptor"] = {id:`unvibe-concrete-${strategy}`,version:"4",inputs:modelCase?.verifier.descriptor.inputs ?? [],
+    const descriptor: Verifier["descriptor"] = {id:`unvibe-concrete-${strategy}`,version:"4",inputs,
       capabilities:[{target:"executable",bases:[selection.basis]}],
       settings:{strategy,reason:selection.reason,carrier:carrierPoint,scope:scopePoint,seed,path:replay ?? null,
-        coverage:coverageName ?? null,...(savedCoverage ? {savedCoverage:savedCoverage.cases.length} : {}),
+        coverage:coverageName ?? null,sut:data.sut ?? null,...(savedCoverage ? {savedCoverage:savedCoverage.cases.length} : {}),
         ...(modelCase ? {source:snapshotEvidenceData(modelCase.verifier.descriptor),evidence:snapshotEvidenceData(modelCase.proof)} : {}),
         ...(complete && authority ? {authority:{id:authority.id,digest:authority.digest,justification:justification!}} : {})}};
     const family = strategy === "pbt" ? "pbt" : "mbt";
@@ -274,7 +277,7 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
           }
           if (derived.length > maximum) return {verdict:"inconclusive",basis:"none",reason:"The model path exceeds the concrete trace scope"};
         }
-        return await withSelectedExecutable(request,async (factory):Promise<VerifierResult> => {
+        return await withExecutableSession(request,data.sut,async (factory,reset):Promise<VerifierResult> => {
           if (!factory) return {verdict:"inconclusive",basis:"none",reason:"Selected SUT is not callable"};
           const create = factory as () => unknown;
           let attempts = 0;
@@ -286,13 +289,20 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
             }
           }
           async function check(trace: readonly VariantPoint[], target?: Target, path?: ReturnType<typeof readModelCase>) {
-            const instance = await create();
+            request.signal?.throwIfAborted();
+            const instance = reset ? await reset({kind:"trace",initialStates:initial.map(state=>encode(state,false))}) : await create();
             attempts++;
-            const snapshot = method(instance,observeState);
+            let snapshot: ReturnType<typeof method>;
             let poll: ReturnType<typeof method> | undefined;
-            if (behavior && pollMethod) {
-              try { poll = method(instance,pollMethod); }
-              catch (error) { throw new OracleError("The concrete binding cannot observe passive visible events",{cause:error}); }
+            try {
+              snapshot = method(instance,observeState);
+              if (behavior && pollMethod) {
+                try { poll = method(instance,pollMethod); }
+                catch (error) { throw new OracleError("The concrete binding cannot observe passive visible events",{cause:error}); }
+              }
+            } catch (error) {
+              if (reset) throw new SutSessionError("The initialized SUT cannot supply its observations",{cause:error});
+              throw error;
             }
             let events = 0;
             const snapshots: Point[] = [], eventLog: Point[] = [];
@@ -324,8 +334,14 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
               if (!failure || failure === "invalid") throw new InvalidTraceObservation("Observed state does not belong to any compatible gluing domain");
               return {states:compatible,failure};
             }
-            const start = await observe(initial,-1);
-            if (start.failure) return {failure:start.failure};
+            const start = await observe(initial,-1).catch((error:unknown)=>{
+              if (reset) throw new SutSessionError("Could not observe the initialized SUT state",{cause:error});
+              throw error;
+            });
+            if (start.failure) {
+              if (reset) throw new SutSessionError("Initialized SUT state does not match the refinement");
+              return {failure:start.failure};
+            }
             let states = start.states;
             const follows = (states: readonly Point[], offset:number) =>
               !path || events === 0 && states.length === 1 && encodePoint(states[0]) === path.states[offset];
@@ -489,8 +505,9 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
           return {verdict:"refuted",basis:"empirical",detail:{strategy,scope:scopePoint,seed,
             path:strategy === "pbt" ? `pbt:${sample.counterexamplePath}` : sample.counterexamplePath,replayed:true,
             trace:trace.map(encodePoint),...(target ? {target:{abstractState:encodePoint(target.state),index:trace.length-1}} : {}),...failure,...report()}};
-        },[]);
+        },inputs);
       } catch (error) {
+        if (error instanceof SutSessionError) return sessionFault(error);
         if (error instanceof InvalidEvidence) return {verdict:"invalid",basis:"none",reason:error.message};
         if (error instanceof ModelUnavailable) return {verdict:"inconclusive",basis:"none",reason:error.message};
         if (error instanceof InvalidTraceObservation) {

@@ -440,3 +440,66 @@ test("installed TypeScript and Pi plugins expose typed diagnostics and cited qua
   await installWorkspacePlugins(root, ["pi-judge"]);
   await runEvidencePluginScenario(root, cli);
 });
+
+test("changed verification reruns only new, stale and technically failed checks", async (t) => {
+  const root = await mkdtemp(join(tmpdir(),"uv-changed-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await mkdir(join(root,"refinements"));
+  await writeFile(join(root,"spec.uv"),"module Spec type Claim = 1=1 end type end module");
+  await writeFile(join(root,"outcome"),"refuted");
+  await writeFile(join(root,"refinements/changed.refinement.ts"),`
+    import {appendFileSync,readFileSync} from "node:fs";
+    import {specification,specificationObligation} from ${api()};
+    const claim=specification("../spec.uv").claim("Spec.Claim");
+    const verifier=(id,inputs,verify)=>({descriptor:{id,version:"1",inputs,
+      capabilities:[{target:"specification",bases:["selected-specification"]}]},verify});
+    export default {
+      stable:specificationObligation(claim,{verifiers:{stable:verifier("stable",[],()=>{
+        appendFileSync("calls","stable\\n"); return {verdict:"passed",basis:"selected-specification"};
+      })}}),
+      material:specificationObligation(claim,{verifiers:{material:verifier("material",["outcome"],()=>{
+        appendFileSync("calls","material\\n");
+        const verdict=readFileSync("outcome","utf8");
+        if (verdict==="fault") throw new Error("temporary fixture fault");
+        return {verdict,basis:"selected-specification"};
+      })}}),
+    };
+  `);
+  function verify(...options:string[]) {
+    const run = spawnSync(process.execPath,[cli,"verify","--changed","--json",...options],{cwd:root,encoding:"utf8",timeout:60_000});
+    assert.ifError(run.error);
+    const report = JSON.parse(run.stdout);
+    assert.ok(report.obligations,JSON.stringify(report));
+    return {status:run.status,checks:Object.fromEntries(report.obligations.map(item=>[item.key,item.checks[0]]))};
+  }
+  const first = verify();
+  assert.equal(first.status,1);
+  assert.equal(first.checks.stable.execution,"ran");
+  assert.equal(first.checks.material.execution,"ran");
+  assert.equal(first.checks.material.executionReason,"new");
+  const lock = await readFile(join(root,"proof-obligations.lock"),"utf8");
+  const second = verify();
+  assert.equal(second.status,1);
+  assert.equal(second.checks.material.execution,"reused");
+  assert.equal(second.checks.material.result.verdict,"refuted");
+  assert.equal(second.checks.stable.execution,"reused");
+  assert.equal(await readFile(join(root,"proof-obligations.lock"),"utf8"),lock);
+  assert.deepEqual((await readFile(join(root,"calls"),"utf8")).trim().split("\n").sort(),["material","stable"]);
+  await writeFile(join(root,"outcome"),"fault");
+  assert.equal(verify().checks.material.result.verdict,"execution-fault");
+  assert.equal(verify().checks.material.executionReason,"execution-fault");
+  await writeFile(join(root,"outcome"),"inconclusive");
+  assert.equal(verify().checks.material.execution,"ran");
+  assert.equal(verify().checks.material.execution,"reused");
+  await writeFile(join(root,"outcome"),"passed");
+  const fixed = verify();
+  assert.equal(fixed.status,0);
+  assert.equal(fixed.checks.stable.execution,"reused");
+  assert.equal(fixed.checks.material.execution,"ran");
+  assert.equal(fixed.checks.material.executionReason,"stale");
+  await rm(join(root,"outcome"));
+  const absent = verify();
+  assert.equal(absent.status,1);
+  assert.equal(absent.checks.material.execution,"unavailable");
+  assert.equal(absent.checks.material.freshness,"stale");
+});

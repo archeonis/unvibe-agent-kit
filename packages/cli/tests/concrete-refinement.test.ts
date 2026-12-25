@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { runManifestlessCounterScenario } from "../../../scripts/manifestless-counter-scenario.mjs";
 import { runConcreteOperationScenario } from "../../../scripts/concrete-operation-scenario.mjs";
@@ -116,4 +117,67 @@ test("specification coverage guides, measures and replays PBT and MBT observatio
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
   const {runSamplingCoverageScenario} = await import("../../../scripts/sampling-coverage-scenario.mjs");
   await runSamplingCoverageScenario({root,cli});
+});
+
+test("SUT sessions reuse evidence and isolate real PostgreSQL and stubbed components",async(t)=>{
+  const root = await mkdtemp(join(tmpdir(),"uv-sut-sessions-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
+  const {runSutSessionScenario} = await import("../../../scripts/sut-session-scenario.mjs");
+  const available = await runSutSessionScenario({root,cli});
+  if (!available) t.diagnostic("PostgreSQL unavailable; set UNVIBE_POSTGRES_BIN for the real database scenario");
+});
+
+test("interrupting a managed SUT closes its session without recording a result",async(t)=>{
+  const root = await mkdtemp(join(tmpdir(),"uv-abort-sut-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await mkdir(join(root,"spec"));
+  await writeFile(join(root,"package.json"),JSON.stringify({unvibe:{sut:[{refinement:"Demo.Run",configuration:"fixture"}]}}));
+  await writeFile(join(root,"spec/interrupt.uv"),`module Demo
+    type Operation(n:Int):point Int = n end type
+    type Carrier:point Set(Int) = set[0] end type
+    type Scope:point product kind:String,runs:Int end product = record kind:"inputs",runs:1 end record end type
+    refinement Run abstract operation Demo.Operation end abstract concrete "../subject.mjs"
+      carrier Demo.Carrier scope Demo.Scope
+    end refinement
+  end module`);
+  await writeFile(join(root,"subject.mjs"),String.raw`
+    import {appendFileSync} from "node:fs";
+    export default function subject() {}
+    subject[Symbol.for("@archeonis/unvibe-sut-api/v1/open-session")] = ({signal})=>({
+      async reset() {
+        appendFileSync("ledger","reset\n");
+        await new Promise(resolve=>{
+          const waiting = setInterval(()=>{},1000);
+          signal.addEventListener("abort",()=>{clearInterval(waiting);resolve();},{once:true});
+        });
+        return n=>n;
+      },
+      close() { appendFileSync("ledger","closed\n"); },
+    });
+  `);
+  const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
+  const child = spawn(process.execPath,[cli,"verify","--changed","--json"],{cwd:root,stdio:["ignore","pipe","pipe"]});
+  let output="", errors="";
+  child.stdout.on("data",chunk=>{output+=chunk;});
+  child.stderr.on("data",chunk=>{errors+=chunk;});
+  const result = new Promise<number|null>((resolve,reject)=>{
+    child.once("error",reject);
+    child.once("close",resolve);
+  });
+  const timer = setTimeout(()=>child.kill("SIGKILL"),15_000);
+  t.after(()=>{clearTimeout(timer);if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");});
+  const ledger = join(root,"ledger");
+  let reset = false;
+  for (let attempt=0;attempt<400;attempt++) {
+    reset = (await readFile(ledger,"utf8").catch(()=>undefined)) === "reset\n";
+    if (reset || child.exitCode !== null || child.signalCode !== null) break;
+    await delay(25);
+  }
+  assert.ok(reset,output+errors);
+  assert.ok(child.kill("SIGTERM"));
+  assert.equal(await result,1,output+errors);
+  assert.match(JSON.parse(output).reason,/Verification interrupted/u);
+  assert.equal(await readFile(ledger,"utf8"),"reset\nclosed\n");
+  await assert.rejects(readFile(join(root,"proof-obligations.lock")),{code:"ENOENT"});
 });

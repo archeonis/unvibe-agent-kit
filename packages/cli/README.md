@@ -16,6 +16,19 @@ Use `unvibe parse FILE.uv ...` for syntax only, or `unvibe validate --root DIR -
 
 Run `unvibe verify` to discover `refinement` declarations under `spec/` and trusted Node binding files under `refinements/`, execute their checks, and update `proof-obligations.lock`. Use `--list` to inspect current, stale and unrun checks. Repeat `--obligation KEY_OR_ID` to select named obligations. Ambiguous keys require the exact ID shown in the listing. To replay a generated counterexample, pass its `--seed` and full `--path` with the obligation key. A numeric path replays MBT and a path prefixed with `pbt:` replays targeted PBT.
 
+Use `unvibe verify --changed --json` to run new, stale and technically failed
+checks. Combine it with `--obligation` to narrow the selection. Each check has an
+`execution` field with `ran`, `reused` or `unavailable` and an `executionReason`
+that distinguishes new, stale, technical failure and other cases. Reused results keep their
+original verdict and evidence basis. A fresh counterexample still causes a
+nonzero exit status. Use regular `verify` to run every selected check or to replay
+evidence. A changed run with no work leaves the lockfile untouched.
+
+A configured SUT profile appears as `Module.Refinement@profile` in the
+obligation listing. Use that key in `--obligation` for one environment. The
+[session adapter guide](../kernel/README.md#managed-sut-sessions) covers
+registration and tracked environment inputs.
+
 For a model-check witness or trace, save the JSON report’s `result.detail.evidence` to a file and rerun the source obligation with `--model-replay FILE` using its project-relative path. For a concrete example derived from a finite model path, select the concrete behavior obligation and add `--model-case-from MODEL_OBLIGATION` to the replay command. The source path is rechecked before running the implementation. The example verifies the chosen inputs, outputs and state checkpoints. The path must contain controllable input events throughout.
 
 To run a deterministic property case from a saved inhabitation witness, select

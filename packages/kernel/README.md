@@ -247,6 +247,69 @@ embedding host can supply `traceCoverage` to `buildVerificationPlan` and
 justify complete outcomes for the pinned artifact and exact scope. An
 authorized exhaustive check applies to the reported bound.
 
+## Managed SUT sessions
+
+A concrete executable can provide a session opener from
+`@archeonis/unvibe-sut-api`. Register the profiles to exercise in the project's
+`package.json`.
+
+```json
+{
+  "unvibe": {
+    "sut": [
+      {
+        "refinement": "Checkout.Process",
+        "configuration": "stub-payments",
+        "inputs": ["db/migrations/*.sql", "db/base.sql", "fixtures/stub-settings.json"]
+      },
+      {
+        "refinement": "Checkout.Process",
+        "configuration": "test-payments",
+        "inputs": ["db/migrations/*.sql", "db/base.sql", "fixtures/service-settings.json"]
+      }
+    ]
+  }
+}
+```
+
+The concrete artifact's default executable export implements the optional
+`[openSutSession]` method. The method receives a configuration name, project
+root and cancellation signal. It opens an isolated environment, waits for
+readiness and returns `reset(initial)` and `close()`. If opening fails, the
+adapter releases partially acquired resources before rejecting.
+
+`reset` receives admitted operation arguments or the model's possible initial
+trace states as host values. It returns a callable operation or a machine with
+`step`, `[observeState]` and, for behavior with passive events, `poll`. The
+kernel compares an initialized machine's observation with the gluing
+invariant before invoking its commands. It resets before each operation and
+each complete trace, including shrinking and replay. It closes the session
+after the check and passes cancellation to cooperative adapters. An operation's
+reset is responsible for preparing the environment from its declared fixture
+and input arguments.
+
+The adapter decides which implementations to start, which dependencies to
+stub and how to restore a database, cache or queue. For a database-backed
+profile, apply migrations in an isolated environment. During reset, restore
+the base data, materialize the selected initial state and clear any other
+writable resources that influence subsequent observations.
+
+Declare all project files that can affect the result in `inputs`. Profile
+names, these files and the executable graph contribute to freshness.
+Use `"reusable": false` for an environment with material inputs that cannot be
+fully identified from the tracked artifacts. Such profiles run on every
+`--changed` request. Different profile names have separate evidence and
+replay identities. Session-based checks yield empirical implementation
+evidence. The exhaustive trace mode remains available for direct supported
+Step bindings. Existing direct callable, Step and observation adapters
+keep their existing entry points.
+
+The PostgreSQL scenario runs in an isolated local cluster and uses the same
+refinement against a stubbed payment dependency and a SQL-backed payment
+implementation. It also checks the zero-work changed run. Set
+`UNVIBE_POSTGRES_BIN` to the directory containing `initdb`, `pg_ctl` and
+`psql` if they are installed outside the standard Debian-style directory.
+
 ## Observation refinements
 
 The TypeScript observer projects the TypeScript compiler API into the ordinary
