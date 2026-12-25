@@ -16,8 +16,8 @@ export async function verify(values) {
         if (!report.obligations.length) console.log("No verification obligations found.");
         for (const {key,id,kind,assessment,checks} of report.obligations) {
           console.log(`${key}: ${assessment} (${kind}) ${id}`);
-          for (const {key,freshness,result} of checks) {
-            console.log(`  ${key}: ${freshness}${result ? ` ${result.verdict}/${result.basis}` : ""}`);
+          for (const {key,freshness,result,execution} of checks) {
+            console.log(`  ${key}: ${freshness}${execution ? ` (${execution})` : ""}${result ? ` ${result.verdict}/${result.basis}` : ""}`);
             const coverage = result?.detail?.samplingCoverage;
             if (coverage) console.log(`    coverage ${coverage.declaration}: ${coverage.status} (${coverage.observed} distinct observations)`);
           }
@@ -31,7 +31,7 @@ export async function verify(values) {
     } finally { if (values.json) process.stdout.write = write; }
     return;
   }
-  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values.traceCoverage !== undefined || values.modelReplay !== undefined || values.modelCaseFrom !== undefined || values.coverageReplay !== undefined) {
+  if (values.list || values.changed || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values.traceCoverage !== undefined || values.modelReplay !== undefined || values.modelCaseFrom !== undefined || values.coverageReplay !== undefined) {
     throw new Error("Binding workflow options cannot be combined with --entry or --request");
   }
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
@@ -94,6 +94,7 @@ async function bindingReport(values) {
     ...options,
     obligations: values.obligation,
     list: values.list,
+    changed: values.changed,
     persist: coverageReplay === undefined,
     ...(coverage === undefined ? {} : { requireTraceCoverage: true, traceCoverage: await readTraceCoverage(values.root, coverage) }),
   });

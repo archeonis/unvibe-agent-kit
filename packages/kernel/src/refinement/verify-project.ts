@@ -5,11 +5,15 @@ import { executeVerificationPlan, readVerificationState } from "./verifier-state
 export type VerifyOptions = BindingPlanOptions & Readonly<{
   obligations?: readonly string[];
   list?: boolean;
+  changed?: boolean;
   persist?: boolean;
 }>;
 
 /** Run or inspect project obligations and return their Unvibe evidence. */
-export async function verify({ obligations: selectors, list = false, persist = true, ...options }: VerifyOptions = {}) {
+export async function verify({ obligations: selectors, list = false, persist = true, changed = false, ...options }: VerifyOptions = {}) {
+  if (changed && (list || options.coverageReplay || options.modelReplay || options.traceSampling?.path !== undefined)) {
+    throw new TypeError("Changed verification cannot be combined with listing or replay");
+  }
   function select(plan: VerificationPlanInventory) {
     if (!selectors) return plan.obligations;
     const selected = new Set<string>();
@@ -29,7 +33,7 @@ export async function verify({ obligations: selectors, list = false, persist = t
   let reportPlan = selection;
   let preparedPlan: VerificationPlanInventory | undefined = initial;
   const rows = list ? await readVerificationState({...initial,obligations:selection},{snapshots:false}) : await executeVerificationPlan({
-    persist,
+    persist,changed,
     checkIds:selection.flatMap(({verifiers})=>verifiers.map(({id})=>id)),
     async plan() {
       const next = preparedPlan ?? await planVerification();

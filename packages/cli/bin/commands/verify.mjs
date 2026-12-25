@@ -8,6 +8,7 @@ export class VerifyCommand extends Command {
       .description("List or run project verification obligations")
       .option("--entry <file>", "Specification entry for semantic verification")
       .option("--request <file>", "JSON request for semantic verification")
+      .option("--changed", "Run new, stale and technically failed checks")
       .option("--list", "Inspect obligations without running checks")
       .option("--json", "Write a machine-readable verification report")
       .option("--binding <file>", "Trusted binding source (repeatable)", collect)

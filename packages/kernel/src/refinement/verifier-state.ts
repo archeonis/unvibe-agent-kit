@@ -24,6 +24,7 @@ type StateRecord = Readonly<{fingerprint:string; result:VerifierResult}>;
 export type VerificationCheckState = Readonly<{
   id:string; obligationId:string; freshness:"not-run"|"current"|"stale";
   result?:VerifierResult;
+  execution?: "ran"|"reused"|"unavailable";
 }>;
 type Prepared = Readonly<{obligation:PlannedObligation; check:PlannedVerifier; fingerprint:string; descriptor:string; ready:boolean; observations:EvidenceValue; sourceDigests?: Readonly<Record<string, string>>}>;
 
@@ -209,16 +210,29 @@ export async function readVerificationState(plan:VerificationPlanInventory, {sna
 }
 
 /** Evaluate selected checks and commit against the original state revision. */
-export async function executeVerificationPlan({plan: build,checkIds,persist = true}: Readonly<{
-  plan:()=>Promise<VerificationPlanInventory>; checkIds?:readonly string[]; persist?:boolean;
+export async function executeVerificationPlan({plan: build,checkIds,persist = true,changed = false}: Readonly<{
+  plan:()=>Promise<VerificationPlanInventory>; checkIds?:readonly string[]; persist?:boolean; changed?:boolean;
 }>): Promise<readonly VerificationCheckState[]> {
   const plan = await build(), root = plan.projectRoot;
   const before = await readState(root);
   const requested = checkIds === undefined ? undefined : new Set(checkIds);
   const prepared = await prepare(plan,requested);
-  const selected = prepared.filter(({check})=>!requested || requested.has(check.id));
-  if (requested && selected.length !== requested.size) throw new TypeError("Unknown verification check selection");
-  if (!selected.length) return view(prepared,before.records);
+  const candidates = prepared.filter(({check})=>!requested || requested.has(check.id));
+  if (requested && candidates.length !== requested.size) throw new TypeError("Unknown verification check selection");
+  const execution = new Map<string,NonNullable<VerificationCheckState["execution"]>>();
+  const selected = candidates.filter(({check,ready,fingerprint})=>{
+    if (!changed) return true;
+    const record = before.records.get(check.id);
+    const action = !ready ? "unavailable" : record?.fingerprint === fingerprint &&
+      record.result.verdict !== "execution-fault" ? "reused" : "ran";
+    execution.set(check.id,action);
+    return action === "ran";
+  });
+  const resultRows = (rows:readonly Prepared[]) => view(rows,before.records).map(row=>{
+    const action = execution.get(row.id);
+    return action ? {...row,execution:action} : row;
+  });
+  if (!selected.length) return resultRows(prepared);
   if (selected.some(({ready})=>!ready)) throw new Error("Selected verification inputs are unavailable or no longer match their plan");
   for (const {obligation,check,fingerprint,descriptor,observations,sourceDigests} of selected) {
     const assertDescriptor = () => {
@@ -239,7 +253,7 @@ export async function executeVerificationPlan({plan: build,checkIds,persist = tr
     assertDescriptor();
     before.records.set(check.id,{fingerprint,result});
   }
-  if (!persist) return view(await confirmCurrent(),before.records);
+  if (!persist) return resultRows(await confirmCurrent());
   const mutex = resolve(root,mutexName);
   try { await mkdir(mutex); }
   catch (error) {
@@ -255,7 +269,7 @@ export async function executeVerificationPlan({plan: build,checkIds,persist = tr
     await writeFile(pending,JSON.stringify({format,revision:randomUUID(),records},null,2)+"\n",{flag:"wx"});
     const current = await confirmCurrent();
     await rename(pending,resolve(root,verificationStateFile));
-    return view(current,before.records);
+    return resultRows(current.map(row=>execution.get(row.check.id) === "unavailable" ? {...row,ready:false} : row));
   } finally {
     try { if (temp) await rm(temp,{recursive:true,force:true}); }
     finally { await rmdir(mutex); }
@@ -264,7 +278,8 @@ export async function executeVerificationPlan({plan: build,checkIds,persist = tr
   async function confirmCurrent() {
     const current = await build().then((next)=>next.projectRoot === root ? prepare(next,requested) : undefined).catch(()=>undefined);
     const byId = new Map(current?.map((row)=>[row.check.id,row]));
-    if (!current || selected.some(({check,fingerprint,obligation})=>{
+    if (!current || candidates.some(({check,fingerprint,obligation})=>{
+      if (execution.get(check.id) === "unavailable") return false;
       const row = byId.get(check.id);
       return !row?.ready || row.fingerprint !== fingerprint || row.obligation.bindingDigest !== obligation.bindingDigest;
     })) {
