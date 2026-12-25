@@ -35,29 +35,32 @@
         }
       ]
     },
-    "packages/plugin-alloy": {
+    "plugins/plugin-alloy": {
       "component": "unvibe-plugin-alloy"
     },
     "packages/plugin-api": {
       "component": "unvibe-plugin-api"
     },
-    "packages/plugin-fast-check": {
+    "plugins/plugin-fast-check": {
       "component": "unvibe-plugin-fast-check"
     },
-    "packages/plugin-pi-judge": {
+    "plugins/plugin-pi-judge": {
       "component": "unvibe-plugin-pi-judge"
     },
-    "packages/plugin-tlc": {
+    "plugins/plugin-tlc": {
       "component": "unvibe-plugin-tlc"
     },
-    "packages/plugin-typescript": {
+    "plugins/plugin-typescript": {
       "component": "unvibe-plugin-typescript"
     },
     "packages/sut-api": {
       "component": "unvibe-sut-api"
     },
     "packages/verification": {
-      "component": "unvibe-verification",
+      "component": "unvibe-verification"
+    },
+    "packages/kernel": {
+      "component": "unvibe-kernel",
       "extra-files": [
         {
           "type": "json",

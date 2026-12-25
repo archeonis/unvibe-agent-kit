@@ -14,6 +14,7 @@ on:
         options:
           - agents
           - language
+          - kernel
           - verification
           - cli
           - plugin-api
@@ -58,13 +59,15 @@ jobs:
             exit 1
           fi
           case "$WORKSPACE" in
-            agents|language|verification|cli|plugin-api|sut-api|plugin-typescript|plugin-pi-judge|plugin-fast-check|plugin-alloy|plugin-tlc|release-set) ;;
+            agents|language|kernel|verification|cli|plugin-api|sut-api|plugin-typescript|plugin-pi-judge|plugin-fast-check|plugin-alloy|plugin-tlc|release-set) ;;
             *) echo 'Unknown workspace.' >&2; exit 1 ;;
           esac
           if [[ "$WORKSPACE" == release-set ]]; then
-            manifests=(packages/*/package.json)
+            manifests=(packages/*/package.json plugins/plugin-*/package.json)
           else
-            manifests=("packages/$WORKSPACE/package.json")
+            manifest="packages/$WORKSPACE/package.json"
+            if [[ ! -f "$manifest" ]]; then manifest="plugins/$WORKSPACE/package.json"; fi
+            manifests=("$manifest")
           fi
           for manifest in "${manifests[@]}"; do
             version=$(node -p 'require(process.argv[1]).version' "./$manifest")
@@ -85,7 +88,7 @@ jobs:
           if [[ "$WORKSPACE" == release-set ]]; then
             selection=(--workspaces)
           else
-            selection=(--workspace "packages/$WORKSPACE")
+            selection=(--workspace "@archeonis/unvibe-$WORKSPACE")
           fi
           npm pack "${selection[@]}" --ignore-scripts --offline --pack-destination "$RUNNER_TEMP/unvibe-package"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -129,7 +132,7 @@ jobs:
           shopt -s nullglob
           tarballs=("$RUNNER_TEMP"/unvibe-package/*.tgz)
           if [[ "$WORKSPACE" == release-set ]]; then
-            workspaces=(plugin-api sut-api language agents verification plugin-typescript plugin-pi-judge plugin-fast-check plugin-alloy plugin-tlc cli)
+            workspaces=(language plugin-api sut-api agents kernel verification plugin-typescript plugin-pi-judge plugin-fast-check plugin-alloy plugin-tlc cli)
           else
             workspaces=("$WORKSPACE")
           fi

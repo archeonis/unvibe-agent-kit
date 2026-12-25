@@ -59,6 +59,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   assert.throws(()=>fixture({"entry.js":'export * from "./nested.js";',"nested.js":'const sdk="@earendil-works/pi-coding-agent"; import(sdk);'},["entry.js"]),/adapter tool/);
   assert.throws(()=>fixture({"entry.js":'import "./archunit.js";',"archunit.js":'import "archunit";'},["entry.js"]),/adapter tool/);
   assert.equal(fixture({"entry.js":'import "./neutral.js";',"neutral.js":"export {};"},["entry.js"]).size,2);
-  auditVerifierDistribution(fileURLToPath(new URL("../packages/verification/dist/",import.meta.url)));
+  auditVerifierDistribution(fileURLToPath(new URL("../packages/kernel/dist/",import.meta.url)));
   console.log("Neutral emitted dependency graph and adapter tool boundaries verified.");
 }

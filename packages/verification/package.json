@@ -1,29 +1,54 @@
 {
   "name": "@archeonis/unvibe-verification",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "license": "Apache-2.0",
-  "description": "Artifact refinement, verification and evidence workflows for Unvibe.",
   "type": "module",
-  "engines": { "node": ">=26.15.0" },
-  "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/verification" },
-  "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./typescript": { "types": "./dist/typescript.d.ts", "import": "./dist/typescript.js" },
-    "./model": { "types": "./dist/model.d.ts", "import": "./dist/model.js" },
-    "./property": { "types": "./dist/property.d.ts", "import": "./dist/property.js" },
-    "./examples": { "types": "./dist/examples.d.ts", "import": "./dist/examples.js" },
-    "./cli-observer": { "types": "./dist/cli-observer.d.ts", "import": "./dist/cli-observer.js" },
-    "./cli-session": { "types": "./dist/cli-session.d.ts", "import": "./dist/cli-session.js" },
-    "./Unvibe.g4": "./dist/Unvibe.g4"
+  "engines": {
+    "node": ">=26.15.0"
   },
-  "files": ["dist/", "examples/", "tests/examples.test.ts", "tests/challenge.test.ts"],
-  "publishConfig": { "registry": "https://npm.pkg.github.com" },
-  "dependencies": { "@archeonis/unvibe-plugin-api": "0.3.0", "@archeonis/unvibe-language": "0.12.0", "@archeonis/unvibe-sut-api": "0.1.0", "ajv": "8.17.1", "oxc-parser": "0.127.0" },
-  "devDependencies": { "@archeonis/unvibe-plugin-fast-check": "0.2.0", "@types/node": "26.6.12", "fast-check": "4.11.0", "typescript": "7.1.2" },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "dependencies": {
+    "@archeonis/unvibe-kernel": "0.1.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "import": "./index.mjs"
+    },
+    "./typescript": {
+      "types": "./typescript.d.mts",
+      "import": "./typescript.mjs"
+    },
+    "./model": {
+      "types": "./model.d.mts",
+      "import": "./model.mjs"
+    },
+    "./property": {
+      "types": "./property.d.mts",
+      "import": "./property.mjs"
+    },
+    "./examples": {
+      "types": "./examples.d.mts",
+      "import": "./examples.mjs"
+    },
+    "./cli-observer": {
+      "types": "./cli-observer.d.mts",
+      "import": "./cli-observer.mjs"
+    },
+    "./cli-session": {
+      "types": "./cli-session.d.mts",
+      "import": "./cli-session.mjs"
+    },
+    "./Unvibe.g4": "./Unvibe.g4"
+  },
+  "files": [
+    "*.mjs",
+    "*.d.mts",
+    "Unvibe.g4"
+  ],
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node scripts/copy-grammar.mjs",
-    "pretest": "npm run build",
-    "test": "node --experimental-test-module-mocks --test \"tests/**/*.test.ts\"",
-    "prepack": "npm run build"
+    "prepack": "node copy-grammar.mjs"
   }
 }

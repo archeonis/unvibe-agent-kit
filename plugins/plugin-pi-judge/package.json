@@ -1,0 +1,22 @@
+{
+  "name": "@archeonis/unvibe-plugin-pi-judge",
+  "version": "0.2.0",
+  "description": "Cited qualitative Pi observations for Unvibe verification.",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "plugins/plugin-pi-judge" },
+  "license": "Apache-2.0",
+  "engines": { "node": ">=26.15.0" },
+  "exports": { "./unvibe-plugin.json": "./unvibe-plugin.json", "./provider": { "types": "./dist/pi-judge.d.ts", "import": "./dist/pi-judge.js" } },
+  "files": ["unvibe-plugin.json", "observe.mjs", "dist/"],
+  "dependencies": {
+    "@archeonis/unvibe-plugin-api": "0.3.0"
+  },
+  "devDependencies": { "@earendil-works/pi-coding-agent": "1.10.0", "@types/node": "26.6.12", "typescript": "7.1.2" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "pretest": "npm run build",
+    "test": "node --test tests/*.test.ts",
+    "prepack": "npm run build"
+  },
+  "publishConfig": { "registry": "https://npm.pkg.github.com" }
+}

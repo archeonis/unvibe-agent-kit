@@ -8,5 +8,7 @@ module ArtifactGeneration
         present = false or (overwrite = true and identical = false)
     end type
     describe "SUT generation selects a single concrete artifact refinement and renders its contract to stdout independently of configured artifact targets."
-    type Sut = Unit end type
+    type Sut(selected:Int, concrete:Bool, supported:Bool) =
+        selected = 1 and concrete = true and supported = true
+    end type
 end module

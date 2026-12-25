@@ -84,9 +84,9 @@ flowchart LR
     Verify --> State["Reports and proof-obligations.lock"]
 ```
 
-The **Language** package owns `.uv` syntax, linking, formation, typed values and executable semantics. **Verification** resolves artifacts and linked scope declarations, selects checks by claim, capability and scope, and records the evidence. The **SUT API** defines the state-observation hook for stateful implementations. The **Plugin API** provides the host contract for external engines, typed observations and sampling. Alloy and TLC check supported model fragments. Observation plugins map external artifacts into `.uv` vocabulary, and the fast-check plugin supplies generation and shrinking. The **CLI** exposes discovery, execution and replay. **Agents** distributes skills and roles independently of executable tooling. [Plugin contract and selection](packages/verification/README.md#plugin-registration-and-selection)
+The **Language** package owns `.uv` syntax, linking, formation, typed values and executable semantics. **Kernel** runs validation, verification and generation. It resolves artifacts and linked scopes, loads plugin capabilities on demand and records evidence. The **SUT API** defines the state-observation hook for stateful implementations. The **Plugin API** defines the type-only contracts for external engines, typed observations, sampling and artifact generation. Alloy and TLC check supported model fragments. Observation plugins map external artifacts into `.uv` vocabulary, and the fast-check plugin supplies generation and shrinking. The **CLI** exposes the kernel workflows and replay. **Agents** distributes skills and roles independently of executable tooling. [Plugin contract and selection](packages/kernel/README.md#plugin-registration-and-selection)
 
-Model checkers are optional packages with Java engines configured in the project. Source and qualitative observers can have their own tool and setup requirements. `verify --list --json` reports the selected check, evidence basis and scope. [Register Alloy and TLC](packages/verification/README.md#external-model-checker-contract) · [Plugin API](packages/plugin-api/index.d.mts)
+Model checkers are optional packages with Java engines configured in the project. Source and qualitative observers can have their own tool and setup requirements. `verify --list --json` reports the selected check, evidence basis and scope. [Register Alloy and TLC](packages/kernel/README.md#external-model-checker-contract) · [Plugin API](packages/plugin-api/index.d.mts)
 
 ## Scope and limits
 
@@ -102,7 +102,7 @@ Model checkers are optional packages with Java engines configured in the project
 For repository contributions, follow the [Git workflow](.agents/workflows/git/index.md) to create an isolated task worktree, use Conventional Commits and integrate verified changes into `main`.
 
 - [Language and TypeScript API](packages/language/README.md)
-- [Verification and plugin setup](packages/verification/README.md)
+- [Verification and plugin setup](packages/kernel/README.md)
 - [CLI commands and evidence replay](packages/cli/README.md)
 - [Agent installation and runtime smoke tests](packages/agents/README.md)
 - [Regression fixtures](evals/fixtures/README.md) and [agent evaluation scenarios](evals/scenarios.md)

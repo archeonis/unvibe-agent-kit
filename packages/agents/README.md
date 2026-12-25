@@ -100,7 +100,7 @@ direct dependencies too if the project imports their APIs itself:
 
 ```sh
 npm install --save-dev --save-exact @archeonis/unvibe-language@0.12.0
-npm install --save-dev --save-exact @archeonis/unvibe-verification@0.21.0
+npm install --save-dev --save-exact @archeonis/unvibe-kernel@0.1.0
 ```
 
 See `compatibility.json` for the reference revisions.

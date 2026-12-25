@@ -1,0 +1,53 @@
+import { buildVerificationPlan, type BindingPlanOptions, type VerificationPlanInventory } from "./binding-plan.ts";
+import { assessObligation } from "./verifier-kernel.ts";
+import { executeVerificationPlan, readVerificationState } from "./verifier-state.ts";
+
+export type VerifyOptions = BindingPlanOptions & Readonly<{
+  obligations?: readonly string[];
+  list?: boolean;
+  persist?: boolean;
+}>;
+
+/** Run or inspect project obligations and return their Unvibe evidence. */
+export async function verify({ obligations: selectors, list = false, persist = true, ...options }: VerifyOptions = {}) {
+  function select(plan: VerificationPlanInventory) {
+    if (!selectors) return plan.obligations;
+    const selected = new Set<string>();
+    for (const selector of selectors) {
+      const matches = plan.obligations.filter(({id}) => id === selector);
+      if (!matches.length) matches.push(...plan.obligations.filter(({key}) => key === selector));
+      if (matches.length !== 1) throw new Error(`${matches.length ? "Ambiguous" : "Unknown"} obligation: ${selector}`);
+      selected.add(matches[0].id);
+    }
+    return plan.obligations.filter(({id})=>selected.has(id));
+  }
+  const planVerification = () => buildVerificationPlan(options);
+  const initial = await planVerification();
+  const selection = select(initial);
+  const ids = (obligations: VerificationPlanInventory["obligations"]) => JSON.stringify(obligations.map(({id,verifiers})=>[id,verifiers.map(({id,required,requireBasis})=>[id,required,requireBasis])]));
+  const selectedIds = ids(selection);
+  let reportPlan = selection;
+  let preparedPlan: VerificationPlanInventory | undefined = initial;
+  const rows = list ? await readVerificationState({...initial,obligations:selection},{snapshots:false}) : await executeVerificationPlan({
+    persist,
+    checkIds:selection.flatMap(({verifiers})=>verifiers.map(({id})=>id)),
+    async plan() {
+      const next = preparedPlan ?? await planVerification();
+      preparedPlan = undefined;
+      const selected = select(next);
+      if (ids(selected) !== selectedIds) throw new Error("Obligation selection changed during verification");
+      reportPlan = selected;
+      return {...next,obligations:selected};
+    },
+  });
+  const byId = new Map(rows.map((row)=>[row.id,row]));
+  const current = new Map(rows.flatMap(({ id, freshness, result }) => freshness === "current" && result ? [[id, result] as const] : []));
+  const obligations = reportPlan.map((obligation)=>{
+    const {id,key,file,kind,claim,subject,verifiers} = obligation;
+    return {id,key,file,kind,claim:{entry:claim.entry,declarationId:claim.declarationId,modelDigest:claim.model.digest},...(subject ? {subject} : {}),
+      assessment:assessObligation(obligation,current),checks:verifiers.map(({id,key,required,requireBasis,selection})=>({
+        key,required,requireBasis,...(selection ? {selection} : {}),...byId.get(id)}))};
+  });
+  const status = obligations.length && obligations.every(({assessment})=>assessment === "accepted") ? "accepted" : "unmet";
+  return {mode:"bindings" as const,status,obligations};
+}

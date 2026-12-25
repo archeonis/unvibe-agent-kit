@@ -66,7 +66,7 @@ export function listVerification(projectRoot) {
 }
 
 async function bindingReport(values) {
-  const { assessObligation, buildVerificationPlan, executeVerificationPlan, readVerificationState } = await import("@archeonis/unvibe-verification");
+  const { verify: verifyProject } = await import("@archeonis/unvibe-kernel");
   const seed = values.seed === undefined ? undefined : Number(values.seed);
   if (values.seed !== undefined && (!/^-?\d+$/u.test(values.seed) || !Number.isSafeInteger(seed) || (seed | 0) !== seed) ||
       values.path !== undefined && (seed === undefined || !/^(?:custom:|pbt:)?\d+(?::\d+)*$/u.test(values.path))) {
@@ -90,45 +90,11 @@ async function bindingReport(values) {
     ...(replay === undefined ? {} : {modelReplay:{path:replay,obligation:values.modelCaseFrom ?? values.obligation[0]}}),
     ...(values.modelCaseFrom === undefined ? {} : {modelCaseTarget:values.obligation[0]}),
     ...(seed === undefined ? {} : {traceSampling:{seed,path:values.path}})};
-  function select(plan) {
-    if (!values.obligation) return plan.obligations;
-    const selected = new Set();
-    for (const selector of values.obligation) {
-      const matches = plan.obligations.filter(({id}) => id === selector);
-      if (!matches.length) matches.push(...plan.obligations.filter(({key}) => key === selector));
-      if (matches.length !== 1) throw new Error(`${matches.length ? "Ambiguous" : "Unknown"} obligation: ${selector}`);
-      selected.add(matches[0].id);
-    }
-    return plan.obligations.filter(({id})=>selected.has(id));
-  }
-  const planVerification = async () => buildVerificationPlan(coverage === undefined ? options : {
-    ...options,requireTraceCoverage:true,traceCoverage:await readTraceCoverage(values.root,coverage),
+  return verifyProject({
+    ...options,
+    obligations: values.obligation,
+    list: values.list,
+    persist: coverageReplay === undefined,
+    ...(coverage === undefined ? {} : { requireTraceCoverage: true, traceCoverage: await readTraceCoverage(values.root, coverage) }),
   });
-  const initial = await planVerification();
-  const selection = select(initial);
-  const ids = (obligations) => JSON.stringify(obligations.map(({id,verifiers})=>[id,verifiers.map(({id,required,requireBasis})=>[id,required,requireBasis])]));
-  const selectedIds = ids(selection);
-  let reportPlan = selection, preparedPlan = initial;
-  const rows = values.list ? await readVerificationState({...initial,obligations:selection},{snapshots:false}) : await executeVerificationPlan({
-    persist:coverageReplay === undefined,
-    checkIds:selection.flatMap(({verifiers})=>verifiers.map(({id})=>id)),
-    async plan() {
-      const next = preparedPlan ?? await planVerification();
-      preparedPlan = undefined;
-      const selected = select(next);
-      if (ids(selected) !== selectedIds) throw new Error("Obligation selection changed during verification");
-      reportPlan = selected;
-      return {...next,obligations:selected};
-    },
-  });
-  const byId = new Map(rows.map((row)=>[row.id,row]));
-  const current = new Map(rows.filter(({freshness,result})=>freshness === "current" && result).map(({id,result})=>[id,result]));
-  const obligations = reportPlan.map((obligation)=>{
-    const {id,key,file,kind,claim,subject,verifiers} = obligation;
-    return {id,key,file,kind,claim:{entry:claim.entry,declarationId:claim.declarationId,modelDigest:claim.model.digest},...(subject ? {subject} : {}),
-      assessment:assessObligation(obligation,current),checks:verifiers.map(({id,key,required,requireBasis,selection})=>({
-        key,required,requireBasis,...(selection ? {selection} : {}),...byId.get(id)}))};
-  });
-  const status = obligations.length && obligations.every(({assessment})=>assessment === "accepted") ? "accepted" : "unmet";
-  return {mode:"bindings",status,obligations};
 }
