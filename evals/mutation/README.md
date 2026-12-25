@@ -45,3 +45,19 @@ The survivor changes an input outside the current carrier. Its report
 records a concrete follow-up to check whether that input belongs in the
 public precondition before broadening the sample. This experiment measures
 discrimination in the authored cases.
+
+## Recorded evaluation
+
+The [recorded run](calibration-report.json) completed seven preregistered
+mutants at source revision 2db471539e9dd51f404b6a29ffe6ee827ba58211. The
+first invocation ran three mutants. Resuming the same journal preserved
+all three rows and executed the remaining four. The total measured time
+across the cases was 68.915 seconds, including the repeated attempts and
+separate replay. Each attempt kept its original 15-second budget.
+
+The score rose from **3/6 (50.0%)** to **5/6 (83.3%)**. The previously
+missed permit and numerical changes were detected by their independent
+oracles under the same budgets. The PBT calculation mutant and MBT
+transition omission were detected, along with the additional static
+statement. One critical mutant survived within scope, one was reviewed
+as equivalent, and zero remained unresolved.
