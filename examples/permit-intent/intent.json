@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "decisions": [
+    {
+      "id": "permit.revoked-on-denial",
+      "source": "roadmap section 5, permit clarification",
+      "state": "confirmed",
+      "approval": { "by": "example permit owner", "evidence": "decision-history.json#permit.revoked-on-denial" },
+      "links": [
+        { "entry": "spec/permit.uv", "declaration": ["Permit", "DeniedReviewRevokes"] }
+      ]
+    }
+  ]
+}

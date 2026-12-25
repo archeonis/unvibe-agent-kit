@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "permit.revoked-on-denial": {
+    "before": { "source": "fixtures/underspecified/spec/permit.uv", "commands": ["DenyReview", "Use"], "modelAlternatives": ["allowed", "rejected"] },
+    "after": { "source": "spec/permit.uv", "commands": ["DenyReview", "Use"], "approvedObservation": "rejected" }
+  }
+}

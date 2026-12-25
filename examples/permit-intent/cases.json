@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "cases": [
+    { "id": "permit-corrected-v1", "root": ".", "entry": "spec/permit.uv", "declaration": "Permit.MayUseAfterDenial", "args": [], "budgetMs": 15000 },
+    { "id": "permit-underspecified-v1", "root": "fixtures/underspecified", "entry": "spec/permit.uv", "declaration": "PermitBeforeDecision.MayUseAfterDenial", "args": [], "budgetMs": 15000 },
+    { "id": "numeric-at-limit-v1", "root": "fixtures/baseline", "entry": "spec/rules.uv", "declaration": "Baseline.IsAtMostLimit", "args": [10, 10], "budgetMs": 15000 },
+    { "id": "numeric-over-limit-v1", "root": "fixtures/baseline", "entry": "spec/rules.uv", "declaration": "Baseline.IsAtMostLimit", "args": [11, 10], "budgetMs": 15000 },
+    { "id": "delegation-owner-v1", "root": "fixtures/baseline", "entry": "spec/rules.uv", "declaration": "Baseline.MayDelegate", "args": ["owner", "read"], "budgetMs": 15000 },
+    { "id": "delegation-non-owner-v1", "root": "fixtures/baseline", "entry": "spec/rules.uv", "declaration": "Baseline.MayDelegate", "args": ["delegate", "read"], "budgetMs": 15000 },
+    { "id": "async-timeout-v1", "root": "fixtures/baseline", "entry": "spec/rules.uv", "declaration": "Baseline.IsTimedOut", "args": [10, false], "budgetMs": 15000 },
+    { "id": "async-late-acknowledgement-v1", "root": "fixtures/baseline", "entry": "spec/acknowledgement.uv", "declaration": "Acknowledgement.LateAcknowledgementReopens", "args": [], "budgetMs": 15000 }
+  ]
+}

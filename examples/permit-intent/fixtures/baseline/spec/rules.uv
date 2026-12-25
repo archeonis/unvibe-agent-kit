@@ -1,0 +1,11 @@
+module Baseline
+    type IsAtMostLimit(value:Int,limit:Int):point Bool =
+        if value<=limit then true else false
+    end type
+    type MayDelegate(actor:String,right:String):point Bool =
+        if actor="owner" and right="read" then true else false
+    end type
+    type IsTimedOut(waited:Int,acknowledged:Bool):point Bool =
+        if acknowledged=false and waited>=10 then true else false
+    end type
+end module

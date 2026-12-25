@@ -1,0 +1,18 @@
+import Behavior.*
+module Acknowledgement requires Behavior.* end requires
+    type Model:point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(String)) =
+        record nodes:set[0,1,2,3],initial:set[0],terminal:set[1,3],
+            labels:set["Ack","Timeout"],inputLabels:set["Ack"],edges:set[
+                record source:0,target:1,observation:Variant("Visible",record label:"Ack",input:unit,output:"acknowledged" end record) end record,
+                record source:0,target:2,observation:Variant("Visible",record label:"Timeout",input:unit,output:"expired" end record) end record,
+                record source:2,target:3,observation:Variant("Visible",record label:"Ack",input:unit,output:"ignored" end record) end record
+            ] end record
+    end type
+    type LateAcknowledgementReopens:point Bool =
+        if exists expiration in Model.edges,ack in Model.edges
+            where expiration.source in Model.initial and expiration.target=ack.source and
+                (match expiration.observation case Visible(event) then event.label="Timeout" and event.output="expired" end case end match) and
+                (match ack.observation case Visible(event) then event.label="Ack" and event.output="acknowledged" end case end match)
+        end exists then true else false
+    end type
+end module

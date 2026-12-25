@@ -96,6 +96,41 @@ and matches it to a declared capability. Observation refinements link the type o
 Install `@archeonis/unvibe-plugin-fast-check` to enable PBT and MBT.
 [Plugin registration and capability matching](../verification/README.md#plugin-registration-and-selection)
 
+## Inspect intent and verification evidence
+
+Run `unvibe intent --root PROJECT` for a text report or add `--json` for a
+versioned report. The command reads `intent.json` at the project root and
+inspects the existing verification state. It takes fresh input snapshots,
+including any trusted acquisition hooks, without running verification checks
+or updating `proof-obligations.lock`.
+
+A confirmed decision records its stable ID, provenance, approval and canonical
+declaration links. Keep the rule itself in `.uv`.
+
+```json
+{
+  "version": 1,
+  "decisions": [{
+    "id": "permit.revoked",
+    "state": "confirmed",
+    "source": "permit workshop, decision 1",
+    "approval": { "by": "permit owner", "evidence": "transcript/1" },
+    "links": [{ "entry": "spec/permit.uv", "declaration": ["Permit", "DeniedReview"] }]
+  }]
+}
+```
+
+Use `assumption`, `delegated`, or `open` with a `note` for other decision
+states. A `retirement` record contains a `reason` and a separate `approval`.
+The original decision remains in the report. Link a renamed declaration
+explicitly and keep the original decision ID.
+
+An independent reviewer can record a `review` with their `by` identity, an
+`outcome` of `aligned` or `misaligned`, a `rationale`, and the reported
+`semanticReview.fingerprint`. The report separates absent, current and stale
+reviews. It also distinguishes a governing rule from a model subject or
+query condition, and labels checks that exercise expected findings.
+
 ## Link a finite model scope to a sampling run
 
 Link `sampling Module.Scope` on the model and concrete refinements. Run the

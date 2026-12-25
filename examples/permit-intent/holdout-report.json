@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "manifest": "0e3ca52830d679ffccf3ef0587a69ec15e544df2d2a311526a4aae27c3e85b75",
+  "approvalSet": "permit-holdout-v1",
+  "approvalDigest": "cbaab83cac5838fcc3323995d066722a55a1dec17f9a1e69215dc2e5b4611a85",
+  "modelDigest": "86f462e97f086d75bdfb75b8d54bf233cfe40081455af8387469455baf8824ee",
+  "node": "v26.15.0",
+  "contract": {
+    "wrongAcceptances": {
+      "count": 0,
+      "denominator": 0
+    },
+    "wrongRejections": {
+      "count": 0,
+      "denominator": 3
+    },
+    "unresolved": {}
+  },
+  "reviewed": {
+    "wrongAcceptances": {
+      "count": 0,
+      "denominator": 0
+    },
+    "wrongRejections": {
+      "count": 0,
+      "denominator": 3
+    },
+    "unresolved": {}
+  },
+  "elapsedMs": 2312,
+  "heldOutCases": 3
+}
