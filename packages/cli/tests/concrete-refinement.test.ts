@@ -63,7 +63,7 @@ test("behavior traces preserve initial alternatives, silent transitions and pass
   t.after(() => rm(root,{recursive:true,force:true}));
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
   const {runLtsObservationScenario} = await import("../../../scripts/lts-observation-scenario.mjs");
-  runLtsObservationScenario(root,()=>spawnSync(process.execPath,[cli,"verify","--json"],{cwd:root,encoding:"utf8",timeout:30_000}));
+  runLtsObservationScenario(root,(...args:string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],{cwd:root,encoding:"utf8",timeout:30_000}));
 });
 
 test("session, role and composition projections drive concrete protocol verification",async (t) => {
@@ -108,4 +108,12 @@ test("CLI exhausts admitted prefixes using pinned trace coverage",async(t) => {
   const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
   runExhaustiveTraceScenario(root,(...args:string[])=>spawnSync(process.execPath,[cli,"verify","--json",...args],
     {cwd:root,encoding:"utf8",timeout:60_000}));
+});
+
+test("specification coverage guides, measures and replays PBT and MBT observations", async (t) => {
+  const root = await mkdtemp(join(tmpdir(),"uv-sampling-coverage-"));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  const cli = fileURLToPath(new URL("../bin/unvibe.mjs",import.meta.url));
+  const {runSamplingCoverageScenario} = await import("../../../scripts/sampling-coverage-scenario.mjs");
+  await runSamplingCoverageScenario({root,cli});
 });

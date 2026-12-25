@@ -1,0 +1,16 @@
+module Coverage
+  provides Call Event Trace end provides
+
+  // A is the carrier element (a single argument or the operation's argument tuple).
+  type Call(A:U₀,R:U₀) = product arguments:El(A), result:El(R) end product end type
+
+  type Event(L:U₀,I:U₀,O:U₀) =
+    product kind:String, label:El(L), input:El(I), output:El(O) end product
+  end type
+
+  // Events are ordered within one execution. States are actual snapshots taken
+  // after polling, before the first command and after each subsequent command.
+  type Trace(S:U₀,L:U₀,I:U₀,O:U₀) =
+    product states:List(El(S)), events:List(Event(L,I,O)) end product
+  end type
+end module

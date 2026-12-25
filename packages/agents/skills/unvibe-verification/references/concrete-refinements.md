@@ -148,3 +148,16 @@ can check every admitted prefix through the declared depth. The trusted
 file pins the specification, executable export and all source bytes. See
 [the CLI coverage file](../../../../cli/README.md). Treat other trace runs
 as empirical evidence and keep incomplete coverage open.
+
+
+## Set a PBT or MBT coverage criterion
+
+Use `import Coverage.*` and add a unary truth predicate over
+`Set(Coverage.Call(...))` for operations or over `Set(Coverage.Trace(...))` for
+a Step or Behavior. Put `coverage Module.Predicate` on the concrete refinement.
+Compare events inside one trace when order and correlation matter. Write the
+criterion over the final set of distinct observations and use cardinality for
+distinct observation counts. A finite miss can remain open even when the model
+suggests a valid execution. Read `detail.samplingCoverage` separately from
+conformance. Recheck a saved schedule using `--coverage-replay` and one
+`--obligation`. [Worked example](../../../../../examples/sampling-coverage.md)

@@ -2,7 +2,7 @@ import { atStart, SpecificationError, type Span } from "../core/model.ts";
 import { packageLockFile, readCachedPackage, readPackageManifest, verifyPackageLock } from "./package-manifest.ts";
 
 export const standardModules = new Map(Object.entries({
-  Ast: "ast.uv", Behavior: "behavior.uv", Call: "call.uv", Collection: "collection.uv",
+  Ast: "ast.uv", Behavior: "behavior.uv", Call: "call.uv", Collection: "collection.uv", Coverage: "coverage.uv",
   Composition: "composition.uv", Dependency: "dependency.uv", Graph: "graph.uv", Judge: "judge.uv",
   Metrics: "metrics.uv", Operation: "operation.uv", Refinement: "refinement.uv", Relation: "relation.uv",
   Role: "role.uv", Session: "session.uv", StaticRules: "static-rules.uv", Strings: "strings.uv",

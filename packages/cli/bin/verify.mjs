@@ -16,7 +16,11 @@ export async function verify(values) {
         if (!report.obligations.length) console.log("No verification obligations found.");
         for (const {key,id,kind,assessment,checks} of report.obligations) {
           console.log(`${key}: ${assessment} (${kind}) ${id}`);
-          for (const {key,freshness,result} of checks) console.log(`  ${key}: ${freshness}${result ? ` ${result.verdict}/${result.basis}` : ""}`);
+          for (const {key,freshness,result} of checks) {
+            console.log(`  ${key}: ${freshness}${result ? ` ${result.verdict}/${result.basis}` : ""}`);
+            const coverage = result?.detail?.samplingCoverage;
+            if (coverage) console.log(`    coverage ${coverage.declaration}: ${coverage.status} (${coverage.observed} distinct observations)`);
+          }
         }
       }
       if (!values.list && report.status !== "accepted") process.exitCode = 1;
@@ -27,7 +31,7 @@ export async function verify(values) {
     } finally { if (values.json) process.stdout.write = write; }
     return;
   }
-  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values.traceCoverage !== undefined || values.modelReplay !== undefined || values.modelCaseFrom !== undefined) {
+  if (values.list || values.binding || values.obligation || values.seed !== undefined || values.path !== undefined || values.traceCoverage !== undefined || values.modelReplay !== undefined || values.modelCaseFrom !== undefined || values.coverageReplay !== undefined) {
     throw new Error("Binding workflow options cannot be combined with --entry or --request");
   }
   if (!values.entry || !values.request) throw new Error("verify requires --entry FILE.uv and --request FILE.json");
@@ -77,7 +81,12 @@ async function bindingReport(values) {
   if (values.modelCaseFrom !== undefined && replay === undefined) {
     throw new Error("--model-case-from requires --model-replay and one concrete --obligation");
   }
+  const coverageReplay = values.coverageReplay;
+  if (coverageReplay !== undefined && (values.obligation?.length !== 1 || seed !== undefined || coverage !== undefined || replay !== undefined || values.list)) {
+    throw new Error("--coverage-replay requires one concrete --obligation and no other replay or trace settings");
+  }
   const options = {projectRoot:values.root,bindingFiles:values.binding,
+    ...(coverageReplay === undefined ? {} : {coverageReplay:{path:coverageReplay,obligation:values.obligation[0]}}),
     ...(replay === undefined ? {} : {modelReplay:{path:replay,obligation:values.modelCaseFrom ?? values.obligation[0]}}),
     ...(values.modelCaseFrom === undefined ? {} : {modelCaseTarget:values.obligation[0]}),
     ...(seed === undefined ? {} : {traceSampling:{seed,path:values.path}})};
@@ -101,6 +110,7 @@ async function bindingReport(values) {
   const selectedIds = ids(selection);
   let reportPlan = selection, preparedPlan = initial;
   const rows = values.list ? await readVerificationState({...initial,obligations:selection},{snapshots:false}) : await executeVerificationPlan({
+    persist:coverageReplay === undefined,
     checkIds:selection.flatMap(({verifiers})=>verifiers.map(({id})=>id)),
     async plan() {
       const next = preparedPlan ?? await planVerification();

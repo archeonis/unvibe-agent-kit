@@ -5,6 +5,8 @@ import { loadSpecification } from "@archeonis/unvibe-language";
 
 const communication = "session, role and composition projections drive concrete protocol verification";
 const contractChecks = {
+  "sampling-observations": ["empirical","specification coverage guides, measures and replays PBT and MBT observations",
+    "behavior traces preserve initial alternatives, silent transitions and passive events"],
   "static-observations": ["static","installed TypeScript observation plugin applies a new .uv-only AST rule"],
   "typescript-policy": ["static","TypeScript replaces lint rules, architecture scopes, and exact rule fixtures"],
   "pi-evidence": ["qualitative","installed TypeScript and Pi plugins expose typed diagnostics and cited qualitative evidence"],

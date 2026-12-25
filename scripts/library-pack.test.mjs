@@ -16,6 +16,7 @@ import { runStaticPluginScenario } from "./static-plugin-scenario.mjs";
 import { runSamplingScenario } from "./sampling-scenario.mjs";
 import { runConcreteCounterScenario, runExhaustiveTraceScenario } from "./concrete-counter-scenario.mjs";
 import { runManifestlessCounterScenario } from "./manifestless-counter-scenario.mjs";
+import { runSamplingCoverageScenario } from "./sampling-coverage-scenario.mjs";
 import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs";
 import { runSharedPaths } from "./shared-paths-scenario.mjs";
 
@@ -516,6 +517,7 @@ import lsp from "vscode-languageserver/node.js";
   mkdirSync(traceCoverageRoot);
   runExhaustiveTraceScenario(traceCoverageRoot,(...args)=>spawnSync(process.execPath,[counterCli,"verify","--json",...args],
     {cwd:traceCoverageRoot,encoding:"utf8",timeout:60_000}));
+  await runSamplingCoverageScenario({root:join(consumer,"sampling-coverage"),cli:counterCli});
   const operationRoot = join(consumer,"concrete-operation");
   await runConcreteOperationScenario({root:operationRoot,verify:(...args)=>spawnSync(process.execPath,[
     counterCli,"verify","--json",...args,

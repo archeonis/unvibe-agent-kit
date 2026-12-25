@@ -22,6 +22,16 @@
     ]
   },
   {
+    "path": "stdlib/coverage.uv",
+    "module": "Coverage",
+    "declarations": 3,
+    "exports": [
+      "Call",
+      "Event",
+      "Trace"
+    ]
+  },
+  {
     "path": "stdlib/dependency.uv",
     "module": "Dependency",
     "declarations": 4,

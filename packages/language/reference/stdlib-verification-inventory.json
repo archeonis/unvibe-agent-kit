@@ -611,6 +611,23 @@
       "check": "graph-contracts"
     }
   },
+  "Coverage": {
+    "Call": {
+      "role": "model",
+      "basis": "empirical",
+      "check": "sampling-observations"
+    },
+    "Event": {
+      "role": "model",
+      "basis": "empirical",
+      "check": "sampling-observations"
+    },
+    "Trace": {
+      "role": "model",
+      "basis": "empirical",
+      "check": "sampling-observations"
+    }
+  },
   "Call": {
     "Member": {
       "role": "support",

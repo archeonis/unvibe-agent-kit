@@ -101,7 +101,7 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
   const [abstract, concrete, firstClause] = alternatives;
   // A claim's optional gluing clause and a named bound have the same token shape.
   const firstIsBound = firstClause && abstract.rule === "refinementClaim" &&
-    ["carrier","scope"].includes(tokens(firstClause)[0].text);
+    ["carrier","scope","coverage"].includes(tokens(firstClause)[0].text);
   const gluing = firstIsBound ? undefined : firstClause;
   const bounds = [...(firstIsBound ? [firstClause] : []),...rules(node,"refinementBound")];
   function expect(token: TokenNode, text: string) {
@@ -190,7 +190,7 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
   const [concreteKeyword,path] = tokens(concrete);
   expect(concreteKeyword,"concrete");
   const source = tokenValue(path);
-  const declaredBounds = boundReferences(["carrier","scope"]);
+  const declaredBounds = boundReferences(["carrier","scope","coverage"]);
   const carrier = declaredBounds.get("carrier"), scope = declaredBounds.get("scope");
   const modeName = tokens(abstract)[1].text;
   if (!/\.[cm]?[jt]s$/u.test(source)) throw new SpecificationSyntaxError("Expected a concrete Node artifact",path.span);
@@ -198,7 +198,7 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
     throw new SpecificationSyntaxError("Only initial/step, operation, and behavior refinements bind a concrete artifact",path.span);
   }
   if (!carrier || !scope) throw new SpecificationSyntaxError("A concrete artifact requires «carrier» and «scope» declarations",path.span);
-  const binding = {...identity,concrete:{kind:"concrete-artifact" as const,path:source,span:path.span,carrier,scope}};
+  const binding = {...identity,concrete:{kind:"concrete-artifact" as const,path:source,span:path.span,carrier,scope,coverage:declaredBounds.get("coverage")}};
   if (abstract.rule === "refinementClaim") {
     const [opening, mode, , closing] = tokens(abstract);
     expect(opening,"abstract");
