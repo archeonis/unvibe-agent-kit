@@ -10,7 +10,7 @@ export class FiniteBudget extends FiniteOpen {}
 
 type Indeterminate = Readonly<{ open: string; diagnostic: string }>;
 type Decisive = Readonly<{ diagnostic: "undefined-result" | "inadmissible-result"; output?: Point }>;
-type Observation = boolean | Indeterminate;
+export type FiniteObservation = boolean | Indeterminate;
 type Search = Readonly<{ outcome: "witness"; point: Point; decisive?: Decisive }> |
   Readonly<{ outcome: "absent" }> |
   Readonly<{ outcome: "open"; reason: string; diagnostic: string }>;
@@ -60,8 +60,8 @@ export function finiteContext(model: ResolvedModel, entry: string, scope: Deriva
     if (!scope.population) throw new FiniteOpen("No finite population was authored for this obligation");
     return authoredSet(scope.population,"valuation population");
   }
-  function search(population: readonly Point[], match: (value:Point)=>Observation | Decisive): Search {
-    let unknown: Extract<Observation,object> | undefined;
+  function search(population: readonly Point[], match: (value:Point)=>FiniteObservation | Decisive): Search {
+    let unknown: Extract<FiniteObservation,object> | undefined;
     for (const point of population) {
       charge();
       const value = match(point);
@@ -79,7 +79,7 @@ export function finiteContext(model: ResolvedModel, entry: string, scope: Deriva
 
 export type FiniteContext = ReturnType<typeof finiteContext>;
 
-function open(result: {kind:string;reason:string}): Observation {
+function open(result: {kind:string;reason:string}): FiniteObservation {
   return { open:result.reason,diagnostic:result.kind };
 }
 
@@ -92,7 +92,7 @@ export function argumentsForValuation(values: Point, contract: FormedDeclaration
 }
 
 /** Query one predicate on an admitted shared valuation. */
-export function predicate(ctx: FiniteContext, claim: FormedDeclaration, args: readonly Point[]): Observation {
+export function predicate(ctx: FiniteContext, claim: FormedDeclaration, args: readonly Point[]): FiniteObservation {
   ctx.charge();
   const admission = claim.admits(args);
   if (admission.kind !== "admission") return open(admission);
@@ -101,8 +101,8 @@ export function predicate(ctx: FiniteContext, claim: FormedDeclaration, args: re
   return result.kind === "truth" ? result.value : open(result);
 }
 
-export function conjunction(ctx: FiniteContext, premises: readonly FormedDeclaration[], valuation: Point): Observation {
-  let unknown: Extract<Observation,object> | undefined;
+export function conjunction(ctx: FiniteContext, premises: readonly FormedDeclaration[], valuation: Point): FiniteObservation {
+  let unknown: Extract<FiniteObservation,object> | undefined;
   for (const premise of premises) {
     const result = predicate(ctx,premise,argumentsForValuation(valuation,premise));
     if (result === false) return false;

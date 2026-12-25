@@ -5,10 +5,14 @@ import { intentDecisionsFile, parseIntentDecisions, resolveIntentDecisions } fro
 import { readFile } from "node:fs/promises";
 import type { PlannedObligation } from "../refinement/binding-plan.ts";
 import { isUnavailablePath, resolveFile } from "../refinement/file-availability.ts";
+import { pluginRegistry } from "../refinement/plugin-registry.ts";
 import { type Verifier } from "../refinement/verifier-kernel.ts";
 import { obligationSurfacesFile, readObligationSurfaces, type DerivedJudgment, type ObligationSurface,
   type ObligationWaiver } from "./config.ts";
 import { evaluateFinite } from "./finite.ts";
+import { evaluateRelationship } from "./relationships.ts";
+import { planDerivedModel } from "./model.ts";
+import type { RefinementSelection } from "../refinement/select-verifier.ts";
 import { rules, targets, type Rule, type RuleTarget } from "./rules.ts";
 
 export type DerivedCandidate = Readonly<{
@@ -64,6 +68,7 @@ export async function planDerivedObligations(root: string): Promise<DerivedPlan 
   const waivers = new Map(config.waivers.map(waiver=>[JSON.stringify(candidateParts(
     { decision:waiver.decision,id:waiver.surface },waiver.judgment,waiver.slot)),waiver]));
   const models = new Map<string,ReturnType<typeof linkedEntry>>();
+  const plugins = pluginRegistry(root);
   const candidates: DerivedCandidate[] = [];
   const obligations: PlannedObligation[] = [];
   for (const surface of [...config.surfaces].sort((a,b)=>{
@@ -113,9 +118,11 @@ export async function planDerivedObligations(root: string): Promise<DerivedPlan 
       };
       candidates.push(candidate);
       if (candidate.disposition !== "scheduled" || !active) continue;
-      const selection = {key:"semantic" as const,basis:"selected-specification" as const,
+      const selection: RefinementSelection = {key:rule.judgment === "preservation" ? "simulation"
+        : rule.judgment === "liveness" ? "leadsTo" : rule.judgment === "reachability" ? "reachability" : "semantic",
+        basis:"selected-specification",
         reason:"Derived from the linked decision and declared surface",scope:JSON.stringify(surface.scope)};
-      const verifier = planCheck(surface,rule);
+      const verifier = await planDerivedModel(surface,rule,active,selection,plugins,id) ?? planCheck(surface,rule);
       obligations.push({
         id,file:metadata.file,bindingDigest:digest(bytes),bindingInputs:[[intent.file,digest(recorded)]],
         bindingLookups:[[metadata.requested,metadata.file],[intent.requested,intent.file]],
@@ -136,6 +143,7 @@ function planCheck(surface: ObligationSurface, rule: Rule): Verifier {
     settings:{surface,rule}},
     verify({claim}) {
       return evaluateFinite(surface,rule,claim.model,claim.entry) ??
+        evaluateRelationship(surface,rule,claim.model,claim.entry) ??
         {verdict:"inconclusive",basis:"none",reason:"Derived judgment has no compatible checker"};
     },
   };

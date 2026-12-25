@@ -12,6 +12,8 @@ const source = `module Demo
   type Zero(n:Int) = n=0 end type
   type One(n:Int) = n=1 end type
   type Nonnegative(n:Int) = n>=0 end type
+  type Nobody(n:Int) = n>9 end type
+  type AlsoZero(n:Int) = n<=0 end type
   type Selective(n:Int) = if n=0 then [0][1]=0 else Unit end type
   type Valuations:point Set(product n:Int end product) = set[record n:0 end record,record n:1 end record] end type
   type Pairs:point Set(product n:Int,m:Int end product) = set[record n:0,m:1 end record,record n:1,m:0 end record] end type
@@ -45,6 +47,12 @@ test("derives witnessed consistency, inhabitation, non-vacuity and valid constru
   await writeFile(join(root,entry),source);
   const surfaces = [
     premises("zero",["Zero"]),premises("one",["One"]),premises("disjoint",["Zero","One"]),
+    premises("contradictory",["Nonnegative","Zero","One"]),
+    premises("equivalent",["AlsoZero","Zero"]),
+    premises("open-entailment",["One","Nonnegative"],{...scope,complete:false}),
+    surface("compatible","Zero","composition",scope,{assumption:name("Nonnegative")}),
+    surface("incompatible","One","composition",scope,{assumption:name("Zero")}),
+    surface("composition-open","Zero","composition",{...scope,complete:false},{assumption:name("Nonnegative")}),
     premises("shared",["Zero","Nonnegative"]),premises("unknown-before-witness",["Selective"]),
     premises("partial",["Zero","One"],{...scope,complete:false}),
     premises("budget",["Zero"],{...scope,workLimit:1}),
@@ -59,6 +67,7 @@ test("derives witnessed consistency, inhabitation, non-vacuity and valid constru
     surface("accept","Accept","operation",scope),
     surface("helper","Anchor","operation",scope),
     {...premises("unapproved",["Zero"]),decision:"draft"},
+    {...surface("unapproved-composition","Zero","composition",scope,{assumption:name("Nonnegative")}),decision:"draft-compose"},
     {...surface("unapproved-init","Positive","initializer",setScope),decision:"draft-init"},
   ];
   const decisions = [...new Map(surfaces.map(({decision,declaration})=>[decision,{
@@ -94,6 +103,15 @@ test("derives witnessed consistency, inhabitation, non-vacuity and valid constru
   });
   assert.match(JSON.stringify(result("undefined-result","constructivity")!.detail),/"diagnostic":"undefined-result"/u);
   assert.equal(verdict("accept","constructivity"),"passed");
-  assert.ok(report.derived?.filter(({surface})=>["helper","unapproved","unapproved-init"].includes(surface))
+  assert.equal(verdict("compatible","compatibility"),"passed");
+  assert.equal(verdict("incompatible","compatibility"),"refuted");
+  assert.equal(verdict("composition-open","compatibility"),"inconclusive");
+  assert.equal(verdict("shared","independence:Zero"),"passed");
+  assert.match(JSON.stringify(result("shared","independence:Nonnegative")!.detail),/"classification":"entailed"/u);
+  assert.match(JSON.stringify(result("equivalent","independence:Zero")!.detail),/"classification":"equivalent"/u);
+  assert.match(JSON.stringify(result("contradictory","independence:Nonnegative")!.detail),/"classification":"contradictory-premises"/u);
+  assert.equal(verdict("contradictory","independence:Nonnegative"),"inconclusive");
+  assert.equal(verdict("open-entailment","independence:Nonnegative"),"inconclusive");
+  assert.ok(report.derived?.filter(({surface})=>["helper","unapproved","unapproved-init","unapproved-composition"].includes(surface))
     .every(({disposition})=>disposition === "inapplicable"));
 });

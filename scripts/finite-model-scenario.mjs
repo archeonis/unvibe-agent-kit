@@ -206,22 +206,21 @@ end module`;
   assert.deepEqual(replay.path,result.path);
 }
 
-export function runFiniteSimulation(root,verify,{extended = false} = {}) {
-  const {put,run} = project(root,verify);
-  const key = "RefinementExample.Simulation";
-  const ltsType = "Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Int))";
-  const visible = (source,target,label)=>`record source:${source},target:${target},
+const simulationVisible = (source,target,label)=>`record source:${source},target:${target},
     observation:Variant("Visible",record label:"${label}",input:unit,output:1 end record) end record`;
-  const tau = (source,target)=>`record source:${source},target:${target},observation:Variant("Tau",unit) end record`;
-  const fixture = `import Behavior.*
+const simulationTau = (source,target)=>`record source:${source},target:${target},observation:Variant("Tau",unit) end record`;
+
+export function finiteSimulationFixture() {
+  const ltsType = "Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Int))";
+  return `import Behavior.*
 module RefinementExample requires Behavior.* end requires
   type Concrete:point ${ltsType} =
     record nodes:set[0,1,2],initial:set[0],terminal:set[1,2],labels:set["Offer"],inputLabels:set["Offer"],
-      edges:set[${visible(0,1,"Offer")},${visible(0,2,"Offer")},${tau(1,2)}] end record
+      edges:set[${simulationVisible(0,1,"Offer")},${simulationVisible(0,2,"Offer")},${simulationTau(1,2)}] end record
   end type
   type Abstract:point ${ltsType} =
     record nodes:set[10,11,12,13,20],initial:set[10,20],terminal:set[13],labels:set["Accept"],inputLabels:set["Accept"],
-      edges:set[${tau(10,11)},${visible(11,12,"Accept")},${tau(12,13)}] end record
+      edges:set[${simulationTau(10,11)},${simulationVisible(11,12,"Accept")},${simulationTau(12,13)}] end record
   end type
   type Pairs = Set(product first:Int,second:Int end product) end type
   type Good:point Pairs = set[record first:0,second:10 end record,
@@ -241,6 +240,12 @@ module RefinementExample requires Behavior.* end requires
   type Scope:point product kind:String end product = record kind:"finite" end record end type
   refinement Simulation abstract simulation RefinementExample.Mapping end abstract scope RefinementExample.Scope end refinement
 end module`;
+}
+
+export function runFiniteSimulation(root,verify,{extended = false} = {}) {
+  const {put,run} = project(root,verify);
+  const key = "RefinementExample.Simulation";
+  const fixture = finiteSimulationFixture();
   let source = fixture;
   let witness;
   function refresh() {
@@ -280,6 +285,6 @@ end module`;
   assert.match(run(key,"invalid").result.reason,/matching or coverage/u);
   write(fixture.replace('inputLabels:set["Offer"]','inputLabels:set[]').replace(/inputs:set\[record first:record label:"Offer",input:unit end record,\s*second:record label:"Accept",input:unit end record end record\]/,
     'inputs:set[]').replace('inputLabels:set["Accept"]','inputLabels:set["Other"]').replace('labels:set["Accept"]','labels:set["Accept","Other"]')
-    .replace(`${tau(12,13)}] end record`,`${tau(12,13)},${visible(11,12,"Other")}] end record`));
+    .replace(`${simulationTau(12,13)}] end record`,`${simulationTau(12,13)},${simulationVisible(11,12,"Other")}] end record`));
   assert.match(run(key,"invalid").result.reason,/matching or coverage/u);
 }

@@ -124,6 +124,16 @@ function surfaceOf(value: unknown): ObligationSurface {
   if (!entry.endsWith(".uv")) throw new TypeError("Surface entry must name a .uv file");
   const common = { id:name(surface.id,"surface ID"), decision:name(surface.decision,"decision ID"),
     entry,declaration:declaration(surface.declaration,"surface"),scope:scopeOf(surface.scope) };
+  if ((kind === "behavior" || kind === "preservation") && common.scope.population) {
+    throw new TypeError("Graph obligations take their population from the linked model");
+  }
+  if (kind !== "behavior" && common.scope.maxSteps !== undefined) {
+    throw new TypeError("Only behavior reachability accepts a depth bound");
+  }
+  if ((kind !== "behavior" || surface.trigger === undefined) &&
+      (common.scope.environment !== undefined || common.scope.fairness !== undefined)) {
+    throw new TypeError("Environment and fairness describe a behavior with a liveness trigger");
+  }
   switch (kind) {
     case "premises":
       fields(value,[...keys,"premises"],"premise surface");

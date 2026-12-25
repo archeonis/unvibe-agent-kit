@@ -77,6 +77,9 @@ test("obligation metadata requires authored scopes and unique premise and waiver
   const parsed=parse([{...base,scope:{...carrier,evaluationComplete:false}}]);
   assert.equal(parsed.surfaces[0].scope.complete,true);
   assert.equal(parsed.surfaces[0].scope.evaluationComplete,false);
+  const {premises:_premises,...graphBase} = base;
+  assert.throws(()=>parse([{...graphBase,kind:"behavior",target:["Rules","Fact"],
+    scope:{...base.scope,population:["Rules","Integers"]}}]),/population from the linked model/u);
   const waived={decision:"reviewed",surface:"group",judgment:"independence",slot:"first",by:"lead",reason:"documented"};
   assert.throws(()=>parse([base],[waived,waived]),/Duplicate obligation waiver/u);
 });
