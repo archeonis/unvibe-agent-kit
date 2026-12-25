@@ -12,7 +12,6 @@ import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs"
 const workspaceManifest = (name) => JSON.parse(readFileSync(new URL(`../${name === "plugin-fast-check" ? "plugins" : "packages"}/${name}/package.json`, import.meta.url), "utf8"));
 const cli = workspaceManifest("cli");
 const kernel = workspaceManifest("kernel");
-const verification = workspaceManifest("verification");
 const sampler = workspaceManifest("plugin-fast-check");
 assert.equal(cli.dependencies[kernel.name], kernel.version);
 for (const name of ["UNVIBE_ALLOY_JAR","UNVIBE_TLC_JAR"]) {
@@ -29,7 +28,7 @@ try {
     "install", "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact", "--cache", cache, ...packages,
   ], { cwd: consumer, stdio: "inherit" });
   const lock = () => JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8")).packages;
-  install(`${cli.name}@${cli.version}`, `${verification.name}@${verification.version}`);
+  install(`${cli.name}@${cli.version}`, `${kernel.name}@${kernel.version}`);
   const neutral = lock();
   assert.ok(!Object.keys(neutral).some((path) => path.endsWith("node_modules/fast-check")), "Neutral install unexpectedly includes fast-check");
 
@@ -38,7 +37,6 @@ try {
   const installed = lock();
   for (const { name, version } of [
     cli,
-    verification,
     kernel,
     sampler,
     { name: "@archeonis/unvibe-language", version: kernel.dependencies["@archeonis/unvibe-language"] },
@@ -64,7 +62,7 @@ try {
   runSamplingScenario({ root: consumer, verify: verifyFrom(consumer), stdlib });
   const counter = join(consumer, "counter");
   runConcreteCounterScenario({ root: counter, verify: verifyFrom(counter),
-    verifyWithAuthority: (source) => verifyTrustedCounter({root:counter,verifier:verification.name,source,env}) });
+    verifyWithAuthority: (source) => verifyTrustedCounter({root:counter,verifier:kernel.name,source,env}) });
   const machine = join(consumer, "machine-counter");
   runConcreteCounterScenario({root:machine,behavior:"machine",verify:verifyFrom(machine)});
   const handshake = join(consumer, "handshake");

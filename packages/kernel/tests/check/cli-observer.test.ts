@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { recordPoint, setPoint, type Point } from "@archeonis/unvibe-language";
-import { buildVerificationPlan, refinement, runVerifier, source, specification, type Verifier } from "@archeonis/unvibe-verification";
-import { cliObserver, type CliRun } from "@archeonis/unvibe-verification/cli-observer";
-import { examples } from "@archeonis/unvibe-verification/examples";
+import { buildVerificationPlan, refinement, runVerifier, source, specification, type Verifier } from "@archeonis/unvibe-kernel";
+import { cliObserver, type CliRun } from "@archeonis/unvibe-kernel/cli-observer";
+import { examples } from "@archeonis/unvibe-kernel/examples";
 
 async function fixture(t:TestContext, script:string) {
   const root=await mkdtemp(join(tmpdir(),"uv-cli-observer-test-"));

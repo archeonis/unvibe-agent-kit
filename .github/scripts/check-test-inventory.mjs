@@ -18,7 +18,6 @@ const manifests = new Map([
   ['plugins/plugin-typescript/package.json', []],
   ['packages/sut-api/package.json', []],
   ['packages/kernel/package.json', ['test']],
-  ['packages/verification/package.json', []],
 ]);
 const suites = [
   '.github/scripts/test-merge.sh',

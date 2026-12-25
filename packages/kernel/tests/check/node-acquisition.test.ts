@@ -7,7 +7,7 @@ import { test } from "node:test";
 import fc from "fast-check";
 import { stripTypeScriptTypes } from "node:module";
 import { serialize } from "node:v8";
-import { createNodeAcquisition, nodeBuildDigest, type NodeObservationAdapter } from "@archeonis/unvibe-verification";
+import { createNodeAcquisition, nodeBuildDigest, type NodeObservationAdapter } from "@archeonis/unvibe-kernel";
 import { recordPoint, unit } from "@archeonis/unvibe-language";
 
 const digest = (text: string | Buffer) => createHash("sha256").update(text).digest("hex");

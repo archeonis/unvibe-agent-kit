@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { check, CheckError, readSpecificationFingerprint, type CheckDefinition } from "@archeonis/unvibe-verification";
+import { check, CheckError, readSpecificationFingerprint, type CheckDefinition } from "@archeonis/unvibe-kernel";
 
 // Contract: spec/check/specification-freshness.uv, SpecificationFreshness.MayExecuteAfterSelection / IsStale.
 const main = `import "./support.uv"

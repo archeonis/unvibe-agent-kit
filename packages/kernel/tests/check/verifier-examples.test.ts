@@ -3,8 +3,8 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { buildVerificationPlan, refinement, runVerifier, source, specification, type Verifier } from "@archeonis/unvibe-verification";
-import { examples } from "@archeonis/unvibe-verification/examples";
+import { buildVerificationPlan, refinement, runVerifier, source, specification, type Verifier } from "@archeonis/unvibe-kernel";
+import { examples } from "@archeonis/unvibe-kernel/examples";
 
 async function fixture(t:TestContext) {
   const root = await mkdtemp(join(tmpdir(),"uv-examples-"));
@@ -50,7 +50,7 @@ test("named examples observe the selected source and cannot bypass its canonical
     withdrawal:refinement(specification("../model.uv").claim("Wallet.Withdraw"),source("../selected.txt")),
   })});
   let calls=0;
-  const observer={id:"source-number",version:"1",target:"source" as const,async observe(request:import("@archeonis/unvibe-verification").VerifierRequest){
+  const observer={id:"source-number",version:"1",target:"source" as const,async observe(request:import("@archeonis/unvibe-kernel").VerifierRequest){
     calls++;
     return BigInt(await readFile(join(request.projectRoot,request.subject!.files[0]),"utf8"));
   }};

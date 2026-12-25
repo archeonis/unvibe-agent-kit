@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { type Point } from "@archeonis/unvibe-language";
-import { assessObligation, executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-verification";
-import { cliObserver } from "@archeonis/unvibe-verification/cli-observer";
-import { examples } from "@archeonis/unvibe-verification/examples";
-import { modelBased, traceObserver } from "@archeonis/unvibe-verification/model";
-import { properties } from "@archeonis/unvibe-verification/property";
+import { assessObligation, executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-kernel";
+import { cliObserver } from "@archeonis/unvibe-kernel/cli-observer";
+import { examples } from "@archeonis/unvibe-kernel/examples";
+import { modelBased, traceObserver } from "@archeonis/unvibe-kernel/model";
+import { properties } from "@archeonis/unvibe-kernel/property";
 import { a, doubling, integer, machine, observer, project, scaffoldArgs, scaffoldCli, scaffolds, type Layout } from "./support/pipeline-project.ts";
 
 // ---- Model-based traces share the point observer, and a refutation is corroborated ----
@@ -179,7 +179,7 @@ test("enumerated and sampled evidence stays empirical and never satisfies an exh
   const observe = observer(doubling);
   for (const verifier of [examples({ observe, cases: { domain: "Pipeline.doubleInputs" } }), properties({ observe, runs: 10, seed: 1 })]) {
     const { obligations: [binding] } = await p.plan("Pipeline.Double", verifier);
-    const result = await (await import("@archeonis/unvibe-verification")).runVerifier(binding, binding.verifiers[0], { projectRoot: p.root });
+    const result = await (await import("@archeonis/unvibe-kernel")).runVerifier(binding, binding.verifiers[0], { projectRoot: p.root });
     assert.deepEqual([result.verdict, result.basis], ["passed", "empirical"]);
     assert.equal(assessObligation(binding, new Map([[binding.verifiers[0].id, result]])), "open");
   }

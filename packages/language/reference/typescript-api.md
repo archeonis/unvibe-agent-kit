@@ -1,6 +1,6 @@
 # TypeScript API: refinement to implementation
 
-`@archeonis/unvibe-language` provides the canonical typed syntax, linker, evaluator, immutable model snapshots and point codec. `@archeonis/unvibe-verification` provides `createUnvibe`, artifact execution and structured verification evidence. Use the declarations published by those packages. Canonical refinement declarations identify the model and link to a manifest for external bindings or finite model scope. The following host API supports explicitly configured pinned execution.
+`@archeonis/unvibe-language` provides the canonical typed syntax, linker, evaluator, immutable model snapshots and point codec. `@archeonis/unvibe-kernel` provides `createUnvibe`, artifact execution and structured verification evidence. Use the declarations published by those packages. Canonical refinement declarations identify the model and link to a manifest for external bindings or finite model scope. The following host API supports explicitly configured pinned execution.
 
 ## Host workflow
 

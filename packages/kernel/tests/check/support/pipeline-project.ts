@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext } from "node:test";
 import { type Point } from "@archeonis/unvibe-language";
-import { buildVerificationPlan, refinement, runVerifier, source, specification, type EvidenceBasis, type Verifier } from "@archeonis/unvibe-verification";
-import { cliObserver } from "@archeonis/unvibe-verification/cli-observer";
+import { buildVerificationPlan, refinement, runVerifier, source, specification, type EvidenceBasis, type Verifier } from "@archeonis/unvibe-kernel";
+import { cliObserver } from "@archeonis/unvibe-kernel/cli-observer";
 
 export type Layout = Readonly<{ script: string; code: string; spec: string }>;
 export type ProjectOptions = Readonly<{ specPath?: string; files?: Readonly<Record<string, string>> }>;

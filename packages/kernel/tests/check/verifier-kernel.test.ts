@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { parseSync } from "oxc-parser";
 import { compileDeclaration, loadModel, setPoint, unit, variantPoint, verifySelection } from "@archeonis/unvibe-language";
-import { runVerifier, assessObligation, semanticVerifier, type Verifier, type PlannedObligation } from "@archeonis/unvibe-verification";
+import { runVerifier, assessObligation, semanticVerifier, type Verifier, type PlannedObligation } from "@archeonis/unvibe-kernel";
 
 async function obligation(kind: PlannedObligation["kind"] = "implementation", name = "True"): Promise<PlannedObligation> {
   const loaded = await loadModel({roots:[{id:"fixture.uv",text:"module Fixture type True = 1=1 end type type False = 1=2 end type end module"}],
