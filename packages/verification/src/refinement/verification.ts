@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { observeValue } from "@archeonis/unvibe-plugin-api";
+import { observeValue } from "./plugin-runtime.ts";
 import { encodePoint, identifyScope, isPoint, languageRevision, pointKey, pointsEqual, RecordPoint, recordPoint, semanticEvaluatorRevision, setPoint, verifySelection,
   type EvaluationScope, type ModelLoadRequest, type Point, type VerificationReport } from "@archeonis/unvibe-language";
 import { createNodeAcquisition, PinnedArtifactDrift, validateAcquisitionResult, type NodeObservation, type NodeBuild, type NodeObservationAdapter } from "./node-acquisition.ts";

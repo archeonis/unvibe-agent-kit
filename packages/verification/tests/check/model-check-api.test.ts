@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test, type TestContext } from "node:test";
-import { pluginApiVersion, type ModelTransitionGraph, type VerificationPlugin } from "@archeonis/unvibe-plugin-api";
+import { pluginApiVersion } from "../../src/refinement/plugin-runtime.ts";
+import type { ModelTransitionGraph, VerificationPlugin } from "@archeonis/unvibe-plugin-api";
 import { encodePoint, loadModel, runModelCheck } from "@archeonis/unvibe-verification";
 import { portableModelTrace, projectModelTrace } from "../../src/refinement/model-trace.ts";
 

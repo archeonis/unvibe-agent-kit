@@ -9,7 +9,7 @@
   "exports": { "./unvibe-plugin.json": "./unvibe-plugin.json" },
   "files": ["unvibe-plugin.json", "observe.mjs"],
   "dependencies": {
-    "@archeonis/unvibe-plugin-api": "0.2.0"
+    "@archeonis/unvibe-plugin-api": "0.3.0"
   },
   "devDependencies": { "typescript": "6.0.3" },
   "publishConfig": { "registry": "https://npm.pkg.github.com" }

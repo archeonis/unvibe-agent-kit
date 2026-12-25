@@ -129,7 +129,7 @@ export type ModelSimulation = Readonly<{
   proposed?: readonly number[];
 }>;
 
-export interface ModelCheckHost extends ObservationHost {
+export type ModelCheckHost = ObservationHost & Readonly<{
   readonly readBehavior: (declaration: DeclarationId, side?: "simulation-concrete") => ModelEvaluation<ModelTransitionGraph>;
   readonly readConstruction: (declaration:DeclarationId,
     cases:readonly EncodedObservationValue[]) => ModelEvaluation<readonly ConstructionCase[]>;
@@ -139,7 +139,7 @@ export interface ModelCheckHost extends ObservationHost {
   readonly evaluateMembership: (declaration: DeclarationId, args: readonly EncodedObservationValue[],
     value: EncodedObservationValue) => ModelEvaluation<boolean>;
   readonly evaluatePoint: (declaration: DeclarationId, args: readonly EncodedObservationValue[]) => ModelEvaluation<EncodedObservationValue>;
-}
+}>;
 
 export type ConstructionCase = Readonly<{args:readonly EncodedObservationValue[]; outcome?:EncodedObservationValue; failure?:"undefined-result" | "inadmissible-result"}>;
 

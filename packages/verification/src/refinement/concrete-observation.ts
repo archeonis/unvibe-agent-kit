@@ -1,7 +1,8 @@
 import { stat } from "node:fs/promises";
 import { CollectionPoint, compileDeclaration, decodePoint, encodePoint, RecordPoint, selectDeclaration, setPoint,
   type AstRefinement, type Point } from "@archeonis/unvibe-language";
-import { collectObservation, type ObservationBatch } from "@archeonis/unvibe-plugin-api";
+import { collectObservation } from "./plugin-runtime.ts";
+import type { ObservationBatch } from "@archeonis/unvibe-plugin-api";
 import { pointOracleFromSpecification, OracleError } from "../specification/point-oracle.ts";
 import { expandSubjectFiles, type PlannedObligation } from "./binding-plan.ts";
 import type { loadConcreteModel } from "./concrete-model.ts";

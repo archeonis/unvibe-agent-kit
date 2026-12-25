@@ -1,12 +1,30 @@
 {
   "name": "@archeonis/unvibe-plugin-api",
-  "version": "0.2.0",
-  "description": "Observation and model-checking contracts for Unvibe verification plugins.",
+  "version": "0.3.0",
+  "description": "TypeScript contracts for Unvibe plugins.",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/archeonis/unvibe-agent-kit.git", "directory": "packages/plugin-api" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/archeonis/unvibe-agent-kit.git",
+    "directory": "packages/plugin-api"
+  },
   "license": "Apache-2.0",
-  "engines": { "node": ">=26.15.0" },
-  "exports": { ".": { "types": "./index.d.mts", "import": "./index.mjs" } },
-  "files": ["index.mjs", "index.d.mts", "model-check.d.mts"],
-  "publishConfig": { "registry": "https://npm.pkg.github.com" }
+  "engines": {
+    "node": ">=26.15.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.mts"
+    }
+  },
+  "files": [
+    "index.d.mts",
+    "model-check.d.mts"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "dependencies": {
+    "@archeonis/unvibe-language": "0.12.0"
+  }
 }
