@@ -77,6 +77,7 @@ export function verifyManagedChecks(root,cli,key,...args) {
     {cwd:root,encoding:"utf8",timeout:60_000});
   assert.ifError(child.error);
   assert.ok([0,1].includes(child.status),child.stderr);
+  assert.ok(child.stdout.trim(),child.stderr || "Verification emitted no JSON report");
   const report = JSON.parse(child.stdout);
   assert.ok(report.obligations,JSON.stringify(report));
   const obligation = report.obligations.find(row=>row.key === key);

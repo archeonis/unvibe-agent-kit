@@ -440,3 +440,21 @@ test("linked runtime monitor distinguishes violating, pending and incomplete pre
   t.after(()=>rm(root,{recursive:true,force:true}));
   await auditRuntimeMonitor(root);
 });
+
+test("fixed sampling budget compares timing, recovery and authorization evidence",async t=>{
+  const {mkdtemp,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {compareRuntimeEvidence} = await import("../scripts/runtime-evidence-comparison.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-runtime-comparison-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const report = await compareRuntimeEvidence(root,fileURLToPath(new URL("../packages/cli/bin/unvibe.mjs",import.meta.url)));
+  assert.equal(report.findings.length,6);
+  for (const row of report.findings) {
+    t.diagnostic(JSON.stringify({configuration:row.configuration,jointBaselineElapsedMs:row.jointBaselineElapsedMs,
+      methods:Object.fromEntries(Object.entries(row.methods).map(([method,value])=>[
+        method,{verdict:value.verdict,monitor:value.monitor.reason,replayed:value.replayed,
+          replayElapsedMs:value.replayElapsedMs,monitorElapsedMs:value.monitor.elapsedMs},
+      ]))}));
+  }
+});

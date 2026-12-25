@@ -75,3 +75,36 @@ The baseline is defined in the [intent plan](01-intent-evidence.md). The [mutati
 ## Exit gate
 
 At the preregistered budget, demonstrate one seeded timing defect and one recovery defect missed by baseline PBT and MBT. Replay both findings and pass a matched clean control. Label results according to the observation and execution method and record the precise assumptions under which each claim was checked.
+
+## Reproduced results
+
+Run the comparison after building the workspace.
+
+```sh
+node --test --test-name-pattern='fixed sampling budget compares' evals/scenarios.test.mjs
+```
+
+The baseline requests four samples per method with seed `83143`, one
+authored setup row and a maximum depth of one command. PBT and MBT run
+against the same refinement and controlled environment for each case.
+Each saved sample is replayed independently through its original method.
+The monitor uses the representative capture from the joint baseline run
+only after both method-specific replays reproduce it. Each replay restores
+the authored initial state and setup and validates the typed environment
+tape.
+
+| Case | PBT and MBT | Captured-prefix monitor |
+|---|---|---|
+| Timing defect | No counterexample in the observed sample | Reply at 11 ms exceeds the 10 ms deadline |
+| Recovery defect | No counterexample in the observed sample | A reply without the recorded retry violates the recovery graph after a transient fault |
+| Authorization route defect | Both refute and replay the scalar decision | The visible grant violates the denial route for the authored unprivileged request |
+| Matched controls for all three cases | No counterexample in the observed sample | Each captured prefix is consistent |
+
+One local run measured 2.4–3.8 seconds per joint baseline, 2.4–3.3 seconds
+per replay and 0.5–1.1 seconds per monitor check, including model loading.
+The scenario emits the measured times on each run. These figures describe
+the fixture and host that ran it. The timing claim depends on virtual time
+being captured from the same execution. The recovery claim depends on
+capturing retry attempts as ordered observations. Authorization evidence
+covers the authored route. The installed-package suite repeats the timing
+case with a clean consumer and local tarballs.
