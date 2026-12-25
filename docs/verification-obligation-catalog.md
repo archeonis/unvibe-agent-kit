@@ -1,0 +1,171 @@
+# Unvibe verification obligation catalog
+
+This catalog defines the verification coverage required for a fully implemented
+Unvibe. It applies to every model that is well formed under the released
+[semantic reference](../packages/language/reference/semantics.md), including
+combinations of language constructs and models built with user-defined
+libraries. The standard library provides reusable examples and acceptance
+fixtures. User-defined types and predicates use the same rules.
+[Standard library verification inventory](../packages/language/reference/stdlib-verification-inventory.json)
+
+## Definition of done
+
+**For every semantically well-formed .uv model, Unvibe can derive every
+applicable obligation from the model's declarations and promises. For every
+such obligation, it provides a verification path that preserves the claim,
+the scope and the assumptions.** The path allows an external tool to check
+evidence for the original claim. An automated search may produce that evidence,
+or the user may supply a witness or name a verified lemma in .uv. A path
+must remain available for the original model when an automatic search cannot
+solve it. [Refinement verification contract](../REFINEMENT-VERIFIER-CONTRACT.md)
+
+A **verification path** starts at a linked .uv declaration. It identifies
+what must be established, prepares the exact judgment for an appropriate
+external tool, and produces a result with its evidence and assumptions.
+Every path must meet these requirements.
+
+1. **Derive the applicable obligations.** Link each obligation to the type
+   invariant, operation contract, composition, refinement or explicit claim
+   that gives rise to it. Resolve its inputs, dependencies and generated
+   subgoals. A well-formed descriptor may intentionally describe an empty
+   type. Derive a non-emptiness obligation when a declaration promises a
+   witness or a use requires one. Apply the same rule to totality, progress,
+   fairness and deadlines. Their conditions come from the model or the claim.
+2. **Preserve the judgment.** Preserve descriptor identity, membership,
+   structural equality, dependency between fields, universes, recursion,
+   definedness and Strong Kleene truth where they affect the result. Preserve
+   the carrier, trace bound, fairness assumptions and environment. An
+   unrestricted integer claim retains its mathematical domain. Evidence
+   from a finite subset applies only to the labelled subset. A transition
+   that produces an out-of-type state remains visible as a candidate violation.
+3. **Provide a general checking route and automatic routes.** The general
+   external proof-checking route must accept judgments for the entire released
+   semantics, including models that combine constructs. Specialized solvers
+   may automate a subset. Their scope and eligibility must be explicit, and
+   the original obligation must remain available to the general route if a
+   specialized solver declines it. Track and check the correspondence between
+   the versioned reference semantics and the input supplied to each tool.
+4. **Keep the model and its supporting claims in Unvibe.** The user writes
+   types, invariants, lemmas, witnesses and their dependencies in .uv.
+   Shipped algebraic lemmas apply automatically. A project lemma can
+   discharge a subgoal only after it has been checked under a sufficient
+   scope and adequate assumptions. The integration prepares solver-specific
+   representations and proof artifacts. Every applicable obligation must be
+   approachable through .uv without a separately authored specification.
+5. **Return a result with the correct strength.** Distinguish checked
+   formal proof, complete finite evidence, solver conclusions under a
+   documented trust policy, witnessed refutation, empirical observations
+   and qualitative assessments. A pending lemma, solver uncertainty,
+   insufficient observations or exhausted budget may leave an obligation
+   open. Invalid model, unavailable tooling, execution failure and invalid
+   evidence each have their own diagnosis. An unsupported translation for a
+   well-formed model in the general route is an implementation gap.
+6. **Recheck the outcome.** Bind evidence to the linked model, claim,
+   assumptions, scope, tool and semantic versions, and the subject and
+   observations where relevant. Check an assignment, path or proof
+   against that identity. For a solver conclusion without a portable
+   certificate, rerun with pinned inputs and report the trust policy.
+   Stale, forged or scope-incompatible evidence cannot discharge an obligation.
+
+Completion concerns *coverage of verification paths*. A complete system can
+still have open obligations. Some claims require additional arguments, and
+the ability to state a true proposition does not guarantee its provability in
+the selected theory. Purely empirical or qualitative evidence also has its own
+limits. Those limits must be visible in the outcome.
+
+## Catalog
+
+The IDs identify families of obligations and acceptance fixtures. A type is a
+constraint on admitted values. Whenever a contract promises to produce such a
+value, Unvibe derives the membership obligation at the producing boundary.
+The same promise may lead to several obligations. For instance, an operation
+can promise a result, a result type and a relationship to its input, each of
+which needs a check.
+
+### Language judgments and type algebra
+
+| ID | Obligation and trigger | Required check |
+| --- | --- | --- |
+| SEM-01 | **Formation and admission of a declaration.** A model declares, instantiates or refers to a type, expression, family or refinement. | Check binding and substitution, kinds, shape, dependent field order, universe levels and the admissibility of recursive definitions. Keep formation errors separate from failed or undefined judgments over formed models. |
+| SEM-02 | **Point construction and descriptor evaluation.** A declaration or dependent position requires a point or computed descriptor. | Establish defined evaluation and the exact result. Preserve arithmetic, collection contents, representation of recursive descriptors and quote/elimination semantics. A uniquely inhabited domain still needs an applicable point construction when a point is promised. |
+| SEM-03 | **Membership and result validity.** A value is supplied by a caller, witness, initial state, transition, observation or operation result. | Check exact membership, including dependent restrictions, universe classification and recursive domains. Preserve admitted, rejected and undefined outcomes separately. |
+| SEM-04 | **Equality and equivalence.** A claim compares points, descriptors or extensions. | Use the equality judgment the model actually requests. For extensional equivalence, check both inclusions under the same applicable interpretation. Structural identity retains its own meaning, including for quoted or recursive descriptors. |
+| SEM-05 | **Truth, quantification and definedness.** A declaration expresses a predicate, quantified claim, lemma or logical relation. | Apply Strong Kleene semantics and the quantified domain actually selected. Check relevant definedness and distinguish proven truth, a definite refutation and an open judgment. |
+| SEM-06 | **Inclusion and disjointness.** The model claims containment, compatibility or separation between types or relations. | Check the applicable implication of membership or absence of overlap. Retain the declared scope, and check a failing point against both original membership judgments. |
+| SEM-07 | **Inhabitation, satisfiability and consistency.** The model promises a witness, an admissible initial state, a feasible scenario or coexisting assumptions. | Check an actual admitted witness or justify absence over the claimed domain. Separate an impossible premise from a conditional result that holds vacuously. |
+| SEM-08 | **Constructivity, totality and allowed partiality.** A point contract or operation promises an outcome on declared inputs. | For each required input, establish a defined outcome in the result domain and the required postcondition. When partial behavior is allowed, enforce its specified domain or explicit result alternatives. |
+| SEM-09 | **Coverage, completeness and scope adequacy.** A check claims exhaustive evidence or depends on a finite enumeration. | Establish that the carrier covers the quantified cases for the stated scope and that relevant values were considered with defined judgments. Keep depth, collection bounds, explicit carriers, semantic domains and sample budgets distinct. |
+
+### State, behavior and composition
+
+| ID | Obligation and trigger | Required check |
+| --- | --- | --- |
+| BEH-01 | **Initialization.** A state type, initial declaration or state machine defines possible starting states. | Check that required initial states exist, satisfy the state invariant and are represented by the model or projection. |
+| BEH-02 | **Transition validity and invariant preservation.** An operation or transition acts on admitted states and events. | Check source and input admission, promised outcome definedness, target and output membership, and preservation of the state invariant. Preserve the difference between all admitted and all reachable states. |
+| BEH-03 | **Reachability and safety.** A claim requires a state or event to be reachable, excluded or safe on every admitted path. | Recheck a path with exact step identities and values. Justify absence or universal safety with complete scoped exploration, a checked inductive argument or another sound method for the scope. |
+| BEH-04 | **Progress and termination.** The contract promises an enabled step, deadlock freedom, finite completion or freedom from silent divergence. | Check the precise form of progress on reachable states, with the declared terminal states, environment choices and treatment of internal steps. A reachable nonterminal state with no allowed continuation is a deadlock witness. |
+| BEH-05 | **Temporal, ordering and timing properties.** The model requires precedence, a response, at-most-once behavior, recurrence or a deadline. | Preserve event order, correlation, clock semantics, stuttering and fairness. Justify the required bounded or unbounded claim. A finite observed prefix supports a timed refutation only when the required event absence and elapsed time are justified. |
+| BEH-06 | **Composition and protocol compatibility.** Components, roles or sessions interact through declared inputs, outputs or messages. | Check that promises discharge peer assumptions, that exchanged values and event order are admissible, and that required compatibility and progress properties hold in the composed model. |
+| BEH-07 | **Assumption consistency and discharge.** A proof uses environment restrictions, rely/guarantee conditions or fairness assumptions. | Track assumptions explicitly, check their feasibility where required, and discharge them wherever the full claim asserts that they hold. Check any use of an earlier result under the actual premises. |
+
+### Refinement and implementation conformance
+
+| ID | Obligation and trigger | Required check |
+| --- | --- | --- |
+| REF-01 | **Representation and gluing.** A refinement introduces an abstraction function, correspondence relation or gluing invariant. | Check its definedness and admissibility on the states it is required to cover. Check initial correspondence, witness requirements and preservation of source and target identities. |
+| REF-02 | **Behavioral correspondence.** A refinement promises step simulation, observable trace conformance or stronger equivalence. | For each relevant concrete step, justify the required abstract match and the post-state relation. Check output and event correspondence, silent steps, terminal behavior and the required direction or directions of matching. |
+| REF-03 | **Preservation of promised behavior.** A refinement also promises availability, progress, liveness or timing. | Establish the specifically claimed property in the concrete behavior under the stated assumptions. If the property is transferred from the abstract model, check the conditions that make that transfer sound. |
+| REF-04 | **Executable conformance.** A refinement is linked to a running implementation or SUT profile. | Validate the binding, model-generated initial data, setup restoration, command and result correspondence, and observation fidelity. Report PBT, MBT and runtime-monitor results as evidence for the observed executions. Universal implementation conformance requires evidence that covers the claimed implementation semantics. |
+| REF-05 | **Static or external observations.** A claim is about source structure, calls, dependencies, metrics, files or another artifact. | Bind observations to the actual subject and source revision, check the projection and coverage required by the claim, and evaluate the .uv predicate on the observations. Missing facts leave dependent conclusions open. A qualitative assessment carries its own basis. |
+
+### Verification infrastructure and evidence
+
+These obligations ensure that a result applies to the linked .uv claim. The
+verification layer derives them from the use of a translation, dependency,
+evidence artifact or test runner.
+
+| ID | Obligation and trigger | Required check |
+| --- | --- | --- |
+| EVD-01 | **Semantic correspondence of a translation.** A backend receives a lowered claim or projected model. | Establish that the translation preserves the claimed judgment, domain and assumptions in the supported fragment. Track checked semantic correspondence separately from example-level agreement. Reject a result if its translation changes the judgment. |
+| EVD-02 | **Lemma and proof dependency validity.** A check reuses a lemma or earlier result. | Require checked evidence for the exact referenced assertion or a checked implication. Verify the compatibility of model, scope and premises. Handle dependency cycles only through a sound, explicit proof principle. |
+| EVD-03 | **Evidence replay and freshness.** A result is imported, reused or rechecked. | Validate proof and witness identity, assumed facts, linked sources, coverage scope and observed artifact inputs. Test stale, tampered and scope-incompatible evidence and the equivalent valid replay. |
+| EVD-04 | **Test-suite discrimination.** The project claims that its dynamic verification detects seeded defects. | Use Stryker to orchestrate TypeScript mutation runs against checks derived from .uv. Record whether an observable violation was detected and replayed, the mutant survived, the edit was judged equivalent, or the run was unresolved. Use a spec-level mutation source and an independent acceptance oracle for claims about detecting defects in the spec itself. |
+
+## Release acceptance
+
+- Maintain a coverage matrix keyed by semantic construction and judgment
+  family. Each row links to the treatment in the external semantics, an
+  executable checking path and a regression fixture. Include representative
+  interactions between constructs, such as a restriction over a dependent
+  field inside a quantified refinement. Acceptance tests support the
+  coverage argument. The translation rules and their correspondence
+  establish why it extends to well-formed models beyond the fixtures.
+- On applicable rows, demonstrate a valid result, a genuine counterexample
+  or rejected witness, a justified open result and evidence replay. Include
+  empty domains, partial predicates, nondeterministic choices, omitted
+  observations and changed assumptions where those cases affect the claim.
+  Distinguish a missing translation from a supported check which has
+  exhausted its budget or requires a lemma.
+- Exercise the normal CLI and exposed LSP and MCP verification routes in a
+  clean package installation. Verify at least one combined model through
+  the general proof route, an automatic solver route, and the applicable
+  conformance route while retaining the different evidence strengths. A
+  project must be able to supply additional claims and lemmas in .uv.
+- Retire the internal evaluator and proof/search backends once all
+  production paths use the external evaluators, checkers and execution
+  tools and the coverage matrix passes. Unvibe owns linking, obligation
+  derivation, faithful translation, scheduling and evidence identity.
+  Stryker owns TypeScript mutation execution. The choice and number of
+  external engines may evolve while the path-coverage contract holds.
+
+### Example of derivation
+
+A counter with a nonnegative state type, a promised initializer and a total
+step operation yields well-formedness, initialization, result construction
+and preservation obligations. A refinement to code additionally yields
+initial correspondence, gluing and behavioral-conformance obligations.
+If a seeded step returns a negative count, the preservation or conformance
+check must expose it. An implementation that can wait forever requires a
+separate progress check if completion is promised. A valid inductive proof
+of the abstract invariant and a replayed violation in the implementation
+can both be current because they concern different claims.
