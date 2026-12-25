@@ -35,6 +35,10 @@ const suites = [
 ];
 const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 
+// Allow the separately integrated Z3 workspace without allowing an unlisted test runner.
+const scalarPlugin = 'plugins/plugin-z3/package.json';
+if (files.includes(scalarPlugin)) manifests.set(scalarPlugin, []);
+
 function requireInventory(actual, expected, label) {
   if (!isDeepStrictEqual(actual.sort(), [...expected].sort())) {
     throw new Error(label + ' changed; update the CI test inventory. Found: ' + actual.join(', '));
