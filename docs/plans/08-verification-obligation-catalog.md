@@ -2,11 +2,11 @@
 
 This catalog defines the verification coverage required for a fully implemented
 Unvibe. It applies to every model that is well formed under the released
-[semantic reference](../packages/language/reference/semantics.md), including
+[semantic reference](../../packages/language/reference/semantics.md), including
 combinations of language constructs and models built with user-defined
 libraries. The standard library provides reusable examples and acceptance
 fixtures. User-defined types and predicates use the same rules.
-[Standard library verification inventory](../packages/language/reference/stdlib-verification-inventory.json)
+[Standard library verification inventory](../../packages/language/reference/stdlib-verification-inventory.json)
 
 ## Definition of done
 
@@ -17,7 +17,7 @@ the scope and the assumptions.** The path allows an external tool to check
 evidence for the original claim. An automated search may produce that evidence,
 or the user may supply a witness or name a verified lemma in .uv. A path
 must remain available for the original model when an automatic search cannot
-solve it. [Refinement verification contract](../REFINEMENT-VERIFIER-CONTRACT.md)
+solve it. [Refinement verification contract](../../REFINEMENT-VERIFIER-CONTRACT.md)
 
 A **verification path** starts at a linked .uv declaration. It identifies
 what must be established, prepares the exact judgment for an appropriate
