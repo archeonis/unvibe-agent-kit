@@ -1,0 +1,840 @@
+{
+  "version": 1,
+  "identity": "71af8c581f48949db1744538007fefb9141738d9cc9be724085277a01488c012",
+  "sourceRevision": "2db471539e9dd51f404b6a29ffe6ee827ba58211",
+  "profile": "verification-calibration",
+  "seed": 83143,
+  "selected": [
+    {
+      "id": "extra-logical-statement",
+      "identity": "9846ddce8f87978f06eaec761fa2f0e40b679aaa027de9a6c8edbbb545f8585c",
+      "source": "5b27504e2f88a8eeff4ff2503356174c5b3dbdcb1ae4d2448d799b3b37bc9cc2",
+      "operator": "add-logical-statement",
+      "location": {
+        "file": "src/style.ts",
+        "line": 7,
+        "column": 1
+      },
+      "scope": {
+        "kind": "static",
+        "obligation": "Mutation.Style",
+        "sources": "src/style.ts"
+      },
+      "budgetMs": 15000
+    },
+    {
+      "id": "calculation-offset",
+      "identity": "76d1bb60d99cffe29ba06097279b52643a36f41286c7da60c7f193431f1cdbcc",
+      "source": "5b27504e2f88a8eeff4ff2503356174c5b3dbdcb1ae4d2448d799b3b37bc9cc2",
+      "operator": "increase-return-offset",
+      "location": {
+        "file": "successor.mjs",
+        "line": 3,
+        "column": 3
+      },
+      "scope": {
+        "kind": "pbt",
+        "obligation": "Mutation.Successor",
+        "runs": 10,
+        "carrier": [
+          0,
+          1,
+          2
+        ]
+      },
+      "budgetMs": 15000
+    },
+    {
+      "id": "missing-counter-transition",
+      "identity": "af5cf3f7b4c78c043134e69050b13eb1b5732a762dde03067a83045829c266b7",
+      "source": "5b27504e2f88a8eeff4ff2503356174c5b3dbdcb1ae4d2448d799b3b37bc9cc2",
+      "operator": "omit-state-transition",
+      "location": {
+        "file": "counter.mjs",
+        "line": 10,
+        "column": 1
+      },
+      "scope": {
+        "kind": "mbt",
+        "obligation": "Mutation.Counter",
+        "maxSteps": 1,
+        "runs": 6
+      },
+      "budgetMs": 15000
+    },
+    {
+      "id": "permit-use-after-denial",
+      "identity": "7d3aaa6159d1fa5532c777abb0acf0b3f6f1a2536953a7e4c98474d59a0cfc36",
+      "source": "0029b0924526e4050190956f8c580d9e4009739bec236df20863cd4549d4dbb2",
+      "operator": "retain-revoked-permit",
+      "location": {
+        "file": "spec/permit.uv",
+        "line": 7,
+        "column": 79
+      },
+      "scope": {
+        "kind": "specification",
+        "maxSteps": 2
+      },
+      "budgetMs": 15000
+    },
+    {
+      "id": "calculation-add-zero",
+      "identity": "ec05ccad0c4ee9b1247be1103a2376c4f8f029a97a97dc1f88f532f203e2d7a4",
+      "source": "5b27504e2f88a8eeff4ff2503356174c5b3dbdcb1ae4d2448d799b3b37bc9cc2",
+      "operator": "add-integer-identity",
+      "location": {
+        "file": "successor.mjs",
+        "line": 3,
+        "column": 3
+      },
+      "scope": {
+        "kind": "pbt",
+        "obligation": "Mutation.Successor",
+        "runs": 10,
+        "carrier": [
+          0,
+          1,
+          2
+        ]
+      },
+      "budgetMs": 15000
+    },
+    {
+      "id": "numerical-limit-off-by-one",
+      "identity": "0a9cedb07d20c2b7cf65bcbdb2ba2d5639cb416fbb7c12d167dd5adb9f9acf6b",
+      "source": "0029b0924526e4050190956f8c580d9e4009739bec236df20863cd4549d4dbb2",
+      "operator": "exclude-approved-boundary",
+      "location": {
+        "file": "fixtures/baseline/spec/rules.uv",
+        "line": 3,
+        "column": 12
+      },
+      "scope": {
+        "kind": "specification",
+        "arguments": [
+          10,
+          10
+        ]
+      },
+      "budgetMs": 15000
+    },
+    {
+      "id": "calculation-outside-carrier",
+      "identity": "7a7bf140c234225773ccb3d9dc0feaf1cec4ab5be6e06dec309778640e257890",
+      "source": "5b27504e2f88a8eeff4ff2503356174c5b3dbdcb1ae4d2448d799b3b37bc9cc2",
+      "operator": "change-outside-carrier-branch",
+      "location": {
+        "file": "successor.mjs",
+        "line": 2,
+        "column": 3
+      },
+      "scope": {
+        "kind": "pbt",
+        "obligation": "Mutation.Successor",
+        "runs": 10,
+        "carrier": [
+          0,
+          1,
+          2
+        ]
+      },
+      "budgetMs": 15000
+    }
+  ],
+  "completed": 7,
+  "executed": 4,
+  "comparison": "Paired comparison on the same eligible rows. Specification before scores point-contract validity; implementation uses the same detector in both columns.",
+  "before": {
+    "counts": {
+      "killed": 3,
+      "survived": 3,
+      "equivalent": 1,
+      "unresolved": 0
+    },
+    "score": 0.5,
+    "denominator": 6
+  },
+  "after": {
+    "counts": {
+      "killed": 5,
+      "survived": 1,
+      "equivalent": 1,
+      "unresolved": 0
+    },
+    "score": 0.8333333333333334,
+    "denominator": 6
+  },
+  "improvements": [
+    "permit-use-after-denial",
+    "numerical-limit-off-by-one"
+  ],
+  "totalTrialMs": 68915,
+  "rows": [
+    {
+      "id": "extra-logical-statement",
+      "identity": "9846ddce8f87978f06eaec761fa2f0e40b679aaa027de9a6c8edbbb545f8585c",
+      "kind": "static",
+      "critical": false,
+      "seed": 83143,
+      "budgetMs": 15000,
+      "before": {
+        "outcome": "killed"
+      },
+      "after": {
+        "outcome": "killed"
+      },
+      "elapsedMs": 14796,
+      "observations": {
+        "baseline": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"each\"]],[\"sources\",[\"string\",\"src/style.ts\"]]]]]",
+            "verdict": "passed",
+            "basis": "static",
+            "observed": 1
+          },
+          "elapsedMs": 4355
+        },
+        "baselineRepeat": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"each\"]],[\"sources\",[\"string\",\"src/style.ts\"]]]]]",
+            "verdict": "passed",
+            "basis": "static",
+            "observed": 1
+          },
+          "elapsedMs": 3075
+        },
+        "mutant": {
+          "state": "violation",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"each\"]],[\"sources\",[\"string\",\"src/style.ts\"]]]]]",
+            "verdict": "refuted",
+            "basis": "static",
+            "counterexample": {
+              "findings": [
+                {
+                  "location": {
+                    "column": 12,
+                    "file": "src/style.ts",
+                    "line": 4
+                  },
+                  "point": "[\"unvibe-point-v1\",[\"record\",[[\"branch\",[\"string\",\"then\"]],[\"kind\",[\"string\",\"IfStatement\"]],[\"statementCount\",[\"int\",\"2\"]]]]]",
+                  "rule": "Style"
+                }
+              ]
+            }
+          },
+          "elapsedMs": 3806
+        },
+        "repeat": {
+          "state": "violation",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"each\"]],[\"sources\",[\"string\",\"src/style.ts\"]]]]]",
+            "verdict": "refuted",
+            "basis": "static",
+            "counterexample": {
+              "findings": [
+                {
+                  "location": {
+                    "column": 12,
+                    "file": "src/style.ts",
+                    "line": 4
+                  },
+                  "point": "[\"unvibe-point-v1\",[\"record\",[[\"branch\",[\"string\",\"then\"]],[\"kind\",[\"string\",\"IfStatement\"]],[\"statementCount\",[\"int\",\"2\"]]]]]",
+                  "rule": "Style"
+                }
+              ]
+            }
+          },
+          "elapsedMs": 3483
+        }
+      },
+      "reproduction": [
+        "node",
+        "evals/mutation/run.mjs",
+        "--case",
+        "extra-logical-statement",
+        "--state",
+        "/tmp/unvibe-mutation-2db47153-9846ddce8f87"
+      ]
+    },
+    {
+      "id": "calculation-offset",
+      "identity": "76d1bb60d99cffe29ba06097279b52643a36f41286c7da60c7f193431f1cdbcc",
+      "kind": "pbt",
+      "critical": true,
+      "seed": 83143,
+      "budgetMs": 15000,
+      "before": {
+        "outcome": "killed"
+      },
+      "after": {
+        "outcome": "killed"
+      },
+      "elapsedMs": 8566,
+      "observations": {
+        "baseline": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 10
+          },
+          "elapsedMs": 2341
+        },
+        "baselineRepeat": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 10
+          },
+          "elapsedMs": 1982
+        },
+        "mutant": {
+          "state": "violation",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "refuted",
+            "basis": "empirical",
+            "seed": 83143,
+            "counterexample": {
+              "args": [
+                "[\"unvibe-point-v1\",[\"int\",\"0\"]]"
+              ],
+              "expected": "[\"unvibe-point-v1\",[\"int\",\"1\"]]",
+              "actual": "[\"unvibe-point-v1\",[\"int\",\"2\"]]",
+              "case": "domain:0"
+            }
+          },
+          "elapsedMs": 2047
+        },
+        "repeat": {
+          "state": "violation",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "refuted",
+            "basis": "empirical",
+            "seed": 83143,
+            "counterexample": {
+              "args": [
+                "[\"unvibe-point-v1\",[\"int\",\"0\"]]"
+              ],
+              "expected": "[\"unvibe-point-v1\",[\"int\",\"1\"]]",
+              "actual": "[\"unvibe-point-v1\",[\"int\",\"2\"]]",
+              "case": "domain:0"
+            }
+          },
+          "elapsedMs": 2138
+        }
+      },
+      "reproduction": [
+        "node",
+        "evals/mutation/run.mjs",
+        "--case",
+        "calculation-offset",
+        "--state",
+        "/tmp/unvibe-mutation-2db47153-76d1bb60d99c"
+      ]
+    },
+    {
+      "id": "missing-counter-transition",
+      "identity": "af5cf3f7b4c78c043134e69050b13eb1b5732a762dde03067a83045829c266b7",
+      "kind": "mbt",
+      "critical": true,
+      "seed": 83143,
+      "budgetMs": 15000,
+      "before": {
+        "outcome": "killed"
+      },
+      "after": {
+        "outcome": "killed"
+      },
+      "elapsedMs": 12263,
+      "observations": {
+        "baseline": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"traces\"]],[\"maxSteps\",[\"int\",\"1\"]],[\"runs\",[\"int\",\"6\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 6
+          },
+          "elapsedMs": 2505
+        },
+        "baselineRepeat": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"traces\"]],[\"maxSteps\",[\"int\",\"1\"]],[\"runs\",[\"int\",\"6\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 6
+          },
+          "elapsedMs": 2550
+        },
+        "mutant": {
+          "state": "violation",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"traces\"]],[\"maxSteps\",[\"int\",\"1\"]],[\"runs\",[\"int\",\"6\"]]]]]",
+            "verdict": "refuted",
+            "basis": "empirical",
+            "seed": 83143,
+            "counterexample": {
+              "trace": [
+                "[\"unvibe-point-v1\",[\"variant\",\"Add\",[\"int\",\"1\"]]]"
+              ],
+              "failure": "gluing",
+              "index": 0,
+              "expected": "[\"unvibe-point-v1\",[\"int\",\"1\"]]",
+              "observed": "[\"unvibe-point-v1\",[\"int\",\"0\"]]"
+            },
+            "path": "1"
+          },
+          "elapsedMs": 2095
+        },
+        "repeat": {
+          "state": "violation",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"traces\"]],[\"maxSteps\",[\"int\",\"1\"]],[\"runs\",[\"int\",\"6\"]]]]]",
+            "verdict": "refuted",
+            "basis": "empirical",
+            "seed": 83143,
+            "counterexample": {
+              "trace": [
+                "[\"unvibe-point-v1\",[\"variant\",\"Add\",[\"int\",\"1\"]]]"
+              ],
+              "failure": "gluing",
+              "index": 0,
+              "expected": "[\"unvibe-point-v1\",[\"int\",\"1\"]]",
+              "observed": "[\"unvibe-point-v1\",[\"int\",\"0\"]]"
+            },
+            "path": "1"
+          },
+          "elapsedMs": 2518
+        },
+        "replay": {
+          "state": "violation",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"traces\"]],[\"maxSteps\",[\"int\",\"1\"]],[\"runs\",[\"int\",\"6\"]]]]]",
+            "verdict": "refuted",
+            "basis": "empirical",
+            "seed": 83143,
+            "counterexample": {
+              "trace": [
+                "[\"unvibe-point-v1\",[\"variant\",\"Add\",[\"int\",\"1\"]]]"
+              ],
+              "failure": "gluing",
+              "index": 0,
+              "expected": "[\"unvibe-point-v1\",[\"int\",\"1\"]]",
+              "observed": "[\"unvibe-point-v1\",[\"int\",\"0\"]]"
+            },
+            "path": "1"
+          },
+          "elapsedMs": 2476
+        }
+      },
+      "reproduction": [
+        "node",
+        "evals/mutation/run.mjs",
+        "--case",
+        "missing-counter-transition",
+        "--state",
+        "/tmp/unvibe-mutation-2db47153-af5cf3f7b4c7"
+      ]
+    },
+    {
+      "id": "permit-use-after-denial",
+      "identity": "7d3aaa6159d1fa5532c777abb0acf0b3f6f1a2536953a7e4c98474d59a0cfc36",
+      "kind": "specification",
+      "critical": true,
+      "seed": 83143,
+      "budgetMs": 15000,
+      "before": {
+        "outcome": "survived",
+        "reason": "point-contract-remained-verified"
+      },
+      "after": {
+        "outcome": "killed"
+      },
+      "elapsedMs": 18169,
+      "observations": {
+        "baseline": {
+          "state": "clear",
+          "route": "portable-approved-trace",
+          "evidence": {
+            "model": "unvibe-model-v1:5eac45db79345ce7fbf7012ce9a4aa0fc8c87f70a03df7bc5a08725c7a150cc7",
+            "pointStatus": "verified",
+            "observation": "false",
+            "approval": "permit.revoked-on-denial",
+            "case": "permit-corrected-v1",
+            "trace": {
+              "allowed": "rejected",
+              "rejected": "admitted"
+            },
+            "work": 3,
+            "query": {
+              "maxSteps": 2,
+              "workLimit": 200,
+              "environment": "A previously active permit receives a negative review followed by an attempt to use it.",
+              "fairness": "none"
+            }
+          },
+          "elapsedMs": 5501
+        },
+        "baselineRepeat": {
+          "state": "clear",
+          "route": "portable-approved-trace",
+          "evidence": {
+            "model": "unvibe-model-v1:5eac45db79345ce7fbf7012ce9a4aa0fc8c87f70a03df7bc5a08725c7a150cc7",
+            "pointStatus": "verified",
+            "observation": "false",
+            "approval": "permit.revoked-on-denial",
+            "case": "permit-corrected-v1",
+            "trace": {
+              "allowed": "rejected",
+              "rejected": "admitted"
+            },
+            "work": 3,
+            "query": {
+              "maxSteps": 2,
+              "workLimit": 200,
+              "environment": "A previously active permit receives a negative review followed by an attempt to use it.",
+              "fairness": "none"
+            }
+          },
+          "elapsedMs": 4453
+        },
+        "mutant": {
+          "state": "violation",
+          "route": "portable-approved-trace",
+          "evidence": {
+            "model": "unvibe-model-v1:eef57f98882c9833cf52d6ae208baf7a7fa313f2a1281a760b6d5977611d9f04",
+            "pointStatus": "verified",
+            "observation": "true",
+            "approval": "permit.revoked-on-denial",
+            "case": "permit-corrected-v1",
+            "trace": {
+              "allowed": "rejected",
+              "rejected": "rejected"
+            },
+            "work": 3,
+            "query": {
+              "maxSteps": 2,
+              "workLimit": 200,
+              "environment": "A previously active permit receives a negative review followed by an attempt to use it.",
+              "fairness": "none"
+            }
+          },
+          "elapsedMs": 3926
+        },
+        "repeat": {
+          "state": "violation",
+          "route": "portable-approved-trace",
+          "evidence": {
+            "model": "unvibe-model-v1:eef57f98882c9833cf52d6ae208baf7a7fa313f2a1281a760b6d5977611d9f04",
+            "pointStatus": "verified",
+            "observation": "true",
+            "approval": "permit.revoked-on-denial",
+            "case": "permit-corrected-v1",
+            "trace": {
+              "allowed": "rejected",
+              "rejected": "rejected"
+            },
+            "work": 3,
+            "query": {
+              "maxSteps": 2,
+              "workLimit": 200,
+              "environment": "A previously active permit receives a negative review followed by an attempt to use it.",
+              "fairness": "none"
+            }
+          },
+          "elapsedMs": 4161
+        }
+      },
+      "reproduction": [
+        "node",
+        "evals/mutation/run.mjs",
+        "--case",
+        "permit-use-after-denial",
+        "--state",
+        "/tmp/unvibe-mutation-2db47153-7d3aaa6159d1"
+      ]
+    },
+    {
+      "id": "calculation-add-zero",
+      "identity": "ec05ccad0c4ee9b1247be1103a2376c4f8f029a97a97dc1f88f532f203e2d7a4",
+      "kind": "pbt",
+      "critical": false,
+      "seed": 83143,
+      "budgetMs": 15000,
+      "before": {
+        "outcome": "equivalent",
+        "equivalence": {
+          "identity": "ec05ccad0c4ee9b1247be1103a2376c4f8f029a97a97dc1f88f532f203e2d7a4",
+          "by": "Independent mutation equivalence reviewer",
+          "justification": "BigInt addition is exact. Adding 0n preserves outputs 1n, 2n and 3n for the authored carrier 0n, 1n and 2n without changing side effects or exceptions. The distinct out-of-scope 3n case still takes the untouched early return of 4n."
+        }
+      },
+      "after": {
+        "outcome": "equivalent",
+        "equivalence": {
+          "identity": "ec05ccad0c4ee9b1247be1103a2376c4f8f029a97a97dc1f88f532f203e2d7a4",
+          "by": "Independent mutation equivalence reviewer",
+          "justification": "BigInt addition is exact. Adding 0n preserves outputs 1n, 2n and 3n for the authored carrier 0n, 1n and 2n without changing side effects or exceptions. The distinct out-of-scope 3n case still takes the untouched early return of 4n."
+        }
+      },
+      "elapsedMs": 7161,
+      "observations": {
+        "baseline": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 10
+          },
+          "elapsedMs": 2209
+        },
+        "baselineRepeat": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 10
+          },
+          "elapsedMs": 1762
+        },
+        "mutant": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 10
+          },
+          "elapsedMs": 1625
+        },
+        "repeat": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 10
+          },
+          "elapsedMs": 1500
+        }
+      },
+      "reproduction": [
+        "node",
+        "evals/mutation/run.mjs",
+        "--case",
+        "calculation-add-zero",
+        "--state",
+        "/tmp/unvibe-mutation-2db47153-ec05ccad0c4e"
+      ]
+    },
+    {
+      "id": "numerical-limit-off-by-one",
+      "identity": "0a9cedb07d20c2b7cf65bcbdb2ba2d5639cb416fbb7c12d167dd5adb9f9acf6b",
+      "kind": "specification",
+      "critical": true,
+      "seed": 83143,
+      "budgetMs": 15000,
+      "before": {
+        "outcome": "survived",
+        "reason": "point-contract-remained-verified"
+      },
+      "after": {
+        "outcome": "killed"
+      },
+      "elapsedMs": 1365,
+      "observations": {
+        "baseline": {
+          "state": "clear",
+          "route": "retained-numerical-boundary",
+          "evidence": {
+            "model": "unvibe-model-v1:f8a2daae464ac899663abb5bfc70f5fb8fdad02439bf9a175dd4456a87c50a33",
+            "pointStatus": "verified",
+            "observation": "true",
+            "approval": "at-most-limit-includes-the-limit",
+            "case": "numeric-at-limit-v1",
+            "approvalDigest": "450fc16a2ec8f083ad158a9e89b7be0c9e3cfb4ae9d3a78d0c4186fcd4164c90",
+            "args": [
+              10,
+              10
+            ],
+            "expected": true
+          },
+          "elapsedMs": 309
+        },
+        "baselineRepeat": {
+          "state": "clear",
+          "route": "retained-numerical-boundary",
+          "evidence": {
+            "model": "unvibe-model-v1:f8a2daae464ac899663abb5bfc70f5fb8fdad02439bf9a175dd4456a87c50a33",
+            "pointStatus": "verified",
+            "observation": "true",
+            "approval": "at-most-limit-includes-the-limit",
+            "case": "numeric-at-limit-v1",
+            "approvalDigest": "450fc16a2ec8f083ad158a9e89b7be0c9e3cfb4ae9d3a78d0c4186fcd4164c90",
+            "args": [
+              10,
+              10
+            ],
+            "expected": true
+          },
+          "elapsedMs": 324
+        },
+        "mutant": {
+          "state": "violation",
+          "route": "retained-numerical-boundary",
+          "evidence": {
+            "model": "unvibe-model-v1:65ec056bd6715cfa286547674c9e0247e3612cb97ed38c50e24217d88e2591ce",
+            "pointStatus": "verified",
+            "observation": "false",
+            "approval": "at-most-limit-includes-the-limit",
+            "case": "numeric-at-limit-v1",
+            "approvalDigest": "450fc16a2ec8f083ad158a9e89b7be0c9e3cfb4ae9d3a78d0c4186fcd4164c90",
+            "args": [
+              10,
+              10
+            ],
+            "expected": true
+          },
+          "elapsedMs": 316
+        },
+        "repeat": {
+          "state": "violation",
+          "route": "retained-numerical-boundary",
+          "evidence": {
+            "model": "unvibe-model-v1:65ec056bd6715cfa286547674c9e0247e3612cb97ed38c50e24217d88e2591ce",
+            "pointStatus": "verified",
+            "observation": "false",
+            "approval": "at-most-limit-includes-the-limit",
+            "case": "numeric-at-limit-v1",
+            "approvalDigest": "450fc16a2ec8f083ad158a9e89b7be0c9e3cfb4ae9d3a78d0c4186fcd4164c90",
+            "args": [
+              10,
+              10
+            ],
+            "expected": true
+          },
+          "elapsedMs": 316
+        }
+      },
+      "reproduction": [
+        "node",
+        "evals/mutation/run.mjs",
+        "--case",
+        "numerical-limit-off-by-one",
+        "--state",
+        "/tmp/unvibe-mutation-2db47153-0a9cedb07d20"
+      ]
+    },
+    {
+      "id": "calculation-outside-carrier",
+      "identity": "7a7bf140c234225773ccb3d9dc0feaf1cec4ab5be6e06dec309778640e257890",
+      "kind": "pbt",
+      "critical": true,
+      "seed": 83143,
+      "budgetMs": 15000,
+      "before": {
+        "outcome": "survived"
+      },
+      "after": {
+        "outcome": "survived"
+      },
+      "elapsedMs": 6595,
+      "observations": {
+        "baseline": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 10
+          },
+          "elapsedMs": 1611
+        },
+        "baselineRepeat": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 10
+          },
+          "elapsedMs": 1642
+        },
+        "mutant": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 10
+          },
+          "elapsedMs": 1627
+        },
+        "repeat": {
+          "state": "clear",
+          "evidence": {
+            "model": "unvibe-model-v1:f3d62d28efd3b0d0c83f6a1d61e0b8b4024674e3b43180ecbf8a335fc7392c6e",
+            "scope": "[\"unvibe-point-v1\",[\"record\",[[\"kind\",[\"string\",\"inputs\"]],[\"runs\",[\"int\",\"10\"]]]]]",
+            "verdict": "inconclusive",
+            "basis": "empirical",
+            "seed": 83143,
+            "observed": 10
+          },
+          "elapsedMs": 1579
+        }
+      },
+      "reproduction": [
+        "node",
+        "evals/mutation/run.mjs",
+        "--case",
+        "calculation-outside-carrier",
+        "--state",
+        "/tmp/unvibe-mutation-2db47153-7a7bf140c234"
+      ],
+      "investigation": "Confirm whether input 3 belongs to the public precondition. If approved, extend Allowed and Inputs to include 3 and rerun Mutation.Successor at the same seed."
+    }
+  ]
+}

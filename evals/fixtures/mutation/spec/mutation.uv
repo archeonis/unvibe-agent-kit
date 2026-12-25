@@ -1,0 +1,39 @@
+import Ast.*
+module Mutation requires Ast.* end requires
+    type Allowed = Restricted(Int, n=>n>=0 and n<=2) end type
+    type Inputs:point Set(Allowed) = set[0,1,2] end type
+    type Expected(n:Allowed):point Int = n+1 end type
+    type InputScope:point product kind:String,runs:Int end product =
+        record kind:"inputs",runs:10 end record
+    end type
+    refinement Successor abstract operation Mutation.Expected end abstract
+        concrete "../successor.mjs" carrier Mutation.Inputs scope Mutation.InputScope
+    end refinement
+
+    type Command = sum Add:Int,Read:Unit end sum end type
+    type Initial:point Int = 0 end type
+    type Step(state:Int, cmd:Command):point product next:Int,output:Int end product =
+        match cmd
+            case Add(n) then record next:state+n,output:state+n end record end case
+            case Read(u) then record next:state,output:state end record end case
+        end match
+    end type
+    type Gluing(a:Int,c:Int) = a=c end type
+    type TraceCarrier:point product abstractStates:Set(Int),concreteStates:Set(Int),commands:Set(Command) end product =
+        record abstractStates:set[0,1],concreteStates:set[0,1],commands:set[Variant("Add",1),Variant("Read",unit)] end record
+    end type
+    type TraceScope:point product kind:String,maxSteps:Int,runs:Int end product =
+        record kind:"traces",maxSteps:1,runs:6 end record
+    end type
+    refinement Counter abstract initial Mutation.Initial step Mutation.Step end abstract
+        concrete "../counter.mjs" gluing Mutation.Gluing carrier Mutation.TraceCarrier scope Mutation.TraceScope
+    end refinement
+
+    type OneStatement(body:Ast.ControlBody) = body.statementCount=1 end type
+    type SourceScope:point product kind:String,sources:String end product =
+        record kind:"each",sources:"src/style.ts" end record
+    end type
+    refinement Style abstract predicate Mutation.OneStatement end abstract
+        observation Ast.ControlBody scope Mutation.SourceScope
+    end refinement
+end module

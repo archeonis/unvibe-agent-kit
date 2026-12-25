@@ -177,3 +177,190 @@ test("wallet refinement: ledger abstraction preserves initialization and withdra
   assert.deepEqual(oracle(spec, "Wallet", "Balance").member([], counterexample.mapped), { kind: "membership", member: false });
   assert.throws(() => ensure("RejectedWithdrawal", [100n, 101n, counterexample.mapped], "excessive withdrawal did not preserve balance"), /excessive withdrawal did not preserve balance/);
 });
+
+test("mutation experiments isolate source and state and resume stable selections",async t=>{
+  const {mkdtemp,mkdir,readFile,rm,writeFile,readdir,symlink} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {runMutationExperiment} = await import("./mutation/experiment.mjs");
+  const scratch = await mkdtemp(join(tmpdir(),"unvibe-mutation-eval-"));
+  t.after(()=>rm(scratch,{recursive:true,force:true}));
+  const fixtures = join(scratch,"fixtures"), source = join(fixtures,"unit");
+  const state = join(scratch,"state");
+  await mkdir(source,{recursive:true});
+  await writeFile(join(source,"code.mjs"),"const first = 1;\nconst second = 2;\n");
+  await writeFile(join(source,"proof-obligations.lock"),"existing tracked state");
+  const item = (id,before,after)=>({id,project:"unit",file:"code.mjs",operator:"integer-literal",
+    before,after,scope:{kind:"fixture"},budgetMs:250});
+  const definition = {version:1,profile:"calibrate",seed:83143,
+    cases:[item("experiment","first = 1","first = 11"),item("second","second = 2","second = 22")]};
+  const calls = [];
+  const execute = async ({item,withProject})=>{
+    calls.push(item.id);
+    const baseline = await withProject(false,async root=>{
+      assert.deepEqual(await readdir(root),["code.mjs"]);
+      await writeFile(join(root,"proof-obligations.lock"),"ephemeral");
+      return readFile(join(root,"code.mjs"),"utf8");
+    });
+    const mutation = await withProject(true,async root=>{
+      assert.deepEqual(await readdir(root),["code.mjs"]);
+      return readFile(join(root,"code.mjs"),"utf8");
+    });
+    assert.equal(mutation,baseline.replace(item.before,item.after));
+    return {outcome:"observed",baseline,mutation};
+  };
+  const options = {fixtures,state,definition,sourceRevision:"f".repeat(40),execute};
+  const partial = await runMutationExperiment({...options,stopAfter:1});
+  assert.equal(partial.completed,1);
+  assert.equal(partial.executed,1);
+  const complete = await runMutationExperiment(options);
+  assert.equal(complete.completed,2);
+  assert.equal(complete.executed,1);
+  assert.equal(calls.length,2);
+  assert.deepEqual(complete.results[0],partial.results[0]);
+  assert.equal((await runMutationExperiment(options)).executed,0);
+  const repeated = await runMutationExperiment({...options,state:join(scratch,"separate")});
+  assert.equal(repeated.identity,complete.identity);
+  assert.deepEqual(repeated.selection,complete.selection);
+  const stable = ({results})=>results.map(({elapsedMs,...row})=>row);
+  assert.deepEqual(stable(repeated),stable(complete));
+  assert.equal(await readFile(join(source,"proof-obligations.lock"),"utf8"),"existing tracked state");
+  assert.ok(!(await readdir(state)).some(path=>path.startsWith(".trial")));
+  await assert.rejects(runMutationExperiment({...options,definition:{...definition,seed:1}}),/another mutation experiment/u);
+  await assert.rejects(runMutationExperiment({...options,sourceRevision:"d".repeat(40)}),/another mutation experiment/u);
+  await assert.rejects(runMutationExperiment({...options,state:join(fixtures,"state")}),/disjoint/u);
+  await writeFile(join(source,"extra.txt"),"source changed");
+  await assert.rejects(runMutationExperiment(options),/another mutation experiment/u);
+  await symlink(join(scratch,"state"),join(source,"shared-state"));
+  await assert.rejects(runMutationExperiment({...options,state:join(scratch,"unsafe")}),/ordinary files/u);
+});
+
+test("frozen permit and numerical oracles detect well-typed specification mutants",async t=>{
+  const {mkdtemp,readFile,rm,writeFile} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {runMutationExperiment} = await import("./mutation/experiment.mjs");
+  const {specificationAttempt} = await import("./mutation/specification.mjs");
+  const temporary = await mkdtemp(join(tmpdir(),"unvibe-specification-mutation-"));
+  t.after(()=>rm(temporary,{recursive:true,force:true}));
+  const cases = JSON.parse(await readFile(new URL("./mutation/specification-cases.json",import.meta.url),"utf8"));
+  const run = await runMutationExperiment({
+    fixtures:fileURLToPath(new URL("../",import.meta.url)),state:join(temporary,"journal"),
+    definition:{version:1,profile:"specification",seed:83143,cases},sourceRevision:"f".repeat(40),
+    execute:async ({item,withProject})=>({
+      baseline:await withProject(false,root=>specificationAttempt(root,item)),
+      mutant:await withProject(true,root=>specificationAttempt(root,item)),
+      repeat:await withProject(true,root=>specificationAttempt(root,item)),
+      ...(item.oracle.approvedFile ? {changedApproval:await withProject(false,async root=>{
+        const file = join(root,item.oracle.approvedFile);
+        const approval = JSON.parse(await readFile(file,"utf8"));
+        await writeFile(file,JSON.stringify({...approval,expected:false}));
+        return specificationAttempt(root,item);
+      })} : {}),
+    }),
+  });
+  for (const {id,result} of run.results) {
+    assert.equal(result.baseline.state,"clear",JSON.stringify({id,result}));
+    assert.equal(result.mutant.state,"violation",JSON.stringify({id,result}));
+    assert.equal(result.mutant.evidence.pointStatus,"verified");
+    assert.equal(result.baseline.evidence.pointStatus,"verified");
+    const stable = ({elapsedMs,...row})=>row;
+    assert.deepEqual(stable(result.repeat),stable(result.mutant));
+    if (result.changedApproval) assert.deepEqual(stable(result.changedApproval),{
+      state:"unresolved",reason:"approval-digest-mismatch",pointStatus:"verified",
+    });
+  }
+  const permit = run.results.find(({id})=>id === "permit-use-after-denial").result;
+  assert.deepEqual(permit.baseline.evidence.trace,{rejected:"admitted",allowed:"rejected"});
+  assert.equal(permit.mutant.evidence.trace.rejected,"rejected");
+  assert.equal(permit.mutant.evidence.observation,"true");
+});
+
+test("unchanged .uv checks detect PBT, MBT and static implementation mutants",async t=>{
+  const {mkdtemp,readFile,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {runMutationExperiment} = await import("./mutation/experiment.mjs");
+  const {runImplementationTrials} = await import("./mutation/implementation.mjs");
+  const temporary = await mkdtemp(join(tmpdir(),"unvibe-implementation-mutation-"));
+  t.after(()=>rm(temporary,{recursive:true,force:true}));
+  const cases = JSON.parse(await readFile(new URL("./mutation/implementation-cases.json",import.meta.url),"utf8"));
+  const run = await runMutationExperiment({
+    fixtures:fileURLToPath(new URL("../",import.meta.url)),state:join(temporary,"journal"),
+    definition:{version:1,profile:"implementation",seed:83143,cases},sourceRevision:"f".repeat(40),
+    execute:runImplementationTrials,
+  });
+  const stable = ({elapsedMs,...row})=>row;
+  const byId = Object.fromEntries(run.results.map(({id,result})=>[id,result]));
+  for (const [id,result] of Object.entries(byId)) {
+    assert.equal(result.baseline.state,"clear",JSON.stringify({id,result}));
+    assert.ok(result.baseline.evidence.observed > 0);
+    assert.deepEqual(stable(result.baseline),stable(result.baselineRepeat));
+    assert.deepEqual(stable(result.mutant),stable(result.repeat));
+    assert.equal(result.mutant.evidence.model,result.baseline.evidence.model);
+    assert.equal(result.mutant.evidence.scope,result.baseline.evidence.scope);
+  }
+  for (const id of ["calculation-offset","missing-counter-transition","extra-logical-statement"]) {
+    assert.equal(byId[id].mutant.state,"violation",id);
+  }
+  const calculation = byId["calculation-offset"];
+  assert.equal(calculation.replay,undefined);
+  assert.match(calculation.mutant.evidence.counterexample.case,/^domain:[0-9]+$/u);
+  const transition = byId["missing-counter-transition"];
+  assert.match(transition.mutant.evidence.path,/^[0-9]+(?::[0-9]+)*$/u);
+  assert.deepEqual(stable(transition.replay),stable(transition.mutant));
+  assert.equal(byId["calculation-outside-carrier"].mutant.state,"clear");
+  assert.equal(byId["missing-counter-transition"].mutant.evidence.counterexample.failure,"gluing");
+  assert.equal(byId["extra-logical-statement"].mutant.evidence.counterexample.findings[0].location.file,"src/style.ts");
+});
+
+test("incomplete or unpinned CLI evidence stays unresolved",async ()=>{
+  const {implementationEvidence} = await import("./mutation/implementation.mjs");
+  const scope = JSON.stringify(["unvibe-point-v1",["record",[["kind",["string","inputs"]],["runs",["int","2"]]]]]);
+  const item = {scope:{kind:"pbt",obligation:"Fixture.Operation",runs:2,carrier:[0]}};
+  const check = {key:"pbt",freshness:"current",execution:"ran",selection:{scope},result:{
+    verdict:"refuted",basis:"empirical",detail:{args:[],expected:"expected",actual:"actual",seed:83143,replayed:true},
+  }};
+  const report = {obligations:[{key:"Fixture.Operation",claim:{modelDigest:"model"},checks:[check]}]};
+  const read = ()=>implementationEvidence(item,83143,report,0);
+  assert.equal(read().state,"unresolved");
+  check.result.detail.path = "0";
+  assert.equal(read().state,"violation");
+  check.execution = "reused";
+  assert.equal(read().state,"unresolved");
+  check.execution = "ran";
+  check.selection.scope = "invalid";
+  assert.equal(read().state,"unresolved");
+  check.selection.scope = scope;
+  check.result = {verdict:"inconclusive",basis:"empirical",reason:"No counterexample in the observed sample",
+    detail:{coverage:{sampled:{executed:2}},seed:83143}};
+  assert.equal(read().state,"unresolved");
+  delete report.obligations[0].checks;
+  assert.equal(read().state,"unresolved");
+});
+
+test("mutation reporting separates unresolved attempts, reviewed equivalence and confirmed kills",async ()=>{
+  const {summarizeMutationExperiment} = await import("./mutation/report.mjs");
+  const baseline = {state:"clear",evidence:{model:"model",scope:"scope",observed:2,seed:1}};
+  const violation = {state:"violation",evidence:{model:"model",scope:"scope",seed:1,path:"0",counterexample:{trace:["Add"]}}};
+  const item = id=>({id,scope:{kind:"mbt"},budgetMs:250,critical:false});
+  const rows = [
+    {id:"killed",result:{baseline,baselineRepeat:baseline,mutant:violation,repeat:violation,replay:violation}},
+    {id:"unstable",result:{baseline,baselineRepeat:baseline,mutant:violation,repeat:{state:"unresolved",reason:"timeout"}}},
+    {id:"unreplayed",result:{baseline,baselineRepeat:baseline,mutant:violation,repeat:violation}},
+    {id:"equivalent",result:{baseline,baselineRepeat:baseline,mutant:baseline,repeat:baseline}},
+    {id:"failed-build",result:{baseline:{state:"unresolved",reason:"formation"},mutant:violation,repeat:violation}},
+    {id:"survived",result:{baseline,baselineRepeat:baseline,mutant:baseline,repeat:baseline}},
+  ].map(row=>({...row,identity:row.id,elapsedMs:6}));
+  const experiment = {identity:"test",profile:"regression",sourceRevision:"f".repeat(40),seed:1,selection:[],results:rows};
+  const items = rows.map(({id})=>item(id));
+  const equivalent = {identity:"equivalent",by:"Reviewer",justification:"Authored BigInt carrier has identical outputs."};
+  const report = summarizeMutationExperiment(experiment,items,{equivalent});
+  assert.deepEqual(report.after.counts,{killed:1,survived:1,equivalent:1,unresolved:3});
+  assert.equal(report.after.score,0.5);
+  assert.equal(report.after.denominator,2);
+  assert.throws(()=>summarizeMutationExperiment(experiment,items,{equivalent:{...equivalent,identity:"stale"}}),/exact mutant identity/u);
+  assert.throws(()=>summarizeMutationExperiment(experiment,items,{killed:{...equivalent,identity:"killed"}}),/no counterexample/u);
+  const critical = items.map(entry=>entry.id === "survived" ? {...entry,critical:true} : entry);
+  assert.throws(()=>summarizeMutationExperiment(experiment,critical,{equivalent}),/critical survivor needs/u);
+});

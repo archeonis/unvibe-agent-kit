@@ -1,0 +1,94 @@
+[
+  {
+    "id": "calculation-offset",
+    "project": "evals/fixtures/mutation",
+    "file": "successor.mjs",
+    "operator": "increase-return-offset",
+    "before": "return n + 1n;",
+    "after": "return n + 2n;",
+    "budgetMs": 15000,
+    "critical": true,
+    "scope": {
+      "kind": "pbt",
+      "obligation": "Mutation.Successor",
+      "runs": 10,
+      "carrier": [
+        0,
+        1,
+        2
+      ]
+    }
+  },
+  {
+    "id": "missing-counter-transition",
+    "project": "evals/fixtures/mutation",
+    "file": "counter.mjs",
+    "operator": "omit-state-transition",
+    "before": "      state = result;\n",
+    "after": "",
+    "budgetMs": 15000,
+    "critical": true,
+    "scope": {
+      "kind": "mbt",
+      "obligation": "Mutation.Counter",
+      "maxSteps": 1,
+      "runs": 6
+    }
+  },
+  {
+    "id": "extra-logical-statement",
+    "project": "evals/fixtures/mutation",
+    "file": "src/style.ts",
+    "operator": "add-logical-statement",
+    "before": "  );\n}",
+    "after": "  );\n  consume(2);\n}",
+    "budgetMs": 15000,
+    "critical": false,
+    "scope": {
+      "kind": "static",
+      "obligation": "Mutation.Style",
+      "sources": "src/style.ts"
+    }
+  },
+  {
+    "id": "calculation-outside-carrier",
+    "project": "evals/fixtures/mutation",
+    "file": "successor.mjs",
+    "operator": "change-outside-carrier-branch",
+    "before": "if (n === 3n) return 4n;",
+    "after": "if (n === 3n) return 5n;",
+    "budgetMs": 15000,
+    "critical": true,
+    "investigation": "Confirm whether input 3 belongs to the public precondition. If approved, extend Allowed and Inputs to include 3 and rerun Mutation.Successor at the same seed.",
+    "scope": {
+      "kind": "pbt",
+      "obligation": "Mutation.Successor",
+      "runs": 10,
+      "carrier": [
+        0,
+        1,
+        2
+      ]
+    }
+  },
+  {
+    "id": "calculation-add-zero",
+    "project": "evals/fixtures/mutation",
+    "file": "successor.mjs",
+    "operator": "add-integer-identity",
+    "before": "return n + 1n;",
+    "after": "return (n + 0n) + 1n;",
+    "budgetMs": 15000,
+    "critical": false,
+    "scope": {
+      "kind": "pbt",
+      "obligation": "Mutation.Successor",
+      "runs": 10,
+      "carrier": [
+        0,
+        1,
+        2
+      ]
+    }
+  }
+]
