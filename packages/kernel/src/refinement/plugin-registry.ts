@@ -47,7 +47,7 @@ type Registered = Readonly<{
   plugin: string; identity: string; inputs: readonly string[]; load(): Promise<VerificationPlugin>;
 }>;
 export type RegisteredObservation = ObservationCapability & Registered & { basis: NonNullable<ObservationCapability["basis"]> };
-export type RegisteredModelCheck = ModelCheckCapability & Registered;
+export type RegisteredModelCheck = ModelCheckCapability & Registered & { checkedProofAuthority?: true };
 export type RegisteredSampling = SamplingCapability & Registered;
 type RegisteredGeneration = GenerationCapability & Pick<Registered, "plugin" | "identity"> & { load(): Promise<Generator> };
 type Capability = RegisteredObservation | RegisteredModelCheck | RegisteredSampling | RegisteredGeneration;
@@ -82,8 +82,9 @@ function bindPlugin(name: string, plugin: unknown, capabilities: ReadonlyMap<str
 }
 
 function verificationAdapter(plugin: UnvibePlugin, id: string, kind: Capability["kind"]): VerificationPlugin {
+  const checker = kind === "model-check" ? plugin.modelChecks?.[id] : undefined;
   return {
-    ...(kind === "model-check" ? { engine: plugin.modelChecks?.[id]?.engine } : {}),
+    ...(checker ? {engine:checker.engine,...(checker.inputFingerprint ? {inputFingerprint:()=>checker.inputFingerprint!()} : {})} : {}),
     async run(invocation) {
       if (invocation.kind !== kind) throw new TypeError(`Unexpected invocation for capability ${id}`);
       switch (invocation.kind) {
@@ -208,7 +209,8 @@ async function readPluginPackage(projectRoot: string, name: string, setupPath?: 
               !allowed.length || new Set(allowed).size !== allowed.length || !allowed.every((scope) => scopes.includes(scope))))) {
         throw new TypeError(`Invalid model-check capability ${id} in ${name}`);
       }
-      capabilities.set(id, { ...registered, kind, id, claims, scopes, claimScopes });
+      capabilities.set(id, { ...registered, kind, id, claims, scopes, claimScopes,
+        ...(name === builtinPackage && id === "checked-induction" ? {checkedProofAuthority:true as const} : {}) });
     } else if (kind === "sampling") {
       const { protocol, families } = item;
       if (protocol !== fastCheckSamplingProtocol || !Array.isArray(families) || !families.length ||
@@ -279,7 +281,8 @@ export function pluginRegistry(root: string) {
         if (capability.kind === "generation") result.set(JSON.stringify([capability.plugin, capability.id]), capability);
       }
       for (const capability of (await read(builtinPackage)).values()) {
-        if (capability.kind === "generation") result.set(JSON.stringify([capability.plugin, capability.id]), capability);
+        const key = JSON.stringify([capability.plugin,capability.id]);
+        if (capability.kind === "generation" && !result.has(key)) result.set(key, capability);
       }
       return [...result.values()];
     },

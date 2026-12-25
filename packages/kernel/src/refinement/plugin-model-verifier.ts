@@ -25,6 +25,10 @@ export function pluginModelVerifier(
   }> = {},
 ) {
   const steps = [...options.prerequisites ?? [],{capability,query}];
+  const proofChecks = steps.filter(({capability})=>capability.checkedProofAuthority);
+  async function fingerprints() {
+    return Promise.all(proofChecks.map(async ({capability})=>(await (await capability.load()).inputFingerprint?.()) ?? null));
+  }
   const selection: RefinementSelection = {...base,reason:"The selected claim and scope allow a model check"};
   const verifier: Verifier = {
     descriptor: {
@@ -34,8 +38,10 @@ export function pluginModelVerifier(
       inputs: [...new Set(["package.json", ...steps.flatMap(({capability})=>capability.inputs)])],
       settings: { identities:steps.map(({capability})=>capability.identity), selection },
     },
-    async verify() {
+    ...(proofChecks.length ? {snapshotInputs:fingerprints} : {}),
+    async verify(request) {
       try {
+        if (proofChecks.length && request.confirmInputs) request.confirmInputs(await fingerprints());
         const prepared = await Promise.all(steps.map(async ({capability,query}) =>
           ({capability,query:query(),plugin:await capability.load()})));
         const identity = createHash("sha256").update(JSON.stringify([2,model.digest,options.claimId,
@@ -57,6 +63,7 @@ export function pluginModelVerifier(
           const assignmentReplay = current?.version === 3 && current.proof.kind === "assignment" ? current.proof : undefined;
           const report = await runModelCheck(model,{...query,...(replay ? {replay} : {})},plugin,{
             capability:capability.id,traceEvidence:saved?.version !== 2,portableReplay,assignmentReplay,
+            checkedProofAuthority:capability.checkedProofAuthority,signal:request.signal,
           });
           const {result} = report;
           const proof = result.status === "verified" ? result.witness

@@ -17,7 +17,10 @@ export async function verify(values) {
         for (const {key,id,kind,assessment,checks} of report.obligations) {
           console.log(`${key}: ${assessment} (${kind}) ${id}`);
           for (const {key,freshness,result,execution,executionReason} of checks) {
-            console.log(`  ${key}: ${freshness}${execution ? ` (${execution}: ${executionReason})` : ""}${result ? ` ${result.verdict}/${result.basis}` : ""}`);
+            const evidence = result?.detail?.result;
+            const proof = evidence?.checkedProof?.scope === "unbounded" ? " · checked proof (unbounded)"
+              : evidence?.diagnostic === "proof-stale" ? " · stale proof" : "";
+            console.log(`  ${key}: ${freshness}${execution ? ` (${execution}: ${executionReason})` : ""}${result ? ` ${result.verdict}/${result.basis}` : ""}${proof}`);
             const coverage = result?.detail?.samplingCoverage;
             if (coverage) console.log(`    coverage ${coverage.declaration}: ${coverage.status} (${coverage.observed} distinct observations)`);
           }

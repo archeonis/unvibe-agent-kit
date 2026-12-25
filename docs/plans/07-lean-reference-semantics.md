@@ -8,8 +8,7 @@ Keep existing finite graph and scalar routing and retain trusted solver
 conclusions as a separate kind of evidence. Add an opt-in checked-proof
 capability to the existing built-in plugin package. A project registers it
 through the standard plugin setup, which supplies the pinned toolchain and
-saved artifact. No new workspace package or CI inventory entries are
-needed. The pilot routes an explicit unbounded symbolic invariant over an
+saved artifact. The capability uses the existing package and test inventory. The pilot routes an explicit unbounded symbolic invariant over an
 exact integer state domain. The existing model-check capability receives
 the linked declaration IDs and ASTs. No finite carrier, depth, terminal
 predicate, fairness constraint, or ambient program behavior enters this
@@ -84,3 +83,79 @@ it. General relational syntax, dependent families, universes, recursive
 descriptors and implementation state are outside this fragment. This
 safety theorem applies to admitted paths. The pilot also checks that the
 fixture has an admitted initial state and at least one transition.
+
+## Use and replay
+
+Use the official Lean 4.19.0 Linux x64 archive with SHA-256
+`6fe3ce97a58f44e2b3567d455b994eacec5bfe9ae7774f2a573444480ba813fe`.
+The plugin also checks the executable and standard library fingerprints.
+Register the built-in capability with a project-relative setup module.
+
+```json
+{
+  "unvibe": {
+    "plugins": [
+      { "package": "@archeonis/unvibe-builtins", "setup": "proof.mjs" }
+    ]
+  }
+}
+```
+
+Initially export `{ toolchain: "/absolute/path/to/lean-4.19.0-linux" }`
+from `proof.mjs`. Select the safety refinement with
+`unvibe verify --obligation Induction.CounterSafe --json`.
+An open result contains `detail.result.proofDraft`. Its source is the
+generated Lean statement, and its identity binds the exact linked model.
+Save the identity and the chosen recipe inline in the same setup module.
+
+```js
+import { createHash } from "node:crypto";
+
+const identity = /* paste proofDraft.identity */ {};
+const recipe = {
+  base: "omega",
+  preservation: "omega",
+  initial: "0",
+  step: ["0", "1"],
+};
+const proof = createHash("sha256")
+  .update(JSON.stringify([recipe.base, recipe.preservation, recipe.initial, recipe.step]))
+  .digest("hex");
+export default {
+  toolchain: "/absolute/path/to/lean-4.19.0-linux",
+  artifact: { identity, recipe, proof },
+};
+```
+
+Run the verification command again to check the artifact natively. The
+default run rechecks even when the proof is current. The `--changed` flag
+can reuse stored evidence while the setup, model and pinned toolchain
+match. A missing toolchain leaves the proof open. An identity mismatch
+reports stale proof evidence. The checked result records the admitted base,
+preservation and reachability claim by their linked declaration IDs,
+along with actual axiom dependencies and the two anti-vacuity witnesses.
+
+## Checked scope and comparison
+
+The counter theorem uses `Init(s) = (s = 0)`,
+`Advance(s, t) = (t = s + 1)` and `Nonnegative(s) = (s ≥ 0)`. It
+covers every state reachable by a finite sequence of those transitions.
+The reference membership lemma relates membership in the translated
+restriction to that linked invariant. The lemma covers the reference membership interpretation of this precise statement.
+Native differential fixtures compare 53 observations
+across integer points, membership, inclusion and partial truth.
+
+The finite checks elsewhere in the plan explore a supplied scope or
+report a trusted solver conclusion. This pilot adds a checked inductive
+invariant with two tactic selections and two exact witnesses. The native
+scenario measures first check and replay separately. The concrete
+`Induction.CounterRuntime` refinement protects the same counter behavior
+with independent finite PBT and MBT observations. Its evidence is
+empirical. The theorem covers the linked model, and the conformance checks
+observe executions of the program.
+
+One clean package consumer measured 26.7 seconds for the first native
+check and 17.3 seconds for forced replay, including pinned toolchain
+verification. The consumer also reproduced the stale and cache-reuse
+cases and executed four observations in each of the independent PBT and
+MBT runs. These are measurements from that consumer.

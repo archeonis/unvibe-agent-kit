@@ -35,8 +35,8 @@ export async function runModelCheck(
   source: ResolvedModel | Readonly<{ projectRoot: string; entry: string }>,
   query: ModelCheckQuery,
   plugin: VerificationPlugin,
-  { capability = "model-check", signal, traceEvidence = false, portableReplay, assignmentReplay }: {
-    capability?: string; signal?: AbortSignal; traceEvidence?: boolean; portableReplay?: ModelTrace; assignmentReplay?: Assignment;
+  { capability = "model-check", signal, traceEvidence = false, portableReplay, assignmentReplay, checkedProofAuthority = false }: {
+    capability?: string; signal?: AbortSignal; traceEvidence?: boolean; portableReplay?: ModelTrace; assignmentReplay?: Assignment; checkedProofAuthority?: boolean;
   } = {},
 ) {
   const model = "specification" in source ? source : (await loadConcreteModel(source.projectRoot, source.entry)).model;
@@ -64,6 +64,7 @@ export async function runModelCheck(
     if (status === "verified") return {...base,status,
       ...(result.witness === undefined ? {} : {witness:result.witness}),
       ...(result.evidence === undefined ? {} : {evidence:text(result.evidence)}),
+      ...(result.checkedProof === undefined ? {} : {checkedProof:result.checkedProof}),
     };
     if (status === "refuted") {
       const {counterexample} = result;
@@ -71,7 +72,7 @@ export async function runModelCheck(
         ? {...counterexample,evidence:text(counterexample.evidence)} : counterexample};
     }
     if (status === "execution-fault") return {status,reason:"The model check could not complete"};
-    return {...base,status,reason:text(result.reason)};
+    return {...base,status,reason:text(result.reason),...(result.proofDraft ? {proofDraft:result.proofDraft} : {})};
   }
   const report = (result: ModelCheckResult, trace?: ModelTrace, assignment?: Assignment) => ({
     model:model.digest,query:{claim:selected,scope:request.scope},result:summary(result),
@@ -106,11 +107,13 @@ export async function runModelCheck(
     }
     bounded.add(binding);
   }
+  const induction = request.scope.kind === "unbounded" && selected.kind === "behavior" && selected.system.kind === "symbolic" &&
+    selected.property.kind === "invariant" && selected.system.terminal === undefined && !selected.fairness?.length && selected.stuttering === undefined;
   if (request.scope.kind === "unbounded" &&
       (["carrier","bounds","maxSteps"].some(key=>Object.hasOwn(request.scope,key)) ||
-        selected.kind === "behavior" || selected.kind === "simulation" ||
+        selected.kind === "behavior" && !induction || selected.kind === "simulation" ||
         selected.kind === "constructive" && selected.cases)) {
-    return invalid("An unbounded scalar check cannot select a finite carrier, bounds, cases, graph, or depth limit");
+    return invalid("An unbounded check cannot select a finite carrier, bounds, cases, graph, or depth limit");
   }
   if (selected.kind === "constructive" && (request.scope.kind === "depth" || bounded.size)) {
     return invalid("Constructivity requires a scalar scope without per-binding bounds");
@@ -434,7 +437,7 @@ export async function runModelCheck(
   if (symbolic && symbolic.system.kind === "symbolic") {
     const {system,property} = symbolic;
     const temporal = property.kind === "leads-to";
-    if (!scope || request.scope.bounds?.length || temporal && request.scope.kind !== "finite" ||
+    if (!scope && !induction || request.scope.bounds?.length || temporal && request.scope.kind !== "finite" ||
         !temporal && (symbolic.fairness?.length || symbolic.stuttering) ||
         !["invariant","reachability","deadlock-free","leads-to"].includes(property.kind)) {
       return report({status:"unsupported",reason:"The symbolic fragment requires an explicit state carrier and a supported scope for the selected property"});
@@ -563,6 +566,23 @@ export async function runModelCheck(
     if (signal?.aborted) return report({ status: "inconclusive", reason: "Model check was cancelled" });
     if (response?.kind !== "model-check") throw new TypeError("Expected a model-check response from the plugin");
     const { result } = response;
+    const proofReport = result?.checkedProof !== undefined || result?.proofDraft !== undefined || result?.diagnostic?.startsWith("proof-");
+    if (proofReport && (!induction || !checkedProofAuthority)) {
+      return invalid("This verifier is not authorized to report checked proof evidence");
+    }
+    if (induction && selected.kind === "behavior" && selected.system.kind === "symbolic" && selected.property.kind === "invariant" &&
+        (result?.status === "verified" || result?.status === "refuted")) {
+      const artifact = result.checkedProof;
+      const id = /^[a-f0-9]{64}$/u;
+      if (result.status !== "verified" || result.witness || result.solver || !artifact ||
+          !checkedProofAuthority || artifact.version !== 1 || artifact.scope !== "unbounded" || artifact.model !== model.digest ||
+          artifact.semanticRevision !== model.semanticRevision || artifact.claim?.state !== selected.system.state ||
+          artifact.claim?.initial !== selected.system.initial || artifact.claim?.next !== selected.system.next ||
+          artifact.claim?.invariant !== selected.property.predicate ||
+          !id.test(artifact.statement) || !id.test(artifact.proof) || !id.test(artifact.toolchain?.binary) || !id.test(artifact.toolchain?.runtime)) {
+        return invalid("Unbounded safety requires authorized, checked proof evidence");
+      }
+    }
     const reachability = selected.kind === "behavior" && selected.property.kind === "reachability" ? selected.property : undefined;
     if (reachability && result.status === "refuted" &&
         (request.scope.kind === "depth" || result.counterexample.kind !== "absence")) {

@@ -484,3 +484,20 @@ test("linked induction statements pin the translated predicate and reject unsupp
     t.diagnostic(JSON.stringify({proofCheckMs:checked.checkedMs,statement:checked.artifact.identity.statement}));
   }
 });
+
+test("registered induction checks separate open, forged and natively checked proof evidence",async t=>{
+  const {mkdtemp,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {auditInductionRouting} = await import("../scripts/lean-integration-scenario.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-proof-routing-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const cli = fileURLToPath(new URL("../packages/cli/bin/unvibe.mjs",import.meta.url));
+  const forged = await auditInductionRouting(root,cli);
+  assert.equal(forged.foreclosedForgery,true);
+  if (process.env.UNVIBE_LEAN_TOOLCHAIN) {
+    const checked = await auditInductionRouting(root,cli,process.env.UNVIBE_LEAN_TOOLCHAIN);
+    assert.equal(checked.checked,true);
+    t.diagnostic(JSON.stringify(checked));
+  }
+});
