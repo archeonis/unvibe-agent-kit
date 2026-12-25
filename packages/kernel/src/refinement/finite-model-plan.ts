@@ -27,9 +27,11 @@ async function modelOptions(root:string, model:ResolvedModel, refinement:ScopedR
   if (Object.keys(unknown).length) throw new TypeError(`Unknown model scope field: ${Object.keys(unknown)[0]}`);
   const integer = (value:unknown,min:number,max:number): value is number =>
     typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
-  if (kind !== "finite" && kind !== "depth") throw new TypeError("Expected finite or depth model scope");
+  if (kind !== "finite" && kind !== "depth" && kind !== "unbounded") {
+    throw new TypeError("Expected finite, depth or unbounded model scope");
+  }
   if (kind === "depth" ? !integer(maxSteps,0,2000) : maxSteps !== undefined) {
-    throw new TypeError("A depth scope requires maxSteps between 0 and 2000. A finite scope has no maxSteps.");
+    throw new TypeError("A depth scope requires maxSteps between 0 and 2000. A finite scope has no maxSteps. An unbounded scope has no maxSteps.");
   }
   if (workLimit !== undefined && !integer(workLimit,1,1_000_000)) throw new TypeError("Invalid model scope workLimit");
   if (requireProgress !== undefined && typeof requireProgress !== "boolean") throw new TypeError("Invalid model scope requireProgress");
@@ -76,11 +78,17 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
   const isInhabitation = refinement.mode === "inhabitation";
   const isTruth = refinement.mode === "truth";
   const isConstructive = refinement.mode === "constructive";
+  const isInclusion = refinement.mode === "inclusion";
+  const scalar = isTruth || isInhabitation || isConstructive || isInclusion;
+  if (data.scope.kind === "unbounded" && (!scalar || data.scope.evaluationCarrier ||
+      data.argumentCases || refinement.scope.sampling)) {
+    throw new TypeError(`${source}: An unbounded scalar scope cannot select a finite carrier, argument cases, or sampling scope`);
+  }
   if (isSafety !== (data.invariant !== undefined) ||
       !isSimulation && data.requireProgress !== undefined || isSimulation && data.scope.kind !== "finite" ||
       !isLiveness && (data.fairness !== undefined || data.stuttering !== undefined) ||
       (!isSafety && !isSimulation || refinement.scope.symbolic) && data.witness !== undefined ||
-      (isTruth || isInhabitation || isConstructive) && data.scope.kind !== "finite" ||
+      scalar && data.scope.kind === "depth" ||
       !isConstructive && data.argumentCases !== undefined) {
     throw new TypeError(`${source}: model settings do not match the refinement mode`);
   }
@@ -105,7 +113,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     throw new TypeError("Constructive checks with shared operation cases derive their cases from the sampling scope");
   }
   const caseDeclaration = data.argumentCases && lookup(data.argumentCases.declaration);
-  for (const id of [isTruth || isInhabitation || isConstructive || symbolic ? undefined : target,witness,carrier,caseDeclaration]) if (id !== undefined) {
+  for (const id of [scalar || symbolic ? undefined : target,witness,carrier,caseDeclaration]) if (id !== undefined) {
     const declaration = form(id);
     if (declaration.annotationKind !== "point" || declaration.parameters.length) {
       throw new TypeError(`${source}: ${id} must be a parameterless point contract`);
@@ -147,7 +155,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     }
     return { kind, action:id };
   });
-  const required = isTruth ? "truth" : isSimulation ? "simulation" : isInhabitation ? "inhabitation" : isConstructive ? "constructive" : property.kind;
+  const required = isTruth ? "truth" : isSimulation ? "simulation" : isInhabitation ? "inhabitation" : isConstructive ? "constructive" : isInclusion ? "inclusion" : property.kind;
   const capability = await plugins.modelCheck(required, data.scope.kind);
   const proofOptions = {claimId:refinement.id,replay};
   const query = (): ModelCheckQuery => {
@@ -157,13 +165,14 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
     if (sampling && authoredCarrier && JSON.stringify([...authoredCarrier].sort()) !== JSON.stringify([...sampling.carrier].sort())) {
       throw new InvalidEvidence("Model carrier differs from the shared sampling scope");
     }
-    const scope: ModelCheckScope = {
-      ...(data.scope.kind === "depth" ? { kind: "depth", maxSteps: data.scope.maxSteps! } : { kind: "finite" }),
-      ...(data.scope.workLimit === undefined ? {} : { workLimit: data.scope.workLimit }),
+    const budget = data.scope.workLimit === undefined ? {} : {workLimit:data.scope.workLimit};
+    const scope: ModelCheckScope = data.scope.kind === "unbounded" ? {kind:"unbounded",...budget} : {
+      ...(data.scope.kind === "depth" ? {kind:"depth",maxSteps:data.scope.maxSteps!} : {kind:"finite"}),
+      ...budget,
       ...(sampling ? {carrier:{values:sampling.carrier,provenance:sampling.identity.declaration}}
         : evaluation ? {carrier:{values:authoredCarrier!,provenance:evaluation.provenance}} : {}),
     };
-    if (sampling && !symbolic && !isTruth && !isInhabitation && !isConstructive && !isSimulation) {
+    if (sampling && !symbolic && !scalar && !isSimulation) {
       const projected = resolveBehavior(model,form(target,evaluation),evaluation);
       if (projected.kind !== "model") throw new ModelUnavailable(projected.reason);
       const states = projected.nodes.map(encodePoint).sort();
@@ -190,7 +199,8 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
       });
       claim = {kind:"constructive",declaration:target,...(sharedCases ? {cases:{values:[...new Set(sharedCases)],provenance:sampling!.identity.declaration}}
         : cases ? {cases:{values:cases.carrier.items.map(encodePoint),provenance:cases.provenance}} : {})};
-    } else claim = isTruth ? {kind:"truth",declaration:target} : isInhabitation ? {kind:"inhabitation",declaration:target} : isSimulation
+    } else claim = isTruth ? {kind:"truth",declaration:target} : isInhabitation ? {kind:"inhabitation",declaration:target}
+      : isInclusion ? {kind:"inclusion",declaration:target} : isSimulation
       ? { kind: "simulation", declaration: target }
       : { kind: "behavior", system: symbolic ? {kind:"symbolic",state:target,initial:lookup(symbolic.initial.segments),
           next:lookup(symbolic.next.segments),...(symbolic.terminal ? {terminal:lookup(symbolic.terminal.segments)} : {})}
@@ -204,7 +214,7 @@ export async function planFiniteModel(root:string, model:ResolvedModel, refineme
       const source = {model:model.digest,verifier:planned.verifier};
       if (isInhabitation && replay.proof.kind === "assignment") {
         example = {...source,kind:"assignment",domain:target,proof:replay.proof};
-      } else if (replay.proof.kind === "trace" && !isTruth && !isInhabitation && !isConstructive) {
+      } else if (replay.proof.kind === "trace" && !scalar) {
         example = {...source,kind:"trace",behavior:target,symbolic:Boolean(symbolic),proof:replay.proof};
       }
     }

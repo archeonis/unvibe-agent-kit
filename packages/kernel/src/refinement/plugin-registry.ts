@@ -4,7 +4,7 @@ import { readFile, readdir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { fastCheckSamplingProtocol, modelCheckClaims, pluginApiVersion } from "./plugin-runtime.ts";
-import type { ModelCheckCapability, ModelCheckClaim, ObservationCapability, PluginManifest, SamplingCapability, SamplingFamily, VerificationPlugin,
+import type { ModelCheckCapability, ModelCheckClaim, ModelCheckScopeKind, ObservationCapability, PluginManifest, SamplingCapability, SamplingFamily, VerificationPlugin,
   GenerationCapability, Generator, UnvibePlugin } from "@archeonis/unvibe-plugin-api";
 import { parseStrictJson } from "../core/strict-json.ts";
 import { isUnavailablePath } from "./file-availability.ts";
@@ -121,8 +121,8 @@ async function readPluginPackage(projectRoot: string, name: string, setupPath?: 
   const root = dirname(manifestPath);
   const metadata = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
   const manifest = parseStrictJson(await readFile(manifestPath, "utf8")) as Partial<PluginManifest> | null;
-  if (metadata.name !== name || typeof metadata.version !== "string" || (manifest?.apiVersion !== pluginApiVersion && manifest?.apiVersion !== 5)) {
-    throw new TypeError(`Incompatible plugin API for ${name}; expected 4 or 5`);
+  if (metadata.name !== name || typeof metadata.version !== "string" || (manifest?.apiVersion !== pluginApiVersion && manifest?.apiVersion !== 5 && manifest?.apiVersion !== 6)) {
+    throw new TypeError(`Incompatible plugin API for ${name}; expected 4, 5 or 6`);
   }
   if (!relativePath(manifest.entry) || !(manifest.apiVersion === 4 ? /\.mjs$/u : /\.[cm]?js$/u).test(manifest.entry) || !Array.isArray(manifest.capabilities) ||
       !manifest.capabilities.length || Object.keys(manifest).some((key) => !["apiVersion", "entry", "capabilities", "inputs", "tools"].includes(key))) {
@@ -170,7 +170,7 @@ async function readPluginPackage(projectRoot: string, name: string, setupPath?: 
         setupUrl.searchParams.set("unvibe-plugin", identity);
         plugin = await module.createPlugin((await import(setupUrl.href)).default);
       }
-      if (apiVersion === 5) return bindPlugin(name, plugin, capabilities);
+      if (apiVersion >= 5) return bindPlugin(name, plugin, capabilities);
       if (typeof plugin?.run !== "function") {
         throw new TypeError(`Plugin ${name} must export a run function`);
       }
@@ -200,9 +200,9 @@ async function readPluginPackage(projectRoot: string, name: string, setupPath?: 
     } else if (kind === "model-check") {
       const { claims, scopes, claimScopes } = item;
       if (!Array.isArray(claims) || !claims.length || new Set(claims).size !== claims.length ||
-          !claims.every((claim) => modelCheckClaims.includes(claim)) ||
+          !claims.every((claim) => modelCheckClaims.includes(claim) && (claim !== "inclusion" || apiVersion === 6)) ||
           !Array.isArray(scopes) || !scopes.length || new Set(scopes).size !== scopes.length ||
-          !scopes.every((scope) => scope === "finite" || scope === "depth") ||
+          !scopes.every((scope) => scope === "finite" || scope === "depth" || scope === "unbounded" && apiVersion === 6) ||
           claimScopes !== undefined && (claimScopes === null || typeof claimScopes !== "object" || Array.isArray(claimScopes) ||
             Object.entries(claimScopes).some(([claim, allowed]) => !claims.includes(claim) || !Array.isArray(allowed) ||
               !allowed.length || new Set(allowed).size !== allowed.length || !allowed.every((scope) => scopes.includes(scope))))) {
@@ -216,7 +216,7 @@ async function readPluginPackage(projectRoot: string, name: string, setupPath?: 
         throw new TypeError(`Invalid sampling capability ${id} in ${name}`);
       }
       capabilities.set(id, { ...registered, kind, id, protocol, families });
-    } else if (kind === "generation" && manifest.apiVersion === 5) {
+    } else if (kind === "generation" && manifest.apiVersion >= 5) {
       capabilities.set(id, { ...metadataFields, kind, id, async load() {
         const plugin = await load() as UnvibePlugin;
         return plugin.generators![id];
@@ -301,7 +301,7 @@ export function pluginRegistry(root: string) {
       try { return [...(await read(defaultSampler, undefined, true)).values()].find(matches); }
       catch (error) { if (!missingPlugin(error)) throw error; }
     },
-    async modelCheck(claim: ModelCheckClaim, scope: "finite" | "depth"): Promise<RegisteredModelCheck | undefined> {
+    async modelCheck(claim: ModelCheckClaim, scope: ModelCheckScopeKind): Promise<RegisteredModelCheck | undefined> {
       for await (const capabilities of configured()) for (const capability of capabilities) {
         if (capability.kind === "model-check" && capability.claims.includes(claim) && (capability.claimScopes?.[claim] ?? capability.scopes).includes(scope)) return capability;
       }

@@ -25,7 +25,7 @@ export function pluginModelVerifier(
   }> = {},
 ) {
   const steps = [...options.prerequisites ?? [],{capability,query}];
-  const selection: RefinementSelection = {...base,reason:"The selected claim and scope allow a finite model check"};
+  const selection: RefinementSelection = {...base,reason:"The selected claim and scope allow a model check"};
   const verifier: Verifier = {
     descriptor: {
       id: "unvibe-plugin-model-check",
@@ -78,6 +78,7 @@ export function pluginModelVerifier(
             model:report.model, query:report.query,
             mode:saved ? "replay" : query.witness ? "authored" : "generated",
             result,
+            ...(report.solverEvidence ? {solverEvidence:report.solverEvidence} : {}),
             ...(checked.length ? {prerequisites:checked} : {}),
             ...(report.trace || report.assignment ? {evidence:{version:3,identity:portableIdentity,step,proof:report.trace ?? report.assignment}}
               : saveable(proof) ? {evidence:{version:2,identity,step,proof}} : {}),

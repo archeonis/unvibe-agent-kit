@@ -970,3 +970,186 @@ end module`);
   assert.equal(report.derived.filter(({disposition})=>disposition === "inapplicable").length,3);
   assert.doesNotMatch(JSON.stringify(report),/"(?:plugin|capability|engine)"|\b(?:Alloy|TLC)\b/u);
 });
+
+test("installed scalar solver checks mathematical integers and replays checked witnesses",async t=>{
+  const root = await mkdtemp(join(tmpdir(),"unvibe-z3-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const pkg = "@archeonis/unvibe-plugin-z3";
+  const entry = "spec/scalar.uv";
+  await mkdir(join(root,"spec"));
+  await mkdir(join(root,"node_modules/@archeonis"),{recursive:true});
+  await symlink(packageRoot("plugin-z3"),join(root,"node_modules",pkg),"dir");
+  await writeFile(join(root,"package.json"),JSON.stringify({unvibe:{plugins:[pkg]}}));
+  await writeFile(join(root,entry),`module Scalar
+    type Unbounded:point product kind:String end product = record kind:"unbounded" end record end type
+    type Finite:point product kind:String end product = record kind:"finite" end record end type
+    type Budget:point product kind:String,workLimit:Int end product = record kind:"unbounded",workLimit:1 end record end type
+    type Small:point Set(Int) = set[0,1] end type
+    type NoValues:point Set(Int) = set[] end type
+    type Args:point Set(product x:Int end product) = set[record x:1 end record] end type
+    type MixedArgs:point Set(product x:Int,b:Bool end product) = set[record x:0,b:true end record] end type
+    type Line = forall value:Int where 2*value+1>2*value end forall end type
+    type Large = forall value:Int where value<900719925474099300001 end forall end type
+    type Nonlinear = forall value:Int where value*value>=0 end forall end type
+    type Quantified = forall value:Int where exists another:Int where another>value end exists end forall end type
+    type Lower = Restricted(Int, x=>x>900719925474099300000) end type
+    type Empty = Restricted(Int, x=>x>0 and x<0) end type
+    type NoMember = Restricted(Int, x=>forall y:Int where y=x end forall) end type
+    type Nonnegative = Restricted(Int, x=>x>=0) end type
+    type Included : Int = Nonnegative end type
+    type Excluded : Positive = Nonnegative end type
+    type UndefinedInclusion : Int = [0][1] end type
+    type Positive = Restricted(Int, x=>x>0) end type
+    type Good(x:Int):point Int = x+1 end type
+    type Defective(x:Int):point Positive = x end type
+    type Mixed(x:([0][1]),b:Int):point Int = 0 end type
+    type Undefined(x:Int):point Int = [0][1] end type
+    type KnownFalse = Never and [0][1]=0 end type
+    type KnownTrue = Unit or [0][1]=0 end type
+    type Unknown = not ([0][1]=0) end type
+    type Enumerated = forall n:Int where forall x in set[1,2] where n+x>n end forall end forall end type
+    type Boolean = forall b:Bool where b=true or b=false end forall end type
+    type ExactPoint = 3 end type
+    type Unclear = Restricted(Int, n=>[0][1]=0) end type
+    type MaybeIncluded : Int = Unclear end type
+    type IncompletePrefix = forall n:Unclear,flag:Bool where Unit end forall end type
+    type Membership = forall n:Int where (n in set[1,2] union set[3]) iff (n>=1 and n<=3) end forall end type
+    type StrictSet = 1 in (set[1] union set[[0][1]]) end type
+    type StrictLet = let unused=[0][1] in Unit end type
+    type UndefinedBinder = forall n:([0][1]) where Unit end forall end type
+    type UndefinedLet(x:Int):point Int = let unused=[0][1] in x end type
+    refinement VerifyLine abstract truth Scalar.Line end abstract scope Scalar.Unbounded end refinement
+    refinement TooLarge abstract truth Scalar.Large end abstract scope Scalar.Unbounded end refinement
+    refinement OnCarrier abstract truth Scalar.Large end abstract scope Scalar.Finite carrier Scalar.Small end refinement
+    refinement NewMember abstract inhabitation Scalar.Lower end abstract scope Scalar.Unbounded end refinement
+    refinement Absent abstract inhabitation Scalar.Empty end abstract scope Scalar.Unbounded end refinement
+    refinement Inclusion abstract inclusion Scalar.Included end abstract scope Scalar.Unbounded end refinement
+    refinement Exclusion abstract inclusion Scalar.Excluded end abstract scope Scalar.Unbounded end refinement
+    refinement UnclearInclusion abstract inclusion Scalar.UndefinedInclusion end abstract scope Scalar.Unbounded end refinement
+    refinement Construct abstract constructive Scalar.Good end abstract scope Scalar.Unbounded end refinement
+    refinement RefuteConstruction abstract constructive Scalar.Defective end abstract scope Scalar.Unbounded end refinement
+    refinement PartialConstruction abstract constructive Scalar.Defective end abstract scope Scalar.Finite cases Scalar.Args end refinement
+    refinement MixedConstruction abstract constructive Scalar.Mixed end abstract scope Scalar.Finite cases Scalar.MixedArgs end refinement
+    refinement RefuteUndefined abstract constructive Scalar.Undefined end abstract scope Scalar.Unbounded end refinement
+    refinement FalseKleene abstract truth Scalar.KnownFalse end abstract scope Scalar.Unbounded end refinement
+    refinement TrueKleene abstract truth Scalar.KnownTrue end abstract scope Scalar.Unbounded end refinement
+    refinement UnknownKleene abstract truth Scalar.Unknown end abstract scope Scalar.Unbounded end refinement
+    refinement Enumerate abstract truth Scalar.Enumerated end abstract scope Scalar.Unbounded end refinement
+    refinement BooleanCheck abstract truth Scalar.Boolean end abstract scope Scalar.Unbounded end refinement
+    refinement OutsideCarrier abstract inhabitation Scalar.ExactPoint end abstract scope Scalar.Finite carrier Scalar.Small end refinement
+    refinement UnclearMembership abstract inclusion Scalar.MaybeIncluded end abstract scope Scalar.Finite carrier Scalar.Small end refinement
+    refinement UnclearPrefix abstract truth Scalar.IncompletePrefix end abstract scope Scalar.Finite carrier Scalar.Small end refinement
+    refinement MemberCheck abstract truth Scalar.Membership end abstract scope Scalar.Unbounded end refinement
+    refinement StrictSetCheck abstract truth Scalar.StrictSet end abstract scope Scalar.Unbounded end refinement
+    refinement MissingCarrierValue abstract truth Scalar.UndefinedBinder end abstract scope Scalar.Finite carrier Scalar.NoValues end refinement
+    refinement StrictLetCheck abstract truth Scalar.StrictLet end abstract scope Scalar.Unbounded end refinement
+    refinement StrictLetConstruction abstract constructive Scalar.UndefinedLet end abstract scope Scalar.Unbounded end refinement
+    refinement OpenNonlinear abstract truth Scalar.Nonlinear end abstract scope Scalar.Unbounded end refinement
+    refinement OpenQuantified abstract truth Scalar.Quantified end abstract scope Scalar.Unbounded end refinement
+    refinement OpenDomain abstract inhabitation Scalar.NoMember end abstract scope Scalar.Unbounded end refinement
+    refinement Limited abstract truth Scalar.Line end abstract scope Scalar.Budget end refinement
+  end module`);
+  const {verify} = await import(join(packageRoot("kernel"),"dist/index.js"));
+  const report = await verify({projectRoot:root,persist:false});
+  const checks = new Map(report.obligations.map(row=>[row.key.split(".")[1],row.checks[0]]));
+  const get = (...names)=>names.map(name=>checks.get(name));
+  for (const check of get("VerifyLine","OnCarrier","NewMember","Inclusion","Construct","TrueKleene","Enumerate","BooleanCheck","MemberCheck","PartialConstruction")) {
+    assert.equal(check.result.verdict,"passed",JSON.stringify(check));
+  }
+  for (const check of get("TooLarge","Absent","Exclusion","RefuteConstruction","RefuteUndefined","FalseKleene","StrictLetConstruction","OutsideCarrier")) {
+    assert.equal(check.result.verdict,"refuted",JSON.stringify(check));
+  }
+  for (const check of get("OpenNonlinear","OpenQuantified","OpenDomain","UnknownKleene","Limited","UnclearInclusion","StrictSetCheck","StrictLetCheck","UnclearMembership","MissingCarrierValue","MixedConstruction","UnclearPrefix")) {
+    assert.equal(check.result.verdict,"inconclusive",JSON.stringify(check));
+  }
+  assert.equal(checks.get("UnknownKleene").result.detail.result.diagnostic,"undefined-semantics");
+  assert.equal(checks.get("Limited").result.detail.result.diagnostic,"work-limit");
+  assert.equal(checks.get("VerifyLine").result.detail.solverEvidence.replayable,false);
+  assert.equal(checks.get("VerifyLine").result.detail.solverEvidence.translationRevision,"scalar-linear-v1");
+  assert.equal(checks.get("VerifyLine").result.detail.evidence,undefined);
+  assert.equal(checks.get("VerifyLine").result.detail.query.scope.kind,"unbounded");
+  assert.equal(checks.get("OnCarrier").result.detail.query.scope.kind,"finite");
+  assert.equal(checks.get("RefuteUndefined").result.detail.result.diagnostic,"undefined-result");
+  assert.doesNotMatch(JSON.stringify(report),/"(?:plugin|capability|engine)"|\bZ3\b/u);
+
+  for (const [name,verdict] of [["TooLarge","refuted"],["Exclusion","refuted"],["RefuteConstruction","refuted"],["NewMember","passed"]]) {
+    const saved = structuredClone(checks.get(name).result.detail.evidence);
+    const path = "assignment.json";
+    assert.equal(saved.proof.kind,"assignment");
+    await writeFile(join(root,path),JSON.stringify(saved));
+    const key = "Scalar."+name;
+    const replay = () => verify({projectRoot:root,persist:false,obligations:[key],modelReplay:{obligation:key,path}});
+    assert.equal((await replay()).obligations[0].checks[0].result.verdict,verdict);
+    if (name === "TooLarge" || name === "Exclusion") {
+      const field = Object.keys(saved.proof.values)[0];
+      if (name === "TooLarge") assert.ok(hostInteger(saved.proof.values[field]) >= 900719925474099300001n);
+      saved.proof.values[field] = encodePoint(name === "TooLarge" ? 0n : 1n);
+      await writeFile(join(root,path),JSON.stringify(saved));
+      assert.equal((await replay()).obligations[0].checks[0].result.verdict,"invalid");
+    }
+  }
+
+  function hostInteger(value) {
+    return BigInt(JSON.parse(value)[1][1]);
+  }
+});
+
+test("direct finite construction and fixed-point simulation agree with installed Alloy on selected projections",async t=>{
+  const {root,settings} = await inputs(t);
+  const loaded = await loadFixture(root);
+  const {acceptsRelation,compareModelCheckers,directSimulation,exhaustiveRelation} =
+    await import("./direct-finite-comparison.mjs");
+
+  for (let mask=0;mask<256;mask++) {
+    const bit = index=>(mask & 1<<index) !== 0;
+    const choices = (a,b)=>[...(bit(a) ? [0] : []),...(bit(b) ? [1] : [])];
+    const projection = {
+      pairs:[{admitted:bit(0),matches:[choices(2,3)]},{admitted:bit(1),matches:[choices(4,5)]}],
+      coverage:[choices(6,7)],
+    };
+    const result = directSimulation(projection);
+    assert.equal(result.status === "verified",exhaustiveRelation(projection),`mask ${mask}`);
+    if (result.status === "verified") assert.ok(acceptsRelation(projection,new Set(result.selected)));
+  }
+
+  const metrics = [];
+  async function compare(name,model,query,expected,diagnostic) {
+    const record = {name,result:expected};
+    const backends = compareModelCheckers(alloy(settings.alloy),record);
+    for (const [which,backend] of Object.entries(backends)) {
+      const report = await runModelCheck(model,query,backend,{capability:"alloy"});
+      assert.equal(report.result.status,expected,JSON.stringify({name,which,result:report.result}));
+      if (diagnostic) assert.equal(report.result.diagnostic,diagnostic,JSON.stringify({name,which,result:report.result}));
+      if (report.assignment) {
+        const replay = await runModelCheck(model,query,backend,{capability:"alloy",assignmentReplay:report.assignment});
+        assert.equal(replay.result.status,expected);
+      }
+    }
+    metrics.push(record);
+  }
+
+  const cases = {provenance:"checked fixture arguments",values:[1n,2n].map(n=>encodePoint(recordPoint({n})))};
+  for (const [name,status,diagnostic] of [
+    ["Construct","verified"],["NoConstruction","refuted","empty-input-domain"],
+    ["Undefined","refuted","undefined-result"],["BadConstruction","refuted","inadmissible-result"],
+  ]) {
+    await compare(name,loaded,{scope:{kind:"finite"},claim:{kind:"constructive",declaration:id(name),cases}},status,diagnostic);
+  }
+
+  const original = finiteSimulationFixture();
+  const variants = [
+    ["mapping",original,"verified"],
+    ["gluing",original.replace("gluing:Good","gluing:NoTarget"),"refuted"],
+    ["initial",original.replace("requiredInitial:set[]","requiredInitial:set[20]"),"refuted"],
+    ["observables",original.replace('label:"Offer",input:unit,output:1','label:"Offer",input:unit,output:2'),"refuted"],
+    ["terminal",original.replace("terminal:set[13]","terminal:set[11]"),"refuted"],
+  ];
+  for (const [name,source,status] of variants) {
+    await writeFile(join(root,"spec","projection.uv"),source);
+    const model = await loadModel({projectRoot:root,specification:"spec/projection.uv"});
+    assert.equal(model.status,"loaded");
+    const query = {scope:{kind:"finite"},claim:{kind:"simulation",declaration:JSON.stringify(["RefinementExample","Mapping"])}};
+    await compare(name,model.model,query,status);
+  }
+  t.diagnostic("finite-projection-comparison "+JSON.stringify(metrics));
+});

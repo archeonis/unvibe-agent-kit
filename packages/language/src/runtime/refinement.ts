@@ -105,6 +105,12 @@ export function formRefinement(spec: Specification, declaration: AstRefinement, 
       if (claim.parameters.length || claim.annotationKind) return invalid("Inhabitation requires a parameterless domain",declaration.claim);
       return {kind:"formed" as const,mode:declaration.mode,claim};
     }
+    if (declaration.mode === "inclusion") {
+      if (claim.parameters.length || claim.annotationKind !== "inclusion") {
+        return invalid("Inclusion requires a parameterless inclusion contract",declaration.claim);
+      }
+      return {kind:"formed" as const,mode:declaration.mode,claim};
+    }
     if (declaration.mode === "constructive") {
       if (claim.annotationKind !== "point") return invalid("Constructivity requires a point contract",declaration.claim);
       return {kind:"formed" as const,mode:declaration.mode,claim};

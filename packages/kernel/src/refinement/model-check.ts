@@ -73,10 +73,21 @@ export async function runModelCheck(
     if (status === "execution-fault") return {status,reason:"The model check could not complete"};
     return {...base,status,reason:text(result.reason)};
   }
-  const report = (result: ModelCheckResult, trace?: ModelTrace, assignment?: Assignment) => ({model:model.digest,
-    query:{claim:selected,scope:request.scope},result:summary(result),...(trace ? {trace} : {}),...(assignment ? {assignment} : {})});
+  const report = (result: ModelCheckResult, trace?: ModelTrace, assignment?: Assignment) => ({
+    model:model.digest,query:{claim:selected,scope:request.scope},result:summary(result),
+    ...(trace ? {trace} : {}),...(assignment ? {assignment} : {}),
+    ...(result.solver && plugin.engine ? {solverEvidence:{
+      conclusion:result.solver.conclusion,translationRevision:result.solver.translationRevision,
+      backendFingerprint:createHash("sha256").update(JSON.stringify([plugin.engine.name,plugin.engine.version])).digest("hex"),
+      backendVersion:plugin.engine.version,replayable:false,
+    }} : {}),
+  });
   const invalid = (reason: string) => report({ status: "invalid", reason });
-  if (!plugin.engine?.name.trim() || !plugin.engine?.version.trim()) return invalid("Model check requires a named and versioned engine");
+  if (typeof plugin.engine?.name !== "string" || !plugin.engine.name.trim() ||
+      typeof plugin.engine.version !== "string" || !plugin.engine.version.trim()) {
+    return invalid("Model check requires a named and versioned engine");
+  }
+  if (!["finite","depth","unbounded"].includes(request.scope.kind)) return invalid("Unknown model scope");
   if (request.scope.workLimit !== undefined && (!Number.isSafeInteger(request.scope.workLimit) || request.scope.workLimit < 1)) {
     return invalid("Expected a positive model work limit");
   }
@@ -95,8 +106,17 @@ export async function runModelCheck(
     }
     bounded.add(binding);
   }
-  if (selected.kind === "constructive" && (request.scope.kind !== "finite" || bounded.size)) {
-    return invalid("Constructivity requires a finite scope without per-binding bounds");
+  if (request.scope.kind === "unbounded" &&
+      (["carrier","bounds","maxSteps"].some(key=>Object.hasOwn(request.scope,key)) ||
+        selected.kind === "behavior" || selected.kind === "simulation" ||
+        selected.kind === "constructive" && selected.cases)) {
+    return invalid("An unbounded scalar check cannot select a finite carrier, bounds, cases, graph, or depth limit");
+  }
+  if (selected.kind === "constructive" && (request.scope.kind === "depth" || bounded.size)) {
+    return invalid("Constructivity requires a scalar scope without per-binding bounds");
+  }
+  if (selected.kind === "inclusion" && (request.scope.kind === "depth" || bounded.size)) {
+    return invalid("Inclusion requires a scalar scope without per-binding bounds");
   }
   const required: string[] = [];
   if (selected.kind !== "behavior") required.push(selected.declaration);
@@ -143,6 +163,23 @@ export async function runModelCheck(
     const declaration = compileDeclaration(specification,id,undefined,scope);
     compiled.set(id,declaration);
     return declaration;
+  }
+
+  if (selected.kind !== "behavior" && (selected.kind === "inclusion" || request.scope.kind === "unbounded")) {
+    const formed = form(selected.declaration);
+    if (formed.kind !== "formed") return invalid(formed.reason);
+    if (selected.kind === "inclusion" && (formed.annotationKind !== "inclusion" || formed.parameters.length)) {
+      return invalid("Inclusion requires a parameterless inclusion contract");
+    }
+    if (selected.kind === "truth" && (formed.parameters.length || !formed.truthDomain || selected.arguments?.length)) {
+      return invalid("Unbounded truth requires a closed truth declaration");
+    }
+    if (selected.kind === "inhabitation" && (formed.parameters.length || formed.annotationKind || selected.arguments?.length)) {
+      return invalid("Unbounded inhabitation requires a parameterless domain");
+    }
+    if (selected.kind === "constructive" && formed.annotationKind !== "point") {
+      return invalid("Unbounded constructivity requires a point contract");
+    }
   }
 
   const graphCache = new Map<string,ReturnType<ModelCheckHost["readBehavior"]>>();
@@ -286,8 +323,21 @@ export async function runModelCheck(
   }
 
   function verifyAssignment(assignment: Assignment) {
-    if (selected.kind !== "truth" && selected.kind !== "inhabitation") return undefined;
-    if (request.scope.kind !== "finite") throw new InvalidEvidence("A model assignment requires a finite scope");
+    if (selected.kind !== "truth" && selected.kind !== "inhabitation" && selected.kind !== "inclusion") return undefined;
+    if (request.scope.kind === "depth") throw new InvalidEvidence("A scalar assignment cannot use a transition depth");
+    if (selected.kind === "inclusion") {
+      const wire = assignment.values[selected.declaration];
+      if (wire === undefined || Object.keys(assignment.values).length !== 1) {
+        throw new InvalidEvidence("Expected one inclusion counterexample");
+      }
+      const value = decode(wire);
+      const formed = form(selected.declaration);
+      if (formed.kind !== "formed") throw new ModelUnavailable(formed.reason);
+      const checked = formed.checkInclusionAssignment([],value);
+      if (checked.kind !== "inclusion-assignment") throw new ModelUnavailable(checked.reason);
+      if (!checked.refuted) throw new InvalidEvidence("The assignment does not refute inclusion");
+      return false;
+    }
     const args = selected.arguments?.map(decode) ?? [];
     const formed = compileDeclaration(specification,selected.declaration,undefined,scope);
     if (formed.kind !== "formed") throw new ModelUnavailable(formed.reason);
@@ -339,7 +389,7 @@ export async function runModelCheck(
 
   function verifyConstruction(assignment: Assignment) {
     if (selected.kind !== "constructive") return undefined;
-    if (request.scope.kind !== "finite" || bounded.size) throw new InvalidEvidence("A construction assignment requires a finite scope");
+    if (request.scope.kind === "depth" || bounded.size) throw new InvalidEvidence("A construction assignment requires a scalar scope");
     const declaration = declarations.find(({id})=>id === selected.declaration)!;
     const formed = form(selected.declaration);
     if (formed.kind !== "formed") throw new ModelUnavailable(formed.reason);
@@ -369,7 +419,7 @@ export async function runModelCheck(
     }
     const outcome = formed.verifyAnnotation(args);
     const supplied = assignment.values.outcome;
-    if (outcome.kind === "undefined" || outcome.kind === "evaluation-error" || outcome.kind === "contract" && outcome.observation === undefined) {
+    if (outcome.kind === "undefined" || request.scope.kind === "finite" && outcome.kind === "evaluation-error" || outcome.kind === "contract" && outcome.observation === undefined) {
       if (supplied !== undefined) throw new InvalidEvidence("The undefined construction cannot have a supplied result");
       return "undefined-result";
     }
@@ -544,15 +594,32 @@ export async function runModelCheck(
         typeof result.reason === "string" && result.reason.trim())) {
       throw new TypeError("Invalid model check result");
     }
+    const unsat = result.status === "verified" && !result.witness &&
+      (selected.kind === "truth" || selected.kind === "constructive" || selected.kind === "inclusion") ||
+      result.status === "refuted" && result.counterexample.kind === "absence" && selected.kind === "inhabitation";
+    if (result.solver !== undefined &&
+        (!unsat || !result.solver || typeof result.solver !== "object" || result.solver.conclusion !== "unsat" ||
+          typeof result.solver.translationRevision !== "string" ||
+          !/^[a-zA-Z0-9][a-zA-Z0-9.:-]{0,80}$/u.test(result.solver.translationRevision))) {
+      return invalid("Invalid trusted solver conclusion");
+    }
+    if ((selected.kind === "inclusion" || request.scope.kind === "unbounded" && selected.kind !== "inhabitation") &&
+        result.status === "verified" && result.witness !== undefined) {
+      return invalid("A universal scalar result requires a trusted UNSAT conclusion");
+    }
+    if ((request.scope.kind === "unbounded" || selected.kind === "inclusion") && unsat && !result.solver) {
+      return invalid("This UNSAT result requires solver and translation provenance");
+    }
     const proof = result.status === "refuted" ? result.counterexample : result.status === "verified" ? result.witness : undefined;
-    if (selected.kind === "truth" && result.status === "refuted" && proof?.kind !== "assignment") {
+    if ((selected.kind === "truth" || selected.kind === "inclusion") && result.status === "refuted" && proof?.kind !== "assignment") {
       return invalid("A truth counterexample requires a checked assignment");
     }
     if (selected.kind === "inhabitation" && (result.status === "verified" && proof?.kind !== "assignment" ||
-        result.status === "refuted" && (proof?.kind !== "absence" || request.scope.kind !== "finite"))) {
-      return invalid("Inhabitation requires a checked member or a finite absence result");
+        result.status === "refuted" && (proof?.kind !== "absence" || request.scope.kind === "depth"))) {
+      return invalid("Inhabitation requires a checked member or a supported absence result");
     }
-    if (selected.kind === "constructive" && result.status === "refuted" && proof?.kind !== "assignment" && proof?.kind !== "absence") {
+    if (selected.kind === "constructive" && result.status === "refuted" && proof?.kind !== "assignment" &&
+        (request.scope.kind !== "finite" || proof?.kind !== "absence")) {
       return invalid("A construction failure requires an assignment or a finite absence result");
     }
     let assignment: Assignment | undefined;

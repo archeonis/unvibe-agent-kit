@@ -1,0 +1,354 @@
+{
+  "version": 1,
+  "node": "v26.15.0",
+  "platform": "linux",
+  "arch": "x64",
+  "provenance": {
+    "packageLock": "fa598c6e51322032ffe822703a7603d8e9777c4733477efe272be2313b4e85b5",
+    "alloy": {
+      "version": "6.2.0",
+      "sha256": "6037cbeee0e8423c1c468447ed10f5fcf2f2743a2ffc39cb1c81f2905c0fdb9d"
+    },
+    "z3": {
+      "version": "5.5.0",
+      "integrity": "sha512-veHTRw8nhnR/oTEUofs1w5/VlKSsyMTI0BVC4afAJPQXPJPTerZrru8uAtOmNRW8snSEdKiTKrAm3qWFhgbEFg=="
+    }
+  },
+  "manifest": "f299de2e35d985e6810848994e44e74eb9648a37a1612d57ca043d7c6189ff79",
+  "cases": 22,
+  "repeat": 3,
+  "approvalDigest": "e385075bf7dee9b8111b84ad83b23086158db6a25b022036c6efc696f5d63b1a",
+  "reviewed": 126,
+  "agreement": 87,
+  "engines": {
+    "alloy": {
+      "trials": 63,
+      "outcomes": {
+        "verified": 15,
+        "refuted": 15,
+        "unsupported": 30,
+        "inconclusive": 3,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {
+        "unsupported": 30,
+        "inconclusive": 3
+      },
+      "witnessesRechecked": 12,
+      "solverConclusions": 0,
+      "latencyP95Ms": 5754,
+      "peakProcessKiB": 211412
+    },
+    "z3": {
+      "trials": 63,
+      "outcomes": {
+        "verified": 15,
+        "refuted": 6,
+        "unsupported": 42,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {
+        "unsupported-fragment": 42
+      },
+      "witnessesRechecked": 9,
+      "solverConclusions": 12,
+      "latencyP95Ms": 3035,
+      "peakProcessKiB": 201628
+    }
+  },
+  "routes": {
+    "alloy/truth/finite": {
+      "trials": 24,
+      "outcomes": {
+        "verified": 9,
+        "refuted": 3,
+        "unsupported": 9,
+        "inconclusive": 3,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {
+        "unsupported": 9,
+        "inconclusive": 3
+      },
+      "witnessesRechecked": 3,
+      "solverConclusions": 0,
+      "latencyP95Ms": 3964,
+      "peakProcessKiB": 86936
+    },
+    "z3/truth/finite": {
+      "trials": 27,
+      "outcomes": {
+        "verified": 3,
+        "refuted": 0,
+        "unsupported": 24,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {
+        "unsupported-fragment": 24
+      },
+      "witnessesRechecked": 0,
+      "solverConclusions": 3,
+      "latencyP95Ms": 1924,
+      "peakProcessKiB": 197920
+    },
+    "alloy/inhabitation/finite": {
+      "trials": 6,
+      "outcomes": {
+        "verified": 0,
+        "refuted": 0,
+        "unsupported": 6,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {
+        "unsupported": 6
+      },
+      "witnessesRechecked": 0,
+      "solverConclusions": 0,
+      "latencyP95Ms": 694,
+      "peakProcessKiB": 58972
+    },
+    "z3/inhabitation/finite": {
+      "trials": 6,
+      "outcomes": {
+        "verified": 0,
+        "refuted": 0,
+        "unsupported": 6,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {
+        "unsupported-fragment": 6
+      },
+      "witnessesRechecked": 0,
+      "solverConclusions": 0,
+      "latencyP95Ms": 1202,
+      "peakProcessKiB": 149536
+    },
+    "alloy/constructive/finite": {
+      "trials": 12,
+      "outcomes": {
+        "verified": 3,
+        "refuted": 9,
+        "unsupported": 0,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {},
+      "witnessesRechecked": 6,
+      "solverConclusions": 0,
+      "latencyP95Ms": 3809,
+      "peakProcessKiB": 82288
+    },
+    "z3/constructive/finite": {
+      "trials": 9,
+      "outcomes": {
+        "verified": 3,
+        "refuted": 0,
+        "unsupported": 6,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {
+        "unsupported-fragment": 6
+      },
+      "witnessesRechecked": 0,
+      "solverConclusions": 3,
+      "latencyP95Ms": 2244,
+      "peakProcessKiB": 195796
+    },
+    "alloy/truth/unbounded": {
+      "trials": 6,
+      "outcomes": {
+        "verified": 0,
+        "refuted": 0,
+        "unsupported": 6,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {
+        "unsupported": 6
+      },
+      "witnessesRechecked": 0,
+      "solverConclusions": 0,
+      "latencyP95Ms": 741,
+      "peakProcessKiB": 54192
+    },
+    "z3/truth/unbounded": {
+      "trials": 6,
+      "outcomes": {
+        "verified": 3,
+        "refuted": 3,
+        "unsupported": 0,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {},
+      "witnessesRechecked": 3,
+      "solverConclusions": 3,
+      "latencyP95Ms": 2246,
+      "peakProcessKiB": 197076
+    },
+    "alloy/inhabitation/unbounded": {
+      "trials": 3,
+      "outcomes": {
+        "verified": 0,
+        "refuted": 0,
+        "unsupported": 3,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {
+        "unsupported": 3
+      },
+      "witnessesRechecked": 0,
+      "solverConclusions": 0,
+      "latencyP95Ms": 645,
+      "peakProcessKiB": 54420
+    },
+    "z3/inhabitation/unbounded": {
+      "trials": 3,
+      "outcomes": {
+        "verified": 3,
+        "refuted": 0,
+        "unsupported": 0,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {},
+      "witnessesRechecked": 3,
+      "solverConclusions": 0,
+      "latencyP95Ms": 1813,
+      "peakProcessKiB": 189184
+    },
+    "alloy/simulation/finite": {
+      "trials": 6,
+      "outcomes": {
+        "verified": 3,
+        "refuted": 3,
+        "unsupported": 0,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {},
+      "witnessesRechecked": 3,
+      "solverConclusions": 0,
+      "latencyP95Ms": 6322,
+      "peakProcessKiB": 211412
+    },
+    "z3/simulation/finite": {
+      "trials": 6,
+      "outcomes": {
+        "verified": 0,
+        "refuted": 0,
+        "unsupported": 6,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {
+        "unsupported-fragment": 6
+      },
+      "witnessesRechecked": 0,
+      "solverConclusions": 0,
+      "latencyP95Ms": 4007,
+      "peakProcessKiB": 193276
+    },
+    "alloy/inclusion/unbounded": {
+      "trials": 6,
+      "outcomes": {
+        "verified": 0,
+        "refuted": 0,
+        "unsupported": 6,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {
+        "unsupported": 6
+      },
+      "witnessesRechecked": 0,
+      "solverConclusions": 0,
+      "latencyP95Ms": 930,
+      "peakProcessKiB": 59740
+    },
+    "z3/inclusion/unbounded": {
+      "trials": 6,
+      "outcomes": {
+        "verified": 3,
+        "refuted": 3,
+        "unsupported": 0,
+        "inconclusive": 0,
+        "invalid": 0,
+        "execution-fault": 0
+      },
+      "unresolved": {},
+      "witnessesRechecked": 3,
+      "solverConclusions": 3,
+      "latencyP95Ms": 2789,
+      "peakProcessKiB": 201628
+    }
+  },
+  "pairedConclusive": {
+    "cases": 1,
+    "engines": {
+      "alloy": {
+        "trials": 3,
+        "outcomes": {
+          "verified": 3,
+          "refuted": 0,
+          "unsupported": 0,
+          "inconclusive": 0,
+          "invalid": 0,
+          "execution-fault": 0
+        },
+        "unresolved": {},
+        "witnessesRechecked": 0,
+        "solverConclusions": 0,
+        "latencyP95Ms": 3549,
+        "peakProcessKiB": 83884
+      },
+      "z3": {
+        "trials": 3,
+        "outcomes": {
+          "verified": 3,
+          "refuted": 0,
+          "unsupported": 0,
+          "inconclusive": 0,
+          "invalid": 0,
+          "execution-fault": 0
+        },
+        "unresolved": {},
+        "witnessesRechecked": 0,
+        "solverConclusions": 3,
+        "latencyP95Ms": 1924,
+        "peakProcessKiB": 197920
+      }
+    }
+  },
+  "pairedOutcomes": {
+    "unsupported/unsupported": 5,
+    "verified/verified": 1,
+    "refuted/verified": 1,
+    "verified/unsupported": 4,
+    "refuted/unsupported": 3,
+    "unsupported/verified": 3,
+    "unsupported/refuted": 2,
+    "inconclusive/unsupported": 1
+  }
+}
