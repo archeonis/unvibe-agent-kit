@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "decision": "permit.revoked-on-denial",
+  "graph": { "entry": "spec/permit.uv", "declaration": ["PermitBeforeDecision", "Model"] },
+  "stimuli": [
+    { "label": "[\"unvibe-point-v1\",[\"string\",\"DenyReview\"]]", "input": "[\"unvibe-point-v1\",[\"unit\"]]" },
+    { "label": "[\"unvibe-point-v1\",[\"string\",\"Use\"]]", "input": "[\"unvibe-point-v1\",[\"unit\"]]" }
+  ],
+  "discriminator": 1,
+  "scope": { "maxSteps": 2, "workLimit": 200, "environment": "A previously active permit receives a negative review followed by an attempt to use it.", "fairness": "none" }
+}

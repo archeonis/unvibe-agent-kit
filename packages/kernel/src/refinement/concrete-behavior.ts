@@ -8,12 +8,14 @@ const machine = '["Behavior","ValidMachine"]';
 const lts = '["Behavior","ValidLTS"]';
 const project = '["Behavior","Project"]';
 
+export class UnsupportedBehaviorModel extends TypeError {}
+
 export function resolveBehavior(model: ResolvedModel, claim: FormedDeclaration, scope?: EvaluationScope) {
   const specification = model.specification;
   const type = claim.resultApplication([],[machine,lts]);
   if (type.kind !== "result-application" || !type.application ||
       findAstDeclaration(specification,type.application.declarationId)?.span.file !== behaviorSource) {
-    throw new TypeError("Behavior requires a point of the bundled Behavior.ValidMachine or Behavior.ValidLTS, including linked aliases");
+    throw new UnsupportedBehaviorModel("Behavior requires a point of the bundled Behavior.ValidMachine or Behavior.ValidLTS, including linked aliases");
   }
   const value = claim.verifyAnnotation([]);
   if (value.kind !== "contract") {

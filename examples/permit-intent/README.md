@@ -55,3 +55,33 @@ It measures false rejection. False acceptance has a zero denominator in that run
 
 This small corpus establishes a repeatable comparison for later plans.
 The comparison measures the named observations under the listed budgets.
+
+## Find alternative interpretations
+
+The [pending decision and query](fixtures/underspecified/challenge.json) select
+the controlled word `DenyReview → Use` and compare the result of `Use`.
+The query counts silent edges and checks the same visible history before the
+discriminator. A completed search with no pair is specific to its finite
+scope. Budget exhaustion or timeout leaves the search open.
+
+```sh
+node packages/cli/bin/unvibe.mjs challenge --root examples/permit-intent/fixtures/underspecified --request challenge.json --save /tmp/permit-pair.json
+node packages/cli/bin/unvibe.mjs challenge --root examples/permit-intent/fixtures/underspecified --request challenge.json --replay /tmp/permit-pair.json --compare-root examples/permit-intent --compare-entry spec/permit.uv --compare-target Permit.Model
+```
+
+The first command leaves user approval untouched. The second command first
+rechecks the pinned original pair, then separately checks each portable trace
+under the corrected model. The checked rejection is a property of the changed
+model rather than a verdict on either earlier evidence artifact or the SUT.
+
+Run `node examples/permit-intent/calibrate-challenge.mjs OUTPUT_DIRECTORY`
+to remeasure the four scenarios in the
+[challenge report](fixtures/challenge-evidence/challenge-report.json).
+They cover the pending interpretation, an approved decision to keep both
+alternatives, an approved single outcome contradicted by the graph, and the
+clarified corrected model. The classification uses the observed pair and the
+recorded approvals. The `work` and `elapsedMs` fields describe bounded graph
+search or trace comparison, and `wallMs` includes loading and projection. The
+output preserves both
+the [pinned witness pair](fixtures/challenge-evidence/witnesses-before.json)
+and the [corrected-model recheck](fixtures/challenge-evidence/witnesses-after.json).

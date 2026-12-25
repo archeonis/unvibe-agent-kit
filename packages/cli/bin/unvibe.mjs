@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Command, CommanderError } from "commander";
+import { ChallengeCommand } from "./commands/challenge.mjs";
 import { GenerateCommand } from "./commands/generate.mjs";
 import { GenerateSutCommand } from "./commands/generate-sut.mjs";
 import { IntentCommand } from "./commands/intent.mjs";
@@ -15,7 +16,7 @@ const program = new Command("unvibe")
   .helpCommand(false)
   .exitOverride();
 
-for (const command of [new ValidateCommand(), new VerifyCommand(), new IntentCommand(), new GenerateCommand(), new GenerateSutCommand(), new ParseCommand(), new InstallCommand(), new PublishCommand(), new LspCommand(), new McpCommand()]) {
+for (const command of [new ValidateCommand(), new VerifyCommand(), new IntentCommand(), new ChallengeCommand(), new GenerateCommand(), new GenerateSutCommand(), new ParseCommand(), new InstallCommand(), new PublishCommand(), new LspCommand(), new McpCommand()]) {
   program.addCommand(command.copyInheritedSettings(program));
 }
 program.on("command:*", ([command]) => { throw new Error(`Unknown command: ${command}`); });

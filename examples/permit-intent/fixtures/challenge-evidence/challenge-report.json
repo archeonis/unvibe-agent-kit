@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "corpus": "permit-challenge-calibration-v1",
+  "budget": {
+    "maxSteps": 2,
+    "workLimit": 200,
+    "environment": "A previously active permit receives a negative review followed by an attempt to use it.",
+    "fairness": "none"
+  },
+  "cases": [
+    {
+      "id": "permit-underspecified-v1",
+      "status": "pair-found",
+      "expected": "needs-clarification",
+      "outcome": "needs-clarification",
+      "work": 14,
+      "elapsedMs": 2,
+      "wallMs": 1643
+    },
+    {
+      "id": "permit-deliberate-alternatives-v1",
+      "status": "pair-found",
+      "expected": "deliberate-alternatives",
+      "outcome": "deliberate-alternatives",
+      "work": 14,
+      "elapsedMs": 1,
+      "wallMs": 1229
+    },
+    {
+      "id": "permit-contrary-to-approval-v1",
+      "status": "pair-found",
+      "expected": "conflicts-with-approval",
+      "outcome": "conflicts-with-approval",
+      "work": 14,
+      "elapsedMs": 0,
+      "wallMs": 1198
+    },
+    {
+      "id": "permit-corrected-v1",
+      "status": "no-pair",
+      "expected": "none-in-scope",
+      "outcome": "none-in-scope",
+      "work": 5,
+      "elapsedMs": 0,
+      "wallMs": 1237
+    }
+  ],
+  "ambiguitiesFound": 1,
+  "approvedAlternatives": 1,
+  "conflictsWithApproval": 1,
+  "falsePrompts": 0,
+  "comparison": {
+    "work": 3,
+    "elapsedMs": 1,
+    "wallMs": 1930,
+    "traceResults": {
+      "allowed": "rejected",
+      "rejected": "admitted"
+    }
+  }
+}

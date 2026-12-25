@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "decisions": [{
+    "id": "permit.revoked-on-denial",
+    "state": "open",
+    "source": "roadmap section 5, pre-approval permit scenario",
+    "note": "Can the temporary permit still be used after a negative review?",
+    "links": [{ "entry": "spec/permit.uv", "declaration": ["PermitBeforeDecision", "Model"] }]
+  }]
+}
