@@ -131,6 +131,64 @@ evidence artifact or test runner.
 | EVD-03 | **Evidence replay and freshness.** A result is imported, reused or rechecked. | Validate proof and witness identity, assumed facts, linked sources, coverage scope and observed artifact inputs. Test stale, tampered and scope-incompatible evidence and the equivalent valid replay. |
 | EVD-04 | **Test-suite discrimination.** The project claims that its dynamic verification detects seeded defects. | Use Stryker to orchestrate TypeScript mutation runs against checks derived from .uv. Record whether an observable violation was detected and replayed, the mutant survived, the edit was judged equivalent, or the run was unresolved. Use a spec-level mutation source and an independent acceptance oracle for claims about detecting defects in the spec itself. |
 
+## Verification paths and tool routing
+
+The refinement, the derived obligation and the scope determine which paths can
+activate. The .uv model supplies those inputs. The project makes external tools
+available through configuration. A single declaration can activate several
+paths when it makes distinct promises. For example, an operation can require
+a proof of the model's totality and PBT evidence about the linked implementation.
+
+Choose tools by their verified capabilities for the exact judgment and scope.
+Lean supplies the general semantic and proof-checking path. The other tools
+provide specialized search, model checking or execution. Tool names in this
+table identify the intended integrations. Each route is defined by the
+evidence it can establish, so an interchangeable tool must meet the same
+contract.
+
+| Path and activation | Tool and responsibility | Accepted evidence |
+| --- | --- | --- |
+| **Exact semantic query.** A check needs evaluation, definedness, point membership, equality, descriptor computation or replay of an actual value (SEM-02–SEM-05). | Lean evaluates the linked judgment through the full reference semantics. The same path serves oracle queries and witness replay. | The exact result or a definedness outcome. Preserve truth, falsehood and undefinedness where meaningful. |
+| **Scalar model search.** The claim asks for truth, inhabitation, inclusion or construction within a supported scalar domain (SEM-05–SEM-08). | Z3 searches within the linked claim's declared scope. Lean checks the returned assignment against the original judgment. General proof checking is available for the same claim if search is inapplicable or inconclusive. | A checked assignment or an UNSAT conclusion with solver and translation provenance under the declared trust policy. |
+| **Finite relational search or simulation.** The model selects a finite carrier or bounded projection and asks about structured collections, relations, construction or simulation (SEM-06–SEM-09, REF-01–REF-02). | Z3 searches a checked encoding of the finite problem. Lean checks the exact relation or witness, including required initial coverage, gluing and transition matching for simulation. | A rechecked relation or witness, or scoped absence supported by a complete encoding and acceptable solver evidence. |
+| **Behavior and temporal model checking.** A safety, reachability, deadlock, ordering, response or other temporal claim selects an eligible transition model and scope (BEH-01–BEH-07, REF-03). | TLC checks translated behavior with the declared bounds, terminal behavior and fairness. Lean checks general proofs of claims that go beyond the model-checking route. | A rechecked path or scoped model-checking result. Preserve the depth of a bounded path. A universal or absence result requires coverage appropriate to its claim. |
+| **General proof checking.** A well-formed obligation has a supplied proof, references checked .uv lemmas or requires reasoning beyond the available search fragments (SEM, BEH, REF and EVD-01–EVD-03). | Lean checks the generated statement under the full reference semantics, using checked .uv dependencies and generated proof artifacts. | A checked proof with its premises and identity, or an open result identifying the remaining obligation. The user can pursue the same .uv statement through this route. |
+| **Concrete examples and sampling.** A linked executable operation, step or behavior has authored cases or an execution sampling scope (REF-04). | A test runner executes authored cases. fast-check drives property and model-based sampling, shrinking and replay. Lean supplies the oracle for the original .uv model. | Observations or replayed counterexamples with the original inputs, scope and SUT setup. Exhaustive evidence requires independent justification of execution coverage. |
+| **Observed runtime behavior.** An ordered observation stream and applicable behavior or timing claim are supplied (BEH-05, REF-04). | Lean checks the recorded prefix against the referenced behavior and claim. The observation adapter supplies provenance, ordering, coverage and clock facts. | A violating prefix when it establishes the failure, or a scoped observation result that reflects any incomplete capture or pending deadline. |
+| **Static and qualitative observations.** A linked observation claim selects source facts, artifact data or an assessment (REF-05). | An external observation provider supplies facts, such as a TypeScript analyzer supplying structural facts. Lean checks formal .uv predicates over those facts. A configured assessor supplies qualitative evaluations. | A predicate result relative to the observation source and coverage, or an assessment with its qualitative basis and supporting evidence. |
+| **Mutation testing.** A campaign selects implementation code and derives tests from linked .uv claims (EVD-04). | Stryker orchestrates TypeScript mutants and invokes the .uv-derived test route with a consistent case selection and budget. | Discrimination evidence comparing baseline and mutants, with replayed violations and distinct outcomes for surviving, equivalent and unresolved mutants. |
+
+Use the following routing rules for the target implementation.
+
+1. **Determine the judgment before routing.** Derive the claim, operands, required
+   evidence, admissible inputs and model dependencies. Distinguish an explicit
+   finite carrier, a transition depth, an unbounded claim and a sampling budget.
+2. **Check eligibility against the encoded fragment.** Match a backend by
+   supported judgment, semantic fragment, scope and evidence capability. When
+   several can handle the same claim, use documented project preferences. An
+   arithmetic solver's applicability does not establish that it can translate a
+   nested quantified domain or a temporal behavior.
+3. **Preserve the claim when continuing along another path.** A decline,
+   timeout or unknown result may activate a different eligible tool or the
+   general proof-checking path. The original scope and assumptions follow
+   the claim. A finite check or sampled execution may be derived as a
+   separate check with its own evidence basis. Its success cannot close an
+   unrestricted proof obligation.
+4. **Recheck returned evidence and keep parallel results separate.** A model
+   proof, a simulation witness and a concrete SUT replay answer distinct
+   questions. A counterexample on a positive integer outside an authored
+   finite carrier is relevant to the unrestricted claim and fails admission
+   for that finite query. Report each result against the claim it actually
+   establishes.
+
+For a counter refinement, a finite state-graph safety claim can activate TLC,
+an unrestricted safety invariant can activate Lean, and its executable
+refinement can activate PBT and MBT. If the Lean proof needs a preservation
+lemma, the unsolved obligation carries the original .uv declaration and
+assumptions while the user supplies a .uv claim or verified dependency. A
+sampled implementation failure goes through concrete replay even if the
+abstract model theorem has already been checked.
+
 ## Release acceptance
 
 - Maintain a coverage matrix keyed by semantic construction and judgment
@@ -151,9 +209,8 @@ evidence artifact or test runner.
   the general proof route, an automatic solver route, and the applicable
   conformance route while retaining the different evidence strengths. A
   project must be able to supply additional claims and lemmas in .uv.
-- Retire the internal evaluator and proof/search backends once all
-  production paths use the external evaluators, checkers and execution
-  tools and the coverage matrix passes. Unvibe owns linking, obligation
+- Every production path uses external evaluators, checkers and execution
+  tools and passes the coverage matrix. Unvibe owns linking, obligation
   derivation, faithful translation, scheduling and evidence identity.
   Stryker owns TypeScript mutation execution. The choice and number of
   external engines may evolve while the path-coverage contract holds.
