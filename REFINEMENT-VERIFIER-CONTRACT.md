@@ -10,3 +10,29 @@ The governing claim is a linked `.uv` declaration. The verifier derives evidence
 - TypeScript source facts enter the model through the TypeScript observer plugin. A project can select source scope and use ordinary `Ast`, `Call`, `Dependency` or `Metrics` predicates. An unresolved required observation leaves the obligation open.
 
 [Verification guide](packages/kernel/README.md) · [Concrete refinement and manifest examples](packages/agents/skills/unvibe-verification/references/concrete-refinements.md) · [Finite model evidence](packages/agents/skills/unvibe-verification/references/finite-model-checks.md)
+
+## Scalar model queries
+
+Model-check capability version 6 adds **unbounded** alongside **finite** and
+**depth** scopes, and adds **inclusion** to the model judgments. An
+unbounded scalar query has no evaluator carrier, integer bounds, argument
+population, or transition depth. The kernel continues to load version 4 and
+5 manifests for their existing capability sets. A version 6 handler uses
+the existing model-check invocation, linked model and observation host.
+
+| Solver observation | Existence query | Counterexample query |
+| --- | --- | --- |
+| SAT with a valid native witness | Verified member | Refuted claim |
+| UNSAT with sound translation and relevant undefinedness ruled out | Refuted absence | Verified claim |
+| Unknown, timeout or unsupported | Open | Open |
+| SAT with relevant semantic undefinedness only | Open | Open |
+
+An admitted point contract with a definitively undefined result is itself
+a construction counterexample. An implementation reporting UNSAT on a new
+unbounded query supplies a stable translation revision. The kernel
+records a fingerprint of the backend identity and version with the
+conclusion. This evidence can be updated by rerunning the solver. It
+carries no portable proof. Counterexamples use exact decimal integer
+transport and replay against the relevant native judgment. Solver
+diagnostics and semantic definedness are separate from Unit truth and
+from Boolean points.

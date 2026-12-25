@@ -1,5 +1,5 @@
 export type ObservationBasis = "static" | "empirical" | "qualitative";
-import type { ModelCheckHost, ModelCheckRequest, ModelCheckResult } from "./model-check.mjs";
+import type { ModelCheckHost, ModelCheckRequest, ModelCheckResult, ModelCheckScopeKind } from "./model-check.mjs";
 
 export type ObservationCapability = Readonly<{
   kind: "observation";
@@ -9,14 +9,14 @@ export type ObservationCapability = Readonly<{
   subjectByteLimit?: number;
   basis?: ObservationBasis;
 }>;
-export type ModelCheckClaim = "truth" | "inhabitation" | "invariant" | "deadlock-free" | "leads-to" | "simulation" | "no-silent-divergence" | "no-preterminal-cycles" | "constructive" | "reachability" | "precedence" | "never-after" | "at-most-once";
+export type ModelCheckClaim = "truth" | "inhabitation" | "invariant" | "deadlock-free" | "leads-to" | "simulation" | "no-silent-divergence" | "no-preterminal-cycles" | "constructive" | "reachability" | "precedence" | "never-after" | "at-most-once" | "inclusion";
 export type ModelCheckCapability = Readonly<{
   kind: "model-check";
   id: string;
   claims: readonly ModelCheckClaim[];
-  scopes: readonly ("finite" | "depth")[];
+  scopes: readonly ModelCheckScopeKind[];
   /** A claim may support a narrower subset than the capability as a whole. */
-  claimScopes?: Readonly<Partial<Record<ModelCheckClaim, readonly ("finite" | "depth")[]>>>;
+  claimScopes?: Readonly<Partial<Record<ModelCheckClaim, readonly ModelCheckScopeKind[]>>>;
 }>;
 
 export type SamplingFamily = "pbt" | "mbt";
@@ -32,7 +32,7 @@ export type SamplingRuntime = Readonly<{ __version: string } &
   Record<SamplingFunction, (...args: never[]) => unknown>>;
 
 export type PluginManifest = Readonly<{
-  apiVersion: 4 | 5;
+  apiVersion: 4 | 5 | 6;
   entry: string;
   capabilities: readonly (ObservationCapability | ModelCheckCapability | SamplingCapability | GenerationCapability)[];
   inputs?: readonly string[];

@@ -150,7 +150,7 @@ function refinement(moduleName: string, node: RuleNode): AstRefinement {
       return {...scoped,mode:mode.text,first:reference(targets[1]),second:reference(targets[2])};
     }
     if (!gluing && mode.text === "atMostOnce") return {...scoped,mode:mode.text,first:reference(targets[1])};
-    if (!gluing && (mode.text === "truth" || mode.text === "safety" || mode.text === "simulation" || mode.text === "deadlock" || mode.text === "inhabitation" || mode.text === "constructive")) {
+    if (!gluing && (mode.text === "truth" || mode.text === "safety" || mode.text === "simulation" || mode.text === "deadlock" || mode.text === "inhabitation" || mode.text === "constructive" || mode.text === "inclusion")) {
       return {...scoped,mode:mode.text};
     }
     throw new SpecificationSyntaxError("Unknown scoped model claim: " + mode.text,mode.span);

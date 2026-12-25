@@ -57,13 +57,24 @@ export type LinkedModel = Readonly<{
 }>;
 
 export type ModelCarrier = Readonly<{ values: readonly EncodedObservationValue[]; provenance: string }>;
+export type ModelCheckScopeKind = "finite" | "depth" | "unbounded";
 export type ModelCheckScope = Readonly<{
   /** Exact carrier used by scoped Unvibe evaluation. */
   carrier?: ModelCarrier;
   workLimit?: number;
   /** Backend search restrictions. Integer limits are inclusive decimal bounds, with mathematical arithmetic. */
   bounds?: readonly Readonly<{ binding: string; minimum: string; maximum: string }>[];
-} & ({ kind: "finite" } | { kind: "depth"; maxSteps: number })>;
+} & ({
+  kind: "finite";
+} | {
+  kind: "depth";
+  maxSteps: number;
+} | {
+  /** Mathematical scalar domains. Finite inner expressions can use authored finite literals. */
+  kind: "unbounded";
+  carrier?: never;
+  bounds?: never;
+})>;
 
 export type ModelSystem =
   | Readonly<{ kind: "behavior" | "simulation-concrete"; declaration: DeclarationId }>
@@ -86,6 +97,7 @@ export type ModelCheckQuery = Readonly<{
   witness?: EncodedObservationValue;
   replay?: ModelWitness;
   claim: Readonly<{ kind: "truth" | "inhabitation"; declaration: DeclarationId; arguments?: readonly EncodedObservationValue[] }>
+    | Readonly<{ kind:"inclusion"; declaration:DeclarationId }>
     | Readonly<{ kind:"constructive"; declaration:DeclarationId;
         cases?:Readonly<{values:readonly EncodedObservationValue[]; provenance:string}> }>
     /** Relation existence. Check progress independently on the concrete graph. */
@@ -156,7 +168,12 @@ export type ModelTrace = Readonly<{ kind: "trace"; states: readonly EncodedObser
   transitions: readonly (string | null)[]; loopStart?: number }>;
 /** Refuted inhabitation and relation existence can report scoped absence. */
 export type ModelCounterexample = ModelWitness | Readonly<{ kind: "absence"; evidence?: string }>;
-export type ModelCheckResult = Readonly<{ diagnostic?: string } & (
+/** A trusted conclusion without a portable replay or an independently checked proof. */
+export type SolverConclusion = Readonly<{
+  conclusion: "unsat";
+  translationRevision: string;
+}>;
+export type ModelCheckResult = Readonly<{ diagnostic?: string; solver?: SolverConclusion } & (
   | { status: "verified"; witness?: ModelWitness; evidence?: string }
   | { status: "refuted"; counterexample: ModelCounterexample }
   | { status: "unsupported" | "inconclusive" | "invalid" | "execution-fault"; reason: string }

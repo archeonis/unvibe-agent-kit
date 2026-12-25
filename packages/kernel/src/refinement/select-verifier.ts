@@ -8,7 +8,7 @@ export type RefinementMethod =
   | { kind: "open"; reason: string }
   | { kind: "predicate"; observationBasis?: "static" | "empirical" | "qualitative" };
 
-const modelChecks = ["safety","simulation","deadlock","leadsTo","inhabitation","constructive","reachability","precedence","neverAfter","atMostOnce"] as const;
+const modelChecks = ["safety","simulation","deadlock","leadsTo","inhabitation","constructive","inclusion","reachability","precedence","neverAfter","atMostOnce"] as const;
 type ModelCheck = typeof modelChecks[number];
 
 export type RefinementSelection = Readonly<{

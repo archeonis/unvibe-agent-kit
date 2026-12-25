@@ -282,3 +282,147 @@ end module`);
   await put("setup.mjs", "export default { enable: false };");
   assert.ok(Object.values(run(0, "--list")).every((check) => check.freshness === "stale"));
 });
+
+test("scalar queries distinguish trusted UNSAT, native SAT counterexamples and solver uncertainty",async t=>{
+  const source = await file(t,`module Fixture
+    type Positive = Restricted(Int, n=>n>0) end type
+    type Nonnegative = Restricted(Int, n=>n>=0) end type
+    type Empty = Restricted(Int, n=>n>0 and n<0) end type
+    type Included : Positive = Nonnegative end type
+    type Global : Never = Restricted(Int, x=>forall y:Int where y=x end forall) end type
+    type ExactPoint : Never = 3 end type
+    type Claim = forall value:Int where value<900719925474099300001 end forall end type
+    type Safe = forall value:Int where value+1>value end forall end type
+    type Negated = not ([0][1]=0) end type
+    type Conjoined = Never and [0][1]=0 end type
+    type Disjoined = Unit or [0][1]=0 end type
+    type UnknownAnd = Unit and [0][1]=0 end type
+    type UnknownOr = Never or [0][1]=0 end type
+  end module`);
+  const model = await loadModel({projectRoot:source.projectRoot,specification:source.entry});
+  assert.equal(model.status,"loaded");
+  const bound = model.model.specification.symbols.find(({name,kind})=>name === "value" && kind === "binding")!.id;
+  const scope = {kind:"unbounded" as const};
+  const query = (kind:"truth"|"inclusion"|"inhabitation",name:string)=>({scope,claim:{kind,declaration:id(name)}});
+  const engine = {name:"Diagnostic fixture",version:"0.0.1"};
+  const solve = (result: import("@archeonis/unvibe-plugin-api").ModelCheckResult): VerificationPlugin => ({
+    engine,run(){return {kind:"model-check",result};},
+  });
+  const solver = {conclusion:"unsat",translationRevision:"linear-v1"} as const;
+  const assignment = (key:string,value:bigint)=>({kind:"assignment" as const,values:{[key]:encodePoint(value)}});
+  const answer = await runModelCheck(source,query("truth","Safe"),solve({status:"verified",solver}));
+  assert.equal(answer.result.status,"verified");
+  assert.equal(answer.solverEvidence?.replayable,false);
+  assert.match(answer.solverEvidence?.backendFingerprint ?? "",/^[0-9a-f]{64}$/u);
+  assert.equal(answer.solverEvidence?.translationRevision,"linear-v1");
+  assert.equal(answer.solverEvidence?.backendVersion,engine.version);
+  assert.doesNotMatch(JSON.stringify(answer),/Diagnostic fixture/u);
+  const witness = assignment(bound,900719925474099300001n);
+  const included = assignment(id("Included"),0n);
+  const expected = [
+    [query("truth","Safe"),{status:"verified"},"invalid"],
+    [query("truth","Safe"),{status:"verified",witness:{kind:"closed",states:[0]}},"invalid"],
+    [query("truth","Claim"),{status:"refuted",counterexample:witness},"refuted"],
+    [query("truth","Claim"),{status:"refuted",counterexample:assignment(bound,1n)},"invalid"],
+    [query("inclusion","Included"),{status:"refuted",counterexample:included},"refuted"],
+    [query("inclusion","Included"),{status:"refuted",counterexample:assignment(id("Included"),5n)},"invalid"],
+    [query("inhabitation","Positive"),{status:"verified",witness:assignment(id("Positive"),2n)},"verified"],
+    [query("inhabitation","Empty"),{status:"refuted",counterexample:{kind:"absence"},solver},"refuted"],
+    [query("truth","Safe"),{status:"inconclusive",diagnostic:"solver-unknown",reason:"Solver returned unknown"},"inconclusive"],
+    [query("truth","Safe"),{status:"inconclusive",diagnostic:"timeout",reason:"Solver timed out"},"inconclusive"],
+    [query("truth","Safe"),{status:"unsupported",reason:"Nonlinear expression"},"unsupported"],
+  ] as const;
+  for (const [request,result,verdict] of expected) {
+    const report = await runModelCheck(source,request,solve(result));
+    assert.equal(report.result.status,verdict,JSON.stringify(report));
+  }
+  assert.equal((await runModelCheck(source,query("inclusion","Included"),solve({status:"inconclusive",reason:"Unused"}),
+    {assignmentReplay:included})).result.status,"refuted");
+  const finiteInclusion = {...query("inclusion","Included"),scope:{kind:"finite" as const}};
+  for (const result of [{status:"verified"},{status:"verified",witness:{kind:"closed",states:[0]}}] as const) {
+    assert.equal((await runModelCheck(source,finiteInclusion,solve(result))).result.status,"invalid");
+  }
+  for (const request of [{...query("truth","Safe"),scope:{...scope,maxSteps:3}},query("inclusion","Positive")]) {
+    assert.equal((await runModelCheck(source,request,solve({status:"verified",solver}))).result.status,"invalid");
+  }
+  for (const invalidSolver of [null,{conclusion:"unsat",translationRevision:7}]) {
+    const result = {status:"verified",solver:invalidSolver} as unknown as import("@archeonis/unvibe-plugin-api").ModelCheckResult;
+    assert.equal((await runModelCheck(source,query("truth","Safe"),solve(result))).result.status,"invalid");
+  }
+  const global = assignment(id("Global"),1n);
+  const proposed = solve({status:"refuted",counterexample:global});
+  const finite = {kind:"finite",carrier:{values:[encodePoint(1n),encodePoint(2n)],provenance:"authored pair"}} as const;
+  const excludes = await runModelCheck(source,{...query("inclusion","Global"),scope:finite},proposed);
+  assert.equal(excludes.result.status,"invalid");
+  const exact = solve({status:"refuted",counterexample:assignment(id("ExactPoint"),3n)});
+  const outside = await runModelCheck(source,{...query("inclusion","ExactPoint"),scope:finite},exact);
+  assert.equal(outside.result.status,"refuted");
+  const domainOutside = await runModelCheck(source,{...query("inclusion","Included"),scope:finite},solve({status:"refuted",counterexample:included}));
+  assert.equal(domainOutside.result.status,"invalid");
+  const missing = await runModelCheck(source,query("inclusion","Global"),proposed);
+  assert.equal(missing.result.status,"inconclusive");
+  const observe: VerificationPlugin = {engine,run(invocation) {
+    assert.equal(invocation.kind,"model-check");
+    assert.deepEqual(invocation.host.evaluateTruth(id("Conjoined"),[]),{status:"available",value:false});
+    assert.deepEqual(invocation.host.evaluateTruth(id("Disjoined"),[]),{status:"available",value:true});
+    for (const name of ["Negated","UnknownAnd","UnknownOr"]) {
+      assert.equal(invocation.host.evaluateTruth(id(name),[]).status,"inconclusive",name);
+    }
+    return {kind:"model-check",result:{status:"inconclusive",reason:"Native truth table observed"}};
+  }};
+  assert.equal((await runModelCheck(source,query("truth","Safe"),observe)).result.status,"inconclusive");
+});
+
+test("version 6 scalar dispatch preserves finite and depth routes and rejects mixed settings",async t=>{
+  const root = await mkdtemp(join(tmpdir(),"unvibe-scalar-plan-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const pkg = "fixture-route", installed = join(root,"node_modules",pkg);
+  await mkdir(installed,{recursive:true});
+  await mkdir(join(root,"spec"));
+  const packageFile = join(installed,"unvibe-plugin.json");
+  const capability = (id:string,claims:string[],scopes:string[])=>({id,claims,scopes,kind:"model-check"});
+  const manifest = (apiVersion:number)=>JSON.stringify({apiVersion,entry:"check.mjs",capabilities:[
+    capability("unbounded",["inclusion","truth","inhabitation","constructive"],["unbounded"]),
+    capability("finite",["inhabitation"],["finite"]),
+    capability("depth",["reachability"],["depth"]),
+  ]});
+  await writeFile(join(installed,"check.mjs"),`const handler = {
+    engine:{name:"Routing fixture",version:"0.1.0"},
+    check(request) { return {status:"inconclusive", diagnostic:request.scope.kind, reason:"Observed dispatched scope"}; },
+  };
+  export default {modelChecks:{finite:handler,unbounded:handler,depth:handler}};`);
+  await writeFile(join(installed,"package.json"),JSON.stringify({name:pkg,version:"0.1.0",
+    exports:{"./unvibe-plugin.json":"./unvibe-plugin.json"}}));
+  const spec = `import Behavior.*
+module Fixture requires Behavior.* end requires
+    type Steps:point Behavior.ValidLTS(Quote(Int),Quote(String),Quote(Unit),Quote(Int)) =
+      record nodes:set[0],initial:set[0],terminal:set[0],labels:set[],inputLabels:set[],edges:set[] end record
+    end type
+    type Reached(state:Int) = state=0 end type
+    type ScopeValues:point Set(Int) = set[0] end type
+    type Domain = Restricted(Int,n=>n>=0) end type
+    type Included : Int = Domain end type
+    type Symbolic:point product kind:String end product = record kind:"unbounded" end record end type
+    type Finite:point product kind:String end product = record kind:"finite" end record end type
+    type Depth:point product kind:String,maxSteps:Int end product = record kind:"depth",maxSteps:1 end record end type
+    refinement Unbounded abstract inclusion Fixture.Included end abstract scope Fixture.Symbolic end refinement
+    refinement FiniteClaim abstract inhabitation Fixture.Domain end abstract scope Fixture.Finite carrier Fixture.ScopeValues end refinement
+    refinement Bounded abstract reachability Fixture.Steps Fixture.Reached end abstract scope Fixture.Depth end refinement
+  end module`;
+  const source = join(root,"spec","route.uv");
+  await writeFile(source,spec);
+  await writeFile(join(root,"package.json"),JSON.stringify({unvibe:{plugins:[pkg]}}));
+  const {verify} = await import("@archeonis/unvibe-kernel");
+  await writeFile(packageFile,manifest(5));
+  await assert.rejects(verify({projectRoot:root,list:true}),/Invalid model-check capability/u);
+  await writeFile(packageFile,manifest(6));
+  const results = await verify({projectRoot:root,persist:false});
+  assert.deepEqual(Object.fromEntries(results.obligations.map(({key,checks})=>[key,checks[0].result?.reason])),{
+    "Fixture.Unbounded":"Observed dispatched scope","Fixture.FiniteClaim":"Observed dispatched scope","Fixture.Bounded":"Observed dispatched scope",
+  });
+  assert.deepEqual(Object.fromEntries(results.obligations.map(({key,checks})=>[key,checks[0].result?.detail?.result?.diagnostic])),{
+    "Fixture.Unbounded":"unbounded","Fixture.FiniteClaim":"finite","Fixture.Bounded":"depth",
+  });
+  await writeFile(source,spec.replace("scope Fixture.Symbolic end refinement","scope Fixture.Symbolic carrier Fixture.ScopeValues end refinement"));
+  await assert.rejects(verify({projectRoot:root,list:true}),/cannot select a finite carrier/u);
+});

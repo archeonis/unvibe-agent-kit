@@ -131,6 +131,8 @@ export type FormedDeclaration = Readonly<{
   accepts(args: readonly Point[], value: Point): Judgment<{ kind: "membership"; member: boolean }>;
   member(args: readonly Point[], value: Point, coverage?: "scoped"): Judgment<{ kind: "membership"; member: boolean }>;
   truth(args: readonly Point[]): Judgment<{ kind: "truth"; value: boolean }>;
+  /** Check one inclusion counterexample without changing the selected evaluator scope. */
+  checkInclusionAssignment(args: readonly Point[], value: Point): Judgment<{kind:"inclusion-assignment";refuted:boolean}>;
   /** Recheck a proposed counterexample to a closed, outer universal quantifier. */
   checkUniversalAssignment(values: readonly Point[]): Judgment<{kind:"universal-assignment";admitted:boolean;refuted:boolean}>;
   scopedMember(args: readonly Point[], value: Point): Judgment<{ kind: "scoped-membership"; member: boolean; scope: ScopeEvidence }>;
@@ -2401,6 +2403,17 @@ export function compileDeclaration(spec: Specification, declarationId: string, t
       parameters: formals.map(({ name, domain }) => ({ name, ...publicShape(domain) })),
       ...(result && annotationKind ? { annotationKind, ...(annotationKind === "point" ? { resultSort: result.bound, resultShape: publicShape(result) } : {}) } : {}),
       verifyAnnotation: (args) => attempt(() => observeAnnotation(args), "contract"),
+      checkInclusionAssignment: (args, value) => attempt(() => {
+        if (!result || annotationKind !== "inclusion") return invalid(node,"No inclusion contract was declared");
+        if (!sortOf(value)) return stop("evaluation-error","Expected an inclusion observation",node.span);
+        const env = admitted(args);
+        const source = body.evaluate(env), target = result.evaluate(env);
+        if (scope && source.kind !== "point" && !scope.carrier.items.some(point=>pointsEqual(point,value))) {
+          return {kind:"inclusion-assignment",refuted:false};
+        }
+        const requireCatalog = scope && source.kind !== "point" ? scopedCarrier(node,source,target).requireCatalog : undefined;
+        return {kind:"inclusion-assignment",refuted:member(value,source,requireCatalog) && !member(value,target,requireCatalog)};
+      }),
       checkUniversalAssignment: (values) => attempt(() => {
         if (formals.length || !body.checkUniversalAssignment) return unsupported(node,"Expected a closed outer universal quantifier");
         return {kind:"universal-assignment",...body.checkUniversalAssignment(admitted([]),values)};

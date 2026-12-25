@@ -51,7 +51,7 @@ export async function buildConcreteObligations(root: string, options: BindingPla
       const contract = refinement.mode === "traces" ? refinement.step : refinement.claim;
       const declaration = (target: typeof contract) => selectDeclaration(model.specification,target.segments,file.path).target.id;
       const contractId = declaration(contract);
-      const checksRule = refinement.mode === "truth" || refinement.mode === "constructive" || refinement.mode === "operation" ||
+      const checksRule = refinement.mode === "truth" || refinement.mode === "inclusion" || refinement.mode === "constructive" || refinement.mode === "operation" ||
         refinement.mode === "predicate" || refinement.mode === "traces";
       const intentReferences: IntentReference[] = [
         { declarationId: refinement.id, role: "refinement" },
