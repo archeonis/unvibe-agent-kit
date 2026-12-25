@@ -1,0 +1,11 @@
+{
+  "apiVersion": 6,
+  "entry": "check.mjs",
+  "tools": ["z3-solver"],
+  "capabilities": [{
+    "kind": "model-check",
+    "id": "scalar",
+    "claims": ["truth", "inhabitation", "inclusion", "constructive"],
+    "scopes": ["finite", "unbounded"]
+  }]
+}
