@@ -14,13 +14,19 @@ export function auditVerifierDistribution(directory, read=(file)=>readFileSync(r
     const source=read(file), parsed=parseSync(file,source);
     assert.equal(parsed.errors.length,0,file);
     const refs=new Set();
+    // The v4/v5 wire protocol has this historical value. Only its declaration
+    // is allowed. Dependency specifiers and tool discovery remain prohibited.
+    const wireProtocol = file === "refinement/plugin-runtime.js"
+      ? parsed.program.body.flatMap((node) => node.type === "ExportNamedDeclaration" && node.declaration?.type === "VariableDeclaration" && node.declaration.kind === "const"
+        ? node.declaration.declarations : []).find((node) => node.id.type === "Identifier" && node.id.name === "fastCheckSamplingProtocol")?.init
+      : undefined;
     const pending=[parsed.program];
     while (pending.length) {
       const node=pending.pop();
       if (!node || typeof node !== "object") continue;
       if (node.type === "Literal" && typeof node.value === "string") {
         const value=node.value;
-        assert.ok(!tools.some((tool) => value === tool || value.startsWith(tool+"/")),
+        assert.ok((node === wireProtocol && value === "fast-check") || !tools.some((tool) => value === tool || value.startsWith(tool+"/")),
           `${file} refers to adapter tool ${value}`);
       }
       if (node.type === "ImportDeclaration" || node.type === "ExportNamedDeclaration" || node.type === "ExportAllDeclaration" || node.type === "ImportExpression") {
@@ -59,6 +65,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   assert.throws(()=>fixture({"entry.js":'export * from "./nested.js";',"nested.js":'const sdk="@earendil-works/pi-coding-agent"; import(sdk);'},["entry.js"]),/adapter tool/);
   assert.throws(()=>fixture({"entry.js":'import "./archunit.js";',"archunit.js":'import "archunit";'},["entry.js"]),/adapter tool/);
   assert.equal(fixture({"entry.js":'import "./neutral.js";',"neutral.js":"export {};"},["entry.js"]).size,2);
+  const protocolFile = "refinement/plugin-runtime.js";
+  assert.equal(fixture({[protocolFile]:'export const fastCheckSamplingProtocol = "fast-check";'}, [protocolFile]).size, 1);
+  assert.throws(() => fixture({[protocolFile]:'export const fastCheckSamplingProtocol = "fast-check"; import("fast-check");'}, [protocolFile]), /adapter tool fast-check/);
   auditVerifierDistribution(fileURLToPath(new URL("../packages/kernel/dist/",import.meta.url)));
   console.log("Neutral emitted dependency graph and adapter tool boundaries verified.");
 }

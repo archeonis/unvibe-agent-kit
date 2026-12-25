@@ -41,7 +41,11 @@
       "types": "./dist/cli-session.d.ts",
       "import": "./dist/cli-session.js"
     },
-    "./Unvibe.g4": "./dist/Unvibe.g4"
+    "./Unvibe.g4": "./dist/Unvibe.g4",
+    "./legacy": {
+      "types": "./dist/legacy.d.ts",
+      "import": "./dist/legacy.js"
+    }
   },
   "files": [
     "dist/",

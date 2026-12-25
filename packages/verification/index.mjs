@@ -1,1 +1,1 @@
-export * from "@archeonis/unvibe-kernel";
+export * from "@archeonis/unvibe-kernel/legacy";

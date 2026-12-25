@@ -302,7 +302,7 @@ test("coverage evidence and generator freshness round-trip through the public CL
     apiVersion: 4, entry: "plugin.mjs",
     capabilities: [{ kind: "sampling", id: "fixture", protocol: "fast-check", families: ["pbt", "mbt"] }],
   }));
-  const backend = new URL("../../plugin-fast-check/sample.mjs", import.meta.url).href;
+  const backend = new URL("../../../plugins/plugin-fast-check/sample.mjs", import.meta.url).href;
   await writeFile(join(plugin, "plugin.mjs"), `
 import { appendFileSync } from "node:fs";
 import fastCheck from ${JSON.stringify(backend)};
@@ -415,14 +415,14 @@ async function installWorkspacePlugins(root: string, plugins: readonly string[])
   const scope = join(root, "node_modules/@archeonis");
   await mkdir(scope, { recursive: true });
   for (const plugin of plugins) {
-    await symlink(fileURLToPath(new URL(`../../plugin-${plugin}`, import.meta.url)), join(scope, `unvibe-plugin-${plugin}`), "dir");
+    await symlink(fileURLToPath(new URL(`../../../plugins/plugin-${plugin}`, import.meta.url)), join(scope, `unvibe-plugin-${plugin}`), "dir");
   }
 }
 
 async function installTypeScriptPlugin(root: string) {
   const { createRequire } = await import("node:module");
   const { symlink } = await import("node:fs/promises");
-  const require = createRequire(new URL("../../plugin-typescript/package.json", import.meta.url));
+  const require = createRequire(new URL("../../../plugins/plugin-typescript/package.json", import.meta.url));
   await installWorkspacePlugins(root, ["typescript"]);
   await symlink(dirname(require.resolve("typescript/package.json")), join(root, "node_modules/typescript"), "dir");
 }

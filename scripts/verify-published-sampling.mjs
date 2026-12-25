@@ -11,9 +11,10 @@ import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs"
 
 const workspaceManifest = (name) => JSON.parse(readFileSync(new URL(`../${name === "plugin-fast-check" ? "plugins" : "packages"}/${name}/package.json`, import.meta.url), "utf8"));
 const cli = workspaceManifest("cli");
-const verification = workspaceManifest("kernel");
+const kernel = workspaceManifest("kernel");
+const verification = workspaceManifest("verification");
 const sampler = workspaceManifest("plugin-fast-check");
-assert.equal(cli.dependencies[verification.name], verification.version);
+assert.equal(cli.dependencies[kernel.name], kernel.version);
 for (const name of ["UNVIBE_ALLOY_JAR","UNVIBE_TLC_JAR"]) {
   assert.ok(process.env[name],name+" must point to a compatible JAR");
 }
@@ -38,9 +39,10 @@ try {
   for (const { name, version } of [
     cli,
     verification,
+    kernel,
     sampler,
-    { name: "@archeonis/unvibe-language", version: verification.dependencies["@archeonis/unvibe-language"] },
-    { name: "@archeonis/unvibe-plugin-api", version: verification.dependencies["@archeonis/unvibe-plugin-api"] },
+    { name: "@archeonis/unvibe-language", version: kernel.dependencies["@archeonis/unvibe-language"] },
+    { name: "@archeonis/unvibe-plugin-api", version: kernel.dependencies["@archeonis/unvibe-plugin-api"] },
   ]) {
     const entry = installed[`node_modules/${name}`];
     assert.equal(entry.version, version);
