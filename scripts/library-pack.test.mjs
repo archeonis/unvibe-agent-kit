@@ -49,7 +49,9 @@ test("install the public packages and validate and check canonical entries in a 
     const assert = (await import("node:assert/strict")).default;
     await assert.rejects(import('@archeonis/unvibe-plugin-api'), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
     assert.equal(typeof runModelCheck, 'function');
-    const { generate, verify, validate } = await import('@archeonis/unvibe-kernel');
+    const kernel = await import('@archeonis/unvibe-kernel');
+    const { generate, verify, validate } = kernel;
+    assert.equal(kernel.runModelCheck, undefined);
     for (const entry of [generate, verify, validate]) assert.equal(typeof entry, "function");
     await import('@archeonis/unvibe-verification/examples');
     const { cliObserver } = await import('@archeonis/unvibe-verification/cli-observer');
