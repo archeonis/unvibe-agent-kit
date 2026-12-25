@@ -8,6 +8,7 @@ import { isUnavailablePath, resolveFile } from "../refinement/file-availability.
 import { type Verifier } from "../refinement/verifier-kernel.ts";
 import { obligationSurfacesFile, readObligationSurfaces, type DerivedJudgment, type ObligationSurface,
   type ObligationWaiver } from "./config.ts";
+import { evaluateFinite } from "./finite.ts";
 import { rules, targets, type Rule, type RuleTarget } from "./rules.ts";
 
 export type DerivedCandidate = Readonly<{
@@ -133,6 +134,9 @@ function planCheck(surface: ObligationSurface, rule: Rule): Verifier {
   return { descriptor:{id:"unvibe-derived-semantic",version:"1",inputs:[],
     capabilities:[{target:"specification",bases:["selected-specification"]}],
     settings:{surface,rule}},
-    verify() { return {verdict:"inconclusive",basis:"none",reason:"Derived judgment has no compatible checker"}; },
+    verify({claim}) {
+      return evaluateFinite(surface,rule,claim.model,claim.entry) ??
+        {verdict:"inconclusive",basis:"none",reason:"Derived judgment has no compatible checker"};
+    },
   };
 }
