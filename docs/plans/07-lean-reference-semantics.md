@@ -25,7 +25,9 @@ preservation on arbitrary finite traces. The separate correspondence
 theorem checks the reference membership interpretation on this fragment.
 
 Use the official Lean 4.19.0 Linux x64 distribution with a locally pinned
-installation, including the executable and imported runtime roots. The
+installation, including the executable and imported runtime roots. Keep
+that installation immutable throughout the check. The host system loader
+and libraries are part of the trusted execution environment. The
 artifact is a bounded proof recipe containing explicitly supported
 tactics. The backend renders only recognized recipes into Lean and checks
 the theorem and axiom dependencies in a fresh directory, with a fixed set
