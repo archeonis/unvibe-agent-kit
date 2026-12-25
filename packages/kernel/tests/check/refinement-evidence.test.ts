@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { CoverageBasis, VerificationPlan, VerificationPolicy } from "@archeonis/unvibe-verification";
+import type { CoverageBasis, VerificationPlan, VerificationPolicy } from "@archeonis/unvibe-kernel";
 import { decodePoint, setPoint } from "@archeonis/unvibe-language";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -26,7 +26,7 @@ test("refinement-evidence-drift, stale-evidence and mid-run-drift", async (t) =>
     }
     return Reflect.apply(fs.readFile,fs,[path,...options]);
   }}});
-  const {createUnvibe,nodeBuildDigest,pinnedArtifact,buildVerificationPlan,executeVerificationPlan,readVerificationState,refinement:bindRefinement,source:selectSource,specification} = await import("@archeonis/unvibe-verification");
+  const {createUnvibe,nodeBuildDigest,pinnedArtifact,buildVerificationPlan,executeVerificationPlan,readVerificationState,refinement:bindRefinement,source:selectSource,specification} = await import("@archeonis/unvibe-kernel");
   const scope = { carrier: setPoint([1n, 2n]), provenance: "scope one" };
   const required = [1n, 2n] as const;
   const ordinaryPlan = {kind: "complete-finite", inputs: required, scope} as const;

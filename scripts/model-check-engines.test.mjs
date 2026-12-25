@@ -14,7 +14,8 @@ const cli = consumer ? resolve(consumer, "node_modules/@archeonis/unvibe-cli/bin
   : fileURLToPath(new URL("../packages/cli/bin/unvibe.mjs", import.meta.url));
 const workspace = fileURLToPath(new URL("../",import.meta.url));
 const packageRoot = (name) => consumer ? join(consumer,"node_modules/@archeonis/unvibe-"+name) : join(workspace,name.startsWith("plugin-") ? "plugins" : "packages",name);
-const { loadModel, runModelCheck } = await import(join(packageRoot("kernel"),"dist/legacy.js"));
+const { loadModel } = await import(join(packageRoot("language"),"dist/index.js"));
+const { runModelCheck } = await import(join(packageRoot("kernel"),"dist/refinement/model-check.js"));
 const { encodePoint, recordPoint } = await import(join(packageRoot("language"),"dist/index.js"));
 const { pluginRegistry } = await import(join(packageRoot("kernel"),"dist/refinement/plugin-registry.js"));
 const { createPlugin:alloy } = await import(join(packageRoot("plugin-alloy"),"check.mjs"));

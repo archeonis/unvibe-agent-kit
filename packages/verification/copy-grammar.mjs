@@ -1,3 +1,0 @@
-import { copyFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-await copyFile(fileURLToPath(import.meta.resolve("@archeonis/unvibe-kernel/Unvibe.g4")), new URL("./Unvibe.g4", import.meta.url));

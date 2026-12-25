@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildVerificationPlan, executeVerificationPlan } from "@archeonis/unvibe-verification";
+import { buildVerificationPlan, executeVerificationPlan } from "@archeonis/unvibe-kernel";
 
 test("TypeScript cannot record a transient clean source in place of the prepared implementation", async (t) => {
   const root = await mkdtemp(join(tmpdir(),"uv-ts-consumed-"));

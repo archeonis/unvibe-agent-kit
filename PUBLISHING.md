@@ -7,7 +7,6 @@ This workspace publishes its npm packages to [GitHub Packages](https://github.co
 | `@archeonis/unvibe-agents` | `packages/agents/package.json` | `agents` |
 | `@archeonis/unvibe-language` | `packages/language/package.json` | `language` |
 | `@archeonis/unvibe-kernel` | `packages/kernel/package.json` | `kernel` |
-| `@archeonis/unvibe-verification` | `packages/verification/package.json` | `verification` |
 | `@archeonis/unvibe-cli` | `packages/cli/package.json` | `cli` |
 | `@archeonis/unvibe-sut-api` | `packages/sut-api/package.json` | `sut-api` |
 | `@archeonis/unvibe-plugin-api` | `packages/plugin-api/package.json` | `plugin-api` |
@@ -17,7 +16,7 @@ This workspace publishes its npm packages to [GitHub Packages](https://github.co
 | `@archeonis/unvibe-plugin-alloy` | `plugins/plugin-alloy/package.json` | `plugin-alloy` |
 | `@archeonis/unvibe-plugin-tlc` | `plugins/plugin-tlc/package.json` | `plugin-tlc` |
 
-Agents can be released independently. Publish Language first, then Plugin API and SUT API. Kernel pins all three versions. Each plugin depends on the exact Plugin API version. Publish the fast-check, Alloy and TLC plugins before CLI to enable the clean-registry check. Publish Kernel before the Verification compatibility package and CLI. The DSL reference version is separate from the npm package versions.
+Agents can be released independently. Publish Language first, then Plugin API and SUT API. Kernel pins all three versions. Each plugin depends on the exact Plugin API version. Publish the fast-check, Alloy and TLC plugins before CLI to enable the clean-registry check. Publish Kernel before CLI. The DSL reference version is separate from the npm package versions.
 
 ## Agent runtime checks
 
@@ -75,4 +74,4 @@ open PRs. Reviewers may need to approve CI runs triggered by a bot-created PR.
 4. Check the workflow result and the package version in GitHub Packages before announcing the release. For Claude marketplace users, optionally tag the published agents run's commit (for example `v0.3.0`) so they can pin the matching generated marketplace manifest. This tag does not trigger a publication. GitHub Packages starts packages as private; manage visibility and access in the package settings. If publication of an existing package fails due to permissions, confirm that it is linked to this repository and that the repository has write access under **Manage Actions access**.
 5. Test clean installation using the [registry setup instructions](README.md#github-packages-authentication). Use a previously published version for rollback; do not move a released tag or try to overwrite a published version.
 
-The CLI and release-set publication workflows also run `scripts/verify-published-sampling.mjs`. Its clean consumer installs the exact CLI and Verification versions from GitHub Packages, adds the published fast-check plugin explicitly, and exercises the PBT and MBT bindings, the Step and ValidMachine counter replays, the bundled handshake the concrete operation and `--trace-coverage` through the installed packages. It also runs finite counter and handshake safety and simulation, rechecks saved witnesses and counterexample paths, and rejects an invalid simulation witness. Wait for **Verify published packages and model evidence** to pass before reporting clean-install verification. Select `registry-check` to repeat the clean install on `main` for the versions already published.
+The CLI and release-set publication workflows also run `scripts/verify-published-sampling.mjs`. Its clean consumer installs the exact CLI and Kernel versions from GitHub Packages, adds the published fast-check plugin explicitly, and exercises the PBT and MBT bindings, the Step and ValidMachine counter replays, the bundled handshake the concrete operation and `--trace-coverage` through the installed packages. It also runs finite counter and handshake safety and simulation, rechecks saved witnesses and counterexample paths, and rejects an invalid simulation witness. Wait for **Verify published packages and model evidence** to pass before reporting clean-install verification. Select `registry-check` to repeat the clean install on `main` for the versions already published.

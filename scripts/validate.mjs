@@ -91,31 +91,42 @@ for (const [source, target] of [["language.md", "language-reference.md"], ["sema
     await readFile(join(root,"packages/language/reference",source)), "Packaged language reference diverges; run npm run build:agents");
 }
 const workspace = await readJson(join(root,"package-lock.json"));
-const verification = await readJson(join(root,"packages/kernel/package.json"));
+const kernel = await readJson(join(root,"packages/kernel/package.json"));
 const language = await readJson(join(root,"packages/language/package.json"));
 const cli = await readJson(join(root,"packages/cli/package.json"));
-assert.equal(verification.name,"@archeonis/unvibe-kernel");
+assert.equal(kernel.name,"@archeonis/unvibe-kernel");
 assert.equal(language.name,"@archeonis/unvibe-language");
-assert.equal(verification.dependencies[language.name],language.version);
-assert.equal(cli.dependencies[verification.name],verification.version);
+assert.equal(kernel.dependencies[language.name],language.version);
+assert.equal(cli.dependencies[kernel.name],kernel.version);
 assert.equal(cli.dependencies[language.name],language.version);
-const oldName = ["@archeonis/", "unvibe", "-check"].join("");
-const oldPath = ["packages", "check"].join("/");
-assert.ok(!Object.hasOwn(workspace.packages, `node_modules/${oldName}`));
-assert.ok(!Object.hasOwn(workspace.packages,oldPath));
-assert.ok((await readdir(join(root,"packages"))).includes("kernel"));
-assert.ok(!(await readdir(join(root,"packages"))).includes("check"));
+const retiredPackages = ["check", "verification"].map((directory) => ({
+  directory,
+  name: `@archeonis/unvibe-${directory}`,
+  path: `packages/${directory}`,
+}));
+const workspaces = await readdir(join(root,"packages"));
+assert.ok(workspaces.includes("kernel"));
+for (const { directory, name, path } of retiredPackages) {
+  assert.ok(!Object.hasOwn(workspace.packages, `node_modules/${name}`));
+  assert.ok(!Object.hasOwn(workspace.packages, path));
+  assert.ok(!workspaces.includes(directory));
+}
+function assertCurrentPackageNames(text, path) {
+  for (const retired of retiredPackages) {
+    assert.ok(!text.includes(retired.name) && !text.includes(retired.path), `Obsolete package identity ${retired.name} in ${path}`);
+  }
+}
 const active = execFileSync("git",["ls-files","--cached","--others","--exclude-standard","-z"],{cwd:root,encoding:"utf8"}).split("\0");
 for (const path of new Set(active)) {
   if (!path || !/\.(?:tsx?|[cm]?js|json|md|ya?ml|uv|g4)$/.test(path)) continue;
   const text = await readFile(join(root,path),"utf8").catch((error) => { if (error.code !== "ENOENT") throw error; });
-  if (text !== undefined) assert.ok(!text.includes(oldName) && !text.includes(oldPath), `Obsolete Verification package identity in ${path}`);
+  if (text !== undefined) assertCurrentPackageNames(text, path);
 }
 for (const folder of ["packages/language/dist", "packages/kernel/dist"]) {
   const compiled = await files(join(root,folder)).catch((error) => {if (error.code !== "ENOENT") throw error; return [];});
   for (const path of compiled) {
     const text = await readFile(path,"utf8");
-    assert.ok(!text.includes(oldName) && !text.includes(oldPath), `Obsolete Verification package identity in ${path}`);
+    assertCurrentPackageNames(text, path);
   }
 }
 console.log("Validated shared skills, layout references, canonical agent bodies, native profiles, npm manifest, plugin and marketplace version alignment.");

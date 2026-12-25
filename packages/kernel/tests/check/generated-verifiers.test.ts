@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import fc from "fast-check";
-import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification, type Verifier } from "@archeonis/unvibe-verification";
-import { properties } from "@archeonis/unvibe-verification/property";
-import { modelBased } from "@archeonis/unvibe-verification/model";
+import { buildVerificationPlan, executeVerificationPlan, readVerificationState, refinement, runVerifier, source, specification, type Verifier } from "@archeonis/unvibe-kernel";
+import { properties } from "@archeonis/unvibe-kernel/property";
+import { modelBased } from "@archeonis/unvibe-kernel/model";
 
 async function fixture(t:TestContext) {
   const root = await mkdtemp(join(tmpdir(),"uv-generated-"));
@@ -141,7 +141,7 @@ for (const form of ["relative", "file URL", "absolute path"] as const) test(`def
 
 test("deferred imports in a binding-defined model driver share execution scope",async(t)=>{
   const {root,helper} = await fixture(t);
-  const api = import.meta.resolve("@archeonis/unvibe-verification"), modelApi = import.meta.resolve("@archeonis/unvibe-verification/model");
+  const api = import.meta.resolve("@archeonis/unvibe-kernel"), modelApi = import.meta.resolve("@archeonis/unvibe-kernel/model");
   const binding = (inputs:readonly string[])=>writeFile(join(root,"refinements/main.refinement.ts"),`import {refinement,specification,source} from ${JSON.stringify(api)};
     import {modelBased} from ${JSON.stringify(modelApi)};
     const driver = (factory) => ({reset(){return factory();},async execute(real,{input}){
@@ -167,9 +167,9 @@ test("deferred imports in a binding-defined model driver share execution scope",
 test("T06-01: declared executable and driver helpers participate in persisted freshness",async(t)=>{
   const {root,edit,helper} = await fixture(t);
   const path = join(root,"helper.mts"), alternate = join(root,"alternate.mts");
-  const api = import.meta.resolve("@archeonis/unvibe-verification");
-  const propertyApi = import.meta.resolve("@archeonis/unvibe-verification/property");
-  const modelApi = import.meta.resolve("@archeonis/unvibe-verification/model");
+  const api = import.meta.resolve("@archeonis/unvibe-kernel");
+  const propertyApi = import.meta.resolve("@archeonis/unvibe-kernel/property");
+  const modelApi = import.meta.resolve("@archeonis/unvibe-kernel/model");
   await edit(`export const good = async (n:bigint)=>(await import('./helper.mts')).step(n);
     export const independent = (n:bigint)=>n+1n; export const wallet = ()=>{let value=0n; return (n:bigint)=>value+=n;};`);
   await writeFile(join(root,"refinements/main.refinement.ts"),`import {refinement,specification,source} from ${JSON.stringify(api)};

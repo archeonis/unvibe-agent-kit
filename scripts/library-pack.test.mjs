@@ -47,19 +47,17 @@ test("install the public packages and validate and check canonical entries in a 
       `Core consumer unexpectedly installs ${tool}`);
   }
   execFileSync(process.execPath, ["--input-type=module", "-e", `
-    const { buildVerificationPlan, runModelCheck } = await import('@archeonis/unvibe-verification');
     const assert = (await import("node:assert/strict")).default;
     await assert.rejects(import('@archeonis/unvibe-plugin-api'), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
-    assert.equal(typeof runModelCheck, 'function');
     const kernel = await import('@archeonis/unvibe-kernel');
-    const { generate, verify, validate } = kernel;
+    const { buildVerificationPlan, generate, verify, validate } = kernel;
     assert.equal(kernel.runModelCheck, undefined);
     for (const entry of [generate, verify, validate]) assert.equal(typeof entry, "function");
-    await import('@archeonis/unvibe-verification/examples');
-    const { cliObserver } = await import('@archeonis/unvibe-verification/cli-observer');
+    await import('@archeonis/unvibe-kernel/examples');
+    const { cliObserver } = await import('@archeonis/unvibe-kernel/cli-observer');
     if (typeof cliObserver !== 'function') throw Error('Expected the standalone CLI observer');
-    if (typeof (await import('@archeonis/unvibe-verification/cli-session')).cliSession !== 'function') throw Error('Expected the CLI session adapter');
-    if (typeof (await import('@archeonis/unvibe-verification/typescript')).typescriptFacts !== 'function') throw Error('Expected the TypeScript facts adapter');
+    if (typeof (await import('@archeonis/unvibe-kernel/cli-session')).cliSession !== 'function') throw Error('Expected the CLI session adapter');
+    if (typeof (await import('@archeonis/unvibe-kernel/typescript')).typescriptFacts !== 'function') throw Error('Expected the TypeScript facts adapter');
     if ((await buildVerificationPlan()).obligations.length) throw Error('Expected an empty plan');
   `], { cwd: consumer });
 
@@ -85,8 +83,8 @@ test("install the public packages and validate and check canonical entries in a 
   writeFileSync(join(neutral, "main.uv"), "module Neutral type Inc(n:Int):point Int = n+1 end type end module");
   writeFileSync(join(neutral, "subject.mjs"), "export const inc = (n) => n + 1n;");
   writeFileSync(join(neutral, "refinements/neutral.refinement.ts"), `
-    import { refinement, source, specification } from "@archeonis/unvibe-verification";
-    import { examples } from "@archeonis/unvibe-verification/examples";
+    import { refinement, source, specification } from "@archeonis/unvibe-kernel";
+    import { examples } from "@archeonis/unvibe-kernel/examples";
     export default { inc: refinement(specification("../main.uv").claim("Neutral.Inc"),
       source("../subject.mjs", { kind: "executable", export: "inc" }), { verifiers: { run: examples([[2n]]) } }) };
   `);
@@ -96,8 +94,8 @@ test("install the public packages and validate and check canonical entries in a 
   assert.equal(neutralRun.status, 0, neutralRun.stdout + neutralRun.stderr);
   assert.equal(JSON.parse(neutralRun.stdout).obligations[0].checks[0].result.verdict, "passed");
   writeFileSync(join(neutral, "refinements/sampling.refinement.ts"), `
-    import { refinement, source, specification } from "@archeonis/unvibe-verification";
-    import { properties } from "@archeonis/unvibe-verification/property";
+    import { refinement, source, specification } from "@archeonis/unvibe-kernel";
+    import { properties } from "@archeonis/unvibe-kernel/property";
     export default { sample: refinement(specification("../main.uv").claim("Neutral.Inc"),
       source("../subject.mjs", { kind: "executable", export: "inc" }), { verifiers: { run: properties() } }) };
   `);
@@ -116,7 +114,7 @@ test("install the public packages and validate and check canonical entries in a 
   npm(consumer, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--save-dev",
     join(packs, sampler), ...consumerTools.filter((tool) => !tool.startsWith("fast-check@")), ...localParser);
   const lock = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
-  for (const name of ["@archeonis/unvibe-kernel", "@archeonis/unvibe-verification", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli", "@archeonis/unvibe-sut-api"]) {
+  for (const name of ["@archeonis/unvibe-kernel", "@archeonis/unvibe-language", "@archeonis/unvibe-agents", "@archeonis/unvibe-cli", "@archeonis/unvibe-sut-api"]) {
     const installed = lock.packages[`node_modules/${name}`];
     assert.match(installed.resolved, /^file:.*\.tgz$/);
     assert.ok(installed.integrity);
@@ -127,7 +125,7 @@ test("install the public packages and validate and check canonical entries in a 
   assert.deepEqual(installedLanguage, ["node_modules/@archeonis/unvibe-language"]);
   assert.ok(archives.every((name) => !name.startsWith("archeonis-unvibe-" + "check-")));
 
-  for (const name of ["verification", "cli", "agents", "language"]) {
+  for (const name of ["kernel", "cli", "agents", "language"]) {
     const manifest = JSON.parse(readFileSync(join(consumer, `node_modules/@archeonis/unvibe-${name}/package.json`), "utf8"));
     // GitHub Packages does not serve peerDependenciesMeta, so a declared optional peer would be installed with the package.
     assert.equal(manifest.peerDependencies, undefined, `${name} declares peer dependencies`);
@@ -192,7 +190,7 @@ test("install the public packages and validate and check canonical entries in a 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import lsp from "vscode-languageserver/node.js";
-    import { challenge, check, CheckError, buildVerificationPlan, createPointOracle, OracleError, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-verification";
+    import { challenge, check, CheckError, buildVerificationPlan, createPointOracle, OracleError, findDeclaration, readSpecificationFingerprint } from "@archeonis/unvibe-kernel";
     import { compileDeclaration, loadSpecification, unit, variantPoint, validateProject, parseSpecification, parseSpecificationFile, SpecificationSyntaxError } from "@archeonis/unvibe-language";
     test("installed point oracle rejects a captured refuted premise", async () => {
       const specification = "captured.uv";
@@ -249,12 +247,12 @@ import lsp from "vscode-languageserver/node.js";
       assert.match(readFileSync(modelUrl, "utf8"), /export async function modelBasedTest/);
       assert.match(import.meta.resolve("@archeonis/unvibe-kernel/property"), /dist\\/property\\.js$/);
       assert.deepEqual((await buildVerificationPlan()).obligations, []);
-      const publicApi=await import('@archeonis/unvibe-verification');
+      const publicApi=await import('@archeonis/unvibe-kernel');
       for(const retired of ['createObligationWorkflow','createAutoWorkflow','defineRefinementProject','scaffoldPropertyTest','scanVerificationAnnotations']) {
         assert.ok(!Object.hasOwn(publicApi,retired),retired);
       }
       const grammar = (packageName) => readFileSync(new URL(import.meta.resolve(packageName + "/Unvibe.g4")));
-      assert.deepEqual(grammar("@archeonis/unvibe-verification"), grammar("@archeonis/unvibe-language"));
+      assert.deepEqual(grammar("@archeonis/unvibe-kernel"), grammar("@archeonis/unvibe-language"));
       const grammarFile = new URL(import.meta.resolve("@archeonis/unvibe-language/Unvibe.g4"));
       for (const removed of ["stdlib/source.uv", "stdlib/architecture.uv", "stdlib/quality.uv", "examples/component.uv", "examples/quality.uv"]) {
         const path = new URL(import.meta.resolve("@archeonis/unvibe-language/" + removed));
@@ -377,9 +375,9 @@ import lsp from "vscode-languageserver/node.js";
   const tsc = new URL("../node_modules/typescript/bin/tsc", import.meta.url);
   writeFileSync(join(consumer, "withdraw.mts"), `
     import type { Point } from "@archeonis/unvibe-language";
-    import type { VerificationResult } from "@archeonis/unvibe-verification";
-    import type { modelBasedTest } from "@archeonis/unvibe-verification/model";
-    import type { propertyTest } from "@archeonis/unvibe-verification/property";
+    import type { VerificationResult } from "@archeonis/unvibe-kernel";
+    import type { modelBasedTest } from "@archeonis/unvibe-kernel/model";
+    import type { propertyTest } from "@archeonis/unvibe-kernel/property";
     export type PublicSurface = [Point, VerificationResult, typeof modelBasedTest, typeof propertyTest];
     export async function withdraw(balance: bigint, amount: bigint): Promise<bigint> { return balance - amount; }
     export function withdrawSync(balance: bigint, amount: bigint): bigint { return balance - amount; }
@@ -397,7 +395,7 @@ import lsp from "vscode-languageserver/node.js";
     import {writeFileSync} from "node:fs";
     import {join} from "node:path";
     import {createUnvibe, nodeBuildDigest, RecordPoint, recordPoint, setPoint,
-      type VerificationPolicy, type RefinementDeclaration, type VerificationRequest, type CoverageAuthority} from "@archeonis/unvibe-verification";
+      type VerificationPolicy, type RefinementDeclaration, type VerificationRequest, type CoverageAuthority} from "@archeonis/unvibe-kernel";
     export default async function fixtureRuntime({projectRoot}:{projectRoot:string}) {
       const file = async (path: string) => ({path, digest: createHash("sha256").update(await readFile(join(projectRoot,path))).digest("hex")});
       const files = { source:[await file("withdraw.mts")], output:[await file("build/withdraw.mjs")], targets:Object.fromEntries(["withdraw","withdrawSync","wrong","malformed","fault"].map((target)=>[target,"build/withdraw.mjs"])) };
@@ -437,7 +435,7 @@ import lsp from "vscode-languageserver/node.js";
   writeFileSync(join(consumer,"refinement-library.mts"), `
     import assert from "node:assert/strict";
     import factory from "./fixture-runtime.mjs";
-    import {verificationJSON,RecordPoint,type VerificationResult} from "@archeonis/unvibe-verification";
+    import {verificationJSON,RecordPoint,type VerificationResult} from "@archeonis/unvibe-kernel";
     import {RecordPoint as LanguageRecord} from "@archeonis/unvibe-language";
     assert.equal(RecordPoint,LanguageRecord,"Duplicate Language runtime in installed consumer");
     await assert.rejects(import("@archeonis/"+"unvibe-check"), {code:"ERR_MODULE_NOT_FOUND"});
@@ -473,7 +471,7 @@ import lsp from "vscode-languageserver/node.js";
   mkdirSync(join(consumer,"refinements"));
   writeFileSync(join(consumer,"refinements/pinned.refinement.mts"),`
     import factory from "../build/fixture-runtime.mjs";
-    import {pinnedArtifact, refinement, source, specification} from "@archeonis/unvibe-verification";
+    import {pinnedArtifact, refinement, source, specification} from "@archeonis/unvibe-kernel";
     const {runtime,refinements}=await factory({projectRoot:process.cwd()});
     export default Object.fromEntries(refinements.map(({declaration,request})=>[declaration.id,refinement(
       specification('../pinned.uv').claim('Refinement.ActualIncluded'),source('../withdraw.mts',{kind:'pinned',export:declaration.concrete.adapter.target}),
@@ -505,10 +503,10 @@ import lsp from "vscode-languageserver/node.js";
   end module`);
   writeFileSync(join(consumer,"refinements/derived.refinement.ts"),`
     import {resolve} from 'node:path';
-    import {refinement,source,specification} from '@archeonis/unvibe-verification';
-    import {examples} from '@archeonis/unvibe-verification/examples';
-    import {properties} from '@archeonis/unvibe-verification/property';
-    import {modelBased} from '@archeonis/unvibe-verification/model';
+    import {refinement,source,specification} from '@archeonis/unvibe-kernel';
+    import {examples} from '@archeonis/unvibe-kernel/examples';
+    import {properties} from '@archeonis/unvibe-kernel/property';
+    import {modelBased} from '@archeonis/unvibe-kernel/model';
     if (typeof modelBased !== 'function') throw Error('Missing installed adapter export');
     const spec=specification('../derived.uv');
     export default {
@@ -629,7 +627,7 @@ import lsp from "vscode-languageserver/node.js";
     assert.equal(engines.status,0,engines.stdout+engines.stderr);
   }
 
-  // Materialize a second installed copy beneath Verification, as in a wrongly deduplicated install.
+  // Materialize a second installed copy beneath Kernel, as in a wrongly deduplicated install.
   const nestedScopes = join(consumer, "node_modules/@archeonis/unvibe-kernel/node_modules/@archeonis");
   mkdirSync(nestedScopes, {recursive:true});
   try {
@@ -641,7 +639,7 @@ import lsp from "vscode-languageserver/node.js";
     const crossRuntime = spawnSync(process.execPath,["--input-type=module","--eval", `
       import assert from "node:assert/strict";
       import {recordPoint} from "@archeonis/unvibe-language";
-      import {encodePoint} from "@archeonis/unvibe-verification";
+      import {encodePoint} from "@archeonis/unvibe-kernel";
       assert.throws(() => encodePoint(recordPoint({example: 1n})), /Expected a canonical Unvibe point/);
     `],{cwd:consumer,encoding:"utf8"});
     assert.equal(crossRuntime.status,0,crossRuntime.stdout+crossRuntime.stderr);

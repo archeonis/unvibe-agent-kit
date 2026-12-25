@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pluginApiVersion } from "../../src/refinement/plugin-runtime.ts";
-import { buildVerificationPlan, executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-verification";
+import { buildVerificationPlan, executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-kernel";
 
 test("an observation's aggregate material limit is enforced before reading either selected file", async (t) => {
   const root = await mkdtemp(join(tmpdir(),"uv-source-budget-"));

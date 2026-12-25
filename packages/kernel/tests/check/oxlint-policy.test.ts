@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import fc from "fast-check";
-import { createPointOracle } from "@archeonis/unvibe-verification";
+import { createPointOracle } from "@archeonis/unvibe-kernel";
 import { debuggerRule, directCallRule, policyProject, ruleDeclaration } from "./support/typescript-policy.ts";
 
 // The fixture and policy are both .uv declarations; the actual evidence comes from the TypeScript compiler API.

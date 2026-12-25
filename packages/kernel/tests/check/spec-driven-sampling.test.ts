@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { listPoint, type Point } from "@archeonis/unvibe-language";
-import { properties, type SamplingGenerator } from "@archeonis/unvibe-verification/property";
-import { modelBased } from "@archeonis/unvibe-verification/model";
+import { properties, type SamplingGenerator } from "@archeonis/unvibe-kernel/property";
+import { modelBased } from "@archeonis/unvibe-kernel/model";
 import { machine, project } from "./support/pipeline-project.ts";
 
 const lists = {

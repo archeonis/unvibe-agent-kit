@@ -9,6 +9,5 @@
   "plugins/plugin-tlc": "0.2.0",
   "plugins/plugin-typescript": "0.2.0",
   "packages/sut-api": "0.1.0",
-  "packages/verification": "0.22.0",
   "packages/kernel": "0.1.0"
 }

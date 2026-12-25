@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildVerificationPlan } from "@archeonis/unvibe-verification";
+import { buildVerificationPlan } from "@archeonis/unvibe-kernel";
 
 test("retired concrete and model manifests are rejected before opening a subject", async (t) => {
   const root = await mkdtemp(join(tmpdir(),"uv-retired-manifest-"));

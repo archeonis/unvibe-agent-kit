@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 import { test, type TestContext } from "node:test";
 import { pluginApiVersion } from "../../src/refinement/plugin-runtime.ts";
 import type { ModelTransitionGraph, VerificationPlugin } from "@archeonis/unvibe-plugin-api";
-import { encodePoint, loadModel, runModelCheck } from "@archeonis/unvibe-verification";
+import { encodePoint, loadModel } from "@archeonis/unvibe-kernel";
+import { runModelCheck } from "../../dist/refinement/model-check.js";
 import { portableModelTrace, projectModelTrace } from "../../src/refinement/model-trace.ts";
 
 const id = (name: string) => JSON.stringify(["Fixture", name]);

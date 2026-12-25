@@ -3,9 +3,9 @@ import { existsSync } from "node:fs";
 import { readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-verification";
-import { cliSession, type CliSessionOptions } from "@archeonis/unvibe-verification/cli-session";
-import { examples } from "@archeonis/unvibe-verification/examples";
+import { executeVerificationPlan, readVerificationState } from "@archeonis/unvibe-kernel";
+import { cliSession, type CliSessionOptions } from "@archeonis/unvibe-kernel/cli-session";
+import { examples } from "@archeonis/unvibe-kernel/examples";
 import { project, type Layout } from "./support/pipeline-project.ts";
 
 // ---- Application one: a scaffolder with a different command grammar and layout than the second application ----

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import fc from "fast-check";
-import { createUnvibe, RefinementError, type RefinementDeclaration } from "@archeonis/unvibe-verification";
+import { createUnvibe, RefinementError, type RefinementDeclaration } from "@archeonis/unvibe-kernel";
 import { recordPoint, resolveModelDescriptor, setPoint } from "@archeonis/unvibe-language";
 
 const source = { id: "main.uv", text: `import "./refinement.uv" import "./operation.uv"

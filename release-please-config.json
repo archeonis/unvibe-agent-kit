@@ -56,9 +56,6 @@
     "packages/sut-api": {
       "component": "unvibe-sut-api"
     },
-    "packages/verification": {
-      "component": "unvibe-verification"
-    },
     "packages/kernel": {
       "component": "unvibe-kernel",
       "extra-files": [

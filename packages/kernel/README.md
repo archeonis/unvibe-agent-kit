@@ -1,6 +1,6 @@
-# Unvibe Verification
+# Unvibe Kernel
 
-`@archeonis/unvibe-verification` derives checks from canonical `.uv` declarations, binds artifacts directly, and supports trusted TypeScript bindings for project-specific oracles. Install it alongside `@archeonis/unvibe-cli` in your project and use Node 26.15 or later. Verification and the CLI use the same `@archeonis/unvibe-language` package; do not install a second copy for point construction.
+`@archeonis/unvibe-kernel` derives checks from canonical `.uv` declarations, binds artifacts directly, and supports trusted TypeScript bindings for project-specific oracles. Install it alongside `@archeonis/unvibe-cli` in your project and use Node 26.15 or later. Verification and the CLI use the same `@archeonis/unvibe-language` package; do not install a second copy for point construction.
 
 ## Declare and run a check
 
@@ -15,8 +15,8 @@ end module
 Bind the selected export in `refinements/counter.refinement.ts`:
 
 ```ts
-import { refinement, source, specification } from "@archeonis/unvibe-verification";
-import { examples } from "@archeonis/unvibe-verification/examples";
+import { refinement, source, specification } from "@archeonis/unvibe-kernel";
+import { examples } from "@archeonis/unvibe-kernel/examples";
 
 export default {
   increment: refinement(
@@ -66,12 +66,12 @@ Stored results become stale when the specification, the domain name, `maxCases`,
 
 ### Observe a CLI
 
-Use `@archeonis/unvibe-verification/cli-observer` with named examples when the subject is one tracked CLI file. The observer runs it with Node (`runtime: "node"`) or as a directly executable file (`runtime: "direct"`). It supplies a fresh working directory per invocation without invoking a shell. The project supplies arguments and a projection from the actual output into an Unvibe point:
+Use `@archeonis/unvibe-kernel/cli-observer` with named examples when the subject is one tracked CLI file. The observer runs it with Node (`runtime: "node"`) or as a directly executable file (`runtime: "direct"`). It supplies a fresh working directory per invocation without invoking a shell. The project supplies arguments and a projection from the actual output into an Unvibe point:
 
 ```ts
 import { recordPoint } from "@archeonis/unvibe-language";
-import { cliObserver } from "@archeonis/unvibe-verification/cli-observer";
-import { examples } from "@archeonis/unvibe-verification/examples";
+import { cliObserver } from "@archeonis/unvibe-kernel/cli-observer";
+import { examples } from "@archeonis/unvibe-kernel/examples";
 
 const observe = cliObserver({
   id: "command-result",
@@ -90,10 +90,10 @@ An invocation can declare relative fixture directories and UTF-8 files and reque
 
 ### Observe a CLI from data
 
-`@archeonis/unvibe-verification/cli-session` is the declarative form: a binding is plain data and contains no functions, so a project needs no adapter code. A session states a fixture, one or more commands run in order in one fresh temporary workspace, and what to read back. Every expected value comes from the `.uv` claim.
+`@archeonis/unvibe-kernel/cli-session` is the declarative form: a binding is plain data and contains no functions, so a project needs no adapter code. A session states a fixture, one or more commands run in order in one fresh temporary workspace, and what to read back. Every expected value comes from the `.uv` claim.
 
 ```ts
-import { cliSession } from "@archeonis/unvibe-verification/cli-session";
+import { cliSession } from "@archeonis/unvibe-kernel/cli-session";
 
 const observe = cliSession({
   id: "scaffold", version: "1", runtime: "node",
@@ -117,10 +117,10 @@ Behaviour that the protocol fixes:
 
 ### TypeScript facts and calls from the specification
 
-`@archeonis/unvibe-verification/typescript` observes TypeScript projects with the project's own compiler, for architecture and structure claims that a dependency graph cannot decide. It contains no rule about any architecture. The specification builds a fixture project from a small description (a `point` declaration that returns a `Map(String, String)` of path to text, written with ordinary `.uv` string and collection expressions), states the facts that the description entails and states what the checker under verification must answer. The adapter only reports what the compiler sees.
+`@archeonis/unvibe-kernel/typescript` observes TypeScript projects with the project's own compiler, for architecture and structure claims that a dependency graph cannot decide. It contains no rule about any architecture. The specification builds a fixture project from a small description (a `point` declaration that returns a `Map(String, String)` of path to text, written with ordinary `.uv` string and collection expressions), states the facts that the description entails and states what the checker under verification must answer. The adapter only reports what the compiler sees.
 
 ```ts
-import { callSession, typescriptFacts } from "@archeonis/unvibe-verification/typescript";
+import { callSession, typescriptFacts } from "@archeonis/unvibe-kernel/typescript";
 
 const facts = typescriptFacts({
   id: "wiring", version: "1", files: { declaration: "Project.files" },     // or { arg: 0 } for a case argument that is the map
@@ -161,7 +161,7 @@ A project may also supply `arbitrary` for PBT argument tuples, or `argsArbitrary
 
 ```ts
 import { listPoint } from "@archeonis/unvibe-language";
-import { properties } from "@archeonis/unvibe-verification/property";
+import { properties } from "@archeonis/unvibe-kernel/property";
 
 const verifier = properties({
   coverage: "report",
@@ -643,9 +643,7 @@ conditional on the supplied argument scope.
 ## Kernel and generation
 
 `@archeonis/unvibe-kernel` exposes `validate`, `verify`, `generate`,
-`listGenerators` and `generateSutContract` to Node callers. The former
-`@archeonis/unvibe-verification` package forwards its entry points to the
-kernel for migration.
+`listGenerators` and `generateSutContract` to Node callers.
 
 Generation targets reference a capability ID and a project-relative output
 directory. An optional `plugin` field disambiguates a capability ID shared

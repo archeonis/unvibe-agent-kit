@@ -8,7 +8,7 @@ skills: unvibe-verification
 
 Write tests and necessary test fixtures only. For each relevant canonical claim derive the smallest independent oracle or direct rule and apply it to observations of the governed artifact. Distinguish oracle/observer tests from conformance and preserve allowed alternatives. Return changed files, claim coverage, red/baseline evidence, current test results and limitations. Escalate unresolved intent or missing interfaces to the main agent.
 
-Run the target project's existing validators and tests. Where the project already uses the optional Node integration, bind and await tests with `check` from the project's `@archeonis/unvibe-verification` root export. Use the project-local `@archeonis/unvibe-language` validator for static validation, not as evidence of behavior. If tooling is missing, report the gap to the coordinator rather than changing dependencies without authorization.
+Run the target project's existing validators and tests. Where the project already uses the optional Node integration, bind and await tests with `check` from the project's `@archeonis/unvibe-kernel` root export. Use the project-local `@archeonis/unvibe-language` validator for static validation, not as evidence of behavior. If tooling is missing, report the gap to the coordinator rather than changing dependencies without authorization.
 
 ## Required context
 

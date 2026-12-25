@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { check, CheckError, findDeclaration, type CheckDefinition, type CheckObservation, type CheckReport, type SyntaxNode } from "@archeonis/unvibe-verification";
+import { check, CheckError, findDeclaration, type CheckDefinition, type CheckObservation, type CheckReport, type SyntaxNode } from "@archeonis/unvibe-kernel";
 
 async function fixture(t: TestContext, entry: string): Promise<CheckDefinition> {
   const projectRoot = await mkdtemp(join(tmpdir(), "unvibe-verification-"));

@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { buildVerificationPlan, refinement, source, specification, readVerificationState, executeVerificationPlan, runVerifier, type Verifier } from "@archeonis/unvibe-verification";
+import { buildVerificationPlan, refinement, source, specification, readVerificationState, executeVerificationPlan, runVerifier, type Verifier } from "@archeonis/unvibe-kernel";
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(),"uv-state-"));
@@ -87,7 +87,7 @@ test("drift, corrupt state and overlapping writers leave existing bytes intact",
 
 test("default binding discovery does not reuse an old export after editing its file",async(t)=>{
   const f = await fixture(t);
-  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  const api = import.meta.resolve("@archeonis/unvibe-kernel");
   const binding = (key:string)=>`import {refinement,specification,source} from ${JSON.stringify(api)};
     export default {${key}:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts",{kind:"executable",export:"run"}))};`;
   const path = "refinements/a.refinement.ts";
@@ -140,7 +140,7 @@ test("deleting support input stales only its check and overlapping globs ignore 
 
 test("binding imports refresh and shared executable edits invalidate their old evidence",async(t)=>{
   const f = await fixture(t);
-  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  const api = import.meta.resolve("@archeonis/unvibe-kernel");
   const path = "refinements/a.refinement.ts";
   const binding = (setting:number)=>`import {refinement,specification,source} from ${JSON.stringify(api)};
     import { verify } from "../helper.mts";
@@ -189,7 +189,7 @@ test("retargeted specification import and newly matched subject prevent writes f
 
 for (const form of ["relative", "file URL", "absolute path"] as const) test(`retargeted ESM helper (${form}) invalidates even a reused binding plan`,async(t)=>{
   const f = await fixture(t), alias = join(f.root,"helper.mts");
-  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  const api = import.meta.resolve("@archeonis/unvibe-kernel");
   await f.put("first.mts",`export const verdict = "passed";`);
   await f.put("second.mts",`export const verdict = "refuted";`);
   await symlink("first.mts",alias);
@@ -215,7 +215,7 @@ for (const form of ["relative", "file URL", "absolute path"] as const) test(`ret
 
 test("retargeting a binding entry invalidates a reused plan before state replacement",async(t)=>{
   const f = await fixture(t);
-  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  const api = import.meta.resolve("@archeonis/unvibe-kernel");
   for (const [file,verdict] of [["a","passed"],["b","refuted"]]) {
     await f.put(`refinements/${file}.refinement.ts`,`import {refinement,specification,source} from ${JSON.stringify(api)};
       export default {a:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts",{kind:"executable",export:"run"}),{
@@ -240,7 +240,7 @@ test("retargeting a binding entry invalidates a reused plan before state replace
 test("replacing a direct binding with a symlink to identical bytes rejects the old plan before execution",async(t)=>{
   const f = await fixture(t);
   for (const dir of ["original","other"]) await mkdir(join(f.root,"refinements",dir));
-  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  const api = import.meta.resolve("@archeonis/unvibe-kernel");
   const requested = "refinements/original/a.refinement.ts";
   const calls = join(f.root,"calls.txt");
   const body = `import {refinement,specification,source} from ${JSON.stringify(api)};
@@ -456,7 +456,7 @@ test("T04-06: signed zero distinguishes settings and invalidates a selected run"
 
 test("T04-07: planner rejects binding bytes observed only by the actual module loader",async(t)=>{
   const f = await fixture(t);
-  const api = import.meta.resolve("@archeonis/unvibe-verification");
+  const api = import.meta.resolve("@archeonis/unvibe-kernel");
   const file = "refinements/a.refinement.ts", absolute = join(f.root,file);
   const body = `import {refinement,specification,source} from ${JSON.stringify(api)};
     export default {a:refinement(specification("../a.uv").claim("Demo.Claim"),source("../a.ts",{kind:"executable",export:"run"}),{
