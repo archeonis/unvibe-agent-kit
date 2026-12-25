@@ -458,3 +458,15 @@ test("fixed sampling budget compares timing, recovery and authorization evidence
       ]))}));
   }
 });
+
+test("integer reference agrees with native partial point and truth fixtures",async t=>{
+  const {mkdtemp,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {auditLeanReference} = await import("../scripts/lean-reference-scenario.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-lean-reference-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const report = await auditLeanReference(root,process.env.UNVIBE_LEAN_TOOLCHAIN);
+  assert.ok(report.observations>=50);
+  t.diagnostic(JSON.stringify(report));
+});

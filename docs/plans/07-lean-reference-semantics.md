@@ -65,3 +65,20 @@ Run the native checker against the pinned distribution explicitly in a clean
 package consumer. Standard test runs cover translation, evidence routing
 and fail-closed paths without requiring Lean on contributors’ machines.
 Recheck the generated theorem and its saved proof in a clean environment with pinned inputs. Report the exact modeled contract and proof assumptions. Connect runtime behavior to a separate implementation conformance result.
+
+## Reference fragment
+
+| Unvibe observation | Reference interpretation |
+|---|---|
+| Integer point and missing point | `Option Int`, with mathematical integer arithmetic on defined operands |
+| Equality of integer points | Lifted equality returns unknown whenever either point is missing |
+| Truth | False, true and unknown are distinct values. Negation, conjunction and disjunction use Strong Kleene tables. Implication is negation followed by disjunction. Equivalence is implication in both directions. |
+| Membership in a supported integer restriction | Apply the predicate to the exact integer. A missing point produces an unknown observation. |
+| Inclusion differential fixtures | Check each member of a complete, authored finite carrier. Undefined source membership leaves inclusion unknown unless a definite counterexample exists. This supports differential checks for the reference. The induction pilot requires total predicates. |
+| Refinement safety | An initial state is reachable at length zero. One linked next step extends a finite path. Base and preservation imply the invariant for all reachable states, with no bound on path length. |
+
+The pilot admits an exact integer state alias and linked predicates over
+it. General relational syntax, dependent families, universes, recursive
+descriptors and implementation state are outside this fragment. This
+safety theorem applies to admitted paths. The pilot also checks that the
+fixture has an admitted initial state and at least one transition.
