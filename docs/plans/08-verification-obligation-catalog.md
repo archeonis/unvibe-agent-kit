@@ -181,13 +181,39 @@ Use the following routing rules for the target implementation.
    for that finite query. Report each result against the claim it actually
    establishes.
 
-For a counter refinement, a finite state-graph safety claim can activate TLC,
-an unrestricted safety invariant can activate Lean, and its executable
-refinement can activate PBT and MBT. If the Lean proof needs a preservation
-lemma, the unsolved obligation carries the original .uv declaration and
-assumptions while the user supplies a .uv claim or verified dependency. A
-sampled implementation failure goes through concrete replay even if the
-abstract model theorem has already been checked.
+### Implementation-to-model conformance
+
+A refinement with a linked implementation subject activates an
+implementation-to-model path in addition to the applicable model judgments.
+Derive the expected behavior and admissible inputs from the same linked .uv
+refinement for every configured SUT profile. Each profile supplies an
+implementation entry point, lifecycle, environment and observation adapter.
+The profile can choose a domain API, an application API, or a remote interface.
+Scope, initial state and setup data still come from the model. The adapter
+implements the setup and observes the resulting concrete state before the run
+continues.
+
+| Refinement and activation | How the execution is compared with the .uv model | Route and evidence |
+| --- | --- | --- |
+| **Operation refinement.** The subject implements a linked operation contract. | Admit each input under the model. Compare the returned value or modelled failure with the permitted result and postcondition. Where the contract observes state or effects, check the corresponding before/after observations. | Authored examples and fast-check PBT drive the implementation. Lean evaluates the .uv membership and outcome judgments. Empirical evidence records the input, outcome and relevant observations. |
+| **Initial-state and step refinement.** The subject implements a linked state machine step. | Restore model-derived setup and check that the observed initial state is related to an admitted abstract state. After each admitted command, compare the emitted output, resulting state and gluing invariant with a matching abstract step. Keep candidates for nondeterministic abstract behavior when the observation permits more than one. | fast-check PBT can target an individual transition. MBT drives sequences through the same step contract. An observed mismatch yields a replayable candidate counterexample with setup, commands, observations and the matching obligation. |
+| **Behavior refinement.** The subject exposes a stream of commands, outputs or passive events. | Check that the observed prefix matches a permitted abstract path with the required order, labels, payloads, gluing and terminal observations. Use declared observation coverage and trusted time for deadline or absence judgments. | MBT exercises model-derived paths and a runtime observation route checks captured prefixes. The external semantic path checks correspondence. A partial capture retains an open status when it lacks evidence needed to establish an absence or deadline violation. |
+| **Static or artifact refinement.** A linked predicate selects an observation of code, files or another artifact. | Extract the specified facts from the exact subject revision and evaluate the .uv predicate over them. The projection must supply the required information, such as resolved dependencies or actual call sites. | A TypeScript or other artifact observer provides the facts. Lean evaluates formal predicates. The result records the subject, projection and scope, and which required observations were available. |
+| **Universal implementation conformance.** A claim requires correspondence for all admitted runs. | Prove the relation between the model and an independently justified representation of the implementation semantics. A finite exhaustive claim additionally requires justification that the selected executions cover the scope and that the observations expose the promised behavior. | An external proof checker validates the correspondence, or an eligible external checker validates the justified exhaustive model. Sampling and monitoring remain evidence about the executions they observed. |
+
+Use the same conformance path to replay a failure and to exercise an
+implementation mutant under Stryker. A replay restores the recorded setup
+and applies the same admitted input or command sequence, recorded environment
+decisions and observation contract. A mismatch in SUT setup, missing evidence
+or unstable replay must be visible in the outcome. Results for different
+profiles identify those profiles and their assumptions.
+
+For a counter refinement, finite model safety can activate TLC and an
+unrestricted invariant can activate Lean. The running counter can activate
+PBT and MBT on that same linked specification. A checked proof of the model's
+invariant and a replayed concrete violation can both be current because they
+apply to different subjects. Stryker can then measure whether the
+implementation conformance checks detect a seeded defect.
 
 ## Release acceptance
 
@@ -209,6 +235,12 @@ abstract model theorem has already been checked.
   the general proof route, an automatic solver route, and the applicable
   conformance route while retaining the different evidence strengths. A
   project must be able to supply additional claims and lemmas in .uv.
+- Bind one .uv refinement to two implementation profiles at different
+  boundaries. Exercise model-derived setup, state and output matching, a
+  correct execution, a seeded mismatch and its replay, and a missing
+  observation. Verify that each result identifies its profile and evidence
+  basis, and that model proof evidence cannot satisfy the implementation
+  observation obligation by itself.
 - Every production path uses external evaluators, checkers and execution
   tools and passes the coverage matrix. Unvibe owns linking, obligation
   derivation, faithful translation, scheduling and evidence identity.
