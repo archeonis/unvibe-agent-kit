@@ -364,3 +364,13 @@ test("mutation reporting separates unresolved attempts, reviewed equivalence and
   const critical = items.map(entry=>entry.id === "survived" ? {...entry,critical:true} : entry);
   assert.throws(()=>summarizeMutationExperiment(experiment,critical,{equivalent}),/critical survivor needs/u);
 });
+
+test("managed observation fidelity distinguishes missing state and lossy gluing",async t=>{
+  const {mkdtemp,rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const {auditManagedEvidence} = await import("../scripts/managed-evidence-scenario.mjs");
+  const root = await mkdtemp(join(tmpdir(),"unvibe-managed-evidence-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await auditManagedEvidence(root,fileURLToPath(new URL("../packages/cli/bin/unvibe.mjs",import.meta.url)));
+});

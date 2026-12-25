@@ -222,10 +222,6 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
     return true;
   }
   const authoredWord = (row:TraceSample) => row.commands?.map(command=>commands.find(candidate=>pointKey(candidate)===pointKey(command))!);
-  for (const row of starts.values()) {
-    const word = authoredWord(row);
-    if (word && !admitted(word,row)) throw new TypeError("An authored trace is not reachable from its selected initial state");
-  }
   const outputLabel = (command: VariantPoint) => offered?.labels.get(command.tag) ?? command.tag;
   function* hypotheticalSnapshots(branch:CoverageBranch,spend:()=>boolean) {
     const queue = [branch];
@@ -259,6 +255,10 @@ export function concreteTraceVerifier(model: ResolvedModel, refinement: AstRefin
   }
   const canEnumerate = maximum <= 128n && prefixes <= 10_000n;
   const complete = !data.sut && !behavior && canEnumerate && !!justification?.trim() && sampling.path === undefined;
+  for (const row of starts.values()) {
+    const word = authoredWord(row);
+    if (word && !admitted(word,row)) throw new TypeError("An authored trace is not reachable from its selected initial state");
+  }
   if (requireCoverage && !complete) {
     const reason = data.sut ? "Exhaustive verification requires a direct deterministic Step binding" : behavior
       ? "Exhaustive verification currently requires an explicit deterministic Step binding without passive events"
