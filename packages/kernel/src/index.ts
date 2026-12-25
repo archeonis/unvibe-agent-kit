@@ -37,3 +37,6 @@ export { ChallengeQueryError, parseChallengeQuery, readChallengeQuery, resolveCh
 export { challengeWitnessByteLimit, readChallengeWitnesses, replayChallenge, searchChallenge,
   type ChallengeEdge, type ChallengeEvent, type ChallengeTrace, type ChallengeWitnessPair } from "./challenge/traces.ts";
 export { compareChallengeModel } from "./challenge/compare.ts";
+export { obligationSurfacesFile, parseObligationSurfaces, type ObligationSurfaces, type ObligationSurface,
+  type DerivationScope, type DerivedJudgment, type ObligationWaiver } from "./obligations/config.ts";
+export { type DerivedCandidate } from "./obligations/plan.ts";

@@ -1,7 +1,10 @@
+import { createHash } from "node:crypto";
+import { realpath } from "node:fs/promises";
 import { buildVerificationPlan, type BindingPlanOptions, type IntentReference, type PlannedObligation } from "../refinement/binding-plan.ts";
 import { assessObligation } from "../refinement/verifier-kernel.ts";
 import { readVerificationState } from "../refinement/verifier-state.ts";
-import { readIntentDecisions, resolveIntentDecisions, type IntentLinkResolution } from "./decisions.ts";
+import { isUnavailablePath, resolveFile } from "../refinement/file-availability.ts";
+import { intentDecisionsFile, readIntentDecisions, resolveIntentDecisions, type IntentLinkResolution } from "./decisions.ts";
 
 type LinkedTarget = Extract<IntentLinkResolution, { status: "resolved" }>;
 type IntentIssue = Readonly<{
@@ -28,14 +31,37 @@ export type IntentEvidenceOptions = BindingPlanOptions & Readonly<{ decisionFile
 
 /** Inspect evidence with fresh input snapshots. Trusted acquisition hooks may run to fingerprint evidence. */
 export async function inspectIntentEvidence({ decisionFile, ...options }: IntentEvidenceOptions = {}) {
-  const plan = await buildVerificationPlan(options);
-  const register = await readIntentDecisions(plan.projectRoot, decisionFile);
-  const linked = await resolveIntentDecisions(plan.projectRoot, register);
+  const projectRoot = await realpath(options.projectRoot ?? process.cwd());
+  const register = await readIntentDecisions(projectRoot, decisionFile);
+  let includeDerived = true;
+  if (decisionFile !== undefined) {
+    const requested = await resolveFile(projectRoot,projectRoot,decisionFile,"intent decision register");
+    try {
+      const authoritative = await resolveFile(projectRoot,projectRoot,intentDecisionsFile,"intent decision register");
+      includeDerived = requested.file === authoritative.file;
+    } catch (error) {
+      if (!isUnavailablePath(error)) throw error;
+      includeDerived = false;
+    }
+  }
+  const plan = await buildVerificationPlan({...options,projectRoot},{includeDerived});
+  const linked = await resolveIntentDecisions(projectRoot, register);
+  const candidates = new Map(plan.derived?.map(candidate=>[candidate.id,candidate]));
+  const byDecision = new Map<string, NonNullable<typeof plan.derived>[number][]>();
+  for (const candidate of candidates.values()) {
+    const group = byDecision.get(candidate.decision) ?? [];
+    group.push(candidate);
+    byDecision.set(candidate.decision,group);
+  }
   const selected = new Set<string>();
   const matches = linked.decisions.map(({ decision, links }) => ({
     decision,
     links: links.map(resolution => {
       const obligations = resolution.status === "resolved" && !decision.retirement ? plan.obligations.flatMap(obligation => {
+        const candidate = candidates.get(obligation.id);
+        if (candidate && (candidate.decision !== decision.id ||
+            !("declarationId" in candidate.source) || candidate.source.entry !== resolution.entry ||
+            candidate.source.modelDigest !== resolution.modelDigest)) return [];
         const roles = referencesTarget(obligation, resolution);
         return roles.length ? [{ obligation, roles }] : [];
       }) : [];
@@ -100,8 +126,9 @@ export async function inspectIntentEvidence({ decisionFile, ...options }: Intent
         }
         return { ...resolution, obligations: reports };
       });
-      return { ...record, links: reportedLinks, semanticReview, issues: decision.retirement ? [] : findings };
+      const derived = byDecision.get(decision.id);
+      return { ...record, links: reportedLinks, semanticReview, ...(derived ? {derived} : {}),
+        issues: decision.retirement ? [] : findings };
     }),
   };
 }
-import { createHash } from "node:crypto";

@@ -85,3 +85,31 @@ search or trace comparison, and `wallMs` includes loading and projection. The
 output preserves both
 the [pinned witness pair](fixtures/challenge-evidence/witnesses-before.json)
 and the [corrected-model recheck](fixtures/challenge-evidence/witnesses-after.json).
+
+## Derived obligation calibration
+
+~~~sh
+node examples/permit-intent/calibrate-obligations.mjs
+~~~
+
+On Node 26.15.0, the eight pinned public cases produced 16 derived checks
+with zero new findings and zero open checks. Constructivity repeated the
+return-contract evaluation of the eight admitted argument tuples exercised by
+the baseline. The other eight checks tested admission separately. An
+unchanged second run reused all 16 results. With a 100-step search work
+limit per check, the recorded run spent 5.592 seconds preparing the original
+and disposable models, 20.953 seconds verifying, and 11.591 seconds resolving
+and reusing results. The separate independent baseline rerun used the existing
+per-case subprocess time budgets, took 13.306 seconds, and
+retained one false acceptance in the ordinary contract results, with zero
+false acceptances after review and zero false rejections in either group.
+The weaker permit interpretation has a constructive Boolean return, so
+these derived contract checks leave the independent interpretation finding
+to the existing decision and challenge checks.
+
+Separately seeded obligations cover conflicting premises, empty initializer
+and argument domains, undefined and inadmissible returns, incompatible
+composition, unreachable states, broken gluing, and liveness and progress
+failures. The regression fixtures verify that each refutation appears under
+the governing decision. They also show that editing a linked dependency
+reruns only the checks whose evidence became stale.

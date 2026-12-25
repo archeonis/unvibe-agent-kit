@@ -1,4 +1,5 @@
 import type { SutConfiguration } from "./sut-configurations.ts";
+import type { DerivedCandidate } from "../obligations/plan.ts";
 import { createHash } from "node:crypto";
 import { globSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -25,7 +26,8 @@ export type PlannedObligation = Readonly<{
   claim: Readonly<{ model: ResolvedModel; entry: string; declarationId: string; lookups?: readonly (readonly [string,string])[]; externalSources?: Readonly<Record<string,string>>; sourceOrigins?: Readonly<Record<string,string>> }>;
   subject?: PlannedSubject; subjectByteLimit?: number; trackObservedSources?: true; verifiers: readonly PlannedVerifier[];
 }>;
-export type VerificationPlanInventory = Readonly<{ projectRoot: string; obligations: readonly PlannedObligation[] }>;
+export type VerificationPlanInventory = Readonly<{ projectRoot: string; obligations: readonly PlannedObligation[];
+  derived?: readonly DerivedCandidate[] }>;
 export type BindingPlanOptions = Readonly<{
   projectRoot?: string;
   bindingFiles?: readonly string[];
@@ -130,7 +132,8 @@ async function resolveSubject(root: string, base: string, raw: unknown): Promise
 }
 
 /** Resolve trusted definitions without running verifiers or importing subjects. */
-export async function buildVerificationPlan(options: BindingPlanOptions = {}): Promise<VerificationPlanInventory> {
+export async function buildVerificationPlan(options: BindingPlanOptions = {},
+  { includeDerived = true }: { includeDerived?: boolean } = {}): Promise<VerificationPlanInventory> {
   const projectRoot = await realpath(options.projectRoot ?? process.cwd());
   const listed = options.bindingFiles ?? globSync(["refinements/**/*.refinement.ts","refinements/**/*.refinement.mts"],{cwd:projectRoot,exclude:ignored});
   const files = await Promise.all(listed.map(async (path) => {
@@ -203,9 +206,18 @@ export async function buildVerificationPlan(options: BindingPlanOptions = {}): P
         claim:Object.freeze({model,externalSources,entry:selection.entry,declarationId:selection.target.id,lookups:Object.freeze([Object.freeze([path,entry] as const),...lookups])}),subject,verifiers:Object.freeze(verifiers)}));
     }
   }
+  let derived: readonly DerivedCandidate[] | undefined;
   if (options.bindingFiles === undefined) {
     const { buildConcreteObligations } = await import("./concrete-plan.ts");
     obligations.push(...await buildConcreteObligations(projectRoot,options));
+    if (includeDerived) {
+      const { planDerivedObligations } = await import("../obligations/plan.ts");
+      const planned = await planDerivedObligations(projectRoot);
+      if (planned) {
+        derived = planned.candidates;
+        obligations.push(...planned.obligations);
+      }
+    }
   }
-  return Object.freeze({projectRoot,obligations:Object.freeze(obligations)});
+  return Object.freeze({projectRoot,obligations:Object.freeze(obligations),...(derived ? {derived} : {})});
 }

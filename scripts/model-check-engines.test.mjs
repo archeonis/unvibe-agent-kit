@@ -7,7 +7,7 @@ import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { runFiniteCounter, runFiniteHandshake, runFiniteSimulation } from "./finite-model-scenario.mjs";
+import { finiteSimulationFixture, runFiniteCounter, runFiniteHandshake, runFiniteSimulation } from "./finite-model-scenario.mjs";
 
 const consumer = process.env.UNVIBE_MODEL_PLUGIN_CONSUMER;
 const cli = consumer ? resolve(consumer, "node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs")
@@ -882,4 +882,91 @@ for (const name of ["counter","handshake","simulation"]) test(`installed model p
   if (name === "counter") runFiniteCounter(root,verify,{extended:true});
   if (name === "handshake") runFiniteHandshake(root,verify,join(packageRoot("language"),"examples/handshake.uv"));
   if (name === "simulation") runFiniteSimulation(root,verify,{extended:true});
+});
+
+test("derived Behavior obligations reuse engine-backed reachability, liveness and simulation", async t => {
+  const { root } = await inputs(t);
+  const { inspectIntentEvidence, verify } = await import(join(packageRoot("kernel"),"dist/index.js"));
+  const file = "spec/derived.uv";
+  const mapping = (name, broken, divergent=false)=>finiteSimulationFixture()
+    .replaceAll("RefinementExample",name)
+    .replace(/^ +refinement Simulation[^\n]*\n/mu,"")
+    .replace("gluing:Good",broken ? "gluing:NoTarget" : "gluing:Good")
+    .replace("edges:set[record source:0,target:1,",divergent ? `edges:set[${edge(0,0)},record source:0,target:1,` : "edges:set[record source:0,target:1,");
+  const goodMapping = "spec/good-mapping.uv", badMapping = "spec/bad-mapping.uv", divergentMapping = "spec/divergent-mapping.uv";
+  await writeFile(join(root,goodMapping),mapping("GoodMapping",false));
+  await writeFile(join(root,badMapping),mapping("BadMapping",true));
+  await writeFile(join(root,divergentMapping),mapping("DivergentMapping",false,true));
+  await writeFile(join(root,file),`import Behavior.*
+module Derived requires Behavior.* end requires
+    ${model("Progress","set[2]",[edge(0,1),edge(1,1),edge(1,2)])}
+    ${model("Stuck","set[2]",[edge(0,1)])}
+    type Waiting(s:Int) = s=1 end type
+    type Acked(s:Int) = s=2 end type
+    type Ack(prior:Int,following:Int) = prior=1 and following=2 end type
+end module`);
+  const linked = n=>["Derived",n];
+  const finite = {complete:true,workLimit:10000};
+  const fair = {...finite,environment:"The graph enumerates permitted acknowledgement transitions",
+    fairness:"weak",fairnessAction:linked("Ack")};
+  const surface = (id,kind,declaration,scope,details={})=>({id,decision:id,entry:file,
+    kind,declaration:linked(declaration),scope,...details});
+  const behavior = (id,name,scope,trigger) => surface(id,"behavior",name,scope,{
+    target:linked("Acked"),...(trigger ? {trigger:linked(trigger)} : {}),
+  });
+  const preservation = (id,scope,broken=false)=>({id,decision:id,entry:broken ? badMapping : goodMapping,
+    kind:"preservation",declaration:[broken ? "BadMapping" : "GoodMapping","Mapping"],scope});
+  const surfaces = [
+    behavior("reachable","Progress",fair,"Waiting"),
+    behavior("unreachable","Stuck",fair,"Waiting"),
+    behavior("unfair","Progress",{...finite,environment:fair.environment,fairness:"none"},"Waiting"),
+    behavior("fair-reworded","Progress",{...fair,environment:"Acknowledgement graph"},"Waiting"),
+    behavior("partial","Stuck",{...finite,complete:false}),
+    behavior("bounded","Progress",{...finite,maxSteps:0}),
+    behavior("liveness-open","Progress",finite,"Waiting"),
+    behavior("draft-behavior","Progress",fair,"Waiting"),
+    preservation("preserves",finite),
+    preservation("bad-gluing",finite,true),
+    {...preservation("divergent",finite),entry:divergentMapping,declaration:["DivergentMapping","Mapping"]},
+    preservation("preservation-open",{...finite,complete:false}),
+    preservation("draft-preservation",finite),
+  ];
+  const decisions = surfaces.map(({id,entry,declaration})=>({
+    id,state:id.startsWith("draft") ? "open" : "confirmed",source:"fixture",
+    ...(id.startsWith("draft") ? {note:"Pending approval"} : {approval:{by:"fixture owner",evidence:"review/1"}}),
+    links:[{entry,declaration}],
+  }));
+  await writeFile(join(root,"intent.json"),JSON.stringify({version:1,decisions}));
+  await writeFile(join(root,"obligation-surfaces.json"),JSON.stringify({version:1,surfaces,waivers:[]}));
+  const criteria = [
+    ["reachable","reachability","passed"],["unreachable","reachability","refuted"],
+    ["partial","reachability","inconclusive"],["bounded","reachability","inconclusive"],
+    ["reachable","liveness","passed"],["unreachable","liveness","refuted"],["liveness-open","liveness","inconclusive"],
+    ["unfair","liveness","refuted"],["fair-reworded","liveness","passed"],
+    ["preserves","preservation","passed"],["bad-gluing","preservation","refuted"],["preservation-open","preservation","inconclusive"],
+    ["divergent","preservation","refuted"],
+  ];
+  const key = (id,judgment)=>[id,id,judgment].join(":");
+  const report = await verify({projectRoot:root,obligations:criteria.map(([id,judgment])=>key(id,judgment))});
+  const checks = new Map(report.obligations.map(obligation=>[obligation.key,obligation.checks[0]]));
+  for (const [id,judgment,expected] of criteria) {
+    const check = checks.get(key(id,judgment));
+    assert.equal(check?.result.verdict,expected,JSON.stringify(check));
+  }
+  assert.equal(checks.get(key("reachable","reachability")).result.detail.evidence.proof.kind,"trace");
+  assert.equal(checks.get(key("preserves","preservation")).result.detail.prerequisites[0].query.claim.property.kind,"no-silent-divergence");
+  assert.deepEqual(checks.get(key("reachable","liveness")).result.detail.assumptions,
+    {graphEnvironmentDescription:fair.environment,graph:linked("Progress"),fairness:"weak",action:linked("Ack")});
+  assert.deepEqual(checks.get(key("reachable","liveness")).result.detail.evidence.query,
+    checks.get(key("fair-reworded","liveness")).result.detail.evidence.query);
+  assert.equal(checks.get(key("divergent","preservation")).result.detail.query.claim.property.kind,"no-silent-divergence");
+  const intent = await inspectIntentEvidence({projectRoot:root});
+  for (const [id,judgment,expected] of criteria) {
+    if (expected !== "refuted") continue;
+    const candidate = report.derived.find(item=>item.surface === id && item.judgment === judgment);
+    const decision = intent.decisions.find(decision=>decision.id === id);
+    assert.ok(decision.issues.some(({code,obligation})=>code === "refuted-obligation" && obligation === candidate.id),id);
+  }
+  assert.equal(report.derived.filter(({disposition})=>disposition === "inapplicable").length,3);
+  assert.doesNotMatch(JSON.stringify(report),/"(?:plugin|capability|engine)"|\b(?:Alloy|TLC)\b/u);
 });

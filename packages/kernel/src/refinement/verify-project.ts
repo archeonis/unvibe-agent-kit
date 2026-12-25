@@ -60,5 +60,5 @@ export async function verify({ obligations: selectors, list = false, persist = t
         key,required,requireBasis,...(scopeProofs ? {scopeProofs} : {}),...(selection ? {selection} : {}),...byId.get(id)}))};
   });
   const status = obligations.length && obligations.every(({assessment})=>assessment === "accepted") ? "accepted" : "unmet";
-  return {mode:"bindings" as const,status,obligations};
+  return {mode:"bindings" as const,status,obligations,...(initial.derived ? {derived:initial.derived} : {})};
 }
