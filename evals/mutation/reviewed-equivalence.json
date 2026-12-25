@@ -1,0 +1,7 @@
+{
+  "calculation-add-zero": {
+    "identity": "ec05ccad0c4ee9b1247be1103a2376c4f8f029a97a97dc1f88f532f203e2d7a4",
+    "by": "Independent mutation equivalence reviewer",
+    "justification": "BigInt addition is exact. Adding 0n preserves outputs 1n, 2n and 3n for the authored carrier 0n, 1n and 2n without changing side effects or exceptions. The distinct out-of-scope 3n case still takes the untouched early return of 4n."
+  }
+}

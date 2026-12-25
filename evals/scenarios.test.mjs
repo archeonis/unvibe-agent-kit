@@ -338,3 +338,29 @@ test("incomplete or unpinned CLI evidence stays unresolved",async ()=>{
   delete report.obligations[0].checks;
   assert.equal(read().state,"unresolved");
 });
+
+test("mutation reporting separates unresolved attempts, reviewed equivalence and confirmed kills",async ()=>{
+  const {summarizeMutationExperiment} = await import("./mutation/report.mjs");
+  const baseline = {state:"clear",evidence:{model:"model",scope:"scope",observed:2,seed:1}};
+  const violation = {state:"violation",evidence:{model:"model",scope:"scope",seed:1,path:"0",counterexample:{trace:["Add"]}}};
+  const item = id=>({id,scope:{kind:"mbt"},budgetMs:250,critical:false});
+  const rows = [
+    {id:"killed",result:{baseline,baselineRepeat:baseline,mutant:violation,repeat:violation,replay:violation}},
+    {id:"unstable",result:{baseline,baselineRepeat:baseline,mutant:violation,repeat:{state:"unresolved",reason:"timeout"}}},
+    {id:"unreplayed",result:{baseline,baselineRepeat:baseline,mutant:violation,repeat:violation}},
+    {id:"equivalent",result:{baseline,baselineRepeat:baseline,mutant:baseline,repeat:baseline}},
+    {id:"failed-build",result:{baseline:{state:"unresolved",reason:"formation"},mutant:violation,repeat:violation}},
+    {id:"survived",result:{baseline,baselineRepeat:baseline,mutant:baseline,repeat:baseline}},
+  ].map(row=>({...row,identity:row.id,elapsedMs:6}));
+  const experiment = {identity:"test",profile:"regression",sourceRevision:"f".repeat(40),seed:1,selection:[],results:rows};
+  const items = rows.map(({id})=>item(id));
+  const equivalent = {identity:"equivalent",by:"Reviewer",justification:"Authored BigInt carrier has identical outputs."};
+  const report = summarizeMutationExperiment(experiment,items,{equivalent});
+  assert.deepEqual(report.after.counts,{killed:1,survived:1,equivalent:1,unresolved:3});
+  assert.equal(report.after.score,0.5);
+  assert.equal(report.after.denominator,2);
+  assert.throws(()=>summarizeMutationExperiment(experiment,items,{equivalent:{...equivalent,identity:"stale"}}),/exact mutant identity/u);
+  assert.throws(()=>summarizeMutationExperiment(experiment,items,{killed:{...equivalent,identity:"killed"}}),/no counterexample/u);
+  const critical = items.map(entry=>entry.id === "survived" ? {...entry,critical:true} : entry);
+  assert.throws(()=>summarizeMutationExperiment(experiment,critical,{equivalent}),/critical survivor needs/u);
+});
