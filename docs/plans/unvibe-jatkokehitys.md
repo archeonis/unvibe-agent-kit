@@ -81,9 +81,10 @@ Pluginin minimisopimus ilmoittaa API-version ja kyvykkyydet, arvioi soveltuvuude
 
 ### Ehdotus projektin rakenteeksi
 
-Säilytä nykyiset julkiset paketit. Sijoita dynaaminen plugin-lataaja
-`kernel`-paketin Node-moduuliin. Lisää erilliset plugin-paketit sitä mukaa
-kuin integraatiot toteutetaan.
+Säilytä nykyiset julkiset paketit. Dynaaminen plugin-lataaja sijaitsee
+moduulissa `kernel/src/node/plugin-loader/`. Varsinaiset pluginit ovat
+erillisiä paketteja repon juuressa olevassa `plugins/`-hakemistossa.
+Lisää plugin-paketit sitä mukaa kuin integraatiot toteutetaan.
 
 ```text
 packages/
@@ -93,7 +94,7 @@ packages/
   kernel/
     src/
       verification/ velvoitteiden johtaminen, reititys ja hyväksymissäännöt
-      node/plugins/ pluginien löytäminen ja dynaaminen lataus
+      node/plugin-loader/ pluginien löytäminen ja dynaaminen lataus
   cli/              unvibe-komento sekä LSP- ja MCP-palvelimet
   agents/           agentit ja skillit
 plugins/
@@ -109,7 +110,7 @@ plugins/
 ```
 
 CLI, LSP ja MCP käyttävät samaa kernelin julkista rajapintaa. Kernelin
-`src/node/plugins/` lukee projektiasetukset ja löytää asennettujen pluginien
+`src/node/plugin-loader/` lukee projektiasetukset ja löytää asennettujen pluginien
 ilmoittamat kyvykkyydet pakettien metadataa lukemalla. Puhtaat
 reititysfunktiot valitsevat velvoitteeseen sopivan kyvykkyyden. Lataaja
 tarkistaa valitun paketin luottamuspolitiikan ennen dynaamista tuontia
