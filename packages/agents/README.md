@@ -1,6 +1,8 @@
 # @archeonis/unvibe-agents
 
-Seven skills, eight assessment rubrics, and three specialist roles for specification-first, test-driven development in Pi, Claude Code, and Codex.
+Seven skills, eight assessment rubrics, and three specialist roles for iterative specification-driven development in Pi, Claude Code, and Codex.
+
+Work in observable slices. Clarify and model the selected behavior, derive checks, implement it end to end, and integrate its evidence before expanding the model. The [slice guide](skills/unvibe/references/vertical-slices.md) places requirements at the appropriate abstraction level. The [tooling gap guide](skills/unvibe/references/tooling-gaps.md) covers missing automation and evidence that remains open.
 
 ## Usage
 
@@ -16,13 +18,13 @@ npm login --scope=@archeonis --registry=https://npm.pkg.github.com --auth-type=l
 Use your GitHub username and a personal access token (classic) with
 `read:packages` as the password. Your account must have access to this package.
 Do not commit the token. To verify access, run
-`npm view @archeonis/unvibe-agents@0.12.0 version`.
+`npm view @archeonis/unvibe-agents@0.13.0 version`.
 
 ## Pi with pi-subagents
 
 ```sh
 pi install npm:pi-subagents
-pi install npm:@archeonis/unvibe-agents@0.12.0
+pi install npm:@archeonis/unvibe-agents@0.13.0
 ```
 
 ## Claude Code
@@ -30,7 +32,7 @@ pi install npm:@archeonis/unvibe-agents@0.12.0
 Add the Archeonis marketplace at a ref that pins the published package version and install Unvibe.
 
 ```sh
-claude plugin marketplace add 'archeonis/unvibe-agent-kit#7e784042ca8bdda0b011e260d1b936401d30347e'
+claude plugin marketplace add 'archeonis/unvibe-agent-kit#unvibe-agents-v0.13.0'
 claude plugin install unvibe@archeonis
 ```
 
@@ -47,12 +49,12 @@ Choose a vocabulary with the standard library guide. Use the concrete refinement
 ## Codex
 
 From the repository root, run `npm run pack:codex` (requires `zip` and writes
-`packages/agents/dist/unvibe-codex-0.12.0.zip` for this version). Extract the ZIP
+`packages/agents/dist/unvibe-codex-0.13.0.zip` for this version). Extract the ZIP
 into a directory you will keep, register that directory as a local marketplace,
 and install the plugin:
 
 ```sh
-unzip packages/agents/dist/unvibe-codex-0.12.0.zip -d ./unvibe-codex
+unzip packages/agents/dist/unvibe-codex-0.13.0.zip -d ./unvibe-codex
 codex plugin marketplace add ./unvibe-codex
 codex plugin add unvibe@archeonis-unvibe
 ```
@@ -73,7 +75,7 @@ permissions rather than running in its own read-only sandbox.
 ## ChatGPT ZIP import
 
 The same `npm run pack:codex` command also writes
-`packages/agents/dist/unvibe-chatgpt-0.12.0.zip`. Select that one ZIP in the
+`packages/agents/dist/unvibe-chatgpt-0.13.0.zip`. Select that one ZIP in the
 ChatGPT plugin importer. It contains only the portable manifest, skills, and
 license. Do not select the Codex ZIP, which includes a local marketplace and
 standalone Codex agent profiles. ChatGPT ZIP import does not register those roles

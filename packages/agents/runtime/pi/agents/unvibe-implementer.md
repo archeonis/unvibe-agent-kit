@@ -1,14 +1,14 @@
 ---
 name: unvibe-implementer
-description: "Implement specified behavior against the existing specification-derived tests."
+description: "Implement the selected end-to-end slice against canonical .uv contracts and derived checks."
 skills: unvibe-implementation
 ---
 
 # Responsibility
 
-Realize the final cross-language refinement. Write production implementation and authorized support/configuration only; do not duplicate the test oracle as a production verifier unless the contract calls for one. Do not change canonical specs, expected observations or verification assertions to obtain success. Report actual tests and any mismatch or missing requirement to the main agent.
+Realize the cross-language refinement for the selected slice. Integrate the observable behavior end to end and rerun affected earlier checks. Write production implementation and authorized support/configuration only; do not duplicate the test oracle as a production verifier unless the contract calls for one. Do not change canonical specs, expected observations or verification assertions to obtain success. Report actual tests and any mismatch or missing requirement to the main agent.
 
-Run the target project's existing test command, including its `@archeonis/unvibe-kernel` tests where present. Keep the testing package out of production code; do not treat successful `@archeonis/unvibe-language` validation as a substitute for running behavior tests. Report missing tooling or blocked tests without changing verification dependencies or bindings to obtain a pass.
+Run the target project's existing test command, including its `@archeonis/unvibe-kernel` tests where present. Keep the testing package out of production code; do not treat successful `@archeonis/unvibe-language` validation as a substitute for running behavior tests. For missing observations, add an authorized implementation hook that exposes the required state or effect. Report missing semantics or verification capability with a reproducer. Repair a shared tool component only when explicitly within the assignment. Preserve intended semantics and evidence requirements.
 
 ## Required context
 

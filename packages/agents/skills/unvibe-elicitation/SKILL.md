@@ -9,7 +9,7 @@ Your responsibility is to discover what the user actually needs, not to construc
 
 ## Active clarification
 
-Read the request, relevant existing specs and decisions first. Construct a provisional understanding and actively search for missing decisions using [discovery lenses](references/discovery.md) and [quality concerns](references/concerns.md). Assess what changes in the domain, actors, boundaries and environment.
+Read the request, the selected slice, relevant existing specs and decisions first. Use [abstraction and slice guidance](../unvibe/references/vertical-slices.md) to trace details to their owning model layer. Capture cross-cutting constraints when they affect the slice and defer independent decisions with an explicit disposition. Construct a provisional understanding and actively search for missing decisions using [discovery lenses](references/discovery.md) and [quality concerns](references/concerns.md). Assess what changes in the domain, actors, boundaries and environment.
 
 Classify each material issue as explicit, logically derived (show derivation), user-owned decision, delegated implementation decision, proposed default, or unresolved. Never confuse a plausible default with a requirement. Existing behavior is evidence, not automatically intended behavior.
 
