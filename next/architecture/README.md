@@ -4,20 +4,22 @@ The successor lives under `next/` through cutover. The pinned release runs the i
 
 ## Packages and dependency direction
 
+[Candidate packaging](../packaging.md) defines the isolated npm workspace and the distribution boundary. Only the CLI, plugin API and SUT API are publication targets.
+
 ```text
 next/
   spec/                              .uv contracts built one slice at a time
   packages/
-    language/                        grammar, parser, linker, source ranges, stdlib
+    language/                        private grammar, parser, linker, source ranges, stdlib
     plugin-api/                      shared kernel records, capabilities and host ports
     sut-api/                         SUT lifecycle and adapter contract
-    kernel/
+    kernel/                          private runtime bundled into the CLI
       src/
         verification/                pure derivation, routing and evidence rules
         node/plugin-loader/          Node discovery, validation and dynamic import
-    cli/                             CLI and LSP/MCP server adapters
+    cli/                             published CLI, LSP/MCP and staged built-in code
     agents/                          agent skills and profiles
-  plugins/
+  plugins/                           private workspaces staged only into the CLI
     plugin-lean/                     canonical evaluation and proof checking
     plugin-z3/                       eligible scalar and finite relational search
     plugin-tlc/                      eligible behavior and temporal checking
@@ -29,7 +31,7 @@ next/
     plugin-des/                      environment and event scheduling, after Q03
 ```
 
-Source dependencies point from CLI/LSP/MCP to the kernel and from the kernel to `language`, `plugin-api` and the SUT contract where needed. Plugins depend on `plugin-api` for their Unvibe integration, use `sut-api` when exercising a SUT, and own their engine dependencies. The API can use the language's neutral linked representation through a type-only dependency. The kernel builds, forms obligations and plans requests with zero plugins installed. One public kernel API serves all three surfaces. The dynamic loader belongs to the kernel's Node boundary.
+Source dependencies point from CLI/LSP/MCP to the kernel and from the kernel to `language`, `plugin-api` and the SUT contract where needed. Plugins depend on `plugin-api` for their Unvibe integration, use `sut-api` when exercising a SUT, and own their engine dependencies. The API can use the language's neutral linked representation through a type-only dependency. The kernel builds, forms obligations and plans requests with zero plugins installed. One public kernel API serves all three surfaces. The dynamic loader belongs to the kernel's Node boundary. CLI distribution supplies the trusted location of its bundled provider catalog to that loader. The built-in workspace packages are private, and installed CLI consumers receive their compiled providers in the CLI tarball.
 
 | Boundary | Ownership and checks | Delivery |
 | --- | --- | --- |

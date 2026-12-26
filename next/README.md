@@ -4,6 +4,10 @@ This directory owns the successor implementation and its delivery plan. Keep can
 
 The [target architecture](architecture/README.md) defines package boundaries, dependency directions and external-tool ownership. The [kernel model](architecture/kernel-model.md) defines the readonly shared records that kernel and plugins use through the versioned plugin API. These are design contracts for the work packages. Each task formalizes the applicable behavior in its own .uv slice.
 
+## npm workspace and release boundary
+
+Run workspace commands from `next/`. Its manifest and lockfile are independent from the current product. The package layout allows three eventual release targets: the plugin API, the SUT API and the CLI. The kernel, language and built-in plugin workspaces are internal. Their compiled outputs are staged into the CLI package as the corresponding slices land. [Candidate packaging](packaging.md)
+
 ## Project context
 
 Unvibe is intended to let an agent move from user intent to an observable, verifiable implementation with .uv as the source of truth. The successor improves verification coverage and separates kernel orchestration from external proof, evaluation and execution. Preserve the existing public CLI, LSP and MCP behavior until an approved migration explicitly changes it.
