@@ -1,17 +1,17 @@
 {
   "unvibe-verifier": {
     "skill": "unvibe-verification",
-    "description": "Derive independent, executable specification-linked verification tests before implementation.",
+    "description": "Derive independent, specification-linked checks and close verification gaps for the selected slice.",
     "readonly": false
   },
   "unvibe-implementer": {
     "skill": "unvibe-implementation",
-    "description": "Implement specified behavior against the existing specification-derived tests.",
+    "description": "Implement the selected end-to-end slice against canonical .uv contracts and derived checks.",
     "readonly": false
   },
   "unvibe-assessor": {
     "skill": "unvibe-assessment",
-    "description": "Independently review Unvibe artifacts and evidence against selected semantic rubrics.",
+    "description": "Independently review slice intent, model placement and evidence, including affected prior contracts.",
     "readonly": true
   }
 }

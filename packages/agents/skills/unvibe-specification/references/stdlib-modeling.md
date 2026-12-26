@@ -119,7 +119,7 @@ module Views
 end module
 ```
 
-Handle both `Ok` and `Ambiguous` when consuming a role projection. The handshake uses a finite model evaluation carrier containing `7` for wire enumeration. To compare behavior against an implementation, select the model with `abstract behavior` and bind a factory, state snapshot and passive event observer as required by the model. [Manifest forms and a runnable stateful binding](../../unvibe-verification/references/concrete-refinements.md#stateful-implementation)
+Handle both `Ok` and `Ambiguous` when consuming a role projection. The handshake uses a finite model evaluation carrier containing `7` for wire enumeration. To compare behavior against an implementation, select the model with `abstract behavior` and bind a factory, state snapshot and passive event observer as required by the model. [Refinement declaration and runnable stateful binding](../../unvibe-verification/references/concrete-refinements.md#stateful-implementation)
 
 ## Model source rules and finding fixtures
 

@@ -1,6 +1,6 @@
 {
   "name": "unvibe",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Specification-derived oracles, practical conformance verification and independent assessment",
   "agents": [
     "./runtime/claude/agents/unvibe-verifier.md",
