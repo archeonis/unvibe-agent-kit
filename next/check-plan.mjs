@@ -59,12 +59,24 @@ checkTruth("CoverageReady", false, setPoint([
 const documents = new Map();
 for (const folder of await readdir(planRoot, { withFileTypes: true })) {
   assert.ok(folder.isDirectory(), folder.name);
-  for (const name of await readdir(join(planRoot, folder.name))) {
+  const packageRoot = join(planRoot, folder.name);
+  const names = await readdir(packageRoot);
+  const overview = await readFile(join(packageRoot, "README.md"), "utf8");
+  for (const section of ["Why this package exists", "Inputs and ownership", "Handoff and completion", "Tasks"]) {
+    assert.ok(overview.includes("\n## " + section + "\n"), folder.name + " missing " + section);
+  }
+  const taskNames = names.filter((name) => name !== "README.md");
+  const taskLinks = [...overview.matchAll(/\]\(([a-z]\d{2}\.md)\)/g)].map((match) => match[1]);
+  assert.deepEqual(taskLinks.sort(), taskNames.sort(), folder.name + " overview task links");
+  for (const link of overview.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
+    assert.ok((await stat(resolve(packageRoot, link[1]))).isFile(), folder.name + " " + link[1]);
+  }
+  for (const name of taskNames) {
     assert.match(name, /^[a-z]\d{2}\.md$/);
     const id = name.slice(0, -3).toUpperCase();
     assert.ok(!documents.has(id), "Duplicate task document: " + id);
     assert.equal(folder.name.slice(3), tasks.get(id)?.fields.packageId, id + " package folder");
-    documents.set(id, join(planRoot, folder.name, name));
+    documents.set(id, join(packageRoot, name));
   }
 }
 assert.deepEqual([...documents.keys()].sort(), [...tasks.keys()].sort());
@@ -74,6 +86,7 @@ const criterionPattern = /^- \*\*([A-Z]\d{2}-A[1-9]\d*) · (Model and evidence|E
 for (const [id, file] of documents) {
   const content = await readFile(file, "utf8");
   assert.ok(content.startsWith("# " + id + " · "), id);
+  assert.ok(content.includes("**Package context** [Work-package overview](README.md)"), id + " package context");
   const dependencyLine = content.match(/^\*\*Depends on\*\* (.+)$/m)?.[1];
   assert.ok(dependencyLine, id + " dependency links");
   const dependencyLinks = [...dependencyLine.matchAll(/\[([A-Z]\d{2})\]\(([^)]+)\)/g)];

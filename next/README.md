@@ -4,19 +4,27 @@ This directory owns the successor implementation and its delivery plan. Keep can
 
 The [target architecture](architecture/README.md) defines package boundaries, dependency directions and external-tool ownership. The [kernel model](architecture/kernel-model.md) defines the readonly shared records that kernel and plugins use through the versioned plugin API. These are design contracts for the work packages. Each task formalizes the applicable behavior in its own .uv slice.
 
+## Project context
+
+Unvibe is intended to let an agent move from user intent to an observable, verifiable implementation with .uv as the source of truth. The successor improves verification coverage and separates kernel orchestration from external proof, evaluation and execution. Preserve the existing public CLI, LSP and MCP behavior until an approved migration explicitly changes it.
+
+When taking a task, read this overview, its work-package README, the task and the linked acceptance evidence from its direct predecessors. Follow the [architecture](architecture/README.md) and [shared kernel model](architecture/kernel-model.md) for cross-package decisions. Keep changes in the owned slice, and bring decisions affecting another package back to the shared contract. Use the existing release as the baseline and the pinned harness as an independent checker for the new implementation.
+
+The [product verification catalog](../docs/plans/08-verification-obligation-catalog.md) defines the coverage target. The [delivery graph](spec/delivery.uv) defines task prerequisites. The work-package READMEs explain intent and handoffs, and individual tasks own their acceptance criteria. Product behavior belongs to the .uv slice added during that task.
+
 ## Work packages
 
 | Package | Tasks | Delivered outcome |
 | --- | --- | --- |
-| [00 Harness](work-packages/00-harness/) | H01–H03 | Pinned current release, independently expected acceptance cases and isolated candidate build |
-| [01 Kernel](work-packages/01-kernel/) | K01–K03 | Typed plugin API, pure planning, trusted Node loader and one public run contract |
-| [02 Language](work-packages/02-language/) | L01–L04 | Linked source, canonical Lean semantics and all stdlib exports |
-| [03 Verification](work-packages/03-verification/) | V01–V05 | Obligation derivation, faithful routes, .uv lemmas, evidence and replay |
-| [04 Workflow](work-packages/04-workflow/) | W01–W03 | Traceable intent, changed-only runs, challenge and generation |
-| [05 Conformance](work-packages/05-conformance/) | C01–C05 | SUT lifecycle and profiles, PBT/MBT, runtime and static observations, implementation correspondence and Stryker |
-| [06 Public surfaces](work-packages/06-surfaces/) | U01–U03 | Installed CLI, LSP, MCP and current usage guidance |
-| [07 Quality](work-packages/07-quality/) | Q01–Q03 | Full verification-path coverage, migration rehearsal and improved current-scope parity |
-| [08 DES and cutover](work-packages/08-des/) | D01–D05 | Session-connected simulation, alternative design and calibration, optional specialized analysis, final cutover |
+| [00 Harness](work-packages/00-harness/README.md) | H01–H03 | Pinned current release, independently expected acceptance cases and isolated candidate build |
+| [01 Kernel](work-packages/01-kernel/README.md) | K01–K03 | Typed plugin API, pure planning, trusted Node loader and one public run contract |
+| [02 Language](work-packages/02-language/README.md) | L01–L04 | Linked source, canonical Lean semantics and all stdlib exports |
+| [03 Verification](work-packages/03-verification/README.md) | V01–V05 | Obligation derivation, faithful routes, .uv lemmas, evidence and replay |
+| [04 Workflow](work-packages/04-workflow/README.md) | W01–W03 | Traceable intent, changed-only runs, challenge and generation |
+| [05 Conformance](work-packages/05-conformance/README.md) | C01–C05 | SUT lifecycle and profiles, PBT/MBT, runtime and static observations, implementation correspondence and Stryker |
+| [06 Public surfaces](work-packages/06-surfaces/README.md) | U01–U03 | Installed CLI, LSP, MCP and current usage guidance |
+| [07 Quality](work-packages/07-quality/README.md) | Q01–Q03 | Full verification-path coverage, migration rehearsal and improved current-scope parity |
+| [08 DES and cutover](work-packages/08-des/README.md) | D01–D05 | Session-connected simulation, alternative design and calibration, optional specialized analysis, final cutover |
 
 One file defines each implementation task. The [canonical task DAG](spec/delivery.uv) defines exact prerequisites. The table groups them by responsibility. Packages can overlap where their specific dependencies permit it.
 
