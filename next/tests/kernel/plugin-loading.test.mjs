@@ -18,12 +18,15 @@ const selector = {kind:"proof",fragment:"fixture-fragment"};
 const tool = {id:"fixture-checker",version:"2.0.0"};
 const capability = {apiVersion:1,id:"check",kind:"proof",families:["SEM-01"],fragment:selector.fragment,
     scopes:["derived"],evidence:["proof"]};
-const docker = {host:"unix:///var/run/docker.sock",image:"node@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f"};
-const context = () => ({attempt:"k02-fixture",limits:{wallTimeMs:15000},signal:new AbortController().signal});
+const docker = JSON.parse(await readFile(new URL("./fixtures/k02/isolation.json",import.meta.url),"utf8"));
+const context = () => ({attempt:"k02-fixture",limits:{wallTimeMs:30000},signal:new AbortController().signal});
 const host = {mode:"host",version:"1.0.0"};
 const isolated = {mode:"isolated",version:"1.0.0"};
 
-async function install(name,{version=1,disagree=false,missing=false,sentinel}={}) {
+const recheck = (original,candidate) => original.obligation.id === "fixture-claim"
+    && candidate.evidence?.format === "fixture-proof" && candidate.evidence.payload === "verified-fixture-proof";
+
+async function install(name,{version=1,disagree=false,missing=false,sentinel,proof="forged"}={}) {
     const directory = join(root,"node_modules",name);
     const marker = join(root,`${name}.log`);
     await mkdir(directory,{recursive:true});
@@ -32,15 +35,22 @@ async function install(name,{version=1,disagree=false,missing=false,sentinel}={}
     await writeFile(join(directory,"allowed.txt"),"allowed-input");
     if (!missing) await writeFile(join(directory,"backend.mjs"),`
         import {appendFileSync,readFileSync} from "node:fs";
+        import {networkInterfaces} from "node:os";
         ${sentinel ? "" : `appendFileSync(${JSON.stringify(marker)}, "load\\n");`}
         export const manifest = ${JSON.stringify({...declared,tool:disagree?{...tool,version:"3.0.0"}:tool})};
         export async function check(request,context,host) {
             ${sentinel ? "" : `appendFileSync(${JSON.stringify(marker)}, "run\\n");`}
             const linked = await host.resolveModel(request.model);
             if (linked.model.snapshot !== request.model.snapshot) throw new Error("Wrong model");
-            let payload = "forged";
+            let payload = ${JSON.stringify(proof)};
             ${sentinel ? `
                 const input = readFileSync(new URL("./allowed.txt",import.meta.url),"utf8");
+                const limits = readFileSync("/proc/self/limits","utf8");
+                if (process.getuid() === 0 || !/^Max processes +64 +64 /m.test(limits)
+                    || !/^Max cpu time +30 +30 /m.test(limits)
+                    || Object.values(networkInterfaces()).flat().some(address=>!address.internal)) {
+                    throw new Error("Isolation policy was not applied");
+                }
                 try { readFileSync(${JSON.stringify(sentinel)},"utf8"); payload = "outside-readable"; }
                 catch (error) { payload = input + ":" + error.code; }
             ` : ""}
@@ -76,7 +86,7 @@ test("metadata discovery runs nothing and selection runs only one trusted instal
     assert.equal(result.outcome.authority,"host");
     assert.equal(await readFile(a,"utf8"),"load\nrun\n");
     await absent(b);
-    assert.equal(await admitPluginEvidence(result,request,view,()=>false),false);
+    assert.equal(await admitPluginEvidence(result,request,view,recheck),false);
     assert.equal(replayPluginDiagnostics(result,false),undefined);
     assert.deepEqual(replayPluginDiagnostics(result,true),{backend:{id:"provider-a",version:"1.0.0"},tool});
 });
@@ -112,6 +122,17 @@ test("an isolation-required backend sees declared inputs and cannot read the hos
     assert.equal(result.outcome.kind,"candidate",JSON.stringify(result));
     assert.equal(result.outcome.authority,"isolated");
     assert.equal(result.outcome.candidate.evidence.payload,"allowed-input:ENOENT");
-    assert.equal(await admitPluginEvidence(result,request,view,()=>false),false);
+    assert.equal(await admitPluginEvidence(result,request,view,recheck),false);
     assert.deepEqual(replayPluginDiagnostics(result,true),{backend:{id:"isolated",version:"1.0.0"},tool});
+});
+
+
+test("admission requires the independent check for the original request",async()=>{
+    await install("verified",{proof:"verified-fixture-proof"});
+    const result=await run(["verified"],{verified:host});
+    assert.equal(result.outcome.kind,"candidate");
+    assert.equal(await admitPluginEvidence(result,request,view,recheck),true);
+    assert.equal(await admitPluginEvidence(result,request,view,()=>false),false);
+    assert.equal(await admitPluginEvidence(result,{...request,route:"another-route"},view,recheck),false);
+    assert.equal(await admitPluginEvidence(structuredClone(result),request,view,recheck),false);
 });
