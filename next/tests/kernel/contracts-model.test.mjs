@@ -21,7 +21,7 @@ function installed(name,entry) {
     return target;
 }
 const cli=installed("cli","bin/unvibe.mjs");
-const {encodePoint,recordPoint,setPoint}=await import(pathToFileURL(installed("language","dist/index.js")));
+const {encodePoint,listPoint,recordPoint,setPoint}=await import(pathToFileURL(installed("language","dist/index.js")));
 const fixture=JSON.parse(readFileSync(new URL("./fixtures/k01/linked-view.json",import.meta.url))).view;
 const folder=mkdtempSync(join(tmpdir(),"unvibe-k01-model-"));
 after(()=>rmSync(folder,{recursive:true,force:true}));
@@ -61,4 +61,36 @@ test("architecture predicates reject an engine import and a nonfunctional declar
     check(entry,"UnvibeArchitecture.KernelDependenciesAllowed",false,setPoint(["z3-solver"]),shared,excluded);
     check(entry,"UnvibeArchitecture.FunctionalTypeScript",true,0n,0n);
     check(entry,"UnvibeArchitecture.FunctionalTypeScript",false,1n,0n);
+});
+
+test("plugin discovery, selection and authority have separate observable conditions",()=>{
+    const entry="next/spec/kernel/plugins.uv";
+    const verify=(declaration,expected,...args)=>check(entry,`KernelPlugins.${declaration}`,expected,
+        ...args.map(value=>Array.isArray(value)?listPoint(value):value));
+    verify("ListsWithoutLoading",true,[],[]);
+    verify("ListsWithoutLoading",false,["provider-a"],[]);
+    verify("RunsOnlySelected",true,"provider-a",["provider-a"],["provider-a"]);
+    verify("RunsOnlySelected",false,"provider-a",["provider-a","provider-b"],["provider-a"]);
+    verify("RunsOnlySelected",false,"provider-a",["provider-a"],["provider-b"]);
+    for (const [eligible,version,allowed,installed,agrees,noLoad,noRun,result] of [
+        [false,1n,true,true,true,true,true,"no-eligible-route"],
+        [true,2n,true,true,true,true,true,"incompatible-version"],
+        [true,1n,false,true,true,true,true,"untrusted-route"],
+        [true,1n,true,false,true,true,true,"missing-backend"],
+        [true,1n,true,true,false,false,true,"manifest-export-mismatch"],
+        [true,1n,true,true,true,false,false,"candidate"],
+    ]) verify("OutcomeReports",true,eligible,version,allowed,installed,agrees,noLoad,noRun,true,result);
+    verify("OutcomeReports",false,false,1n,true,true,true,true,true,false,"no-eligible-route");
+    verify("OutcomeReports",false,true,1n,false,true,true,false,true,true,"untrusted-route");
+    verify("AuthorityMatches",true,false,false,true,"host");
+    verify("AuthorityMatches",true,true,true,false,"isolated");
+    verify("AuthorityMatches",false,true,false,false,"isolated");
+    verify("AuthorityMatches",false,true,true,true,"isolated");
+    verify("EvidenceAdmission",true,true,true,true);
+    verify("EvidenceAdmission",true,true,false,false);
+    verify("EvidenceAdmission",false,true,false,true);
+    verify("EvidenceAdmission",false,false,true,true);
+    verify("ReplayVisibility",true,true,true,true);
+    verify("ReplayVisibility",true,false,false,false);
+    verify("ReplayVisibility",false,false,true,false);
 });
