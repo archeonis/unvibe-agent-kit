@@ -1,0 +1,706 @@
+{
+  "counter": {
+    "sourceBlob": "40072c97f571571e1332defde0cde1f7d7bf42c0",
+    "selectedDeclarations": [
+      "Counter.ImplementationRefines",
+      "Prefix.Implements"
+    ],
+    "harnessExitCode": 0,
+    "commands": [
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--seed",
+          "41",
+          "--path",
+          "1"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Counter.ImplementationRefines",
+          "--seed",
+          "41",
+          "--path",
+          "5:4"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Counter.ImplementationRefines",
+          "--seed",
+          "41",
+          "--path",
+          "pbt:2"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--seed",
+          "41",
+          "--path",
+          "2"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Counter.ImplementationRefines",
+          "--seed",
+          "41",
+          "--path",
+          "4"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Counter.ImplementationRefines",
+          "--seed",
+          "41",
+          "--path",
+          "pbt:3"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/machine-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--trace-coverage",
+          "trace-coverage.json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--trace-coverage",
+          "trace-coverage.json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--trace-coverage",
+          "trace-coverage.json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--trace-coverage",
+          "trace-coverage.json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--trace-coverage",
+          "trace-coverage.json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--list",
+          "--trace-coverage",
+          "trace-coverage.json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--trace-coverage",
+          "trace-coverage.json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--trace-coverage",
+          "trace-coverage.json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--trace-coverage",
+          "trace-coverage.json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--obligation",
+          "Prefix.Implements",
+          "--trace-coverage",
+          "trace-coverage.json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/exhaustive-counter",
+        "exitCode": 0
+      }
+    ]
+  },
+  "handshake": {
+    "sourceBlob": "1fece78bab3bbe75b62ad0dc6e42e70e51b04d3b",
+    "selectedDeclarations": [
+      "Implementation.Protocol"
+    ],
+    "harnessExitCode": 0,
+    "commands": [
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/handshake/session",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/handshake/session",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/handshake/session",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/handshake/role",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/handshake/role",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/handshake/composition",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/handshake/composition",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static/fixtures/handshake/composition",
+        "exitCode": 1
+      }
+    ]
+  },
+  "static": {
+    "sourceBlob": "b1f5429f0f5ed33deb2c4d9b011f67fd22e3fccc",
+    "selectedDeclarations": [
+      "StaticChecks.no_debugger",
+      "StaticChecks.one_statement_body"
+    ],
+    "harnessExitCode": 0,
+    "commands": [
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--root",
+          "/workspace/h01-registry/clean-with-static/fixtures/static",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--root",
+          "/workspace/h01-registry/clean-with-static/fixtures/static"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--root",
+          "/workspace/h01-registry/clean-with-static/fixtures/static",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--root",
+          "/workspace/h01-registry/clean-with-static/fixtures/static"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--root",
+          "/workspace/h01-registry/clean-with-static/fixtures/static"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--root",
+          "/workspace/h01-registry/clean-with-static/fixtures/static"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static",
+        "exitCode": 1
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--root",
+          "/workspace/h01-registry/clean-with-static/fixtures/static",
+          "--list"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static",
+        "exitCode": 0
+      },
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "/workspace/h01-registry/clean-with-static/node_modules/@archeonis/unvibe-cli/bin/unvibe.mjs",
+          "verify",
+          "--json",
+          "--root",
+          "/workspace/h01-registry/clean-with-static/fixtures/static",
+          "--obligation",
+          "StaticChecks.direction"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static",
+        "exitCode": 1
+      }
+    ]
+  },
+  "replay": {
+    "sourceBlob": "dcd1a6e4833291f499652f39c1ad20978705fc58",
+    "selectedDeclarations": [
+      "Fixture.AtStart",
+      "Fixture.AtFinish",
+      "Fixture.TooShort",
+      "Fixture.Absent"
+    ],
+    "harnessExitCode": 0,
+    "commands": [
+      {
+        "executable": "/workspace/node-v26.15.0-linux-x64/bin/node",
+        "argv": [
+          "--test",
+          "--test-name-pattern",
+          "^reachability distinguishes target paths",
+          "/workspace/unvibe-h01-release/scripts/model-check-engines.test.mjs"
+        ],
+        "cwd": "/workspace/h01-registry/clean-with-static",
+        "exitCode": 0
+      }
+    ],
+    "fixtureAssertions": {
+      "Fixture.AtStart": 0,
+      "Fixture.AtFinish": 0,
+      "Fixture.AtFinish --model-replay saved.json": 0,
+      "Fixture.TooShort": 1,
+      "Fixture.Absent": 1
+    },
+    "testReport": "\u2714 reachability distinguishes target paths, exhaustive absence and bounded open searches (55277.951479ms)\n\u2139 tests 1\n\u2139 suites 0\n\u2139 pass 1\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 55986.334975\n"
+  }
+}
