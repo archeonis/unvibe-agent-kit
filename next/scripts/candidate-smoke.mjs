@@ -45,7 +45,9 @@ try {
         const manifest=read(source);
         assert.equal(manifest.name,prefix+name);
         assert.equal(manifest.version,nextLock.packages["packages/"+name].version);
-        copyFileSync(source,join(staged,"package.json"));
+        // The fixture uses a private test subpath even when the real package seals its public exports.
+        const fixtureManifest=manifest.exports ? {...manifest,exports:{...manifest.exports,"./dist/smoke.mjs":"./dist/smoke.mjs"}} : manifest;
+        writeFileSync(join(staged,"package.json"),JSON.stringify(fixtureManifest));
         copyFileSync(join(next,"fixtures/package-smoke",name+".mjs"),join(staged,"dist/smoke.mjs"));
         const [packed]=JSON.parse(npm(staged,"pack","--offline","--json","--pack-destination",scratch));
         assert.equal(packed.name,manifest.name);

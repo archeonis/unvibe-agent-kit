@@ -11,6 +11,10 @@
     "plugins/*"
   ],
   "scripts": {
-    "check:layout": "node scripts/check-layout.mjs"
+    "check:layout": "node scripts/check-layout.mjs",
+    "build:contracts": "tsc -p packages/plugin-api && tsc -p packages/sut-api && tsc -p packages/kernel"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
   }
 }

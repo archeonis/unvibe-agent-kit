@@ -78,6 +78,8 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run check:layout
           node --test tests/ci/candidate-ci.test.mjs
+          npm run build:contracts
+          node --test tests/kernel/contracts.test.mjs
       - name: Pack and test the isolated consumer
         run: node next/scripts/candidate-smoke.mjs "$RUNNER_TEMP/candidate-smoke"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -121,10 +123,10 @@ jobs:
           mkdir "$receipt"
           ln -s "$UNVIBE_BASELINE_CONSUMER/node_modules" node_modules
           trap 'unlink node_modules' EXIT
-          for task in H01 H02 H03; do
+          for task in H01 H02 H03 K01; do
             node next/check-plan.mjs --accept "$task" | tee "$receipt/$task.log"
           done
-          node --test next/tests/kernel/run.test.mjs | tee "$receipt/conformance.log"
+          node --test next/tests/kernel/run.test.mjs next/tests/kernel/contracts-model.test.mjs | tee "$receipt/conformance.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: baseline-acceptance-${{ github.run_attempt }}
