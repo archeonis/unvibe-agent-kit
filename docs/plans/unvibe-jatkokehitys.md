@@ -64,7 +64,7 @@ flowchart LR
 
 ## D0 – Kernelin tietomalli ja plugin-rajapinta
 
-Kernel omistaa linkitettyjen julistusten identiteetit, velvoitteiden johtamisen, reitityksen ja evidenssin elinkaaren. CLI, LSP tai MCP:tä palveleva sovellus kokoaa kernelin ja rekisteröi käytettävät pluginit. Pluginsopimus on kernelille ja plugineille yhteinen riippuvuus. Plugin ei tarvitse kernelin toteutusta. Työkaluriippuvuudet, niiden asetukset ja formaatit kuuluvat integraatioihin. Kernelin lähdekoodi ja ajonaikaiset riippuvuudet ovat riippumattomia Leanista, Z3:sta, TLC:stä, Alloysta, fast-checkistä, Strykeristä ja DES-moottorista. Sama sääntö koskee epäsuoria riippuvuuksia, jotka vetäisivät työkalut mukaan kernelin mukana.
+Kernel omistaa linkitettyjen julistusten identiteetit, velvoitteiden johtamisen, reitityksen ja evidenssin elinkaaren. Yhteinen ajonaikainen kytkentäkerros kokoaa kernelin ja rekisteröi käytettävät pluginit CLI:lle, LSP:lle ja MCP:lle. Pluginsopimus on kernelille ja plugineille yhteinen riippuvuus. Plugin ei tarvitse kernelin toteutusta. Työkaluriippuvuudet, niiden asetukset ja formaatit kuuluvat integraatioihin. Kernelin lähdekoodi ja ajonaikaiset riippuvuudet ovat riippumattomia Leanista, Z3:sta, TLC:stä, Alloysta, fast-checkistä, Strykeristä ja DES-moottorista. Sama sääntö koskee epäsuoria riippuvuuksia, jotka vetäisivät työkalut mukaan kernelin mukana.
 
 Selkeytä nykyistä `plugin-api`-pakettia yhdeksi versioiduksi TypeScript-sopimukseksi. Samat käsitteet kulkevat kernelin, pluginien, evidenssitallennuksen ja käyttöliittymien läpi.
 
@@ -78,6 +78,49 @@ Selkeytä nykyistä `plugin-api`-pakettia yhdeksi versioiduksi TypeScript-sopimu
 | `VerificationResult` ja `Evidence` | Tulostila ja evidenssin laji erikseen. Määrittele omat muodot tarkistetulle todistukselle, solverin johtopäätökselle, kattavalle äärelliselle tulokselle, uusitulle vastaesimerkille, otannalle ja simulaatiolle. |
 
 Pluginin minimisopimus ilmoittaa API-version ja kyvykkyydet, arvioi soveltuvuuden tiettyyn pyyntöön ja palauttaa tyypitetyn tuloksen. Työkalukohtainen käännös ja suoritus tapahtuvat pluginissa. Kernel vahvistaa tuloksen identiteetin ja hyväksyttävän evidenssitason. Väitteen ja sen evidenssin tyypit ovat eri asioita. Esimerkiksi rajattu MBT-tulos voi kertoa toteutuksen havaituista askelista ja jäädä voimassa, vaikka saman mallin askelrajaton invariantti vaatii vielä lemman.
+
+### Ehdotus projektin rakenteeksi
+
+Säilytä nykyiset julkiset paketit. Lisää yhteinen ajonaikainen kytkentäkerros
+ja erilliset plugin-paketit siinä vaiheessa, kun uudet integraatiot toteutetaan.
+Alla oleva rakenne on toteutusehdotus.
+
+```text
+packages/
+  language/         .uv-grammatiikka, parseri, AST, nimiensidonta ja stdlib
+  plugin-api/       linkitetty tietomalli, velvoitteet, kyvykkyydet ja evidenssi
+  sut-api/          SUT-istunnon ja havaintojen sopimus
+  kernel/           velvoitteiden johtaminen, reititys ja hyväksymissäännöt
+  runtime/          projektin asetukset, pluginien lataus ja ajon kokoaminen
+  cli/              unvibe-komento sekä LSP- ja MCP-palvelimet
+  agents/           agentit ja skillit
+plugins/
+  plugin-lean/      Lean-määrittelyt, evaluointipalvelu ja todistusten tarkistus
+  plugin-z3/        Z3-käännös ja haku
+  plugin-tlc/       TLC-käännös ja ajalliset tilamallit
+  plugin-alloy/     olemassa olevat äärelliset reitit korvausporttiin asti
+  plugin-typescript/ lähdekoodihavaintojen projektio
+  plugin-fast-check/ PBT- ja MBT-otanta
+  plugin-stryker/   toteutusmutaatiot ja .uv:sta johdettujen ajokokeiden kytkentä
+  plugin-des/       diskreettitapahtuma-ajon sovitus
+  plugin-pi-judge/  laadulliset havainnot
+```
+
+`cli` käyttää `runtime`-palvelua samalla tavalla CLI-, LSP- ja
+MCP-sovittimissa. `runtime` lukee projektiasetukset, lataa pyydetyt
+pluginit ja antaa niiden kyvykkyydet kernelille rajapinnan kautta.
+`kernel` käyttää kielen syntaksia ja semantiikasta riippumattoman
+`plugin-api`:n sopimusta. Pluginit käyttävät julkisia sopimuksia ja
+omia työkalujaan. Tarvittaessa `sut-api` liittää toteutuksen
+havaintorajapintaan. Pluginien riippuvuudet säilyvät niiden omissa
+paketeissa. Jos nykyinen `plugin-api` tarvitsee
+`language`-paketista tietotyyppejä, pidä riippuvuus tyyppitasolla ja
+ajonaikainen sopimus riippumattomana evaluointitoteutuksesta.
+
+Puhdas asennus voi käyttää parseria, nimiensidontaa ja muita käytettävissä
+olevia toimintoja ennen ulkoisen työkalun asennusta. Työkalua vaativalla
+reitillä puuttuva integraatio näkyy täsmällisenä diagnostiikkana
+ja jättää velvoitteen avoimeksi.
 
 ### Funktionaalinen TypeScript-toteutus
 
@@ -117,7 +160,22 @@ sovittaa Unviben funktiosopimukseen adapterissa.
 
 **Ratkaisu:** määrittele Leanissa descriptorit, termit, ympäristöt, membership, point-arvot, Strong Kleene -totuusalueet, inkluusio, riippuvat perheet, Quote/El ja universumitasot. Erota suoritettava evaluointi propositionaalisesta semantiikasta. Todista tuetulle fragmentille evaluaattorin soundness suhteessa denotaatioon; completeness vain silloin, kun päätettävyys ja oletukset sallivat. Mallinna rekursio, terminointi ja resurssirajat eksplisiittisesti. Lean ei tee mielivaltaisesta predikaatista automaattisesti päätettävää.
 
-Säilytä aluksi parseri, AST, CLI ja plugin-orkestrointi nykyisellä alustalla, mikäli niiden vastuut eivät edellytä muutosta. Siirrä semanttiset ratkaisut Lean-pluginiin D0:n versionoidun rajapinnan kautta. Käyttäjä kirjoittaa edelleen mallin ja tukilemmat .uv:lla. Tekninen Lean-esitys generoidaan integraatiossa.
+### Semantiikan omistajuus
+
+Parseri tuottaa AST:n ja nimiensidonta ratkaisee moduulit, viittaukset ja
+lähdekohdat. Linkitetty AST on tässä vaiheessa tulkittava kuvaus
+mallista. Lean-integraatio vastaa semanttisista ratkaisuista, kuten
+riippuvan tyypin jäsenyydestä, universumitasojen semanttisista ehdoista,
+määrittelemättömyydestä, lausekkeiden evaluoinnista ja alkutilan
+hyväksyttävyydestä. Kernel johtaa velvoitteita linkitettyjen julistusten
+ja rajapinnan kautta saatavien semanttisten tulosten perusteella.
+Käännös Leanille tehdään pluginissa. Käyttäjä kirjoittaa mallin ja
+tukilemmat .uv:lla.
+
+Aja korvattavat reitit migraation aikana rinnakkain vertailutesteissä.
+Luokittele erot semantiikkaviitteen perusteella ja dokumentoi
+hyväksytyt tarkoitukselliset muutokset. Kunkin tuotantoreitin
+semanttinen ratkaisu tulee yhdestä kanonisesta palvelusta.
 
 **Hyväksymiskriteerit:**
 - Nykyisen tuetun kielifragmentin regressiot ajetaan vanhalla ja uudella toteutuksella; kaikki erot luokitellaan ja hyväksytään ennen vanhan evaluaattorin poistamista.
@@ -138,6 +196,39 @@ Säilytä aluksi parseri, AST, CLI ja plugin-orkestrointi nykyisellä alustalla,
 - Vastaesimerkit voidaan tarkistaa kanonista semantiikkaa vasten ja käyttää myöhemmin SUT-testeissä.
 - Lean-todistukset tarkistetaan ilman hyväksymättömiä aksioomia tai sorry-todisteita. Ulkoiset solveritulokset merkitään erikseen.
 - Vanha oma tarkistin poistetaan vasta, kun tarvittavat kyvykkyydet on korvattu ja suorituskyky mitattu. Ulkoisten backendien poistamisesta päätetään erikseen.
+
+### Pluginin evidenssin hyväksyminen
+
+Plugin palauttaa tarkistuskandidaatin ja evidenssin alkuperän.
+Kernel varmistaa sopimusversion, tuloksen rakenteen, linkitetyn
+väitteen identiteetin, scopen, oletukset ja hyväksyttävän evidenssitason.
+Oleelliset identiteetit sisältävät myös semantiikka- ja käännösversion
+sekä soveltuvissa reiteissä toteutuksen ja havaintoprofiilin. Tarkista
+sisältö rekisteröidyllä, luottamuspolitiikan hyväksymällä reitillä.
+Lean tarkistaa palautetut arvot, polut ja muodolliset todistukset
+alkuperäistä .uv-velvoitetta vasten. Tallennettu solverin johtopäätös
+säilyttää oman evidenssilajinsa ja käännökseen liittyvän luottamusperustansa.
+
+Hyväksymiskokeessa sama reitti tunnistaa kelvollisen todistajan,
+muutetun vastaesimerkin ja väärän laajuuden. Pelkkä pluginin ilmoittama
+onnistumistila ilman vaadittua evidenssiä jättää velvoitteen avoimeksi
+tai tuottaa virheellisen evidenssin diagnostiikan.
+
+### .uv-lemmojen viittaaminen
+
+Lemma on .uv:ssa nimetty totuusväite, jolle on oma tarkistusvelvoite.
+Lisää deklaratiivinen tapa liittää tällaisen lemman viittaus toiseen
+nimettyyn velvoitteeseen tai sen johdettuun osavelvoitteeseen. Lukitse
+julkaisuehtona sidonnan merkitys ja vasta sitten syntaksi.
+Resolvoi viittaus linkitetyssä mallissa ja tarkista lemman väite,
+argumenttien sovitus, oletukset ja laajuus. Kernel seuraa
+riippuvuuksia ja evidenssin tuoreutta. Ulkoinen todistuspalvelu
+tarkistaa, kuinka lemma tukee alkuperäistä osavelvoitetta.
+
+Hyväksymiskokeessa sama lemma kuittaa soveltuvan säilyvyysvelvoitteen.
+Vanha malliversio, riittämättömät oletukset, liian kapea carrier ja
+kehäriippuvuus saavat erilliset diagnoosit. Äärellisellä carrierilla
+tarkistettu lemma kuuluu vain sen kattamiin johtopäätöksiin.
 
 ## 6. D3 – Intentio ja spesifikaation haastaminen
 
@@ -175,7 +266,24 @@ Erota normatiiviset tavoitteet, ympäristöoletukset ja suunnitteluratkaisun par
 
 DES-ajo voidaan toteuttaa omana pluginina, jos valmis moottori ei sovi sessioiden ja tilakoneiden suoritukseen. Plugin omistaa tapahtumajonon, virtuaalikellon, samanaikaisten tapahtumien ajoituksen, siemennetyn otannan ja mittarit. Palveluaika, saapumisprosessi, timeout, retry ja häiriöt tulevat .uv-mallista. Ajoituksessa tehty valinta kohdistuu mallin sallimaan tapahtumaan, ja se tallennetaan uusintaa varten. Sama .uv-semanttiikka ohjaa sekä simulaatiota että muita tarkistuksia.
 
-**Evidenssi:** tallenna mallin identiteetti, parametrit, jakaumat, siemenet, horisontti, warm-up, toistot, mittarit ja epävarmuus. Erota simuloitu tulos todellisesta mittauksesta ja formaalista todistuksesta. Tilastollinen luottamusväli ei poista väärän mallin riskiä.
+### Tapahtumien valinta ja samanaikaisuus
+
+Erottele .uv-mallissa määritellyt jakaumat, sessioiden vaatima järjestys
+ja simulaatiokokeen ajoituspolitiikka. Mallista tulevat esimerkiksi
+palveluaikojen jakauma ja viestien järjestystä koskevat ehdot. Ajoituspolitiikka
+ratkaisee vain mallin sallimien samanaikaisten tapahtumien käsittelyn.
+Jos järjestys kuuluu varsinaiseen vaatimukseen, ilmaise se mallissa.
+Muussa tapauksessa nimeä kokeessa sovellettava järjestys tai vertaile
+sallittuja vaihtoehtoja.
+
+Hyväksymiskokeessa vastaus ja aikakatkaisu osuvat samaan virtuaaliaikaan.
+Mallin määräämä järjestys säilyy ajossa. Kun malli sallii molemmat
+järjestykset, kumpikin voidaan ajaa ja niiden erilaiset tulokset raportoida.
+Uusinta palauttaa alkuperäisen valinnan, järjestyksen ja ajoituspolitiikan.
+
+**Evidenssi:** tallenna mallin identiteetti, parametrit, jakaumat,
+siemenet, ajoituspolitiikka ja valittu tapahtumajärjestys sekä
+horisontti, warm-up, toistot, mittarit ja epävarmuus. Erota simuloitu tulos todellisesta mittauksesta ja formaalista todistuksesta. Tilastollinen luottamusväli ei poista väärän mallin riskiä.
 
 **Hyväksymiskriteerit:**
 - Sama linkitetty malli, skenaario ja siemen tuottavat toistettavan tapahtumaketjun. Uusinta tarkistaa myös samanaikaisten tapahtumien järjestyksen. Lean-reitti tarkistaa jokaisen siirtymän ja sessiotyyppien vaatiman viestijärjestyksen.
@@ -250,6 +358,43 @@ Käyttäjän intentio → .uv-järjestelmämalli ja ympäristötilakoneet
 - **Portti D:** vaihtoehtojen vertailu ja riippumaton toteutuskoe osoittavat mitattavan hyödyn.
 
 Evidenssin yhteinen sopimus kattaa väitteen, mallin ja artefaktin identiteetit, menetelmän, oletukset, scopen, tuloksen, toistettavuuden ja epävarmuuden. Lean-todistus, luotetun solverin johtopäätös, äärellinen kattava tarkistus, simulaatio ja empiirinen havainto eivät ole keskenään samanarvoisia.
+
+### CLI:n, LSP:n ja MCP:n yhteensopivuusportti
+
+Käyttöpisteiden julkiset sopimukset säilyvät sisäisen toteutuksen
+vaihdossa. Lukitse ennen migraatiota vertailutapaukset nykyisille
+komennoille, protokollatoiminnoille, projektiasetuksille,
+diagnostiikalle ja koneluettaville tuloksille. Kirjaa hyväksytyt
+muutokset rajapintasopimukseen ja lisää niille migraatiotesti.
+
+| Käyttöpiste | Hyväksymiskoe nykyisellä julkisella rajapinnalla |
+|---|---|
+| **CLI** | Käytä asennettua `unvibe`-komentoa validointiin ja verifiointiin. Tarkista velvoitteiden listaus ja valinta, `--changed`-ajovalinta, poistumiskoodit, JSON-tulokset sekä PBT-, MBT- ja mallievidenssin tuetut uusintapolut. |
+| **LSP** | Käynnistä asennettu `unvibe lsp`. Tarkista diagnostiikan sijainnit, dokumenttisymbolit ja määritelmään siirtyminen. Testaa tallentamattoman tiedoston ja sen importin muutos sekä vastaus, kun ulkoinen semantiikkatyökalu puuttuu. |
+| **MCP** | Käynnistä asennettu `unvibe mcp` stdio-yhteydellä. Tarkista `unvibe_validate` sekä erikseen käyttöön otettavat `unvibe_obligations_list` ja `unvibe_obligations_status`. Varmenna työkaluargumentit, lähdeviitteet ja tulosten skeemat. Listaus ja tilakysely säilyttävät evidenssitiedoston sisällön. |
+
+Käytä vähintään yhtä samaa linkitettyä testiprojektia kaikissa kolmessa
+käyttöpisteessä. Vertaa niiden yhteisesti raportoimia mallin ja
+velvoitteiden identiteettejä ja diagnostiikkaa soveltuvissa tapauksissa.
+Aja vertailu puhtaista paketeista, nykyisen tuotantoreitin vertailuarvoja
+vasten. Puuttuva tai epäonnistunut plugin näkyy diagnostiikkana niillä
+reiteillä, joilla pluginia tarvitaan.
+
+### Vanhan evaluaattorin poistoehto
+
+Ylläpidä migraatiossa inventaariota vanhan evaluaattorin ja sisäisen
+mallintarkistimen tuotantokutsujista. Kirjaa jokaiselle kutsupolulle
+korvaava julkinen käyttöpiste, taustareitti ja hyväksymiskoe. Sisällytä
+CLI, LSP, MCP, PBT, MBT, havainnointi, staattinen verifiointi ja evidenssin
+uusinta. Vanha toteutus voi palvella vertailutestejä migraation aikana.
+
+Hyväksy poisto, kun riippuvuustarkistus osoittaa, että vanha toteutus
+puuttuu jakelusta, ja kaikki nimetyt kokeet läpäisevät samalla
+puhtaalla pakettiasennuksella. Aja myös puuttuvan työkalun, aikakatkaisun
+ja vanhentuneen evidenssin kokeet ilman vanhaa varareittiä. Säilytä
+uusinta yhteensopivalle evidenssille. Jos mallin tai semantiikan versio
+vaatii uuden ajon, ilmoita se eksplisiittisesti ennen tuloksen
+hyväksymistä.
 
 ## 15. Lähteet ja avoimet päätökset
 
