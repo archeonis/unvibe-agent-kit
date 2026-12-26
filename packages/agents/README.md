@@ -93,7 +93,7 @@ validation command if available. Otherwise, in the target project, with Node.js
 run it from the project root:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-cli@0.9.0
+npm install --save-dev --save-exact @archeonis/unvibe-cli@0.10.0
 npm exec -- unvibe validate --root .
 ```
 
@@ -101,8 +101,8 @@ The CLI brings in pinned Language and Kernel packages. Declare them as
 direct dependencies too if the project imports their APIs itself:
 
 ```sh
-npm install --save-dev --save-exact @archeonis/unvibe-language@0.12.0
-npm install --save-dev --save-exact @archeonis/unvibe-kernel@0.1.0
+npm install --save-dev --save-exact @archeonis/unvibe-language@0.13.0
+npm install --save-dev --save-exact @archeonis/unvibe-kernel@0.2.0
 ```
 
 See `compatibility.json` for the reference revisions.

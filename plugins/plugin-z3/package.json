@@ -13,7 +13,7 @@
   "exports": { "./unvibe-plugin.json": "./unvibe-plugin.json" },
   "files": ["unvibe-plugin.json", "check.mjs", "translate.mjs"],
   "dependencies": {
-    "@archeonis/unvibe-plugin-api": "0.3.0",
+    "@archeonis/unvibe-plugin-api": "0.4.0",
     "z3-solver": "5.5.0"
   },
   "publishConfig": { "registry": "https://npm.pkg.github.com" }
