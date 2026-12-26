@@ -1,0 +1,26 @@
+{
+  "runners": [
+    "next/check-plan.mjs",
+    "next/fixtures/package-smoke/cli.mjs",
+    "next/fixtures/package-smoke/consumer-check.mjs",
+    "next/fixtures/package-smoke/plugin-api.mjs",
+    "next/fixtures/package-smoke/sut-api.mjs",
+    "next/scripts/candidate-smoke.mjs",
+    "next/scripts/check-layout.mjs",
+    "next/tests/ci/candidate-ci.test.mjs",
+    "next/tests/kernel/fixtures/provider.mjs",
+    "next/tests/kernel/fixtures/run.mjs",
+    "next/tests/kernel/run.test.mjs"
+  ],
+  "manifests": [
+    "next/baseline/registry-consumer/package-lock.json",
+    "next/baseline/registry-consumer/package.json",
+    "next/package-lock.json",
+    "next/package.json",
+    "next/packages/cli/package.json",
+    "next/packages/kernel/package.json",
+    "next/packages/language/package.json",
+    "next/packages/plugin-api/package.json",
+    "next/packages/sut-api/package.json"
+  ]
+}

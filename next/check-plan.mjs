@@ -317,6 +317,7 @@ if (gateIndex >= 0) {
       assert.equal(observed.candidate, manifest.candidate, criterion + " stale evidence");
       assert.equal(observed.packageSha256, pak.sha256, criterion + " package identity");
       assert.equal(observed.checkStatus, "passed", criterion);
+      if (id === "Q02" || id === "D05") assert.ok(!observed.reuse, criterion + " requires fresh candidate evidence");
       for (const field of ["command", "subject", "scope", "outcome"]) assert.ok(observed[field]?.trim(), criterion + " " + field);
     }
     completed.push(recordPoint({
