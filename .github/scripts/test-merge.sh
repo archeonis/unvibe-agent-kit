@@ -66,6 +66,57 @@ advance_main() {
   newer=$(git -C author rev-parse HEAD)
 }
 
+documentation_script="$(dirname "$merge_script")/documentation-merge.sh"
+git init --quiet --initial-branch=main "$tmp/docs-route"
+(
+  cd "$tmp/docs-route"
+  mkdir -p docs/plans examples packages/agents/skills
+  printf 'root documentation\n' > README.md
+  printf 'retired plan\n' > docs/plans/old.md
+  printf 'source\n' > source.ts
+  git add .
+  git commit --quiet -m initial
+  docs_base=$(git rev-parse HEAD)
+
+  check_route() {
+    local expected=$1 tip
+    git add -A
+    git commit --quiet --allow-empty -m "$expected"
+    tip=$(git rev-parse HEAD)
+    [[ $(bash "$documentation_script" "$docs_base" "$tip") == "$expected" ]]
+    git reset --quiet --hard "$docs_base"
+  }
+
+  printf 'edited\n' >> README.md
+  printf 'new plan\n' > docs/plans/new.md
+  printf 'new example\n' > examples/example.md
+  rm docs/plans/old.md
+  check_route documentation
+
+  printf 'edited\n' >> README.md
+  printf 'code change\n' >> source.ts
+  check_route full
+  git mv source.ts docs/plans/code.md
+  check_route full
+  ln -s ../../source.ts docs/plans/link.md
+  check_route full
+  chmod +x README.md
+  check_route full
+  printf 'new instructions\n' > AGENTS.md
+  check_route full
+  mkdir -p packages/agents/skills/example
+  printf 'new skill\n' > packages/agents/skills/example/SKILL.md
+  check_route full
+  mkdir -p .github/workflows
+  printf 'new workflow\n' > .github/workflows/new.yml
+  check_route full
+  printf 'out-of-policy document\n' > docs/other.md
+  check_route full
+  check_route full
+  expect_failure 'Usage' bash "$documentation_script" bad "$docs_base"
+)
+printf 'PASS: only allowlisted ordinary Markdown changes select the documentation gate\n'
+
 fixture success pass
 prepare
 checkout_candidate

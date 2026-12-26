@@ -13,3 +13,16 @@ The [repository test gate](scripts/test-gate.sh) runs with Node 26.15.0 on the e
 The [inventory check](scripts/check-test-inventory.mjs) compares tracked root entries, manifests, test scripts and recognized suites with this map. Markdown files directly under `docs/plans/` may introduce the `docs/` root. The test inventory still examines every tracked path. When adding a runner or workspace, update both the inventory and the gate invocation. Place new tests within a suite discovered by its runner, or update the runner and inventory together.
 
 The Z3 workspace is allowed at its exact manifest path once present. It has no separate test entry point and uses the existing clean consumer and model-engine suites.
+
+## Documentation-only merges
+
+The merge workflow checks the exact candidate diff against its prepared
+main parent with the trusted
+[documentation classifier](scripts/documentation-merge.sh). The light
+gate accepts additions, edits and removals of ordinary Markdown under
+`docs/plans/` and `examples/`, plus the root files `README.md`,
+`PUBLISHING.md` and `REFINEMENT-VERIFIER-CONTRACT.md`. It runs Git's
+diff check and the repository test-inventory check. Agent instructions,
+skills, package documentation, workflow files, changes to file modes and
+mixed changes use the full gate. The existing exact-commit publication
+checks apply to both routes.

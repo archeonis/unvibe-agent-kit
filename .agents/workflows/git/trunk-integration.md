@@ -12,3 +12,10 @@ Commit verified changes at logical milestones using [Conventional Commits](https
 Use the [task worktree playbook](task-worktree.md) to start. For requested repository changes, integration is part of finishing the task. Once the requested scope is complete, the required local checks have passed, and the task worktree is clean and committed, follow the [integration playbook](request-integration.md) automatically. Do not stop at a local commit or ask separately whether to merge. Verify publication and complete safe cleanup before reporting the task done.
 
 Do not start integration if the user requested a draft, local-only work, or an approval checkpoint. Workflow and test-gate changes still require explicit maintainer review. For routine integration, use GitHub Actions without a pull request; do not commit or push directly to `main`. Only a successful workflow run may publish the tested merge commit. Use a reviewed pull request for initial installation and for changes to the integration workflow or its trusted test gate. GitHub Packages releases require separate explicit authorization.
+
+The merge workflow chooses a lightweight gate when the exact merge diff
+contains only ordinary Markdown files in the documentation allowlist. It
+runs the whitespace and test-inventory checks for that candidate. Other
+changes use the full test gate. Both paths publish through the same tested
+commit and atomic ref checks. The allowlist is documented in the
+[CI test inventory](../../../.github/ci-test-inventory.md).
