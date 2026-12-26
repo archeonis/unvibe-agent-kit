@@ -75,6 +75,11 @@ test("kernel and public contracts are functional and engine-independent",async()
     const {default:ts}=await import("typescript");
     const {readdirSync}=await import("node:fs");
     const workspace=join(next,"packages");
+    const nodeImports = new Map([
+        ["plugin-backend.ts",new Set(["node:url","node:util"])],
+        ["plugin-loader.ts",new Set(["node:fs/promises","node:path","node:util"])],
+        ["plugin-isolation.ts",new Set(["node:child_process","node:crypto","node:fs/promises","node:os","node:path","node:url"])],
+    ]);
     for (const name of ["kernel","plugin-api","sut-api"]) {
         const directory=join(workspace,name,"src");
         for (const file of readdirSync(directory,{recursive:true}).filter(path=>path.endsWith(".ts"))) {
@@ -85,10 +90,13 @@ test("kernel and public contracts are functional and engine-independent",async()
                 const staticImport = ts.isImportDeclaration(node) || ts.isExportDeclaration(node);
                 const dynamicImport = ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword;
                 const target = staticImport ? node.moduleSpecifier : dynamicImport ? node.arguments[0] : undefined;
-                if (target || dynamicImport) {
+                const selectedBackend = name === "kernel" && file === "plugin-backend.ts" && dynamicImport
+                    && target && ts.isIdentifier(target) && target.text === "entryUrl";
+                if ((target || dynamicImport) && !selectedBackend) {
                     assert(target && ts.isStringLiteral(target), file+" imports an unresolved dependency");
                     const path=target.text;
-                    assert(path.startsWith("./") || (name!=="plugin-api" && path==="@archeonis/unvibe-plugin-api"),
+                    assert(path.startsWith("./") || (name!=="plugin-api" && path==="@archeonis/unvibe-plugin-api")
+                        || (name === "kernel" && nodeImports.get(file)?.has(path)),
                         file+" imports unapproved dependency "+path);
                 }
                 ts.forEachChild(node,inspect);

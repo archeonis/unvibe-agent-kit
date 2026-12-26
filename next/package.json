@@ -15,6 +15,7 @@
     "build:contracts": "tsc -p packages/plugin-api && tsc -p packages/sut-api && tsc -p packages/kernel"
   },
   "devDependencies": {
+    "@types/node": "26.6.12",
     "typescript": "6.0.3"
   }
 }

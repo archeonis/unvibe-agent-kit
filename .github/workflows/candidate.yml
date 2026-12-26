@@ -80,6 +80,11 @@ jobs:
           node --test tests/ci/candidate-ci.test.mjs
           npm run build:contracts
           node --test tests/kernel/contracts.test.mjs
+      - name: Verify the Node plugin loader and Docker isolation
+        working-directory: next
+        run: |
+          docker --host="$(jq -r '.host' tests/kernel/fixtures/k02/isolation.json)" pull "$(jq -r '.image' tests/kernel/fixtures/k02/isolation.json)"
+          node --test tests/kernel/plugin-loading.test.mjs
       - name: Pack and test the isolated consumer
         run: node next/scripts/candidate-smoke.mjs "$RUNNER_TEMP/candidate-smoke"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -114,7 +119,7 @@ jobs:
           cp next/baseline/registry-consumer/{package.json,package-lock.json,registry.npmrc} "$baseline/"
           cd "$baseline"
           npm ci --userconfig="$baseline/registry.npmrc" --ignore-scripts --no-audit --no-fund --cache="$RUNNER_TEMP/baseline-cache"
-      - name: Verify completed bindings and H02 conformance
+      - name: Verify acceptance bindings and model conformance
         env:
           UNVIBE_BASELINE_CONSUMER: ${{ runner.temp }}/unvibe-baseline
         run: |
@@ -123,7 +128,7 @@ jobs:
           mkdir "$receipt"
           ln -s "$UNVIBE_BASELINE_CONSUMER/node_modules" node_modules
           trap 'unlink node_modules' EXIT
-          for task in H01 H02 H03 K01; do
+          for task in H01 H02 H03 K01 K02; do
             node next/check-plan.mjs --accept "$task" | tee "$receipt/$task.log"
           done
           node --test next/tests/kernel/run.test.mjs next/tests/kernel/contracts-model.test.mjs | tee "$receipt/conformance.log"

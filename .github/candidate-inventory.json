@@ -6,6 +6,9 @@
     "next/fixtures/package-smoke/plugin-api.mjs",
     "next/fixtures/package-smoke/sut-api.mjs",
     "next/packages/kernel/src/contracts.ts",
+    "next/packages/kernel/src/plugin-backend.ts",
+    "next/packages/kernel/src/plugin-isolation.ts",
+    "next/packages/kernel/src/plugin-loader.ts",
     "next/packages/plugin-api/src/contracts.ts",
     "next/packages/plugin-api/src/index.ts",
     "next/packages/sut-api/src/index.ts",
@@ -19,6 +22,7 @@
     "next/tests/kernel/fixtures/k01/sut-consumer.ts",
     "next/tests/kernel/fixtures/provider.mjs",
     "next/tests/kernel/fixtures/run.mjs",
+    "next/tests/kernel/plugin-loading.test.mjs",
     "next/tests/kernel/run.test.mjs"
   ],
   "manifests": [

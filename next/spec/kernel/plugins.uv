@@ -1,0 +1,43 @@
+describe "Discovery, selection, authority and outcomes at the verification plugin boundary."
+module KernelPlugins
+    provides ListsWithoutLoading RunsOnlySelected OutcomeReports AuthorityMatches EvidenceAdmission ReplayVisibility end provides
+
+    type ListsWithoutLoading(loads:List(String), runs:List(String)) =
+        loads=[] and runs=[]
+    end type
+
+    type RunsOnlySelected(selected:String, loads:List(String), runs:List(String)) =
+        selected!="" and loads=[selected] and runs=[selected]
+    end type
+
+    type AttemptOutcome(eligible:Bool, version:Int, allowed:Bool, installed:Bool, agrees:Bool): point String =
+        if eligible=false then "no-eligible-route"
+        else if version!=1 then "incompatible-version"
+        else if allowed=false then "untrusted-route"
+        else if installed=false then "missing-backend"
+        else if agrees=false then "manifest-export-mismatch"
+        else "candidate"
+    end type
+
+    type OutcomeReports(eligible:Bool, version:Int, allowed:Bool, installed:Bool, agrees:Bool,
+        noLoad:Bool, noRun:Bool, remainsOpen:Bool, result:String) =
+        result=AttemptOutcome(eligible,version,allowed,installed,agrees)
+        and (if result="candidate" then noLoad=false and noRun=false and remainsOpen=true
+        else if result="manifest-export-mismatch" then noLoad=false and noRun=true and remainsOpen=true
+        else noLoad=true and noRun=true and remainsOpen=true)
+    end type
+
+    type AuthorityMatches(isolationRequired:Bool, policyApplied:Bool, outsideInputReadable:Bool, authority:String) =
+        if isolationRequired=true then policyApplied=true and outsideInputReadable=false and authority="isolated"
+        else policyApplied=false and authority="host"
+    end type
+
+    type EvidenceAdmission(identityMatches:Bool, independentlyChecked:Bool, admitted:Bool) =
+        if identityMatches=true and independentlyChecked=true then admitted=true
+        else admitted=false
+    end type
+
+    type ReplayVisibility(authorized:Bool, backendVersionPresent:Bool, toolVersionPresent:Bool) =
+        backendVersionPresent=authorized and toolVersionPresent=authorized
+    end type
+end module
