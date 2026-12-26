@@ -30,7 +30,7 @@ Käyttäjä määrittelee mallin, tyypit, väitteet, lemmat ja ympäristöskenaa
 
 | ID | Prioriteetti | Kehityskohde | Riippuvuus |
 |---|---|---|---|
-| D0 | P0 | Kernelin tietomalli ja versioitu TypeScript-plugin-sopimus | – |
+| D0 | P0 | Kernelin tietomalli, versioitu plugin-sopimus ja dynaaminen lataus | – |
 | D1 | P0 | Lean-pohjainen kanoninen suoritettava semantiikka | D0 |
 | D2 | P0 | Mallintarkistuksen migraatio ja evidenssisopimus | D1 |
 | D3 | P0 | Intentio, velvoitekattavuus ja automaattinen haastaminen | D1. Valmistelu voi alkaa rinnakkain. |
@@ -62,9 +62,9 @@ flowchart LR
   D5 --> D9
 ```
 
-## D0 – Kernelin tietomalli ja plugin-rajapinta
+## D0 – Kernelin tietomalli, plugin-rajapinta ja dynaaminen lataus
 
-Kernel omistaa linkitettyjen julistusten identiteetit, velvoitteiden johtamisen, reitityksen ja evidenssin elinkaaren. Yhteinen ajonaikainen kytkentäkerros kokoaa kernelin ja rekisteröi käytettävät pluginit CLI:lle, LSP:lle ja MCP:lle. Pluginsopimus on kernelille ja plugineille yhteinen riippuvuus. Plugin ei tarvitse kernelin toteutusta. Työkaluriippuvuudet, niiden asetukset ja formaatit kuuluvat integraatioihin. Kernelin lähdekoodi ja ajonaikaiset riippuvuudet ovat riippumattomia Leanista, Z3:sta, TLC:stä, Alloysta, fast-checkistä, Strykeristä ja DES-moottorista. Sama sääntö koskee epäsuoria riippuvuuksia, jotka vetäisivät työkalut mukaan kernelin mukana.
+Kernel omistaa linkitettyjen julistusten identiteetit, velvoitteiden johtamisen, reitityksen ja evidenssin elinkaaren. Kernelin Node-moduuli löytää ja lataa pluginit dynaamisesti yhteisen plugin-sopimuksen kautta. Pluginsopimus on kernelille ja plugineille yhteinen riippuvuus. Plugin ei tarvitse kernelin toteutusta. Työkaluriippuvuudet, niiden asetukset ja formaatit kuuluvat integraatioihin. Kernelin lähdekoodi ja ajonaikaiset riippuvuudet ovat riippumattomia Leanista, Z3:sta, TLC:stä, Alloysta, fast-checkistä, Strykeristä ja DES-moottorista. Sama sääntö koskee epäsuoria riippuvuuksia, jotka vetäisivät työkalut mukaan kernelin mukana.
 
 Selkeytä nykyistä `plugin-api`-pakettia yhdeksi versioiduksi TypeScript-sopimukseksi. Samat käsitteet kulkevat kernelin, pluginien, evidenssitallennuksen ja käyttöliittymien läpi.
 
@@ -81,17 +81,19 @@ Pluginin minimisopimus ilmoittaa API-version ja kyvykkyydet, arvioi soveltuvuude
 
 ### Ehdotus projektin rakenteeksi
 
-Säilytä nykyiset julkiset paketit. Lisää yhteinen ajonaikainen kytkentäkerros
-ja erilliset plugin-paketit siinä vaiheessa, kun uudet integraatiot toteutetaan.
-Alla oleva rakenne on toteutusehdotus.
+Säilytä nykyiset julkiset paketit. Sijoita dynaaminen plugin-lataaja
+`kernel`-paketin Node-moduuliin. Lisää erilliset plugin-paketit sitä mukaa
+kuin integraatiot toteutetaan.
 
 ```text
 packages/
   language/         .uv-grammatiikka, parseri, AST, nimiensidonta ja stdlib
   plugin-api/       linkitetty tietomalli, velvoitteet, kyvykkyydet ja evidenssi
   sut-api/          SUT-istunnon ja havaintojen sopimus
-  kernel/           velvoitteiden johtaminen, reititys ja hyväksymissäännöt
-  runtime/          projektin asetukset, pluginien lataus ja ajon kokoaminen
+  kernel/
+    src/
+      verification/ velvoitteiden johtaminen, reititys ja hyväksymissäännöt
+      node/plugins/ pluginien löytäminen ja dynaaminen lataus
   cli/              unvibe-komento sekä LSP- ja MCP-palvelimet
   agents/           agentit ja skillit
 plugins/
@@ -106,14 +108,20 @@ plugins/
   plugin-pi-judge/  laadulliset havainnot
 ```
 
-`cli` käyttää `runtime`-palvelua samalla tavalla CLI-, LSP- ja
-MCP-sovittimissa. `runtime` lukee projektiasetukset, lataa pyydetyt
-pluginit ja antaa niiden kyvykkyydet kernelille rajapinnan kautta.
+CLI, LSP ja MCP käyttävät samaa kernelin julkista rajapintaa. Kernelin
+`src/node/plugins/` lukee projektiasetukset ja löytää asennettujen pluginien
+ilmoittamat kyvykkyydet pakettien metadataa lukemalla. Puhtaat
+reititysfunktiot valitsevat velvoitteeseen sopivan kyvykkyyden. Lataaja
+tarkistaa valitun paketin luottamuspolitiikan ennen dynaamista tuontia
+ja validoi ladatun moduulin API-version ja kyvykkyydet `plugin-api`:n
+sopimusta vasten ennen ajoa. Sama luottamuspolitiikka koskee CLI:tä, LSP:tä
+ja MCP:tä.
+
 `kernel` käyttää kielen syntaksia ja semantiikasta riippumattoman
 `plugin-api`:n sopimusta. Pluginit käyttävät julkisia sopimuksia ja
 omia työkalujaan. Tarvittaessa `sut-api` liittää toteutuksen
-havaintorajapintaan. Pluginien riippuvuudet säilyvät niiden omissa
-paketeissa. Jos nykyinen `plugin-api` tarvitsee
+havaintorajapintaan. Pluginien työkaluriippuvuudet kuuluvat niiden omiin
+paketteihin. Jos nykyinen `plugin-api` tarvitsee
 `language`-paketista tietotyyppejä, pidä riippuvuus tyyppitasolla ja
 ajonaikainen sopimus riippumattomana evaluointitoteutuksesta.
 
@@ -135,14 +143,22 @@ TypeScript-toteutuksissa jätetään pois `interface`- ja `class`-määrittelyt.
 Pidä velvoitteiden johtaminen ja reitin valinta puhtaina funktioina. Anna
 tarvittavat syötteet, riippuvuudet ja tila parametreina. Mallinna tilan
 muutokset eksplisiittisinä siirtyminä. Esimerkiksi DES:n yksittäinen
-siirtymä palauttaa seuraavan tilan ja syntyneet havainnot. Prosessien
-käynnistys, tiedostot, kellot ja ulkoisten työkalujen istunnot käsitellään
-integraatioiden rajoilla. Ulkoisen kirjaston luokkapohjainen API voidaan
+siirtymä palauttaa seuraavan tilan ja syntyneet havainnot. Kernelin Node-moduuli rajaa konfiguraation ja tiedostojen luvun sekä
+dynaamisen tuonnin. Pluginit käsittelevät ulkoisten työkalujen prosessit,
+kellot ja istunnot. Ulkoisen kirjaston luokkapohjainen API voidaan
 sovittaa Unviben funktiosopimukseen adapterissa.
 
 **Hyväksymiskriteerit**
 
-- Kernelin riippuvuustesti osoittaa, että kernel rakentuu ja muodostaa velvoitteet ilman todistimia, testimoottoreita tai niiden paketteja. Rekisteröity testiplugin voi suorittaa velvoitteen samasta julkisesta rajapinnasta.
+- Kernelin riippuvuustesti tarkistaa suorat ja epäsuorat riippuvuudet.
+  Puhdas asennus rakentaa kernelin ja muodostaa velvoitteet ilman yhtäkään
+  ulkoista todistinta, testimoottoria tai plugin-pakettia.
+- Asennettava testiplugin otetaan käyttöön projektiasetuksilla ilman
+  kernelin koodimuutosta. Testi osoittaa, että kyvykkyyksien listaus
+  onnistuu suorittamatta pluginien moduuleja ja että kernel lataa ja ajaa
+  vain valitun, sallitun pluginin. Testi varmistaa myös, että kielletyn
+  pluginin moduulia ei suoriteta ja että puuttuva plugin jättää velvoitteen
+  avoimeksi diagnostiikan kera.
 - CLI, LSP ja MCP käyttävät samoja velvoite- ja evidenssityyppejä. Tuntematon sopimusversio, ristiriitainen kyvykkyys ja väärän lajin evidenssi tunnistetaan.
 - Rajaton ja tyyppimäärittelyssään rajattu väite säilyttävät omat kohdejoukkonsa ilman erillistä scope- tai carrier-määrittelyä. Erikseen rajatun tarkistuksen tulos ei kuittaa laajempaa velvoitetta. Aikabudjetin muutos ei muuta väitteen kohdejoukkoa.
 - Uusi toteutus jo tunnetulle väitelajille voidaan ottaa käyttöön rekisteröimällä plugin. Väitelajin laajennus määrittelee myös sen semantiikan, johdon ja hyväksyttävän evidenssin.
