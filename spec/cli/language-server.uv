@@ -1,0 +1,9 @@
+module LanguageServer
+    describe "For a full semantic-tokens request on an open document with a .uv file URI, the server reports reserved words, string and integer literals, comments and symbolic operators from the current editor buffer using the canonical Unvibe lexer. Lexical highlighting works without parsing or linking, including in otherwise malformed or incomplete source. Other requests return no tokens."
+    type SyntaxHighlighting(isUnvibeFile : Bool, isOpen : Bool) = isUnvibeFile = true and isOpen = true end type
+
+    describe "Token positions and lengths use UTF-16 code units. Within each line, positive-length spans stay inside the line and exclude line breaks. The server reports spans in source order without overlap, splits multiline tokens at line breaks, and identifies categories through its advertised legend."
+    type TokenCoordinates(startColumn : Int, length : Int, lineLength : Int) =
+        0 <= startColumn and 0 < length and startColumn + length <= lineLength
+    end type
+end module

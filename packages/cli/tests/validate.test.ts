@@ -127,7 +127,38 @@ test("LSP checks editor buffers and resolves UTF-16 locations over stdio", { tim
     processId: process.pid, rootUri: null, capabilities: {},
   }), exited.then((code) => { throw new Error(`LSP exited during initialization (${code})`); })]);
   assert.equal(initialized.capabilities.positionEncoding, "utf-16");
+  // spec/cli/language-server.uv: LanguageServer.SyntaxHighlighting, LanguageServer.TokenCoordinates
+  const semanticTokens = initialized.capabilities.semanticTokensProvider;
+  assert.equal(semanticTokens?.full, true);
+  assert.ok(semanticTokens);
   await connection.sendNotification(lsp.InitializedNotification.type, {});
+  const highlightUri = pathToFileURL(join(root, "highlight.uv")).href;
+  const requestTokens = async () => {
+    const result = await connection.sendRequest(lsp.SemanticTokensRequest.type, { textDocument: { uri: highlightUri } });
+    const decoded: [number, number, number, string][] = [];
+    let line = 0;
+    let column = 0;
+    assert.ok(result);
+    assert.equal(result.data.length % 5, 0);
+    for (let i = 0; i < result.data.length; i += 5) {
+      const [lineDelta, columnDelta, length, kind, modifiers] = result.data.slice(i, i + 5);
+      line += lineDelta;
+      column = lineDelta === 0 ? column + columnDelta : columnDelta;
+      assert.equal(modifiers, 0);
+      decoded.push([line, column, length, semanticTokens.legend.tokenTypes[kind]]);
+    }
+    return decoded;
+  };
+  await open(highlightUri, '/*😀\r\n\r\n*/module Demo\rtype Value = "😀" ++ 42 // type\n@ end');
+  assert.deepEqual(await requestTokens(), [
+    [0, 0, 4, "comment"], [2, 0, 2, "comment"], [2, 2, 6, "keyword"],
+    [3, 0, 4, "keyword"], [3, 11, 1, "operator"], [3, 13, 4, "string"],
+    [3, 18, 2, "operator"], [3, 21, 2, "number"], [3, 24, 7, "comment"], [4, 2, 3, "keyword"],
+  ]);
+  await change(highlightUri, 2, "module Typing");
+  assert.deepEqual(await requestTokens(), [[0, 0, 6, "keyword"]]);
+  await connection.sendNotification(lsp.DidCloseTextDocumentNotification.type, { textDocument: { uri: highlightUri } });
+  assert.deepEqual(await requestTokens(), []);
   await open(mainUri, main);
   const position = main.lastIndexOf("Provider.Value") + "Provider.".length;
   const target = await definition(mainUri, position);

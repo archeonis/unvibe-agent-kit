@@ -177,8 +177,11 @@ Run the local executable over stdio. The following configuration uses a command 
 }
 ```
 
-The server provides syntax and linkage diagnostics, document symbols, and
-go-to-definition. Changes in open files, including imports, are checked before
+The server provides syntax and linkage diagnostics, document symbols,
+go-to-definition, and syntax highlighting through full LSP semantic tokens.
+Clients that support semantic highlighting can color reserved words, strings,
+numbers, comments, and symbolic operators as you edit `.uv` files.
+Changes in open files, including imports, are checked before
 saving. New files get syntax checking and symbols until their first save enables
 linking. If you omit `--root`, the server uses the editor's single workspace
 folder or the process working directory. Specify a root for a multi-root

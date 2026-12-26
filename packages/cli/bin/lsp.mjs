@@ -1,14 +1,19 @@
 import { realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { loadSpecification, parseSpecification, SpecificationError } from "@archeonis/unvibe-language";
+import { highlightSyntax, loadSpecification, parseSpecification, SpecificationError } from "@archeonis/unvibe-language";
 import lsp from "vscode-languageserver/node.js";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
 const {
   DiagnosticSeverity, DidChangeWatchedFilesNotification, DocumentSymbol, ErrorCodes, Location,
-  ResponseError, SymbolKind, TextDocumentSyncKind, TextDocuments, createConnection,
+  ResponseError, SemanticTokensBuilder, SemanticTokenTypes, SymbolKind, TextDocumentSyncKind, TextDocuments, createConnection,
 } = lsp;
+
+const tokenTypes = [
+  SemanticTokenTypes.keyword, SemanticTokenTypes.string, SemanticTokenTypes.number,
+  SemanticTokenTypes.comment, SemanticTokenTypes.operator,
+];
 
 function filePath(uri) {
   try { return fileURLToPath(uri); }
@@ -54,6 +59,7 @@ export function runLanguageServer({ root, moduleSources }) {
       textDocumentSync: { openClose: true, change: TextDocumentSyncKind.Incremental, save: true },
       documentSymbolProvider: true,
       definitionProvider: true,
+      semanticTokensProvider: { legend: { tokenTypes, tokenModifiers: [] }, full: true },
     } };
   });
   connection.onInitialized(() => {
@@ -133,6 +139,21 @@ export function runLanguageServer({ root, moduleSources }) {
   documents.onDidClose(refresh);
   documents.onDidSave(refresh);
   connection.onDidChangeWatchedFiles(refresh);
+
+  connection.languages.semanticTokens.on(({ textDocument: { uri } }) => {
+    const document = documents.get(uri);
+    if (!document || !filePath(uri)?.endsWith(".uv")) return { data: [] };
+    const builder = new SemanticTokensBuilder();
+    const text = document.getText();
+    for (const { kind, start, end } of highlightSyntax(text)) {
+      const tokenType = tokenTypes.indexOf(kind);
+      for (const part of text.slice(start, end).matchAll(/[^\r\n]+/gu)) {
+        const { line, character } = document.positionAt(start + part.index);
+        builder.push(line, character, part[0].length, tokenType, 0);
+      }
+    }
+    return builder.build();
+  });
 
   connection.onDocumentSymbol(({ textDocument: { uri } }) => {
     const document = documents.get(uri);

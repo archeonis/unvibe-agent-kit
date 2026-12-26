@@ -12,6 +12,7 @@ export { loadSpecification, loadSpecificationFromSources, parseSpecificationFile
 export type { LoadOptions, ParseFileOptions, SourceResolver, SourceSnapshot } from "./frontend/load.ts";
 export type { AstNode, AstModule, AstDeclaration, AstRefinement, RefinementReference, SourceAst, Expression, Identifier, BinaryOperator, CallArgument, Field, IterationBinding, Literal, MapEntry, ModuleClause, Pattern } from "./core/ast.ts";
 export { parseSpecification } from "./frontend/parse.ts";
+export { highlightSyntax, type SyntaxHighlight } from "./frontend/highlight.ts";
 export {
   AmbiguousDeclarationError, DeclarationNotFoundError, findDeclaration, selectDeclaration,
   type DeclarationSelection, type DeclarationTarget,
