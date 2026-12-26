@@ -15,16 +15,23 @@ git diff-tree --no-commit-id --raw -r -z --no-renames "$1" "$2" -- > "$changes"
 
 document_path='^(docs/plans/[A-Za-z0-9][A-Za-z0-9._-]*\.md|examples/([A-Za-z0-9][A-Za-z0-9._-]*/)*[A-Za-z0-9][A-Za-z0-9._-]*\.md|README\.md|PUBLISHING\.md|REFINEMENT-VERIFIER-CONTRACT\.md)$'
 declare -A areas=()
-has_changes=false
+has_legacy_changes=false
+has_next_changes=false
 
 while IFS= read -r -d '' header; do
   IFS= read -r -d '' path || { echo 'Missing path in merge diff' >&2; exit 1; }
+  # This namespace is isolated regardless of file type or mode. An
+  # independently changed legacy path still selects its own gate.
+  if [[ $path == next || $path == next/* ]]; then
+    has_next_changes=true
+    continue
+  fi
+  has_legacy_changes=true
   read -r old_mode new_mode _ _ status <<< "$header"
   case "$old_mode $new_mode $status" in
     ':000000 100644 A'|':100644 100644 M'|':100644 000000 D') ;;
     *) echo full; exit 0 ;;
   esac
-  has_changes=true
   if [[ $path =~ $document_path ]]; then
     continue
   fi
@@ -45,8 +52,12 @@ while IFS= read -r -d '' header; do
   esac
 done < "$changes"
 
-if ! "$has_changes"; then
-  echo full
+if ! "$has_legacy_changes"; then
+  if "$has_next_changes"; then
+    echo next
+  else
+    echo none
+  fi
 elif [[ ${#areas[@]} == 0 ]]; then
   echo documentation
 else

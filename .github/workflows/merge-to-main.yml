@@ -69,10 +69,6 @@ jobs:
           ref: ${{ github.sha }}
           path: trusted
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '26.15.0'
-          package-manager-cache: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           artifact-ids: ${{ needs.prepare.outputs.bundle_id }}
@@ -95,15 +91,21 @@ jobs:
           areas=$(bash ../trusted/.github/scripts/merge-test-scope.sh "$BASE_SHA" "$CANDIDATE_SHA")
           [[ -n "$areas" ]]
           printf 'areas=%s\n' "$areas" >> "$GITHUB_OUTPUT"
-      - name: Run the documentation test gate
-        if: steps.gate.outputs.areas == 'documentation'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.gate.outputs.areas != 'next' && steps.gate.outputs.areas != 'none'
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - name: Run the lightweight diff gate
+        if: steps.gate.outputs.areas == 'documentation' || steps.gate.outputs.areas == 'next' || steps.gate.outputs.areas == 'none'
         working-directory: candidate
         env:
           BASE_SHA: ${{ needs.prepare.outputs.base }}
           CANDIDATE_SHA: ${{ needs.prepare.outputs.candidate }}
-        run: bash ../trusted/.github/scripts/scoped-test-gate.sh "$BASE_SHA" "$CANDIDATE_SHA" documentation
+          TEST_AREAS: ${{ steps.gate.outputs.areas }}
+        run: bash ../trusted/.github/scripts/scoped-test-gate.sh "$BASE_SHA" "$CANDIDATE_SHA" "$TEST_AREAS"
       - name: Run affected test suites
-        if: steps.gate.outputs.areas != 'full' && steps.gate.outputs.areas != 'documentation'
+        if: steps.gate.outputs.areas != 'full' && steps.gate.outputs.areas != 'documentation' && steps.gate.outputs.areas != 'next' && steps.gate.outputs.areas != 'none'
         working-directory: candidate
         env:
           BASE_SHA: ${{ needs.prepare.outputs.base }}

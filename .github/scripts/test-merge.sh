@@ -136,10 +136,65 @@ git init --quiet --initial-branch=main "$tmp/docs-route"
   check_route full
   printf 'out-of-policy document\n' > docs/other.md
   check_route full
+  check_route none
+
+  mkdir -p next/tools next/packages/example/tests
+  printf '{}\n' > next/package-lock.json
+  printf '{}\n' > next/packages/example/package.json
+  printf 'candidate test\n' > next/packages/example/tests/check.test.ts
+  printf '#!/bin/sh\n' > next/tools/test.sh
+  chmod +x next/tools/test.sh
+  ln -s ../source.ts next/link
+  check_route next
+
+  mkdir -p next
+  printf 'candidate\n' > next/README.md
+  printf 'legacy documentation\n' >> README.md
+  check_route documentation
+
+  mkdir -p next
+  printf 'candidate\n' > next/README.md
+  printf 'changed\n' >> packages/cli/tests/verify.test.ts
+  check_route cli-tests
+
+  mkdir -p next
+  printf 'candidate\n' > next/README.md
+  printf 'changed\n' >> package-lock.json
   check_route full
-  expect_failure 'Usage' bash "$scope_script" bad "$docs_base"
+
+  mkdir -p next
+  git mv source.ts next/source.ts
+  check_route full
+
+  git switch --quiet -c next-topic
+  mkdir -p next
+  printf 'candidate\n' > next/README.md
+  git add next
+  git commit --quiet -m next-topic
+  next_head=$(git rev-parse HEAD)
+  event_scope_script="$(dirname "$scope_script")/package-test-scope.sh"
+  scoped_gate="$(dirname "$scope_script")/scoped-test-gate.sh"
+  [[ $(bash "$event_scope_script" push "$docs_base" "$next_head") == $'base='"$docs_base"$'\nareas=next' ]]
+  expect_failure 'Automatic test diff base is unavailable' bash "$event_scope_script" push 0000000000000000000000000000000000000000 "$next_head"
+
+  git switch --quiet main
+  printf 'base changed independently\n' >> source.ts
+  git add source.ts
+  git commit --quiet -m concurrent-base
+  next_base=$(git rev-parse HEAD)
+  git merge --quiet --no-ff next-topic -m pr-merge
+  next_merge=$(git rev-parse HEAD)
+  [[ $(bash "$event_scope_script" pull_request "$next_head" "$next_merge") == $'base='"$next_base"$'\nareas=next' ]]
+  expect_failure 'Unexpected PR merge head' bash "$event_scope_script" pull_request "$docs_base" "$next_merge"
+  mkdir -p "$tmp/fail-legacy-tools"
+  for tool in node npm; do
+    printf '#!/bin/sh\nexit 99\n' > "$tmp/fail-legacy-tools/$tool"
+    chmod +x "$tmp/fail-legacy-tools/$tool"
+  done
+  PATH="$tmp/fail-legacy-tools:$PATH" bash "$scoped_gate" "$next_base" "$next_merge" next
+  expect_failure 'Usage' bash "$scope_script" bad "$next_base"
 )
-printf 'PASS: merge routes cover only allowlisted docs and affected suites\n'
+printf 'PASS: exact merge, PR and push routes isolate next and select only affected legacy scopes\n'
 
 fixture success pass
 prepare

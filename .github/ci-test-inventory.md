@@ -1,6 +1,6 @@
 # CI test inventory
 
-The [repository test gate](scripts/test-gate.sh) runs with Node 26.15.0 on the exact merge candidate. The package workflow uses the same gate on pull requests, pushes and release verification.
+The [repository test gate](scripts/test-gate.sh) runs with Node 26.15.0 on the exact merge candidate. The release workflow uses the full gate on explicit publication requests. Automatic pull-request and push verification uses the same diff classifier as integration.
 
 | Area | Checks |
 | --- | --- |
@@ -10,7 +10,7 @@ The [repository test gate](scripts/test-gate.sh) runs with Node 26.15.0 on the e
 | Git integration | The shell regression suite exercises merge preparation, exact-SHA publication, atomic ref updates and local cleanup with disposable Git repositories. |
 | Agent workflows and documentation | Repository support files, including the Release Please config and manifest, share the workspace validation and package checks. Changes to trusted integration or gate files go through reviewed pull requests. |
 
-The [inventory check](scripts/check-test-inventory.mjs) compares tracked root entries, manifests, test scripts and recognized suites with this map. Markdown files directly under `docs/plans/` may introduce the `docs/` root. The test inventory still examines every tracked path. When adding a runner or workspace, update both the inventory and the gate invocation. Place new tests within a suite discovered by its runner, or update the runner and inventory together.
+The [inventory check](scripts/check-test-inventory.mjs) compares tracked root entries, manifests, test scripts and recognized suites with this map. Markdown files directly under `docs/plans/` may introduce the `docs/` root. The current-version inventory excludes `next/`. Successor manifests and test runners belong to its own workspace. When adding a runner or workspace, update both the inventory and the gate invocation. Place new tests within a suite discovered by its runner, or update the runner and inventory together.
 
 The Z3 workspace is allowed at its exact manifest path once present. It has no separate test entry point and uses the existing clean consumer and model-engine suites.
 
@@ -23,6 +23,7 @@ checks whitespace and the repository test inventory.
 
 | Effective change | Verification |
 | --- | --- |
+| Changes limited to `next/` (including its root entry or file-mode changes), or an empty effective diff | Diff/whitespace check only, with no current-version test, build or dependency installation. |
 | Ordinary Markdown in `docs/plans/`, `examples/`, and root `README.md`, `PUBLISHING.md` and `REFINEMENT-VERIFIER-CONTRACT.md` | Documentation gate with diff and inventory checks. |
 | Recognized CLI, language, kernel or Pi judge test sources | The corresponding workspace test suite. Kernel test sources packaged in the kernel tarball use the full gate. |
 | CLI entry point code in `packages/cli/bin/` | CLI tests, scenario tests and clean consumer checks, including model-engine integration. |
@@ -30,9 +31,6 @@ checks whitespace and the repository test inventory.
 | Agent definitions, skill prose, runtime profiles or agent package README | Agent validation, pack checks and the Codex bundle test. |
 | Shared dependencies, package manifests or locks, language or kernel source, other unclassified paths, mode changes or an empty effective diff | Full repository gate. |
 
-For changes across recognized areas, run the union of affected suites.
-A path requiring the full gate selects it for the entire candidate. Validated
-ordinary Markdown changes add no test suite. Renames are examined as separate
-old and new paths. PR checks and release verification continue to use the
-full gate. The existing exact-commit publication checks apply to every merge
-route.
+Only paths outside `next/` contribute to legacy suite selection. A mixed diff runs the union of affected legacy areas, or the full legacy gate when a legacy path independently requires it. Git reports renames as separate old and new paths. For example, moving a legacy source under `next/` still requires checking the legacy deletion. Internal changes under `next/` never widen the gate.
+
+Pull requests are checked against the first parent of the tested merge commit. Pushes to main are checked against the event's previous commit. An unavailable or inconsistent diff fails selection before tests run. Explicit publication and registry verification keep their existing separate checks. Integration still publishes only the exact tested candidate.
