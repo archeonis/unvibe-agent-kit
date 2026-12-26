@@ -18,4 +18,5 @@ Q03 records the improved parity baseline after all core tasks are accepted, incl
 
 - [Q01 · Audit the definition of done](q01.md)
 - [Q02 · Rehearse migration and rollback](q02.md)
+- [Q04 · Measure agent outcomes against intent](q04.md)
 - [Q03 · Approve current-scope parity](q03.md)

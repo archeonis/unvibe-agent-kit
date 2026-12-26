@@ -24,12 +24,12 @@ The [product verification catalog](../docs/plans/08-verification-obligation-cata
 | --- | --- | --- |
 | [00 Harness](work-packages/00-harness/README.md) | H01–H03 | Pinned current release, independently expected acceptance cases and isolated candidate build |
 | [01 Kernel](work-packages/01-kernel/README.md) | K01–K03 | Typed plugin API, pure planning, trusted Node loader and one public run contract |
-| [02 Language](work-packages/02-language/README.md) | L01–L04 | Linked source, canonical Lean semantics and all stdlib exports |
+| [02 Language](work-packages/02-language/README.md) | L01–L05 | Linked source, early integration, canonical Lean semantics and all stdlib exports |
 | [03 Verification](work-packages/03-verification/README.md) | V01–V05 | Obligation derivation, faithful routes, .uv lemmas, evidence and replay |
 | [04 Workflow](work-packages/04-workflow/README.md) | W01–W03 | Traceable intent, changed-only runs, challenge and generation |
 | [05 Conformance](work-packages/05-conformance/README.md) | C01–C05 | SUT lifecycle and profiles, PBT/MBT, runtime and static observations, implementation correspondence and Stryker |
 | [06 Public surfaces](work-packages/06-surfaces/README.md) | U01–U03 | Installed CLI, LSP, MCP and current usage guidance |
-| [07 Quality](work-packages/07-quality/README.md) | Q01–Q03 | Full verification-path coverage, migration rehearsal and improved current-scope parity |
+| [07 Quality](work-packages/07-quality/README.md) | Q01–Q04 | Full verification-path coverage, migration rehearsal, agent outcome study and improved parity |
 | [08 DES and cutover](work-packages/08-des/README.md) | D01–D05 | Session-connected simulation, alternative design and calibration, optional specialized analysis, final cutover |
 
 One file defines each implementation task. The [canonical task DAG](spec/delivery.uv) defines exact prerequisites. The table groups them by responsibility. Packages can overlap where their specific dependencies permit it.
@@ -50,6 +50,8 @@ flowchart LR
   U --> Q
   Q -->|Q03 meets the complete current-scope gate| D[08 DES and final cutover]
 ```
+
+[L05](work-packages/02-language/l05.md) exercises the linked model, Lean proofs, behavioral traces and TypeScript conformance before expanding the language. [Q04](work-packages/07-quality/q04.md) assesses agent outcomes against independent intent cases before Q03.
 
 [Q03](work-packages/07-quality/q03.md) covers the entire improved existing scope. This includes model-level sessions, ordering, clocks, timing claims and evidence checking without a DES dependency. DES work begins at [D01](work-packages/08-des/d01.md). [D05](work-packages/08-des/d05.md) gates replacement only after complete acceptance of the parallel implementation.
 

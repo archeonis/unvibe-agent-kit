@@ -41,16 +41,21 @@ const catalog = await readFile(catalogPath, "utf8");
 const families = [...catalog.matchAll(/^\| ((?:SEM|BEH|REF|EVD)-\d{2}) \|/gm)].map((match) => match[1]);
 assert.deepEqual([...point("CompletionFamilies").items].sort(), families.sort());
 const candidate = "fixture-candidate";
-function fixtureKey(family, construction) {
-  return recordPoint({ family, construction, judgment: "fixture-judgment", generalRouteRequired: family !== "EVD-04", replayRequired: true });
+function fixtureRequirement(family, construction) {
+  return [
+    recordPoint({ family, construction, judgment: "fixture-judgment" }),
+    recordPoint({ generalRouteRequired: family !== "EVD-04", replayRequired: true }),
+  ];
 }
-const requiredKeys = [
-  ...families.map((family) => fixtureKey(family, "fixture-construction")),
-  fixtureKey(families[0], "composed-construction"),
+const requiredEntries = [
+  ...families.map((family) => fixtureRequirement(family, "fixture-construction")),
+  fixtureRequirement(families[0], "composed-construction"),
 ];
-const acceptedRows = requiredKeys.map((key) => recordPoint({
+const acceptedRows = requiredEntries.map(([key, requirement]) => recordPoint({
   key, candidate, derivation: true,
-  generalRoute: key.fields.generalRouteRequired ? variantPoint("Checked", "proof check") : variantPoint("Inapplicable", "mutation discrimination"),
+  generalRoute: requirement.fields.generalRouteRequired
+    ? variantPoint("Checked", "proof check")
+    : variantPoint("Inapplicable", "mutation discrimination"),
   preservesClaimScopeAndAssumptions: true, correspondence: true, evidenceKindsChecked: true,
   replay: variantPoint("Checked", "fixture replay"), acceptanceBindingsChecked: true,
 }));
@@ -59,10 +64,17 @@ const ready = {
   currentScopeParity: true, coreBindingsChecked: true, noLegacyRuntimeFallback: true, rollbackExercised: true,
 };
 const final = { candidate, desAccepted: true, desBindingsChecked: true };
-const required = setPoint(requiredKeys);
+const required = mapPoint(requiredEntries);
 const rows = setPoint(acceptedRows);
 checkTruth("CoverageReady", true, candidate, required, rows);
 checkTruth("CoverageReady", false, candidate, required, setPoint(acceptedRows.slice(0, -1)));
+const duplicateRow = recordPoint({ ...acceptedRows[0].fields, replay: variantPoint("Checked", "second receipt") });
+checkTruth("CoverageReady", false, candidate, required, setPoint([...acceptedRows, duplicateRow]));
+const changedRequirement = mapPoint([
+  [requiredEntries[0][0], recordPoint({ generalRouteRequired: true, replayRequired: false })],
+  ...requiredEntries.slice(1),
+]);
+checkTruth("CoverageReady", false, candidate, changedRequirement, rows);
 for (const field of ["preservesClaimScopeAndAssumptions", "correspondence", "acceptanceBindingsChecked"]) {
   const lessEvidence = setPoint([recordPoint({ ...acceptedRows[0].fields, [field]: false }), ...acceptedRows.slice(1)]);
   checkTruth("CoverageReady", false, candidate, required, lessEvidence);
@@ -173,6 +185,8 @@ function ancestry(tip) {
 assert.equal(ancestry("D05").size, tasks.size, "Some tasks do not feed the final gate");
 const core = [...tasks].filter(([, task]) => task.fields.packageId !== "des").map(([id]) => id);
 assert.deepEqual([...ancestry("Q03")].sort(), core.sort(), "The DES gate must include the complete core");
+assert.ok(ancestry("L03").has("L05"), "The early integration slice must precede language expansion");
+assert.ok(ancestry("Q03").has("Q04"), "Core acceptance must include the intent outcome study");
 
 const models = new Map();
 async function verifyBindings(id) {
@@ -197,6 +211,22 @@ if (acceptIndex >= 0) {
   await verifyBindings(id);
   console.log("Checked declared .uv acceptance bindings for " + id + ". Verify the linked evidence separately.");
 }
+
+function inventoryKeyIds(keys, label) {
+  const identities = new Set();
+  for (const key of keys) {
+    assert.deepEqual(Object.keys(key).sort(), ["construction", "family", "judgment"], label + " key fields");
+    const fields = [key.construction, key.family, key.judgment];
+    assert.ok(fields.every((field) => typeof field === "string" && field.trim()), label + " nonempty key");
+    const identity = JSON.stringify(fields);
+    assert.ok(!identities.has(identity), label + " duplicate key " + identity);
+    identities.add(identity);
+  }
+  return identities;
+}
+
+const firstKey = requiredEntries[0][0].fields;
+assert.throws(() => inventoryKeyIds([firstKey, firstKey], "Coverage fixture"), /duplicate key/);
 
 const gateIndex = process.argv.indexOf("--gate");
 if (gateIndex >= 0) {
@@ -298,7 +328,14 @@ if (gateIndex >= 0) {
   checkTruth("TasksAccepted", true, manifest.candidate, requiredTasks, setPoint(completed));
 
   const inventory = JSON.parse(await artifact(manifest.inventory));
-  const keys = setPoint(inventory.keys.map((key) => recordPoint(key)));
+  const requiredIds = inventoryKeyIds(inventory.requirements.map(({ key }) => key), "Required coverage");
+  const observedIds = inventoryKeyIds(inventory.rows.map(({ key }) => key), "Observed coverage");
+  assert.deepEqual(observedIds, requiredIds, "Required and observed coverage keys");
+  const requirements = mapPoint(inventory.requirements.map(({ key, generalRouteRequired, replayRequired }) => {
+    assert.equal(typeof generalRouteRequired, "boolean", "General-route requirement");
+    assert.equal(typeof replayRequired, "boolean", "Replay requirement");
+    return [recordPoint(key), recordPoint({ generalRouteRequired, replayRequired })];
+  }));
   const results = [];
   for (const { record, ...row } of inventory.rows) {
     const observed = JSON.parse(await artifact(record));
@@ -313,8 +350,8 @@ if (gateIndex >= 0) {
     }));
   }
   assert.equal(review.core.candidate, manifest.candidate);
-  if (gate === "Q03") checkTruth("CoreReady", true, keys, setPoint(results), recordPoint(review.core));
-  else checkTruth("CutoverReady", true, keys, setPoint(results), recordPoint(review.core), recordPoint(review.final));
+  if (gate === "Q03") checkTruth("CoreReady", true, requirements, setPoint(results), recordPoint(review.core));
+  else checkTruth("CutoverReady", true, requirements, setPoint(results), recordPoint(review.core), recordPoint(review.final));
   console.log("Checked candidate evidence bundle for " + gate + ": " + manifest.candidate);
 }
 if (process.argv.includes("--mermaid")) {

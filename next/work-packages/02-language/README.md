@@ -18,5 +18,6 @@ Provide verified translation rules, an exact semantic route, and a packaged stdl
 
 - [L01 · Preserve parsing and linkage](l01.md)
 - [L02 · Connect canonical scalar semantics](l02.md)
+- [L05 · Run the early vertical slice](l05.md)
 - [L03 · Cover the released algebra](l03.md)
 - [L04 · Check every stdlib export](l04.md)
