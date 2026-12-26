@@ -1,0 +1,47 @@
+import "./system/architecture.uv"
+import "./system/language.uv"
+import "./system/verification.uv"
+import "./system/run.uv"
+import "./system/conformance.uv"
+import "./system/simulation.uv"
+import "./system/workspace.uv"
+
+describe "Target Unvibe system. The model describes observable contracts and their composition."
+module UnvibeSystem
+    requires
+        UnvibeArchitecture.* UnvibeLanguage.* UnvibeVerification.*
+        UnvibeRun.* UnvibeConformance.* UnvibeSimulation.* UnvibeWorkspace.*
+    end requires
+    provides AdmitsArchitecture CompleteModelCoverage AdmitsVerificationStep
+             AdmitsConformanceStep AdmitsSimulationStep KeepsSharedSurface end provides
+
+    type AdmitsArchitecture(g:UnvibeArchitecture.DependencyGraph) =
+        UnvibeArchitecture.ValidRuntimeGraph(g)
+        and UnvibeArchitecture.SharedHost(g) and UnvibeArchitecture.PluginApiBoundary(g)
+    end type
+
+    type CompleteModelCoverage(packaged:Set(String),stdlib:Set(UnvibeLanguage.StandardModule),
+                               applicable:Set(UnvibeVerification.Obligation),plan:Set(UnvibeVerification.Request)) =
+        UnvibeLanguage.NativeCoverage(packaged,stdlib) and UnvibeVerification.PlannedCoverage(applicable,plan)
+    end type
+
+    type AdmitsVerificationStep(a:UnvibeRun.State,c:UnvibeRun.Command,b:UnvibeRun.State,
+                               r:UnvibeVerification.Request,p:UnvibeRun.Plugin,api:String,
+                               selected:String,loadedMatchesManifest:Bool,e:UnvibeVerification.Evidence) =
+        UnvibeRun.AuthorizedStep(a,c,b,r,p,api,selected,loadedMatchesManifest,e)
+    end type
+
+    type AdmitsConformanceStep(a:UnvibeConformance.SessionState,c:UnvibeConformance.SessionEvent,
+                               b:UnvibeConformance.SessionState,r:UnvibeVerification.Request,
+                               x:UnvibeConformance.InputSample,restoredBaseline:Bool) =
+        UnvibeConformance.SessionStep(a,c,b,
+            if UnvibeConformance.AdmissibleSample(r,x) then true else false,restoredBaseline)
+        and (c="invoke" implies UnvibeConformance.AdmissibleSample(r,x))
+    end type
+
+    type AdmitsSimulationStep(d:UnvibeSimulation.Delivery) = UnvibeSimulation.AdmittedDelivery(d) end type
+
+    type KeepsSharedSurface(cli:UnvibeWorkspace.PublicReport,lsp:UnvibeWorkspace.PublicReport,mcp:UnvibeWorkspace.PublicReport) =
+        UnvibeWorkspace.SurfaceAgreement(cli,lsp,mcp)
+    end type
+end module

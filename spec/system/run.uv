@@ -1,0 +1,89 @@
+import "./verification.uv"
+import "../../packages/language/stdlib/behavior.uv"
+
+describe "Observable control flow for a single verification request, including failure and cancellation."
+module UnvibeRun
+    requires UnvibeVerification.* Behavior.* end requires
+    provides Plugin ReadyToLoad State Command AuthorizedStep Lifecycle Progress AgreesWithEvidence end provides
+
+    type Plugin = product
+        identity:String, apiVersion:String, installed:Bool, trusted:Bool,
+        advertised:Set(UnvibeVerification.Capability)
+    end product end type
+
+    type ReadyToLoad(request:UnvibeVerification.Request, plugin:Plugin, expectedApi:String, selected:String) =
+        plugin.identity=selected and plugin.installed=true and plugin.trusted=true and plugin.apiVersion=expectedApi
+        and (exists cap in plugin.advertised where UnvibeVerification.CanSelect(request,cap) end exists)
+    end type
+
+    type Nodes: point Set(String) =
+        set["requested", "planned", "authorized", "loaded", "executing", "candidate", "verified", "refuted", "open", "invalid"]
+    end type
+    type State = Restricted(String, s => s in Nodes) end type
+    type Terminals: point Set(String) = set["verified", "refuted", "open", "invalid"] end type
+    type Command = Restricted(String, c => c in set[
+        "plan", "authorize", "load", "execute", "submit", "accept", "refute", "unavailable", "cancel", "reject"
+    ]) end type
+
+    type Transition = product source:State, command:Command, target:State end product end type
+
+    type NormalSteps: point Set(Transition) = set[
+        record source:"requested",command:"plan",target:"planned" end record,
+        record source:"planned",command:"authorize",target:"authorized" end record,
+        record source:"authorized",command:"load",target:"loaded" end record,
+        record source:"loaded",command:"execute",target:"executing" end record,
+        record source:"executing",command:"submit",target:"candidate" end record,
+        record source:"candidate",command:"accept",target:"verified" end record,
+        record source:"candidate",command:"refute",target:"refuted" end record
+    ] end type
+
+    type Steps: point Set(Transition) =
+        NormalSteps
+        union (collect set a in set["planned", "authorized", "loaded", "executing", "candidate"]
+            yield record source:a,command:"unavailable",target:"open" end record end collect)
+        union (collect set a in Nodes where a not in Terminals
+            yield record source:a,command:"cancel",target:"open" end record end collect)
+        union (collect set a in set["requested", "authorized", "candidate"]
+            yield record source:a,command:"reject",target:"invalid" end record end collect)
+    end type
+
+    type Allowed(a:State,c:Command,b:State) =
+        record source:a,command:c,target:b end record in Steps
+    end type
+
+    // This finite graph describes control flow. AuthorizedStep adds the data-dependent guards.
+    type Lifecycle: point Behavior.ValidLTS(Quote(String),Quote(String),Quote(Unit),Quote(Unit)) =
+        let labels=collect set e in Steps yield e.command end collect in
+        record nodes:Nodes, initial:set["requested"], terminal:Terminals, labels:labels, inputLabels:labels,
+            edges:collect set e in Steps yield
+                record source:e.source, observation:Variant("Visible",record label:e.command,input:unit,output:unit end record),target:e.target end record
+            end collect
+        end record
+    end type
+
+    // Cancel is structurally enabled from every non-terminal state.
+    // The rank rules out cycles in the control graph independently of the guards.
+    type Rank(a:State): point Int =
+        (map "requested" -> 0,"planned" -> 1,"authorized" -> 2,"loaded" -> 3,
+             "executing" -> 4,"candidate" -> 5,"verified" -> 6,"refuted" -> 6,"open" -> 6,"invalid" -> 6 end map)[a]
+    end type
+
+    type Progress =
+        (forall a in Nodes where (a not in Terminals implies Allowed(a,"cancel","open")) end forall)
+        and (forall e in Steps where e.source not in Terminals and Rank(e.source)<Rank(e.target) end forall)
+    end type
+
+    type AuthorizedStep(a:State,c:Command,b:State,r:UnvibeVerification.Request,p:Plugin,api:String,
+                        selected:String,loadedMatchesManifest:Bool,e:UnvibeVerification.Evidence) =
+        Allowed(a,c,b)
+        and (c in set["authorize","load"] implies ReadyToLoad(r,p,api,selected))
+        and (c="execute" implies loadedMatchesManifest=true)
+        and (c="accept" implies UnvibeVerification.Accepts(r,e))
+        and (c="refute" implies UnvibeVerification.Refutes(r,e))
+    end type
+
+    type AgreesWithEvidence(r:UnvibeVerification.Request,e:UnvibeVerification.Evidence,v:UnvibeVerification.Verdict) =
+        (v="verified" implies UnvibeVerification.Accepts(r,e))
+        and (v="refuted" implies UnvibeVerification.Refutes(r,e))
+    end type
+end module

@@ -1,0 +1,66 @@
+import "./verification.uv"
+import "../../packages/language/stdlib/coverage.uv"
+
+describe "Observable SUT sessions, admission of model-derived inputs, and replay across opaque profiles."
+module UnvibeConformance
+    requires UnvibeVerification.* Coverage.* end requires
+    provides Profile SessionState SessionEvent SessionStep InputSample AdmissibleSample
+             Scenario SameReplay Conforms MutationAssessment end provides
+
+    // Real components, stubs, transport, and storage are owned by the profile implementation.
+    type Profile = product identity:String, revision:String, artifact:String end product end type
+    type SessionState = Restricted(String, s => s in set["closed", "started", "ready", "dirty"]) end type
+    type SessionEvent = Restricted(String, e => e in set["start", "seed", "observe", "invoke", "restore", "stop"]) end type
+
+    type SessionStep(a:SessionState,e:SessionEvent,b:SessionState,modelAdmitsSeed:Bool,restoredBaseline:Bool) =
+        (a="closed" and e="start" and b="started")
+        or (a="started" and e="seed" and modelAdmitsSeed=true and b="ready")
+        or (a in set["ready", "dirty"] and e="observe" and b=a)
+        or (a in set["ready", "dirty"] and e="invoke" and b="dirty")
+        or (a in set["ready", "dirty"] and e="restore" and restoredBaseline=true and b="ready")
+        or (a!="closed" and e="stop" and b="closed")
+    end type
+
+    type InputSample = product value:String, scope:UnvibeVerification.Scope, admittedByModel:Bool end product end type
+    type AdmissibleSample(r:UnvibeVerification.Request,x:InputSample) =
+        x.scope=r.obligation.scope and x.admittedByModel=true
+    end type
+
+    type Scenario = product
+        request:UnvibeVerification.Request, profile:Profile, generator:String, seed:Int,
+        path:String, baseline:String, commands:List(String), choices:List(String)
+    end product end type
+
+    type SameReplay(recorded:Scenario,actual:Scenario) = recorded=actual end type
+
+    // Observation identities refer to values projected through the refinement, including state when required.
+    type Conforms(input:InputSample,r:UnvibeVerification.Request,observed:String,permitted:Set(String)) =
+        AdmissibleSample(r,input) and observed in permitted
+    end type
+
+    type CallCoverage(cases:Set(Coverage.Call(Quote(String),Quote(String))),required:Set(String)) =
+        forall a in required where exists c in cases where c.arguments=a end exists end forall
+    end type
+
+    type TraceCoverage(traces:Set(Coverage.Trace(Quote(String),Quote(String),Quote(String),Quote(String))),
+                       states:Set(String), labels:Set(String)) =
+        (forall s in states where exists t in traces, x in t.states where x=s end exists end forall)
+        and (forall l in labels where exists t in traces, e in t.events where e.label=l end exists end forall)
+    end type
+
+    // A sampler can target these outstanding goals while keeping model admission in force.
+    type NeedsCoverage(target:Set(String),observed:Set(String)): point Set(String) =
+        collect set t in target where t not in observed yield t end collect
+    end type
+
+    type CalibrationHoldout(training:Set(String),holdout:Set(String)) =
+        cardinality(training)>0 and cardinality(holdout)>0 and cardinality(training intersection holdout)=0
+    end type
+
+    type MutationStatus = sum Killed:String, Survived:Unit, Invalid:String, Incomplete:String end sum end type
+    type MutationAssessment = product mutant:String, baselinePassed:Bool, result:MutationStatus end product end type
+
+    type MutationValid(m:MutationAssessment) =
+        (TagIs(m.result,"Killed") or TagIs(m.result,"Survived")) implies m.baselinePassed=true
+    end type
+end module

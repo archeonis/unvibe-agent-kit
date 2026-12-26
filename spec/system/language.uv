@@ -1,0 +1,45 @@
+describe "Canonical decisions for a linked user or standard-library declaration."
+module UnvibeLanguage
+    provides Declaration SemanticResult NativeCoverage RespectsFormation StandardModule
+             CanonicalDecision SameMeaning end provides
+
+    type Origin = Restricted(String, o => o in set["project", "stdlib"]) end type
+    type Declaration = product
+        identity:String, origin:Origin, revision:String, dependencies:Set(String)
+    end product end type
+
+    type Judgment = Restricted(String, j => j in set["formation", "membership", "evaluation", "truth"]) end type
+    type SemanticResult = sum
+        Value:String, Member:Bool, Truth:Bool, Formed:Unit, IllFormed:String,
+        Undefined:Unit, MissingTranslation:String, Incomplete:String
+    end sum end type
+
+    // Result identities stand for canonical values, including structured values.
+    type CanonicalDecision = product
+        declaration:Declaration, judgment:Judgment, input:String, semantics:String, result:SemanticResult
+    end product end type
+
+    type RespectsFormation(formed:Bool, d:CanonicalDecision) =
+        (formed=false implies (d.judgment="formation" or TagIs(d.result,"IllFormed")))
+        and (TagIs(d.result,"Value") implies d.judgment="evaluation")
+        and (TagIs(d.result,"Member") implies d.judgment="membership")
+        and (TagIs(d.result,"Truth") implies d.judgment="truth")
+        and (TagIs(d.result,"Formed") implies d.judgment="formation")
+    end type
+
+    type SameMeaning(a:CanonicalDecision,b:CanonicalDecision) =
+        a.declaration=b.declaration and a.judgment=b.judgment and a.input=b.input
+        and a.semantics=b.semantics implies a.result=b.result
+    end type
+
+    type StandardModule = product
+        identity:String, exports:Set(String), translated:Set(String), checked:Set(String)
+    end product end type
+
+    // Both inventories are observations from the same package and semantics version.
+    type NativeCoverage(packaged:Set(String),modules:Set(StandardModule)) =
+        packaged=(collect set m in modules yield m.identity end collect)
+        and (forall m in modules where m.exports=m.translated and m.exports=m.checked end forall)
+        and (forall a in modules, b in modules where a.identity=b.identity implies a=b end forall)
+    end type
+end module
