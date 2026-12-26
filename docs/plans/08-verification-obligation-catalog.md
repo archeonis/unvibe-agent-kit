@@ -13,11 +13,13 @@ fixtures. User-defined types and predicates use the same rules.
 **For every semantically well-formed .uv model, Unvibe can derive every
 applicable obligation from the model's declarations and promises. For every
 such obligation, it provides a verification path that preserves the claim,
-the scope and the assumptions.** The path allows an external tool to check
-evidence for the original claim. An automated search may produce that evidence,
-or the user may supply a witness or name a verified lemma in .uv. A path
-must remain available for the original model when an automatic search cannot
-solve it. [Refinement verification contract](../../REFINEMENT-VERIFIER-CONTRACT.md)
+the scope and the assumptions.** Unvibe derives the default verification
+scope from the linked .uv types and the claim. A separate scope or carrier is
+required only to request an independently bounded check. An external tool
+checks evidence for the original claim. An automated search may produce
+that evidence, or the user may supply a witness or name a verified lemma in
+.uv. The original model retains a verification path when automated search
+cannot resolve the claim. [Refinement verification contract](../../REFINEMENT-VERIFIER-CONTRACT.md)
 
 A **verification path** starts at a linked .uv declaration. It identifies
 what must be established, prepares the exact judgment for an appropriate
@@ -34,9 +36,10 @@ Every path must meet these requirements.
 2. **Preserve the judgment.** Preserve descriptor identity, membership,
    structural equality, dependency between fields, universes, recursion,
    definedness and Strong Kleene truth where they affect the result. Preserve
-   the carrier, trace bound, fairness assumptions and environment. An
-   unrestricted integer claim retains its mathematical domain. Evidence
-   from a finite subset applies only to the labelled subset. A transition
+   the derived scope, any explicit carrier or trace bound, fairness
+   assumptions and environment. An unrestricted integer claim retains its
+   mathematical domain. Evidence from a finite subset applies only to the
+   labelled subset. A transition
    that produces an out-of-type state remains visible as a candidate violation.
 3. **Provide a general checking route and automatic routes.** The general
    external proof-checking route must accept judgments for the entire released
@@ -73,6 +76,29 @@ the ability to state a true proposition does not guarantee its provability in
 the selected theory. Purely empirical or qualitative evidence also has its own
 limits. Those limits must be visible in the outcome.
 
+## Scope derived from the model
+
+The default scope covers the whole claim as written. Types and quantifiers
+supply the admitted values, including dependent restrictions. For behavior
+claims, the model's initial states, transitions and the stated property
+determine the relevant executions. A finite domain stated in a type already
+bounds the claim. The user can omit a separate scope or carrier declaration.
+
+For example, a claim over Int ranges over all mathematical integers. A claim
+over a restricted integer type from 0 through 10 ranges over the eleven
+admitted values. An eligible solver can use those constraints directly. A
+backend may also enumerate the values when it can justify full coverage of
+the same domain.
+
+An explicit scope or carrier requests a separately bounded check, such as a
+carrier containing only 0, 5 and 10 or a search through traces of at most
+five steps. The restriction applies within the model's admitted domain.
+Record it in the resulting evidence and retain the original claim. An
+execution sample budget or solver timeout controls the attempt. It leaves
+the semantic scope as stated. If a tool needs bounds that the claim does
+not supply, use a route that supports the derived scope or leave the
+original obligation open with its reason.
+
 ## Catalog
 
 The IDs identify families of obligations and acceptance fixtures. A type is a
@@ -91,7 +117,7 @@ which needs a check.
 | SEM-03 | **Membership and result validity.** A value is supplied by a caller, witness, initial state, transition, observation or operation result. | Check exact membership, including dependent restrictions, universe classification and recursive domains. Preserve admitted, rejected and undefined outcomes separately. |
 | SEM-04 | **Equality and equivalence.** A claim compares points, descriptors or extensions. | Use the equality judgment the model actually requests. For extensional equivalence, check both inclusions under the same applicable interpretation. Structural identity retains its own meaning, including for quoted or recursive descriptors. |
 | SEM-05 | **Truth, quantification and definedness.** A declaration expresses a predicate, quantified claim, lemma or logical relation. | Apply Strong Kleene semantics and the quantified domain actually selected. Check relevant definedness and distinguish proven truth, a definite refutation and an open judgment. |
-| SEM-06 | **Inclusion and disjointness.** The model claims containment, compatibility or separation between types or relations. | Check the applicable implication of membership or absence of overlap. Retain the declared scope, and check a failing point against both original membership judgments. |
+| SEM-06 | **Inclusion and disjointness.** The model claims containment, compatibility or separation between types or relations. | Check the applicable implication of membership or absence of overlap. Retain the derived scope or the explicit restriction, and check a failing point against both original membership judgments. |
 | SEM-07 | **Inhabitation, satisfiability and consistency.** The model promises a witness, an admissible initial state, a feasible scenario or coexisting assumptions. | Check an actual admitted witness or justify absence over the claimed domain. Separate an impossible premise from a conditional result that holds vacuously. |
 | SEM-08 | **Constructivity, totality and allowed partiality.** A point contract or operation promises an outcome on declared inputs. | For each required input, establish a defined outcome in the result domain and the required postcondition. When partial behavior is allowed, enforce its specified domain or explicit result alternatives. |
 | SEM-09 | **Coverage, completeness and scope adequacy.** A check claims exhaustive evidence or depends on a finite enumeration. | Establish that the carrier covers the quantified cases for the stated scope and that relevant values were considered with defined judgments. Keep depth, collection bounds, explicit carriers, semantic domains and sample budgets distinct. |
@@ -133,9 +159,10 @@ evidence artifact or test runner.
 
 ## Verification paths and tool routing
 
-The refinement, the derived obligation and the scope determine which paths can
-activate. The .uv model supplies those inputs. The project makes external tools
-available through configuration. A single declaration can activate several
+The refinement and its derived obligation determine which paths can
+activate. Routing uses the scope derived from the .uv types and claim,
+including any independently requested restriction. Project configuration
+makes external tools available. A single declaration can activate several
 paths when it makes distinct promises. For example, an operation can require
 a proof of the model's totality and PBT evidence about the linked implementation.
 
@@ -149,9 +176,9 @@ contract.
 | Path and activation | Tool and responsibility | Accepted evidence |
 | --- | --- | --- |
 | **Exact semantic query.** A check needs evaluation, definedness, point membership, equality, descriptor computation or replay of an actual value (SEM-02–SEM-05). | Lean evaluates the linked judgment through the full reference semantics. The same path serves oracle queries and witness replay. | The exact result or a definedness outcome. Preserve truth, falsehood and undefinedness where meaningful. |
-| **Scalar model search.** The claim asks for truth, inhabitation, inclusion or construction within a supported scalar domain (SEM-05–SEM-08). | Z3 searches within the linked claim's declared scope. Lean checks the returned assignment against the original judgment. General proof checking is available for the same claim if search is inapplicable or inconclusive. | A checked assignment or an UNSAT conclusion with solver and translation provenance under the declared trust policy. |
-| **Finite relational search or simulation.** The model selects a finite carrier or bounded projection and asks about structured collections, relations, construction or simulation (SEM-06–SEM-09, REF-01–REF-02). | Z3 searches a checked encoding of the finite problem. Lean checks the exact relation or witness, including required initial coverage, gluing and transition matching for simulation. | A rechecked relation or witness, or scoped absence supported by a complete encoding and acceptable solver evidence. |
-| **Behavior and temporal model checking.** A safety, reachability, deadlock, ordering, response or other temporal claim selects an eligible transition model and scope (BEH-01–BEH-07, REF-03). | TLC checks translated behavior with the declared bounds, terminal behavior and fairness. Lean checks general proofs of claims that go beyond the model-checking route. | A rechecked path or scoped model-checking result. Preserve the depth of a bounded path. A universal or absence result requires coverage appropriate to its claim. |
+| **Scalar model search.** The claim asks for truth, inhabitation, inclusion or construction within a supported scalar domain (SEM-05–SEM-08). | Z3 searches within the linked claim's derived or explicitly restricted scope. Lean checks the returned assignment against the original judgment. General proof checking is available for the same claim if search is inapplicable or inconclusive. | A checked assignment or an UNSAT conclusion with solver and translation provenance under the declared trust policy. |
+| **Finite relational search or simulation.** The claim has a finite domain derived from its types or requests an explicit finite carrier or bounded projection, and asks about structured collections, relations, construction or simulation (SEM-06–SEM-09, REF-01–REF-02). | Z3 searches a checked encoding of the finite problem. Lean checks the exact relation or witness, including required initial coverage, gluing and transition matching for simulation. | A rechecked relation or witness, or scoped absence supported by a complete encoding and acceptable solver evidence. |
+| **Behavior and temporal model checking.** A safety, reachability, deadlock, ordering, response or other temporal claim selects an eligible transition model and scope (BEH-01–BEH-07, REF-03). | TLC checks translated behavior with its terminal behavior, fairness and any bounds stated by the claim or the requested restriction. Lean checks general proofs of claims that go beyond the model-checking route. | A rechecked path or scoped model-checking result. Preserve the depth of a bounded path. A universal or absence result requires coverage appropriate to its claim. |
 | **General proof checking.** A well-formed obligation has a supplied proof, references checked .uv lemmas or requires reasoning beyond the available search fragments (SEM, BEH, REF and EVD-01–EVD-03). | Lean checks the generated statement under the full reference semantics, using checked .uv dependencies and generated proof artifacts. | A checked proof with its premises and identity, or an open result identifying the remaining obligation. The user can pursue the same .uv statement through this route. |
 | **Concrete examples and sampling.** A linked executable operation, step or behavior has authored cases or an execution sampling scope (REF-04). | A test runner executes authored cases. fast-check drives property and model-based sampling, shrinking and replay. Lean supplies the oracle for the original .uv model. | Observations or replayed counterexamples with the original inputs, scope and SUT setup. Exhaustive evidence requires independent justification of execution coverage. |
 | **Observed runtime behavior.** An ordered observation stream and applicable behavior or timing claim are supplied (BEH-05, REF-04). | Lean checks the recorded prefix against the referenced behavior and claim. The observation adapter supplies provenance, ordering, coverage and clock facts. | A violating prefix when it establishes the failure, or a scoped observation result that reflects any incomplete capture or pending deadline. |
@@ -161,8 +188,10 @@ contract.
 Use the following routing rules for the target implementation.
 
 1. **Determine the judgment before routing.** Derive the claim, operands, required
-   evidence, admissible inputs and model dependencies. Distinguish an explicit
-   finite carrier, a transition depth, an unbounded claim and a sampling budget.
+   evidence, admissible inputs and model dependencies. Derive the default
+   scope from the linked types and claim. Apply a separate finite carrier or
+   transition-depth limit only when an independently bounded check is
+   requested. Track the sampling or solver budget separately.
 2. **Check eligibility against the encoded fragment.** Match a backend by
    supported judgment, semantic fragment, scope and evidence capability. When
    several can handle the same claim, use documented project preferences. An
@@ -189,7 +218,8 @@ Derive the expected behavior and admissible inputs from the same linked .uv
 refinement for every configured SUT profile. Each profile supplies an
 implementation entry point, lifecycle, environment and observation adapter.
 The profile can choose a domain API, an application API, or a remote interface.
-Scope, initial state and setup data still come from the model. The adapter
+The linked model provides the default scope, initial state and setup data.
+Any explicit restriction identifies a separately bounded check. The adapter
 implements the setup and observes the resulting concrete state before the run
 continues.
 
@@ -224,6 +254,12 @@ implementation conformance checks detect a seeded defect.
   field inside a quantified refinement. Acceptance tests support the
   coverage argument. The translation rules and their correspondence
   establish why it extends to well-formed models beyond the fixtures.
+- Without separate scope or carrier declarations, route an unrestricted Int
+  claim with its full mathematical domain and a restricted integer claim
+  with its exact type-defined domain. Run a separately bounded variant and
+  verify that reported evidence identifies the restriction and cannot
+  discharge the full-domain claim. Verify that changing only the run budget
+  leaves the semantic scope unchanged.
 - On applicable rows, demonstrate a valid result, a genuine counterexample
   or rejected witness, a justified open result and evidence replay. Include
   empty domains, partial predicates, nondeterministic choices, omitted
