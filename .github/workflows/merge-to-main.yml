@@ -84,7 +84,31 @@ jobs:
         run: >-
           bash trusted/.github/scripts/merge-to-main.sh checkout-candidate
           "$RUNNER_TEMP/merge-input/candidate.bundle" "$CANDIDATE_SHA" "$GITHUB_WORKSPACE/candidate"
+      - name: Select the test gate from the merge diff
+        id: gate
+        working-directory: candidate
+        env:
+          BASE_SHA: ${{ needs.prepare.outputs.base }}
+          CANDIDATE_SHA: ${{ needs.prepare.outputs.candidate }}
+        run: |
+          set -e
+          gate=$(bash ../trusted/.github/scripts/documentation-merge.sh "$BASE_SHA" "$CANDIDATE_SHA")
+          case "$gate" in
+            documentation|full) printf 'kind=%s\n' "$gate" >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
+      - name: Run the documentation test gate
+        if: steps.gate.outputs.kind == 'documentation'
+        working-directory: candidate
+        env:
+          BASE_SHA: ${{ needs.prepare.outputs.base }}
+          CANDIDATE_SHA: ${{ needs.prepare.outputs.candidate }}
+        run: |
+          set -e
+          git diff --check "$BASE_SHA" "$CANDIDATE_SHA" --
+          node ../trusted/.github/scripts/check-test-inventory.mjs
       - name: Run the full repository test gate
+        if: steps.gate.outputs.kind == 'full'
         working-directory: candidate
         run: bash ../trusted/.github/scripts/test-gate.sh
       - name: Record the tested commit
