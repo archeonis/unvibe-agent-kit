@@ -42,7 +42,19 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && 1 || 0 }}
+      - name: Select tests from the exact event diff
+        if: github.event_name != 'workflow_dispatch'
+        id: gate
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -e
+          event_ref="${PUSH_BEFORE:-$PR_HEAD}"
+          bash .github/scripts/package-test-scope.sh "$GITHUB_EVENT_NAME" "$event_ref" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.gate.outputs.areas != 'next' && steps.gate.outputs.areas != 'none'
         with:
           node-version: '26.15.0'
           package-manager-cache: false
@@ -76,7 +88,14 @@ jobs:
             fi
           done
           printf 'workspace=%s\n' "$WORKSPACE" >> "$GITHUB_OUTPUT"
+      - name: Run the selected lightweight or affected gate
+        if: github.event_name != 'workflow_dispatch' && steps.gate.outputs.areas != 'full'
+        env:
+          BASE_SHA: ${{ steps.gate.outputs.base }}
+          TEST_AREAS: ${{ steps.gate.outputs.areas }}
+        run: bash .github/scripts/scoped-test-gate.sh "$BASE_SHA" "$GITHUB_SHA" "$TEST_AREAS"
       - name: Run the full repository test gate
+        if: github.event_name == 'workflow_dispatch' || steps.gate.outputs.areas == 'full'
         run: bash .github/scripts/test-gate.sh
       - name: Pack verified package
         if: github.event_name == 'workflow_dispatch'

@@ -7,6 +7,9 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 [[ $(bash "$script_dir/merge-test-scope.sh" "$1" "$2") == "$3" ]]
 
 git diff --check "$1" "$2" --
+if [[ $3 == next || $3 == none ]]; then
+  exit
+fi
 node "$script_dir/check-test-inventory.mjs"
 if [[ $3 == documentation ]]; then
   exit

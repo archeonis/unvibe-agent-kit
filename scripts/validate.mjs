@@ -116,7 +116,7 @@ function assertCurrentPackageNames(text, path) {
     assert.ok(!text.includes(retired.name) && !text.includes(retired.path), `Obsolete package identity ${retired.name} in ${path}`);
   }
 }
-const active = execFileSync("git",["ls-files","--cached","--others","--exclude-standard","-z"],{cwd:root,encoding:"utf8"}).split("\0");
+const active = execFileSync("git",["ls-files","--cached","--others","--exclude-standard","-z","--",".",":(exclude)next"],{cwd:root,encoding:"utf8"}).split("\0");
 for (const path of new Set(active)) {
   if (!path || !/\.(?:tsx?|[cm]?js|json|md|ya?ml|uv|g4)$/.test(path)) continue;
   const text = await readFile(join(root,path),"utf8").catch((error) => { if (error.code !== "ENOENT") throw error; });

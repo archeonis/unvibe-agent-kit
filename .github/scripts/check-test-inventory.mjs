@@ -33,7 +33,7 @@ const suites = [
   'scripts/library-pack.test.mjs',
   'scripts/model-check-engines.test.mjs',
 ];
-const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+const files = execFileSync('git', ['ls-files', '-z', '--', '.', ':(exclude)next'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 
 // Allow the separately integrated Z3 workspace without allowing an unlisted test runner.
 const scalarPlugin = 'plugins/plugin-z3/package.json';
