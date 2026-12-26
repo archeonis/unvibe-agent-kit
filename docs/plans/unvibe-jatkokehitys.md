@@ -1,0 +1,237 @@
+# Unvibe – nykyiset puutteet ja priorisoitu jatkokehitys
+
+**26.12.2026 | Päivitetty arkkitehtuurin kehitysehdotus**
+
+## 1. Lähtökohta ja rajaus
+
+Tavoitteena on tuottaa käyttäjän intentiota vastaavia ohjelmistoja siten, että ratkaisun toimivuus voidaan arvioida mahdollisimman pitkälle ennen tuotantokoodin kirjoittamista. Spesifikaatio on suoritettava ratkaisumalli, ei vain jälkikäteisen testauksen lähde.
+
+Tämä dokumentti perustuu edelliseen GitHub-katselmointiin, jonka vertailupiste oli [a6da87f](https://github.com/archeonis/unvibe-agent-kit/commit/a6da87f5a450afe6918e0d2ccd2b9fbfa3ad95ce). Uutta lähdekoodikatselmointia tai testiajoa ei ole tehty tätä dokumenttia varten. Havaitsematta jäänyt ominaisuus ei siten tarkoita varmasti puuttuvaa ominaisuutta.
+
+**Sitova käyttäjän päätös:** oma mallintarkistin ja evaluaattori korvataan Leanilla. Tätä teknologiavalintaa ei avata uudelleen. Lean on kanoninen ulkoinen semantiikan evaluointi- ja todistuspalvelu. TLC ja Z3 voivat hoitaa erikoistuneita tarkistuksia. Alloyn poistaminen edellyttää, että kaikki sen käyttämät reitit on korvattu.
+
+Käyttäjä määrittelee mallin, tyypit, väitteet, lemmat ja ympäristöskenaariot Unvibessa. Kernel johtaa niistä velvoitteet ja valitsee yhteensopivan integraation. Kielen kattavuus tarkoittaa, että jokaiselle hyvin muodostetun mallin soveltuvalle velvoitteelle on merkityksen säilyttävä reitti ulkoiseen tarkistukseen. Avoin todistus ja puuttuva käännös raportoidaan erikseen. [Todistusvelvoitekatalogi](08-verification-obligation-catalog.md)
+
+## 2. Nykytilan yhteenveto
+
+| Alue | Edellisessä katselmoinnissa havaittu toteutus | Jäljellä oleva puute |
+|---|---|---|
+| Intentio | Päätösrekisteri ja evidenssilinkit | Linkki ei takaa semanttista vastaavuutta; kattavuus riippuu kirjatuista päätöksistä |
+| Challenge | Rajattu kahden käyttäytymisen haku ja replay | Havaittava ero ja komentoketju valitaan eksplisiittisesti |
+| Velvoitteet | Johdettuja konsistenssi-, konstruktiivisuus- ja käyttäytymisvelvoitteita | Opt-in-metadata, äärelliset populaatiot, puutteellinen automaatio |
+| Z3 | Rajattu skalaarinen SMT-fragmentti | Yleiset relaatiot, kvantifiointi ja epälineaarisuus eivät kuulu tuettuun fragmenttiin |
+| Alloy/TLC | Äärellinen relationaalinen ja temporaalinen tarkistus | Koko- ja tilaräjähdys; käännösten semanttinen luotettavuus |
+| Lean | Rajattu kokonaislukutilan induktiopilotti ja osittainen referenssisemantiikka | Ei vielä koko kielen suoritettava semantiikka eikä yleinen mallintarkistin |
+| SUT | Virtuaalinen kello, ympäristövalinnat, replay ja monitorointi | Adapterisidonnaisuus ja havaintojen mahdollinen puutteellisuus |
+| Mutaatiot | Pieni kalibrointikoe | Ei yleistä mutaatiomoottoria eikä laajaa vaikuttavuusnäyttöä |
+| Simulaatio | SUT:n kontrolloidut suoritukset ja mallien rajattu tutkiminen | Ei katselmoinnissa havaittua yleistä ennen koodia toimivaa kvantitatiivista simulaatiota |
+
+## 3. Prioriteetit
+
+| ID | Prioriteetti | Kehityskohde | Riippuvuus |
+|---|---|---|---|
+| D0 | P0 | Kernelin tietomalli ja versioitu TypeScript-plugin-sopimus | – |
+| D1 | P0 | Lean-pohjainen kanoninen suoritettava semantiikka | D0 |
+| D2 | P0 | Mallintarkistuksen migraatio ja evidenssisopimus | D1 |
+| D3 | P0 | Intentio, velvoitekattavuus ja automaattinen haastaminen | D1. Valmistelu voi alkaa rinnakkain. |
+| D4 | P0 | Ympäristötilakoneet, sessiotyypit sekä aika- ja resurssimallit | D0, D1:n semanttinen rajapinta |
+| D5 | P0 | Diskreettitapahtumasimulaatio ennen koodia | D4, D1 |
+| D6 | P1 | Ratkaisuvaihtoehtojen tutkiminen ja optimointi | D3, D5 |
+| D7 | P1 | Simulaation ja toteutuksen konformanssi sekä kalibrointi | D5 |
+| D8 | P1 | Evidenssin riittävyyden mutaatiotestaus ja Stryker | D2 ja D3. Simulaatiomutaatiot D5:n jälkeen. |
+| D9 | P2 | Ajallinen ja probabilistinen formaali analyysi | D4, D5 |
+
+P0 tarkoittaa seuraavan kehitysvaiheen ydinkyvykkyyttä. D3:n mallinnustyö ja D4:n ympäristömallit voidaan aloittaa Lean-rajapintojen määrittelyn rinnalla.
+
+```mermaid
+flowchart LR
+  D0 --> D1
+  D0 --> D4
+  D1 --> D2
+  D1 --> D3
+  D1 -. Semanttinen rajapinta .-> D4
+  D1 --> D5
+  D4 --> D5
+  D3 --> D6
+  D5 --> D6
+  D5 --> D7
+  D2 --> D8
+  D3 --> D8
+  D5 -. Simulaatiomutaatiot .-> D8
+  D4 --> D9
+  D5 --> D9
+```
+
+## D0 – Kernelin tietomalli ja plugin-rajapinta
+
+Kernel omistaa linkitettyjen julistusten identiteetit, velvoitteiden johtamisen, reitityksen ja evidenssin elinkaaren. CLI, LSP tai MCP:tä palveleva sovellus kokoaa kernelin ja rekisteröi käytettävät pluginit. Pluginsopimus on kernelille ja plugineille yhteinen riippuvuus. Plugin ei tarvitse kernelin toteutusta. Työkaluriippuvuudet, niiden asetukset ja formaatit kuuluvat integraatioihin. Kernelin lähdekoodi ja ajonaikaiset riippuvuudet ovat riippumattomia Leanista, Z3:sta, TLC:stä, Alloysta, fast-checkistä, Strykeristä ja DES-moottorista. Sama sääntö koskee epäsuoria riippuvuuksia, jotka vetäisivät työkalut mukaan kernelin mukana.
+
+Selkeytä nykyistä `plugin-api`-pakettia yhdeksi versioiduksi TypeScript-sopimukseksi. Samat käsitteet kulkevat kernelin, pluginien, evidenssitallennuksen ja käyttöliittymien läpi.
+
+| Käsite | Sisältö ja vastuu |
+|---|---|
+| `LinkedModel` | Linkitetyt .uv-julistukset, ratkaistut symboliviittaukset, lähdekohdat ja semanttinen identiteetti. Plugin saa alkuperäiseen väitteeseen johtavan muuttumattoman malliviitteen. |
+| `VerificationObligation` | Velvoitteen tunniste, väitelaji, kohde, oletukset, riippuvuudet, johdetut osavelvoitteet ja semanttinen laajuus. Väitelajeihin kuuluvat esimerkiksi jäsenyys, konstruktiivisuus, invariantti ja toteutuksen vastaavuus. |
+| `VerificationScope` | Linkitetyistä tyypeistä ja väitteestä johdettu koko laajuus tai käyttäjän erikseen pyytämä rajaus. Äärellinen carrier tai askelraja tarvitaan silloin, kun käyttäjä haluaa erikseen rajatun tarkistuksen. |
+| `Capability` | Tuetut väitelajit, semanttiset fragmentit, laajuudet ja evidenssityypit. Kernel valitsee reitin sopivuuden ja luottamuspolitiikan perusteella. |
+| `VerificationRequest` ja `CheckContext` | Pyyntö sisältää velvoitteen ja siihen sidotut syötteet. Ajokonteksti määrittää erikseen aikabudjetin, työrajan ja peruutuksen. |
+| `VerificationResult` ja `Evidence` | Tulostila ja evidenssin laji erikseen. Määrittele omat muodot tarkistetulle todistukselle, solverin johtopäätökselle, kattavalle äärelliselle tulokselle, uusitulle vastaesimerkille, otannalle ja simulaatiolle. |
+
+Pluginin minimisopimus ilmoittaa API-version ja kyvykkyydet, arvioi soveltuvuuden tiettyyn pyyntöön ja palauttaa tyypitetyn tuloksen. Työkalukohtainen käännös ja suoritus tapahtuvat pluginissa. Kernel vahvistaa tuloksen identiteetin ja hyväksyttävän evidenssitason. Väitteen ja sen evidenssin tyypit ovat eri asioita. Esimerkiksi rajattu MBT-tulos voi kertoa toteutuksen havaituista askelista ja jäädä voimassa, vaikka saman mallin askelrajaton invariantti vaatii vielä lemman.
+
+**Hyväksymiskriteerit**
+
+- Kernelin riippuvuustesti osoittaa, että kernel rakentuu ja muodostaa velvoitteet ilman todistimia, testimoottoreita tai niiden paketteja. Rekisteröity testiplugin voi suorittaa velvoitteen samasta julkisesta rajapinnasta.
+- CLI, LSP ja MCP käyttävät samoja velvoite- ja evidenssityyppejä. Tuntematon sopimusversio, ristiriitainen kyvykkyys ja väärän lajin evidenssi tunnistetaan.
+- Rajaton ja tyyppimäärittelyssään rajattu väite säilyttävät omat kohdejoukkonsa ilman erillistä scope- tai carrier-määrittelyä. Erikseen rajatun tarkistuksen tulos ei kuittaa laajempaa velvoitetta. Aikabudjetin muutos ei muuta väitteen kohdejoukkoa.
+- Uusi toteutus jo tunnetulle väitelajille voidaan ottaa käyttöön rekisteröimällä plugin. Väitelajin laajennus määrittelee myös sen semantiikan, johdon ja hyväksyttävän evidenssin.
+
+[Nykyiset mallintarkistuksen TypeScript-tyypit](../../packages/plugin-api/model-check.d.mts)
+
+## 4. D1 – Lean-pohjainen suoritettava semantiikka
+
+**Puute:** nykyinen rajattu Lean-pilotti ei korvaa evaluaattoria. Kahden normatiivisen semantiikan ylläpito altistaa eroille erityisesti määrittelemättömyydessä, jäsenyydessä ja riippuvissa tyypeissä.
+
+**Ratkaisu:** määrittele Leanissa descriptorit, termit, ympäristöt, membership, point-arvot, Strong Kleene -totuusalueet, inkluusio, riippuvat perheet, Quote/El ja universumitasot. Erota suoritettava evaluointi propositionaalisesta semantiikasta. Todista tuetulle fragmentille evaluaattorin soundness suhteessa denotaatioon; completeness vain silloin, kun päätettävyys ja oletukset sallivat. Mallinna rekursio, terminointi ja resurssirajat eksplisiittisesti. Lean ei tee mielivaltaisesta predikaatista automaattisesti päätettävää.
+
+Säilytä aluksi parseri, AST, CLI ja plugin-orkestrointi nykyisellä alustalla, mikäli niiden vastuut eivät edellytä muutosta. Siirrä semanttiset ratkaisut Lean-pluginiin D0:n versionoidun rajapinnan kautta. Käyttäjä kirjoittaa edelleen mallin ja tukilemmat .uv:lla. Tekninen Lean-esitys generoidaan integraatiossa.
+
+**Hyväksymiskriteerit:**
+- Nykyisen tuetun kielifragmentin regressiot ajetaan vanhalla ja uudella toteutuksella; kaikki erot luokitellaan ja hyväksytään ennen vanhan evaluaattorin poistamista.
+- Tarkat kokonaisluvut, osittaisuus, tuntematon totuus, rakenteellinen ja ekstensionaalinen yhtäsuuruus eivät sekoitu.
+- Riippuvat tyypit, Quote/El, universumit ja rekursio saavat käännössäännöt ja testit. Dokumentoi välivaiheiden fragmentit. Valmiissa reitissä hyvin muodostettu väite saa velvoitteen riippumatta siitä, ratkeaako se automaattisesti.
+- Timeout, määrittelemättömyys, tukematon ilmaisu ja refutaatio ovat eri tuloksia.
+- Käännös, Lean-versio, oletukset ja semantiikkaversio sidotaan evidenssiin.
+
+## 5. D2 – Ulkoiset mallintarkistimet ja Lean-todistukset
+
+**Puute:** Lean on todistusavustin, ei sellaisenaan TLC:n kaltainen valmis mallintarkistin. Nykyisen oman mallintarkistimen poistaminen ilman vastaavia kyvykkyyksiä voi heikentää vastaesimerkkien löytämistä.
+
+**Ratkaisu:** määrittele yhteinen tilasiirtymäsemantiikka Leanissa ja käytä ulkoisia työkaluja hakuun. TLC tarkistaa äärellisiä ja ajallisia tilamalleja. Z3 hakee todistajia ja vastaesimerkkejä tuetuilta skalaarisilta ja relaatioreiteiltä. Lean tarkistaa palautettuja todistajia, sertifikaatteja ja yleisiä todistuksia samasta .uv-velvoitteesta. Hyväksytty solverin johtopäätös ja Leanin tarkistama todistus saavat erillisen evidenssityypin. Kernel voi johtaa ja järjestää osavelvoitteet. Haku-, evaluointi- ja todistusalgoritmit suoritetaan plugineissa.
+
+**Hyväksymiskriteerit:**
+- Inhabitation, inclusion, constructivity, reachability, safety, deadlock, liveness ja refinement saavat kattavuusmatriisin vanhaan toteutukseen verrattuna.
+- Äärellisen graafin täydellinen tutkiminen erotetaan syvyysrajatusta hausta; fairness ja ympäristöoletukset näkyvät tuloksissa.
+- Vastaesimerkit voidaan tarkistaa kanonista semantiikkaa vasten ja käyttää myöhemmin SUT-testeissä.
+- Lean-todistukset tarkistetaan ilman hyväksymättömiä aksioomia tai sorry-todisteita. Ulkoiset solveritulokset merkitään erikseen.
+- Vanha oma tarkistin poistetaan vasta, kun tarvittavat kyvykkyydet on korvattu ja suorituskyky mitattu. Ulkoisten backendien poistamisesta päätetään erikseen.
+
+## 6. D3 – Intentio ja spesifikaation haastaminen
+
+**Puute:** ristiriidaton ja konstruktiivinen malli voi silti sallia käyttäjän intentiota rikkovan toiminnan. Nykyinen challenge tarvitsee valmiiksi valitun havaittavan eron.
+
+**Ratkaisu:** johda ehdokkaita julkisista operaatioista, tilasiirtymistä, oikeuksista, virhetuloksista ja laatuvaatimuksista. Etsi sekä liian sallivia että liian rajoittavia malleja riippumattomien hyväksymisskenaarioiden avulla. Johda velvoitteet .uv-tyypeistä ja väitteistä samoin säännöin sekä standardikirjastolle että käyttäjän malleille. Merkitse tietoisesti delegoidut päätökset. Älä tulkitse kaikkea epädeterminismiä virheeksi.
+
+**Hyväksymiskriteerit:**
+- Puuttuva vaatimus, vastakkainen sääntö ja perusteeton rajoite havaitaan erillisissä sokkotapauksissa.
+- Agentti esittää lyhyet erottele­vat tapahtumaketjut ja pyytää päätöstä vain käyttäjälle merkityksellisistä eroista.
+- Jokaisesta vahvistetusta päätöksestä näkyy normatiivinen määrittely, semanttinen katselmointi, velvoitteet ja evidenssin rajat.
+- Avoin päätös, perusteltu poikkeus ja vanhentunut evidenssi eivät näyttäydy hyväksyttynä vaatimuksena.
+
+## 7. D4 – Laatuattribuutit ja ympäristömallit
+
+**Puute:** looginen toimivuus ei kerro, riittääkö kapasiteetti, kuinka kauan palautuminen kestää tai miten kuormitus vaikuttaa palvelutasoon.
+
+**Ratkaisu:** diskretoi ympäristön ilmiöt .uv:ssa omiksi tilakoneikseen. Kuormageneraattori, jono, verkkoyhteys, työntekijä, levy tai ulkoinen palvelu saa oman tilansa, tapahtumansa ja sallitut siirtymänsä. Kirjastoissa määritellään ajan, resurssien, kuormituksen, häiriöiden, jakaumien ja mittareiden mallinnukseen tarvittavat käsitteet. Pidä ne erillään kielen semanttisesta ytimestä.
+
+**Kytke ympäristö ja järjestelmä sessiotyypeillä.** Tilakone kuvaa, mitä ilmiö voi tehdä. Sessiotyyppi määrittää osapuolet, viestit, suunnat, viestijärjestyksen ja mahdolliset vaihtoehdot. Esimerkiksi verkkoyhteyden tilat voivat olla normaali, hidas ja poissa käytöstä. Sessiosta järjestelmä havaitsee toimituksen, vastauksen tai aikakatkaisun. Verkon sisäinen tila näkyy järjestelmälle vain, jos rajapinta tarjoaa havainnon. Sama ympäristömalli voidaan liittää eri järjestelmämalleihin, kun niiden sessiot ovat yhteensopivat.
+
+Erota normatiiviset tavoitteet, ympäristöoletukset ja suunnitteluratkaisun parametrit. Mallinna esimerkiksi p99-latenssi, läpimeno, RTO, RPO, saatavuus ja kustannus täsmällisine mittausikkunoineen.
+
+**Hyväksymiskriteerit**
+
+- Samat .uv-ympäristötilakoneet kytketään kahteen järjestelmämalliin sessiotyyppien kautta. Virheellinen suunta, payload tai tapahtumajärjestys tuottaa erillisen yhteensopivuusvirheen.
+- Muutetun ympäristötilan vaikutus näkyy vain session sallimien havaintojen kautta. Diskretoinnin luokat, rajat ja siirtymien ehdot näkyvät mallissa.
+- Jokaisella laatuväitteellä on yksikkö, populaatio, mittausikkuna, kuormitus, ympäristö, hyväksymisraja ja evidenssivaatimus. Tuntemattoman parametrin vaihteluväli ja alkuperä kirjataan näkyviin.
+
+## 8. D5 – Diskreettitapahtumasimulaatio
+
+**Puute:** nykyinen kontrolloitu SUT-suoritus tarvitsee toteutuksen. Ratkaisua ei vielä voida yleisesti arvioida kvantitatiivisesti pelkästä spesifikaatiosta.
+
+**Ratkaisu:** aja järjestelmän ja ympäristön .uv-tilakoneista koostettu malli virtuaalisessa ajassa. Behavior, Session ja Composition antavat sille sallitut siirtymät, rajapinnat ja kytkennät. Lean-integraatio evaluoi sallitut siirtymät ja tarkistaa syntyvän jäljen.
+
+DES-ajo voidaan toteuttaa omana pluginina, jos valmis moottori ei sovi sessioiden ja tilakoneiden suoritukseen. Plugin omistaa tapahtumajonon, virtuaalikellon, samanaikaisten tapahtumien ajoituksen, siemennetyn otannan ja mittarit. Palveluaika, saapumisprosessi, timeout, retry ja häiriöt tulevat .uv-mallista. Ajoituksessa tehty valinta kohdistuu mallin sallimaan tapahtumaan, ja se tallennetaan uusintaa varten. Sama .uv-semanttiikka ohjaa sekä simulaatiota että muita tarkistuksia.
+
+**Evidenssi:** tallenna mallin identiteetti, parametrit, jakaumat, siemenet, horisontti, warm-up, toistot, mittarit ja epävarmuus. Erota simuloitu tulos todellisesta mittauksesta ja formaalista todistuksesta. Tilastollinen luottamusväli ei poista väärän mallin riskiä.
+
+**Hyväksymiskriteerit:**
+- Sama linkitetty malli, skenaario ja siemen tuottavat toistettavan tapahtumaketjun. Uusinta tarkistaa myös samanaikaisten tapahtumien järjestyksen. Lean-reitti tarkistaa jokaisen siirtymän ja sessiotyyppien vaatiman viestijärjestyksen.
+- Tapahtumien valinta, simulointihorisontti ja siemen kirjataan kokeen parametreiksi. Samasta mallista muodostettu formaali väite säilyttää sille johdetun laajuuden.
+- Tunnetun jonotusmallin tulokset vastaavat analyyttista vertailuarvoa ennalta sovitulla toleranssilla.
+- Ylikuormitus, kuormituspiikki, riippuvuuden hidastuminen ja kaatuminen tuottavat odotetut erot ilman SUT-koodia.
+- Simulaatio raportoi keskeneräiset ajot ja sensuroituneet vasteajat eikä jätä epäonnistuneita pyyntöjä huomaamatta pois latenssitilastoista.
+- Tallennettu ongelmatapaus voidaan toistaa ja käyttää suunnitelman korjaamiseen.
+
+## 9. D6 – Design Space Exploration
+
+**Puute:** yksittäisen mallin verifiointi ei auta valitsemaan useista hyväksyttävistä arkkitehtuureista.
+
+**Ratkaisu:** määrittele vaihtoehdot saman abstraktin intentiomallin refinementeina. Sulje formaalisti virheelliset vaihtoehdot pois; simuloi jäljelle jäävät yhteisillä skenaarioilla. Käytä kovia vaatimuksia ja erillisiä optimointitavoitteita. Esitä Pareto-rintama, herkkyysanalyysi ja päätöksen perustelut. Älä optimoi pelkkää oletettua keskiarvoa.
+
+**Hyväksymiskriteerit:** vähintään kolme vaihtoehtoa arvioidaan samalla kuormalla ja häiriömallilla. Virheellinen vaihtoehto hylätään, liian kallis tai hidas tunnistetaan, ja valinnan muuttuminen epävarmojen parametrien mukana raportoidaan. Agentti ei muuta käyttäjän vaatimuksia optimoinnin helpottamiseksi.
+
+## 10. D7 – Toteutuksen konformanssi ja kalibrointi
+
+**Puute:** toimiva simulaatio ei todista toteutuksen toimivuutta; puutteellinen observation-adapteri voi piilottaa virheitä.
+
+**Ratkaisu:** käytä samoja mallista johdettuja tapahtumaketjuja MBT/PBT:ssä, fault injectionissa ja runtime-monitoroinnissa. Aja DES:stä valittu jälki samaa .uv-refinementia käyttävää domain-, application- tai HTTP-profiilia vasten. Havaintoadapteri kirjaa ulkoiset viestit ja vertailussa tarvittavan tilan. Mittaa todelliset palveluajat ja resurssit, vertaa niitä simulaatio-oletuksiin ja kalibroi parametrit versionoidusti. Säilytä erillinen holdout-kuorma kalibroinnin arviointiin. Tarkista havaintojen kattavuus ja gluing-relaation erottelukyky.
+
+**Hyväksymiskriteerit:** simulaation löytämä häiriö toistetaan toteutuksessa tai sen toistamattomuus selitetään. Kalibroinnin jälkeen ennustevirhe raportoidaan riippumattomalla aineistolla. Puuttuva havainto jättää väitteen avoimeksi. Mallin ja toteutuksen evidenssi pysyvät erillisinä.
+
+## 11. D8 – Evidenssin riittävyyden arviointi
+
+**Puute:** edellisen katselmoinnin mutaatiokoe oli pieni (5/6 havaittua ei-ekvivalenttia mutaatiota), eikä osoita yleistä kattavuutta.
+
+**Ratkaisu:** automatisoi semanttiset mutaatiot (oikeusraja, vertailuoperaattori, tilasiirtymä, timeout, retry, resurssiraja) sekä toteutusmutaatiot. Käytä Strykeria TypeScript-toteutuksen mutanttien luontiin, eristykseen ja ajoon. Stryker ajaa Unvibe-ajurin kautta samasta .uv-mallista johdetut testit. .uv-speksin mutaatiot tarvitsevat oman mutaatiolähteen. Käytä riippumattomasti vahvistettuja hyväksymisoraakkeleita. Arvioi myös simulaatiomallin kyky havaita suunnitteluvirheitä. Älä laske timeoutia tai rikkinäistä testiasennusta havaituksi virheeksi.
+
+**Hyväksymiskriteerit:** raportoi havaitut, selviytyneet, ekvivalentit ja ratkaisemattomat mutaatiot erikseen. Vertaa samalla siemenellä, alkudatalla, syöteaineistolla ja budjetilla. Strykerin ajama mutantti luokitellaan havaituksi, kun sopimusrikkomus voidaan toistaa. Jokaiselle kriittiselle selviytyjälle määritellään jatkotutkimus. Pisteet kuvaavat vain valittua mutaatiojoukkoa.
+
+## 12. D9 – Ajallinen ja probabilistinen formaali analyysi
+
+**Puute:** DES ei osoita kaikkien sallittujen ajoitusten turvallisuutta eikä harvinaisten häiriöiden todennäköisyyttä luotettavasti pienellä otoksella.
+
+**Ratkaisu:** arvioi ajallisen automaattimallin ja probabilistisen mallintarkistuksen tarve vasta DES-pilotin jälkeen. UPPAAL-, PRISM- tai Storm-tyyppiset backendit ovat ehdokkaita; Leanissa voidaan todistaa valittuja aika- ja todennäköisyysominaisuuksia, mutta kokonaisen erikoistuneen ratkaisijan rakentamista ei oleteta tarpeelliseksi. Mallin jakaumat ja ympäristöoletukset on perusteltava.
+
+**Hyväksymiskriteerit:** valittu menetelmä ratkaisee vähintään yhden kriittisen väitteen, jota DES ei riittävästi ratkaise. Tuloksen semanttinen vastaavuus, rajat ja kustannus dokumentoidaan.
+
+## 13. Ensimmäinen läpileikkaava pilotti
+
+Käytä asynkronista Assessment-tyyppistä protokollaa: pyynnön vastaanotto, pysyvä tallennus, käsittely, kuittaus ja retry. Vertaa yhtä käsittelijää, rinnakkaisia käsittelijöitä ja rajattua jonoa/backpressurea. Mallinna kaksoisviestit, väärä järjestys, riippuvuuden hidastuminen ja kaatuminen. Aseta käyttäjän vahvistamat turvallisuus- ja palvelutasovaatimukset ennen kokeen suorittamista.
+
+1. Lean-semantiikka suorittaa mallin ja tarkistaa loogiset ominaisuudet.
+2. DES löytää kapasiteetti- ja palautumisongelmia ennen tuotantokoodia.
+3. Agentti korjaa mallin ja vertailee vaihtoehtoja.
+4. Toteutetaan valittu ratkaisu ja toistetaan mallista johdetut testit.
+5. Verrataan ennustetta mittauksiin ja raportoidaan väärät hyväksynnät, väärät hylkäykset, avoimet tulokset, kustannukset ja läpimenoaika.
+
+Käytä vertailuryhmänä nykyistä verifiointiprosessia ilman DES:ää. Lukitse arviointitapaukset, budjetit ja hyväksymisrajat etukäteen. Älä väitä vaikuttavuuden parantuneen ennen mittauksia.
+
+## 14. Tavoitearkkitehtuuri ja etenemisportit
+
+```text
+Käyttäjän intentio → .uv-järjestelmämalli ja ympäristötilakoneet
+                                         ↓ sessiotyypit kytkevät osapuolet
+                              kernelin linkitetty malli ja velvoitteet
+                                         ↓ versioitu TypeScript-sopimus
+              ├─ Lean: kanoninen semantiikka ja todistusten tarkistus
+              ├─ TLC / Z3 / Alloy: mallintarkistus ja haku
+              ├─ DES: virtuaaliaika, kokeet ja vaihtoehtojen vertailu
+              └─ fast-check / Stryker: toteutuksen testaus ja mutaatiot
+                                         ↓
+                          tyypitetty evidenssi, uusinta ja kalibrointi
+```
+
+- **Portti A:** kernelin riippumattomuus ja plugin-sopimus on todennettu. Semanttinen migraatio ja regressiopariteetti on hyväksytty koko julkaistulle kieliversiolle.
+- **Portti B:** mallintarkistuskyvykkyydet korvattu ilman hiljaista kattavuuden menetystä.
+- **Portti C:** sessioilla kytkettyjen ympäristötilakoneiden ja järjestelmämallin simulaatio löytää ennalta määritellyt suunnitteluvirheet ennen toteutusta.
+- **Portti D:** vaihtoehtojen vertailu ja riippumaton toteutuskoe osoittavat mitattavan hyödyn.
+
+Evidenssin yhteinen sopimus kattaa väitteen, mallin ja artefaktin identiteetit, menetelmän, oletukset, scopen, tuloksen, toistettavuuden ja epävarmuuden. Lean-todistus, luotetun solverin johtopäätös, äärellinen kattava tarkistus, simulaatio ja empiirinen havainto eivät ole keskenään samanarvoisia.
+
+## 15. Lähteet ja avoimet päätökset
+
+Edellisen katselmoinnin lähteet (commit a6da87f): [kehityssuunnitelmat](https://github.com/archeonis/unvibe-agent-kit/tree/a6da87f5a450afe6918e0d2ccd2b9fbfa3ad95ce/docs/plans), [solververtailu](https://github.com/archeonis/unvibe-agent-kit/blob/a6da87f5a450afe6918e0d2ccd2b9fbfa3ad95ce/examples/solver-comparison.md), [mutaatiokoe](https://github.com/archeonis/unvibe-agent-kit/tree/a6da87f5a450afe6918e0d2ccd2b9fbfa3ad95ce/evals/mutation).
+
+Avoimia toteutuspäätöksiä ovat Lean-pluginin prosessiraja ja oraakkelikyselyjen eräajo, Alloyn korvaamisjärjestys, valmis tai oma DES-moottori, tilastollisen evidenssin tarkka sopimus ja pilotin numeeriset tavoitteet. Kernelin riippumattomuus, yhteinen TypeScript-tietomalli ja .uv:ssa kuvatut ympäristötilakoneet sessiokytkentöineen ovat suunnitelman arkkitehtuurivaatimuksia. Priorisointi on ehdotus.
+
+**Päätavoite:** verifioitu ja simuloitu ratkaisu ennen tuotantokoodia; toteutuksen tehtävänä on realisoida tämä ratkaisu ja tuottaa erillinen näyttö sen toimivuudesta.
