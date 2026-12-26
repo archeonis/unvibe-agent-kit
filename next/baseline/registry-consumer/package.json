@@ -1,0 +1,20 @@
+{
+  "name": "unvibe-h01-registry-baseline",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@archeonis/unvibe-agents": "0.13.0",
+    "@archeonis/unvibe-cli": "0.10.0",
+    "@archeonis/unvibe-kernel": "0.2.0",
+    "@archeonis/unvibe-language": "0.13.0",
+    "@archeonis/unvibe-plugin-alloy": "0.3.0",
+    "@archeonis/unvibe-plugin-api": "0.4.0",
+    "@archeonis/unvibe-plugin-fast-check": "0.3.0",
+    "@archeonis/unvibe-plugin-tlc": "0.3.0",
+    "@archeonis/unvibe-plugin-typescript": "0.2.0",
+    "@archeonis/unvibe-sut-api": "0.2.0"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

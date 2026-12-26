@@ -1,0 +1,100 @@
+{
+  "registry": "https://npm.pkg.github.com/",
+  "registryIntegrityEvidence": "https://github.com/archeonis/unvibe-agent-kit/actions/runs/51938220065/job/160582557524",
+  "agentsPublicationEvidence": "https://github.com/archeonis/unvibe-agent-kit/actions/runs/51918584476/job/160523250148",
+  "packages": {
+    "@archeonis/unvibe-agents": {
+      "version": "0.13.0",
+      "tag": "unvibe-agents-v0.13.0",
+      "commit": "310dbb018f79ca30373de90b430326226343b545",
+      "manifest": "packages/agents/package.json",
+      "registryIntegrity": "sha512-z4CPrj0AkAEaA7aRVwnxn/fFvlFw5FF5Xi+qjws1/9AqQ6XabzCBGcTp1Ihaqdzs8HqxKGK3NkHMQYuLm0K3xA=="
+    },
+    "@archeonis/unvibe-cli": {
+      "version": "0.10.0",
+      "tag": "unvibe-cli-v0.10.0",
+      "commit": "a11d5e68d5ba9763a5f40c6e621ffb2449c95549",
+      "manifest": "packages/cli/package.json",
+      "registryIntegrity": "sha512-ltysy2mTFLp0oQXCFdR7XC5cSlhEFZHpiUpTVJpQ5BDCERladXvjPb8kEW2jz7qes25imSDe2y5iiEsdmWbKhA=="
+    },
+    "@archeonis/unvibe-kernel": {
+      "version": "0.2.0",
+      "tag": "unvibe-kernel-v0.2.0",
+      "commit": "a11d5e68d5ba9763a5f40c6e621ffb2449c95549",
+      "manifest": "packages/kernel/package.json",
+      "registryIntegrity": "sha512-2S5HMGSrdNEb+XzuYvDd9e7oj2N9spAzp2gWMX+scsLXtSZB7QMDECv4tpWkPXI0LWkdFWVJrV0AwGyY1sLT0g=="
+    },
+    "@archeonis/unvibe-language": {
+      "version": "0.13.0",
+      "tag": "unvibe-language-v0.13.0",
+      "commit": "a11d5e68d5ba9763a5f40c6e621ffb2449c95549",
+      "manifest": "packages/language/package.json",
+      "registryIntegrity": "sha512-kGhRK767H2jQvvygIf1PuDFxTBl3oq4HRPYPzfAeKxdqRmGi1xsM+tRSNKrEaLygr8pyNrH41JNpcF6ysLtcUw=="
+    },
+    "@archeonis/unvibe-plugin-api": {
+      "version": "0.4.0",
+      "tag": "unvibe-plugin-api-v0.4.0",
+      "commit": "a11d5e68d5ba9763a5f40c6e621ffb2449c95549",
+      "manifest": "packages/plugin-api/package.json",
+      "registryIntegrity": "sha512-OlX+dECFA73so1RmA3mXlgxTMENlaNZ+XRe359/PluvIbecKaoiF28VarqB73WGZDKD6xef6K11BCb0epqzZow=="
+    },
+    "@archeonis/unvibe-sut-api": {
+      "version": "0.2.0",
+      "tag": "unvibe-sut-api-v0.2.0",
+      "commit": "a11d5e68d5ba9763a5f40c6e621ffb2449c95549",
+      "manifest": "packages/sut-api/package.json",
+      "registryIntegrity": "sha512-RBTK6mJYxX0Q//XMFhLar+Jfx6LmbQTvCiHahNxGJAeBIUL8RelOPwMN2z2uBheBCQapUo/pS/OiQWJru7jgRQ=="
+    },
+    "@archeonis/unvibe-plugin-alloy": {
+      "version": "0.3.0",
+      "tag": "unvibe-plugin-alloy-v0.3.0",
+      "commit": "a11d5e68d5ba9763a5f40c6e621ffb2449c95549",
+      "manifest": "plugins/plugin-alloy/package.json",
+      "registryIntegrity": "sha512-NTclhL0dvf61vpd5AmY4bd5ctAdjA4QSIPwnqHy1DkmqL3VTJuVdBxpY2YSB15wZMserw0lZFgztW1cQuOB5nA=="
+    },
+    "@archeonis/unvibe-plugin-fast-check": {
+      "version": "0.3.0",
+      "tag": "unvibe-plugin-fast-check-v0.3.0",
+      "commit": "a11d5e68d5ba9763a5f40c6e621ffb2449c95549",
+      "manifest": "plugins/plugin-fast-check/package.json",
+      "registryIntegrity": "sha512-xiKBNdwyraVdWU8pZQSLtEegtlSbLp7JyT00az+oXRtBqUdWyQTf1W8+DJXdwjnXQb9C6N1KxE53hh1AnPTQ/Q=="
+    },
+    "@archeonis/unvibe-plugin-pi-judge": {
+      "version": "0.3.0",
+      "tag": "unvibe-plugin-pi-judge-v0.3.0",
+      "commit": "a11d5e68d5ba9763a5f40c6e621ffb2449c95549",
+      "manifest": "plugins/plugin-pi-judge/package.json",
+      "registryIntegrity": null,
+      "registryAvailability": "version-not-listed"
+    },
+    "@archeonis/unvibe-plugin-tlc": {
+      "version": "0.3.0",
+      "tag": "unvibe-plugin-tlc-v0.3.0",
+      "commit": "a11d5e68d5ba9763a5f40c6e621ffb2449c95549",
+      "manifest": "plugins/plugin-tlc/package.json",
+      "registryIntegrity": "sha512-FdMjqhtmQ3NnePD1o6QcL/Xac32n0P8uZuYXPq0rViM83F2lnAoJh/wqG9qO+MLtUPucIiUKRvpx4GWfUBeeLg=="
+    },
+    "@archeonis/unvibe-plugin-typescript": {
+      "version": "0.3.0",
+      "tag": "unvibe-plugin-typescript-v0.3.0",
+      "commit": "a11d5e68d5ba9763a5f40c6e621ffb2449c95549",
+      "manifest": "plugins/plugin-typescript/package.json",
+      "registryIntegrity": null,
+      "registryAvailability": "version-not-listed"
+    }
+  },
+  "agentsReleaseReference": {
+    "commit": "310dbb018f79ca30373de90b430326226343b545",
+    "compatibilityManifest": "packages/agents/compatibility.json",
+    "versions": {
+      "@archeonis/unvibe-cli": "0.9.0",
+      "@archeonis/unvibe-kernel": "0.1.0",
+      "@archeonis/unvibe-language": "0.12.0"
+    }
+  },
+  "publishedStaticFixturePlugin": {
+    "name": "@archeonis/unvibe-plugin-typescript",
+    "version": "0.2.0",
+    "registryIntegrity": "sha512-2UtA2zu4rFEcmbYdX4DR0CVF1JxhVJLaotd63G+5FmniC1lNBfWwKbGToUycgBj6sh1t9D55BTcA2jBMaAUgtw=="
+  }
+}
