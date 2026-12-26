@@ -51,8 +51,7 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -e
-          event_ref="${PUSH_BEFORE:-$PR_HEAD}"
-          bash .github/scripts/package-test-scope.sh "$GITHUB_EVENT_NAME" "$event_ref" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          bash .github/scripts/package-test-scope.sh "$GITHUB_EVENT_NAME" "$PUSH_BEFORE" "$PR_HEAD" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         if: steps.gate.outputs.areas != 'next' && steps.gate.outputs.areas != 'none'
         with:

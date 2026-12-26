@@ -174,8 +174,8 @@ git init --quiet --initial-branch=main "$tmp/docs-route"
   next_head=$(git rev-parse HEAD)
   event_scope_script="$(dirname "$scope_script")/package-test-scope.sh"
   scoped_gate="$(dirname "$scope_script")/scoped-test-gate.sh"
-  [[ $(bash "$event_scope_script" push "$docs_base" "$next_head") == $'base='"$docs_base"$'\nareas=next' ]]
-  expect_failure 'Automatic test diff base is unavailable' bash "$event_scope_script" push 0000000000000000000000000000000000000000 "$next_head"
+  [[ $(bash "$event_scope_script" push "$docs_base" "" "$next_head") == $'base='"$docs_base"$'\nareas=next' ]]
+  expect_failure 'Automatic test diff base is unavailable' bash "$event_scope_script" push 0000000000000000000000000000000000000000 "" "$next_head"
 
   git switch --quiet main
   printf 'base changed independently\n' >> source.ts
@@ -184,8 +184,8 @@ git init --quiet --initial-branch=main "$tmp/docs-route"
   next_base=$(git rev-parse HEAD)
   git merge --quiet --no-ff next-topic -m pr-merge
   next_merge=$(git rev-parse HEAD)
-  [[ $(bash "$event_scope_script" pull_request "$next_head" "$next_merge") == $'base='"$next_base"$'\nareas=next' ]]
-  expect_failure 'Unexpected PR merge head' bash "$event_scope_script" pull_request "$docs_base" "$next_merge"
+  [[ $(bash "$event_scope_script" pull_request "$docs_base" "$next_head" "$next_merge") == $'base='"$next_base"$'\nareas=next' ]]
+  expect_failure 'Unexpected PR merge head' bash "$event_scope_script" pull_request "" "$docs_base" "$next_merge"
   mkdir -p "$tmp/fail-legacy-tools"
   for tool in node npm; do
     printf '#!/bin/sh\nexit 99\n' > "$tmp/fail-legacy-tools/$tool"
