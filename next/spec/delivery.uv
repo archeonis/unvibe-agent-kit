@@ -30,8 +30,8 @@ module UnvibeDelivery
         "REF-01","REF-02","REF-03","REF-04","REF-05","EVD-01","EVD-02","EVD-03","EVD-04"
     ] end type
 
-    type CoverageKey = product construction:String, family:String, judgment:String,
-        generalRouteRequired:Bool, replayRequired:Bool end product end type
+    type CoverageKey = product construction:String, family:String, judgment:String end product end type
+    type CoverageRequirement = product generalRouteRequired:Bool, replayRequired:Bool end product end type
     type Disposition = sum Checked:String, Inapplicable:String end sum end type
     type CoveredDisposition(required:Bool, disposition:Disposition) =
         match disposition
@@ -45,15 +45,16 @@ module UnvibeDelivery
 
     // The audited inventory and observation rows come from the same immutable candidate.
     // These checks establish route coverage and never require every project claim to be closed.
-    type CoverageReady(candidate:String, required:Set(CoverageKey), rows:Set(CoverageRow)) =
+    type CoverageReady(candidate:String, required:Map(CoverageKey,CoverageRequirement), rows:Set(CoverageRow)) =
         candidate!=""
-        and CompletionFamilies=(collect set k in required yield k.family end collect)
-        and required=(collect set r in rows yield r.key end collect)
+        and CompletionFamilies=(collect set k in keys(required) yield k.family end collect)
+        and keys(required)=(collect set r in rows yield r.key end collect)
+        and cardinality(rows)=cardinality(required)
         and (forall r in rows where
             r.candidate=candidate and r.derivation=true
-            and CoveredDisposition(r.key.generalRouteRequired,r.generalRoute)
+            and CoveredDisposition(required[r.key].generalRouteRequired,r.generalRoute)
             and r.preservesClaimScopeAndAssumptions=true and r.correspondence=true and r.evidenceKindsChecked=true
-            and CoveredDisposition(r.key.replayRequired,r.replay) and r.acceptanceBindingsChecked=true
+            and CoveredDisposition(required[r.key].replayRequired,r.replay) and r.acceptanceBindingsChecked=true
         end forall)
     end type
 
@@ -70,7 +71,7 @@ module UnvibeDelivery
         cleanCandidate:Bool, currentScopeParity:Bool, coreBindingsChecked:Bool,
         noLegacyRuntimeFallback:Bool, rollbackExercised:Bool end product end type
 
-    type CoreReady(required:Set(CoverageKey), rows:Set(CoverageRow), a:CoreAcceptance) =
+    type CoreReady(required:Map(CoverageKey,CoverageRequirement), rows:Set(CoverageRow), a:CoreAcceptance) =
         CoverageReady(a.candidate,required,rows)
         and a.nativeStdlib=true and a.combinedModels=true and a.publicSurfaces=true and a.cleanCandidate=true
         and a.currentScopeParity=true and a.coreBindingsChecked=true and a.noLegacyRuntimeFallback=true
@@ -79,7 +80,7 @@ module UnvibeDelivery
 
     type FinalAcceptance = product candidate:String, desAccepted:Bool, desBindingsChecked:Bool end product end type
 
-    type CutoverReady(required:Set(CoverageKey), rows:Set(CoverageRow), a:CoreAcceptance, final:FinalAcceptance) =
+    type CutoverReady(required:Map(CoverageKey,CoverageRequirement), rows:Set(CoverageRow), a:CoreAcceptance, final:FinalAcceptance) =
         CoreReady(required,rows,a)
         and final.candidate=a.candidate and final.desAccepted=true and final.desBindingsChecked=true
     end type
@@ -93,31 +94,33 @@ module UnvibeDelivery
         "K03" -> record rank:6,packageId:"kernel",dependencies:set["K02"] end record,
         "L01" -> record rank:7,packageId:"language",dependencies:set["K01"] end record,
         "L02" -> record rank:8,packageId:"language",dependencies:set["L01","K02"] end record,
-        "L03" -> record rank:9,packageId:"language",dependencies:set["L02"] end record,
-        "L04" -> record rank:10,packageId:"language",dependencies:set["L03"] end record,
-        "V01" -> record rank:11,packageId:"verification",dependencies:set["K03","L02"] end record,
-        "V02" -> record rank:12,packageId:"verification",dependencies:set["V01","L03"] end record,
-        "V03" -> record rank:13,packageId:"verification",dependencies:set["V02","L04"] end record,
-        "V04" -> record rank:14,packageId:"verification",dependencies:set["V02","L04"] end record,
-        "V05" -> record rank:15,packageId:"verification",dependencies:set["V03","V04"] end record,
-        "W01" -> record rank:16,packageId:"workflow",dependencies:set["V01"] end record,
-        "W02" -> record rank:17,packageId:"workflow",dependencies:set["W01","V05"] end record,
-        "W03" -> record rank:19,packageId:"workflow",dependencies:set["W01","L04","C01"] end record,
-        "C01" -> record rank:18,packageId:"conformance",dependencies:set["K03","V01"] end record,
-        "C02" -> record rank:20,packageId:"conformance",dependencies:set["C01","V05"] end record,
-        "C03" -> record rank:21,packageId:"conformance",dependencies:set["C01","L04"] end record,
-        "C04" -> record rank:22,packageId:"conformance",dependencies:set["C02","V05"] end record,
-        "C05" -> record rank:23,packageId:"conformance",dependencies:set["C02","C03","W02"] end record,
-        "U01" -> record rank:24,packageId:"surfaces",dependencies:set["H03","W02","W03","C02","C03"] end record,
-        "U02" -> record rank:25,packageId:"surfaces",dependencies:set["U01"] end record,
-        "U03" -> record rank:26,packageId:"surfaces",dependencies:set["U01"] end record,
-        "Q01" -> record rank:27,packageId:"quality",dependencies:set["V05","C04","C05","L04"] end record,
-        "Q02" -> record rank:28,packageId:"quality",dependencies:set["U02","U03","Q01"] end record,
-        "Q03" -> record rank:29,packageId:"quality",dependencies:set["Q02"] end record,
-        "D01" -> record rank:30,packageId:"des",dependencies:set["Q03"] end record,
-        "D02" -> record rank:31,packageId:"des",dependencies:set["Q03","D01"] end record,
-        "D03" -> record rank:32,packageId:"des",dependencies:set["Q03","D02"] end record,
-        "D04" -> record rank:33,packageId:"des",dependencies:set["Q03","D03"] end record,
-        "D05" -> record rank:34,packageId:"des",dependencies:set["Q03","D03","D04"] end record
+        "L05" -> record rank:9,packageId:"language",dependencies:set["L02","K03"] end record,
+        "L03" -> record rank:10,packageId:"language",dependencies:set["L05"] end record,
+        "L04" -> record rank:11,packageId:"language",dependencies:set["L03"] end record,
+        "V01" -> record rank:12,packageId:"verification",dependencies:set["K03","L02"] end record,
+        "V02" -> record rank:13,packageId:"verification",dependencies:set["V01","L03"] end record,
+        "V03" -> record rank:14,packageId:"verification",dependencies:set["V02","L04"] end record,
+        "V04" -> record rank:15,packageId:"verification",dependencies:set["V02","L04"] end record,
+        "V05" -> record rank:16,packageId:"verification",dependencies:set["V03","V04"] end record,
+        "W01" -> record rank:17,packageId:"workflow",dependencies:set["V01"] end record,
+        "W02" -> record rank:18,packageId:"workflow",dependencies:set["W01","V05"] end record,
+        "W03" -> record rank:20,packageId:"workflow",dependencies:set["W01","L04","C01"] end record,
+        "C01" -> record rank:19,packageId:"conformance",dependencies:set["K03","V01"] end record,
+        "C02" -> record rank:21,packageId:"conformance",dependencies:set["C01","V05"] end record,
+        "C03" -> record rank:22,packageId:"conformance",dependencies:set["C01","L04"] end record,
+        "C04" -> record rank:23,packageId:"conformance",dependencies:set["C02","V05"] end record,
+        "C05" -> record rank:24,packageId:"conformance",dependencies:set["C02","C03","W02"] end record,
+        "U01" -> record rank:25,packageId:"surfaces",dependencies:set["H03","W02","W03","C02","C03"] end record,
+        "U02" -> record rank:26,packageId:"surfaces",dependencies:set["U01"] end record,
+        "U03" -> record rank:27,packageId:"surfaces",dependencies:set["U01"] end record,
+        "Q01" -> record rank:28,packageId:"quality",dependencies:set["V05","C04","C05","L04"] end record,
+        "Q02" -> record rank:29,packageId:"quality",dependencies:set["U02","U03","Q01"] end record,
+        "Q04" -> record rank:30,packageId:"quality",dependencies:set["Q02"] end record,
+        "Q03" -> record rank:31,packageId:"quality",dependencies:set["Q04"] end record,
+        "D01" -> record rank:32,packageId:"des",dependencies:set["Q03"] end record,
+        "D02" -> record rank:33,packageId:"des",dependencies:set["Q03","D01"] end record,
+        "D03" -> record rank:34,packageId:"des",dependencies:set["Q03","D02"] end record,
+        "D04" -> record rank:35,packageId:"des",dependencies:set["Q03","D03"] end record,
+        "D05" -> record rank:36,packageId:"des",dependencies:set["Q03","D03","D04"] end record
     end map end type
 end module
