@@ -41,41 +41,23 @@ kyseisen vaatimuksen.
 | Mutaatiot | Pieni kalibrointikoe | Ei yleistä mutaatiomoottoria eikä laajaa vaikuttavuusnäyttöä |
 | Simulaatio | SUT:n kontrolloidut suoritukset ja mallien rajattu tutkiminen | Ei katselmoinnissa havaittua yleistä ennen koodia toimivaa kvantitatiivista simulaatiota |
 
-## 3. Prioriteetit
+## 3. Toteutusjärjestys
 
-| ID | Prioriteetti | Kehityskohde | Riippuvuus |
-|---|---|---|---|
-| D0 | P0 | Kernelin tietomalli, versioitu plugin-sopimus ja dynaaminen lataus | – |
-| D1 | P0 | Lean-pohjainen kanoninen semantiikka koko kielelle ja stdlibille | D0 |
-| D2 | P0 | Mallintarkistuksen migraatio ja evidenssisopimus | D1 |
-| D3 | P0 | Intentio, velvoitekattavuus ja automaattinen haastaminen | D1. Valmistelu voi alkaa rinnakkain. |
-| D4 | P0 | Ympäristötilakoneet, sessiotyypit sekä aika- ja resurssimallit | D0, D1:n semanttinen rajapinta |
-| D5 | P0 | Diskreettitapahtumasimulaatio ennen koodia | D4, D1 |
-| D6 | P1 | Ratkaisuvaihtoehtojen tutkiminen ja optimointi | D3, D5 |
-| D7 | P1 | Simulaation ja toteutuksen konformanssi sekä kalibrointi | D5 |
-| D8 | P1 | Evidenssin riittävyyden mutaatiotestaus ja Stryker | D2 ja D3. Simulaatiomutaatiot D5:n jälkeen. |
-| D9 | P2 | Ajallinen ja probabilistinen formaali analyysi | D4, D5 |
+[Toteutusohjelma](../../next/README.md) pilkkoo tämän roadmapin työpaketeiksi.
+Sen [.uv-DAG](../../next/spec/delivery.uv) määrää tehtävien riippuvuudet.
+Tässä dokumentissa D0–D9 viittaavat kehitysalueisiin.
 
-P0 tarkoittaa seuraavan kehitysvaiheen ydinkyvykkyyttä. D3:n mallinnustyö ja D4:n ympäristömallit voidaan aloittaa Lean-rajapintojen määrittelyn rinnalla.
-
-```mermaid
-flowchart LR
-  D0 --> D1
-  D0 --> D4
-  D1 --> D2
-  D1 --> D3
-  D1 -. Semanttinen rajapinta .-> D4
-  D1 --> D5
-  D4 --> D5
-  D3 --> D6
-  D5 --> D6
-  D5 --> D7
-  D2 --> D8
-  D3 --> D8
-  D5 -. Simulaatiomutaatiot .-> D8
-  D4 --> D9
-  D5 --> D9
-```
+Ensin rakennetaan rinnakkainen kernel, kanoninen semantiikka, todistusreitit,
+työtilaprosessi ja toteutuksen konformanssi. CLI, LSP ja MCP testataan
+puhtaasta ehdokasasennuksesta. [Q03](../../next/work-packages/07-quality/q03.md)
+hyväksyy nykyisen laajuuden parannetut korvaavat reitit ja valmiin
+määritelmän kattavuuden ennen DES:n aloittamista. Nykyiseen laajuuteen
+kuuluva sessio-, aika- ja protokollatarkistus valmistuu siis jo tässä
+vaiheessa. Ympäristötilakoneiden diskretisointi simulaatiota varten,
+DES, simulaatioon liittyvä vaihtoehtojen vertailu ja kalibrointi kuuluvat
+[viimeiseen työpakettiin](../../next/work-packages/08-des/d01.md).
+Rinnakkaistoteutuksen vaihto käsitellään vasta
+[loppuportissa](../../next/work-packages/08-des/d05.md).
 
 ## D0 – Kernelin tietomalli, plugin-rajapinta ja dynaaminen lataus
 
@@ -392,9 +374,9 @@ horisontti, warm-up, toistot, mittarit ja epävarmuus. Erota simuloitu tulos tod
 
 **Hyväksymiskriteerit:** valittu menetelmä ratkaisee vähintään yhden kriittisen väitteen, jota DES ei riittävästi ratkaise. Tuloksen semanttinen vastaavuus, rajat ja kustannus dokumentoidaan.
 
-## 13. Ensimmäinen läpileikkaava pilotti
+## 13. Viimeisen työpaketin DES-pilotti
 
-Käytä asynkronista Assessment-tyyppistä protokollaa: pyynnön vastaanotto, pysyvä tallennus, käsittely, kuittaus ja retry. Vertaa yhtä käsittelijää, rinnakkaisia käsittelijöitä ja rajattua jonoa/backpressurea. Mallinna kaksoisviestit, väärä järjestys, riippuvuuden hidastuminen ja kaatuminen. Aseta käyttäjän vahvistamat turvallisuus- ja palvelutasovaatimukset ennen kokeen suorittamista.
+Aloita tämä pilotti, kun nykyisen laajuuden portti Q03 on läpäisty. Käytä esimerkkikohteena asynkronista Assessment-tyyppistä protokollaa: pyynnön vastaanotto, pysyvä tallennus, käsittely, kuittaus ja retry. Vertaa yhtä käsittelijää, rinnakkaisia käsittelijöitä ja rajattua jonoa/backpressurea. Mallinna kaksoisviestit, väärä järjestys, riippuvuuden hidastuminen ja kaatuminen. Aseta käyttäjän vahvistamat turvallisuus- ja palvelutasovaatimukset ennen kokeen suorittamista.
 
 1. Lean-semantiikka suorittaa mallin ja tarkistaa loogiset ominaisuudet.
 2. DES löytää kapasiteetti- ja palautumisongelmia ennen tuotantokoodia.
@@ -452,10 +434,10 @@ Käyttäjän intentio → .uv-järjestelmämalli ja ympäristötilakoneet
                           tyypitetty evidenssi, uusinta ja kalibrointi
 ```
 
-- **Portti A:** kernelin riippumattomuus ja plugin-sopimus on todennettu. Semanttinen migraatio ja regressiopariteetti on hyväksytty koko julkaistulle kieliversiolle.
-- **Portti B:** mallintarkistuskyvykkyydet korvattu ilman hiljaista kattavuuden menetystä.
-- **Portti C:** sessioilla kytkettyjen ympäristötilakoneiden ja järjestelmämallin simulaatio löytää ennalta määritellyt suunnitteluvirheet ennen toteutusta.
-- **Portti D:** vaihtoehtojen vertailu ja riippumaton toteutuskoe osoittavat mitattavan hyödyn.
+- [Q01](../../next/work-packages/07-quality/q01.md) tarkistaa kaikki katalogin velvoiteperheet ja yleisen semanttisen reitin.
+- [Q02](../../next/work-packages/07-quality/q02.md) harjoittelee yhteensopivuutta, evidenssin migraatiota ja palautusta puhtailla paketeilla.
+- [Q03](../../next/work-packages/07-quality/q03.md) hyväksyy nykyisen laajuuden ennen DES:ää.
+- [D05](../../next/work-packages/08-des/d05.md) toistaa järjestelmätason hyväksynnän täydellä ehdokkaalla ja tarkistaa korvaamisen ehdot.
 
 Evidenssin yhteinen sopimus kattaa väitteen, mallin ja artefaktin identiteetit, menetelmän, oletukset, scopen, tuloksen, toistettavuuden ja epävarmuuden. Lean-todistus, luotetun solverin johtopäätös, äärellinen kattava tarkistus, simulaatio ja empiirinen havainto eivät ole keskenään samanarvoisia.
 
@@ -500,6 +482,6 @@ hyväksymistä.
 
 Edellisen katselmoinnin lähteet (commit a6da87f): [kehityssuunnitelmat](https://github.com/archeonis/unvibe-agent-kit/tree/a6da87f5a450afe6918e0d2ccd2b9fbfa3ad95ce/docs/plans), [solververtailu](https://github.com/archeonis/unvibe-agent-kit/blob/a6da87f5a450afe6918e0d2ccd2b9fbfa3ad95ce/examples/solver-comparison.md), [mutaatiokoe](https://github.com/archeonis/unvibe-agent-kit/tree/a6da87f5a450afe6918e0d2ccd2b9fbfa3ad95ce/evals/mutation).
 
-Avoimia toteutuspäätöksiä ovat Lean-pluginin prosessiraja ja oraakkelikyselyjen eräajo, Alloyn korvaamisjärjestys, valmis tai oma DES-moottori, tilastollisen evidenssin tarkka sopimus ja pilotin numeeriset tavoitteet. Kernelin riippumattomuus, yhteinen TypeScript-tietomalli ja .uv:ssa kuvatut ympäristötilakoneet sessiokytkentöineen ovat suunnitelman arkkitehtuurivaatimuksia. Priorisointi on ehdotus.
+Avoimia toteutuspäätöksiä ovat Lean-pluginin prosessiraja ja oraakkelikyselyjen eräajo, Alloyn korvaamisjärjestys, valmis tai oma DES-moottori, tilastollisen evidenssin tarkka sopimus ja pilotin numeeriset tavoitteet. Kernelin riippumattomuus, yhteinen TypeScript-tietomalli ja .uv:ssa kuvatut ympäristötilakoneet sessiokytkentöineen ovat suunnitelman arkkitehtuurivaatimuksia. Työpakettien ajoitus seuraa [toteutusohjelman riippuvuuksia](../../next/README.md).
 
 **Päätavoite:** verifioitu ja simuloitu ratkaisu ennen tuotantokoodia; toteutuksen tehtävänä on realisoida tämä ratkaisu ja tuottaa erillinen näyttö sen toimivuudesta.

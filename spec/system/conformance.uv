@@ -5,7 +5,8 @@ describe "Observable SUT sessions, admission of model-derived inputs, and replay
 module UnvibeConformance
     requires UnvibeVerification.* Coverage.* end requires
     provides Profile SessionState SessionEvent SessionStep InputSample AdmissibleSample
-             Scenario SameReplay Conforms MutationAssessment end provides
+             Scenario SameReplay Conforms CallCoverage TraceCoverage NeedsCoverage
+             CalibrationHoldout MutationAssessment MutationValid end provides
 
     // Real components, stubs, transport, and storage are owned by the profile implementation.
     type Profile = product identity:String, revision:String, artifact:String end product end type
