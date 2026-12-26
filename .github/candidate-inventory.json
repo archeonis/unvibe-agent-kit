@@ -19,6 +19,7 @@
     "next/tests/kernel/fixtures/k01/sut-consumer.ts",
     "next/tests/kernel/fixtures/provider.mjs",
     "next/tests/kernel/fixtures/run.mjs",
+    "next/tests/kernel/plugin-loading.test.mjs",
     "next/tests/kernel/run.test.mjs"
   ],
   "manifests": [
