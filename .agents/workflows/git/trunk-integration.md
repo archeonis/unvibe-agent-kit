@@ -13,9 +13,8 @@ Use the [task worktree playbook](task-worktree.md) to start. For requested repos
 
 Do not start integration if the user requested a draft, local-only work, or an approval checkpoint. Workflow and test-gate changes still require explicit maintainer review. For routine integration, use GitHub Actions without a pull request; do not commit or push directly to `main`. Only a successful workflow run may publish the tested merge commit. Use a reviewed pull request for initial installation and for changes to the integration workflow or its trusted test gate. GitHub Packages releases require separate explicit authorization.
 
-The merge workflow chooses a lightweight gate when the exact merge diff
-contains only ordinary Markdown files in the documentation allowlist. It
-runs the whitespace and test-inventory checks for that candidate. Other
-changes use the full test gate. Both paths publish through the same tested
-commit and atomic ref checks. The allowlist is documented in the
-[CI test inventory](../../../.github/ci-test-inventory.md).
+The merge workflow chooses the appropriate checks from the exact merge diff.
+Allowlisted prose uses the documentation gate. Recognized code and test
+areas run their affected suites, and shared or unrecognized changes use the
+full gate. Every route publishes through the same tested commit and atomic
+ref checks. See the [CI test inventory](../../../.github/ci-test-inventory.md).

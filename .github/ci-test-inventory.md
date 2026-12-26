@@ -14,15 +14,25 @@ The [inventory check](scripts/check-test-inventory.mjs) compares tracked root en
 
 The Z3 workspace is allowed at its exact manifest path once present. It has no separate test entry point and uses the existing clean consumer and model-engine suites.
 
-## Documentation-only merges
+## Diff-based merge test selection
 
-The merge workflow checks the exact candidate diff against its prepared
-main parent with the trusted
-[documentation classifier](scripts/documentation-merge.sh). The light
-gate accepts additions, edits and removals of ordinary Markdown under
-`docs/plans/` and `examples/`, plus the root files `README.md`,
-`PUBLISHING.md` and `REFINEMENT-VERIFIER-CONTRACT.md`. It runs Git's
-diff check and the repository test-inventory check. Agent instructions,
-skills, package documentation, workflow files, changes to file modes and
-mixed changes use the full gate. The existing exact-commit publication
-checks apply to both routes.
+The merge workflow classifies the exact candidate diff against its prepared
+main parent with the trusted [classifier](scripts/merge-test-scope.sh).
+The [scoped runner](scripts/scoped-test-gate.sh) verifies that selection and
+checks whitespace and the repository test inventory.
+
+| Effective change | Verification |
+| --- | --- |
+| Ordinary Markdown in `docs/plans/`, `examples/`, and root `README.md`, `PUBLISHING.md` and `REFINEMENT-VERIFIER-CONTRACT.md` | Documentation gate with diff and inventory checks. |
+| Recognized CLI, language, kernel or Pi judge test sources | The corresponding workspace test suite. Kernel test sources packaged in the kernel tarball use the full gate. |
+| CLI entry point code in `packages/cli/bin/` | CLI tests, scenario tests and clean consumer checks, including model-engine integration. |
+| Alloy, TLC or Z3 implementation modules | Clean consumer and model-engine tests. |
+| Agent definitions, skill prose, runtime profiles or agent package README | Agent validation, pack checks and the Codex bundle test. |
+| Shared dependencies, package manifests or locks, language or kernel source, other unclassified paths, mode changes or an empty effective diff | Full repository gate. |
+
+For changes across recognized areas, run the union of affected suites.
+A path requiring the full gate selects it for the entire candidate. Validated
+ordinary Markdown changes add no test suite. Renames are examined as separate
+old and new paths. PR checks and release verification continue to use the
+full gate. The existing exact-commit publication checks apply to every merge
+route.

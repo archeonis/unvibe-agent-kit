@@ -92,23 +92,26 @@ jobs:
           CANDIDATE_SHA: ${{ needs.prepare.outputs.candidate }}
         run: |
           set -e
-          gate=$(bash ../trusted/.github/scripts/documentation-merge.sh "$BASE_SHA" "$CANDIDATE_SHA")
-          case "$gate" in
-            documentation|full) printf 'kind=%s\n' "$gate" >> "$GITHUB_OUTPUT" ;;
-            *) exit 1 ;;
-          esac
+          areas=$(bash ../trusted/.github/scripts/merge-test-scope.sh "$BASE_SHA" "$CANDIDATE_SHA")
+          [[ -n "$areas" ]]
+          printf 'areas=%s\n' "$areas" >> "$GITHUB_OUTPUT"
       - name: Run the documentation test gate
-        if: steps.gate.outputs.kind == 'documentation'
+        if: steps.gate.outputs.areas == 'documentation'
         working-directory: candidate
         env:
           BASE_SHA: ${{ needs.prepare.outputs.base }}
           CANDIDATE_SHA: ${{ needs.prepare.outputs.candidate }}
-        run: |
-          set -e
-          git diff --check "$BASE_SHA" "$CANDIDATE_SHA" --
-          node ../trusted/.github/scripts/check-test-inventory.mjs
+        run: bash ../trusted/.github/scripts/scoped-test-gate.sh "$BASE_SHA" "$CANDIDATE_SHA" documentation
+      - name: Run affected test suites
+        if: steps.gate.outputs.areas != 'full' && steps.gate.outputs.areas != 'documentation'
+        working-directory: candidate
+        env:
+          BASE_SHA: ${{ needs.prepare.outputs.base }}
+          CANDIDATE_SHA: ${{ needs.prepare.outputs.candidate }}
+          TEST_AREAS: ${{ steps.gate.outputs.areas }}
+        run: bash ../trusted/.github/scripts/scoped-test-gate.sh "$BASE_SHA" "$CANDIDATE_SHA" "$TEST_AREAS"
       - name: Run the full repository test gate
-        if: steps.gate.outputs.kind == 'full'
+        if: steps.gate.outputs.areas == 'full'
         working-directory: candidate
         run: bash ../trusted/.github/scripts/test-gate.sh
       - name: Record the tested commit

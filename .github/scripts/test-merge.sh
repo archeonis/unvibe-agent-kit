@@ -66,11 +66,20 @@ advance_main() {
   newer=$(git -C author rev-parse HEAD)
 }
 
-documentation_script="$(dirname "$merge_script")/documentation-merge.sh"
+scope_script="$(dirname "$merge_script")/merge-test-scope.sh"
 git init --quiet --initial-branch=main "$tmp/docs-route"
 (
   cd "$tmp/docs-route"
-  mkdir -p docs/plans examples packages/agents/skills
+  mkdir -p docs/plans examples packages/agents/skills/example packages/cli/bin     packages/cli/tests packages/kernel/tests/check packages/language/tests     plugins/plugin-pi-judge/tests plugins/plugin-z3
+  printf 'skill\n' > packages/agents/skills/example/SKILL.md
+  printf 'CLI\n' > packages/cli/bin/verify.mjs
+  printf 'CLI tests\n' > packages/cli/tests/verify.test.ts
+  printf 'kernel tests\n' > packages/kernel/tests/check/model.test.ts
+  printf 'shipped kernel tests\n' > packages/kernel/tests/examples.test.ts
+  printf 'language tests\n' > packages/language/tests/semantics.test.ts
+  printf 'judge tests\n' > plugins/plugin-pi-judge/tests/check.test.ts
+  printf 'solver code\n' > plugins/plugin-z3/check.mjs
+  printf '{}\n' > package-lock.json
   printf 'root documentation\n' > README.md
   printf 'retired plan\n' > docs/plans/old.md
   printf 'source\n' > source.ts
@@ -83,7 +92,7 @@ git init --quiet --initial-branch=main "$tmp/docs-route"
     git add -A
     git commit --quiet --allow-empty -m "$expected"
     tip=$(git rev-parse HEAD)
-    [[ $(bash "$documentation_script" "$docs_base" "$tip") == "$expected" ]]
+    [[ $(bash "$scope_script" "$docs_base" "$tip") == "$expected" ]]
     git reset --quiet --hard "$docs_base"
   }
 
@@ -104,8 +113,23 @@ git init --quiet --initial-branch=main "$tmp/docs-route"
   check_route full
   printf 'new instructions\n' > AGENTS.md
   check_route full
-  mkdir -p packages/agents/skills/example
-  printf 'new skill\n' > packages/agents/skills/example/SKILL.md
+  printf 'new skill\n' >> packages/agents/skills/example/SKILL.md
+  check_route agents
+  printf 'changed\n' >> packages/cli/bin/verify.mjs
+  printf 'changed\n' >> README.md
+  check_route cli
+  printf 'changed\n' >> packages/kernel/tests/check/model.test.ts
+  printf 'changed\n' >> packages/cli/tests/verify.test.ts
+  check_route 'cli-tests kernel-tests'
+  printf 'changed\n' >> packages/language/tests/semantics.test.ts
+  printf 'changed\n' >> plugins/plugin-pi-judge/tests/check.test.ts
+  check_route 'judge-tests language-tests'
+  printf 'changed\n' >> plugins/plugin-z3/check.mjs
+  check_route model-engines
+  printf 'changed\n' >> packages/kernel/tests/examples.test.ts
+  check_route full
+  printf 'changed\n' >> packages/cli/bin/verify.mjs
+  printf 'changed\n' >> package-lock.json
   check_route full
   mkdir -p .github/workflows
   printf 'new workflow\n' > .github/workflows/new.yml
@@ -113,9 +137,9 @@ git init --quiet --initial-branch=main "$tmp/docs-route"
   printf 'out-of-policy document\n' > docs/other.md
   check_route full
   check_route full
-  expect_failure 'Usage' bash "$documentation_script" bad "$docs_base"
+  expect_failure 'Usage' bash "$scope_script" bad "$docs_base"
 )
-printf 'PASS: only allowlisted ordinary Markdown changes select the documentation gate\n'
+printf 'PASS: merge routes cover only allowlisted docs and affected suites\n'
 
 fixture success pass
 prepare

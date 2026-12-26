@@ -14,16 +14,5 @@ npm test | tee "$log_dir/unvibe-workspace-tests.log"
 node scripts/audit-test-run.mjs "$log_dir/unvibe-workspace-tests.log"
 npm run pack:check
 
-# The offline consumer needs registry metadata in addition to the cached tarballs.
-npm run prepare:pack-cache
-if [[ -n ${GITHUB_ACTIONS:-} ]]; then
-  bash "$script_dir/prepare-model-engines.sh"
-  export UNVIBE_ALLOY_JAR="$RUNNER_TEMP/model-check-engines/alloy.jar"
-  export UNVIBE_TLC_JAR="$RUNNER_TEMP/model-check-engines/tla2tools.jar"
-  if [[ -n ${JAVA_HOME_21_X64:-} ]]; then export PATH="$JAVA_HOME_21_X64/bin:$PATH"; fi
-else
-  : "${UNVIBE_ALLOY_JAR:?Set this to the Alloy JAR for the full gate}"
-  : "${UNVIBE_TLC_JAR:?Set this to the TLC JAR for the full gate}"
-fi
-npm run test:pack
+bash "$script_dir/consumer-test-gate.sh"
 npm run test:pack:codex
