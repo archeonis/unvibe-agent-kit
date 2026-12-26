@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir, stat } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileDeclaration, loadSpecification, mapPoint, recordPoint, setPoint } from "@archeonis/unvibe-language";
 
@@ -40,6 +40,7 @@ const families = [...catalog.matchAll(/^\| ((?:SEM|BEH|REF|EVD)-\d{2}) \|/gm)].m
 assert.deepEqual([...point("CompletionFamilies").items].sort(), families.sort());
 const acceptedRows = families.map((family) => recordPoint({
   family, derivation: true, generalRoute: true, preservesClaimAndScope: true, replay: true,
+  acceptanceBindingsChecked: true,
 }));
 const ready = {
   nativeStdlib: true, combinedModels: true, publicSurfaces: true, cleanCandidate: true,
@@ -50,6 +51,9 @@ checkTruth("CutoverReady", false, setPoint(acceptedRows.slice(1)), recordPoint(r
 checkTruth("CutoverReady", false, setPoint(acceptedRows), recordPoint({ ...ready, desAccepted: false }));
 checkTruth("CoverageReady", false, setPoint([
   recordPoint({ ...acceptedRows[0].fields, generalRoute: false }), ...acceptedRows.slice(1),
+]));
+checkTruth("CoverageReady", false, setPoint([
+  recordPoint({ ...acceptedRows[0].fields, acceptanceBindingsChecked: false }), ...acceptedRows.slice(1),
 ]));
 
 const documents = new Map();
@@ -65,7 +69,8 @@ for (const folder of await readdir(planRoot, { withFileTypes: true })) {
 }
 assert.deepEqual([...documents.keys()].sort(), [...tasks.keys()].sort());
 const linkedFamilies = new Set();
-const knownClaims = new Set(specification.exports.map(({ targetId }) => JSON.parse(targetId).join(".")));
+const requiredBindings = new Map();
+const criterionPattern = /^- \*\*([A-Z]\d{2}-A[1-9]\d*) · (Model and evidence|Evidence)\*\* .+$/;
 for (const [id, file] of documents) {
   const content = await readFile(file, "utf8");
   assert.ok(content.startsWith("# " + id + " · "), id);
@@ -76,9 +81,9 @@ for (const [id, file] of documents) {
   for (const [, dependency, target] of dependencyLinks)
     assert.equal(resolve(dirname(file), target), documents.get(dependency), id + " dependency target");
 
-  const modelLine = content.match(/^\*\*Model\*\* \[([^\]]+)\]/m)?.[1];
-  assert.ok(modelLine, id + " model link");
-  for (const claim of modelLine.split(", ")) assert.ok(knownClaims.has(claim), id + " unknown claim " + claim);
+  const target = content.match(/^\*\*Spec target\*\* (.+)$/m)?.[1];
+  assert.match(target ?? "", /^(?:`next\/spec\/(?:[a-z][a-z-]+\/)*[a-z][a-z-]+\.uv`|Delivery evidence only)$/);
+  assert.match(content, /^## Specification slice\n\n\S/m, id);
   const ids = content.match(/^\*\*Catalog\*\* (.+)$/m)?.[1];
   assert.ok(ids, id + " catalog link");
   for (const selection of ids.split(", ")) {
@@ -90,7 +95,16 @@ for (const [id, file] of documents) {
     for (const family of covered) linkedFamilies.add(family);
   }
   assert.match(content, /^## Implementation$/m, id);
-  assert.match(content, /^## Acceptance criteria\n\n- .+\n- .+/m, id);
+  const criteria = content.split("## Acceptance criteria\n\n")[1]?.split("\n## ")[0].trim().split("\n");
+  assert.ok(criteria?.length >= 2, id + " acceptance criteria");
+  const modelCriteria = new Set();
+  for (const [i, line] of criteria.entries()) {
+    const [, criterion, category] = line.match(criterionPattern) ?? [];
+    assert.equal(criterion, id + "-A" + (i + 1), id + " requires labelled, stable acceptance criteria");
+    if (category === "Model and evidence") modelCriteria.add(criterion);
+  }
+  assert.equal(modelCriteria.size === 0, target === "Delivery evidence only", id + " .uv criterion coverage");
+  requiredBindings.set(id, modelCriteria);
   for (const link of content.matchAll(/\]\(([^)]+)\)/g))
     assert.ok((await stat(resolve(dirname(file), link[1]))).isFile(), id + " " + link[1]);
 }
@@ -112,6 +126,23 @@ assert.equal(ancestry("D05").size, tasks.size, "Some tasks do not feed the final
 const core = [...tasks].filter(([, task]) => task.fields.packageId !== "des").map(([id]) => id);
 assert.deepEqual([...ancestry("Q03")].sort(), core.sort(), "The DES gate must include the complete core");
 
+const acceptIndex = process.argv.indexOf("--accept");
+if (acceptIndex >= 0) {
+  const id = process.argv[acceptIndex + 1];
+  assert.ok(documents.has(id), "Specify a known task after --accept");
+  const content = await readFile(documents.get(id), "utf8");
+  const bindingSection = content.split("## .uv acceptance bindings\n\n")[1]?.split("\n## ")[0] ?? "";
+  const bindings = [...bindingSection.matchAll(/^- ([A-Z]\d{2}-A[1-9]\d*) → `(next\/spec\/[\w/-]+\.uv)` `([\w.]+)`$/gm)];
+  assert.deepEqual([...new Set(bindings.map((row) => row[1]))].sort(), [...requiredBindings.get(id)].sort(),
+    id + " must bind every model criterion to an actual .uv declaration");
+  for (const [ , criterion, file, name] of bindings) {
+    const model = await loadSpecification({ projectRoot: repo, specification: file });
+    const targetId = JSON.stringify(name.split("."));
+    const declaration = model.exports.find((item) => item.targetId === targetId);
+    assert.ok(declaration, criterion + " does not bind to an exported .uv declaration: " + name);
+  }
+  console.log("Checked declared .uv acceptance bindings for " + id + ". Verify the linked evidence separately.");
+}
 if (process.argv.includes("--mermaid")) {
   console.log("flowchart LR");
   for (const [id, { fields }] of tasks)

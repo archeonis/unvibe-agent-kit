@@ -1,6 +1,6 @@
 # Parallel Unvibe implementation
 
-This directory owns the successor implementation and its delivery plan. Keep candidate source, fixtures, isolated workspace manifests and packaging here as they are introduced. The root workspace continues to serve the released implementation until the final cutover. Retain the canonical product model in [spec/system.uv](../spec/system.uv) and refine the relevant part as each slice enters development. [Architecture roadmap](../docs/plans/unvibe-jatkokehitys.md)
+This directory owns the successor implementation and its delivery plan. Keep candidate source, fixtures, isolated workspace manifests and packaging here as they are introduced. The root workspace continues to serve the released implementation until the final cutover. Create the successor product model under `next/spec/` as each implementation slice enters development. Start with the narrow isolation contract in H01 and the first observable execution contract in H02. The existing [delivery model](spec/delivery.uv) describes the work graph and acceptance gates. [Architecture roadmap](../docs/plans/unvibe-jatkokehitys.md)
 
 ## Work packages
 
@@ -39,11 +39,26 @@ flowchart LR
 
 ## Iteration contract
 
-1. **Start from .uv.** Select one observable slice of the existing system contract and refine the applicable declaration at its owning abstraction level. Record confirmed outcomes and assumptions. Start with the narrow slice plus its affected invariants, imports and subjects.
+1. **Start from .uv.** Read the task’s specification slice and write only the declarations needed for that observable outcome. Open its planned spec module when needed or extend earlier modules subject to already accepted contracts. Record the confirmed assumptions, outcomes and applicable invariants.
 2. **Derive checks against the real subject.** Use the newest verified release as an external harness. The planning baseline is Agents 0.13.0 with CLI 0.9.0, Language 0.12.0 and Kernel 0.1.0 at the pinned repository revision. H01 freezes published versions and integrity for candidate execution. Use independent known values, refusal or failure cases, and exact claim, scope and observation identities. Derive acceptance before implementing the behavior.
 3. **Implement and verify.** Add only the refinement mapping and code the slice needs. Prefer existing components, keep new TypeScript functional, and keep tool-specific dependencies inside plugins. Run the linked checks and affected earlier slices. When the current harness lacks a route, preserve the .uv judgment and add the smallest independently reviewed bridge or record the obligation as open with a reproducer.
 4. **Review and advance.** Retain commands, model/subject versions, observations, evidence classes, replay inputs, and any open assumptions by the task ID. Review the derived oracle before treating a pass as evidence. Advance a dependent task after its predecessor outputs and acceptance are available. An unresolved gap in the current slice blocks its corresponding gate.
 5. **Replace only after final acceptance.** The current public packages remain the consumer baseline until D05 verifies one complete packed candidate. Compare it independently with the pinned release and exercise the switch and rollback in an isolated installation first. Coordinate actual replacement and publication separately.
+
+## Acceptance criteria and .uv bindings
+
+Each task assigns stable IDs to its acceptance criteria.
+
+- **Model and evidence** means formalize the normative part in the owning `.uv` module before implementing behavior. Use a type, predicate, relation, transition, refinement or selected claim at the abstraction level needed. Bind the real artifact or observation and derive acceptance cases, including discriminating failures where applicable. Keep installer commands, fixture orchestration and CI receipts in supporting evidence.
+- **Evidence** means collect the named operational or delivery evidence. If the task exposes an additional normative rule, add or revise the corresponding `.uv` clause and mark its criterion **Model and evidence** as part of the task.
+
+When closing a task, add a `## .uv acceptance bindings` section with a binding for each **Model and evidence** criterion to exported declarations in `next/spec/`. A criterion can have several bindings, or reuse an earlier claim if it expresses the same rule and the proof or observation has the right scope. Record the oracle, actual subject, verification command, outcome and remaining limits in the task’s evidence. List bindings in this form when the declarations exist:
+
+```text
+- H02-A2 → `next/spec/kernel/run.uv` `KernelRun.AdmissibleOutcome`
+```
+
+Q01 audits these bindings and their checked evidence across core tasks. D05 repeats the audit with the DES tasks included. Completed work must retain both the .uv requirement and the evidence that supports it.
 
 The existing [definition of done](../docs/plans/08-verification-obligation-catalog.md#definition-of-done) is binding. Q01 inventories each semantic construction and each applicable obligation family against its derivation, full general route, applicable specialized routes, translation correspondence, negative case and replay. A well-formed model with an open proof retains its path. A missing general translation blocks completion. Q02 checks the handover against installed surfaces. Q03 must include every core task. D05 repeats those checks on the final candidate and includes the DES acceptance and rollback evidence.
 
@@ -52,11 +67,13 @@ The existing [definition of done](../docs/plans/08-verification-obligation-catal
 Run these commands from the repository root with Node 26.15.0 or later and the pinned language packages built or installed.
 
 ```sh
-node packages/cli/bin/unvibe.mjs validate --root . --entry spec/system.uv --entry next/spec/delivery.uv
+node packages/cli/bin/unvibe.mjs validate --root . --entry next/spec/delivery.uv
 node next/check-plan.mjs
 node next/check-plan.mjs --mermaid
+# Once the chosen task has an accepted implementation slice:
+node next/check-plan.mjs --accept H02
 ```
 
-The check evaluates the .uv delivery assertions with the current language package. It also checks task-document links, dependency parity, catalog coverage, the complete core predecessor set for Q03, and the final cutover ancestry. Its negative fixtures cover cycles, missing prerequisites, early DES, missing general verification and cutover without DES acceptance. These checks validate the plan and its model. Successor implementation evidence is produced by the tasks.
+The check evaluates the .uv delivery assertions with the current language package. It also checks task-document links, explicit spec slices, criterion categories, dependency parity, catalog coverage, the complete core predecessor set for Q03 and final cutover ancestry. `--accept` checks that all model criteria for the selected task point to declarations that now exist and are exported. Review their meaning and the linked execution evidence separately. Its negative fixtures cover cycles, missing prerequisites, early DES, missing general verification and cutover without DES acceptance. These checks validate the plan and its model. Successor implementation evidence is produced by the tasks.
 
 The trusted test inventory needs a reviewed change before integrating the new top-level path into the merge pipeline. H03 owns onboarding `next/` and candidate test discovery. The current planning branch leaves the production test gate and publication configuration unchanged.

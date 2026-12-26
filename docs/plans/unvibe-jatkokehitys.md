@@ -391,35 +391,20 @@ Käytä vertailuryhmänä nykyistä verifiointiprosessia ilman DES:ää. Lukitse
 
 ### Unviben oma .uv-sopimus
 
-[Tavoitejärjestelmän .uv-malli](../../spec/system.uv) kokoaa seitsemän
-näkymää. Sopimus kuvaa tämän suunnitelman tavoitetta. Repon nykyisen
-toteutuksen valikoidut julistukset säilyvät hakemistoissa `spec/kernel/`
-ja `spec/check/`.
+Uuden Unviben sopimus syntyy `next/spec/`-hakemistoon toteutusviipale
+kerrallaan. [H01](../../next/work-packages/00-harness/h01.md) määrittelee
+rinnakkaisen toteutuksen rajat. [H02](../../next/work-packages/00-harness/h02.md)
+aloittaa ensimmäisen havaittavan ajon speksin ja johtaa siitä tarkistukset
+ennen toteutusta. Nykyisen tuotantoversion sopimukset säilyvät
+vertailupohjana hakemistoissa `spec/kernel/` ja `spec/check/`.
 
-| Malli | Todennettava vastuu |
-|---|---|
-| [Arkkitehtuuri](../../spec/system/architecture.uv) | Kernelin transitiivinen riippumattomuus työkaluista, plugin-API:n käyttö ja yhteinen kernel |
-| [Kieli ja stdlib](../../spec/system/language.uv) | Muodostus, jäsenyys, tulkinta, tulosten erottelu ja paketoitujen vientien kattavuus |
-| [Verifiointi](../../spec/system/verification.uv) | Velvoitteet, scope, kyvykkyydet, evidenssi, ajovalinta ja uusinnan identiteetti |
-| [Ajon tilakone](../../spec/system/run.uv) | Pluginin valinta ja lataus, tuloksen tarkistus, keskeytys ja päättyvät tilat |
-| [Toteutuksen vastaavuus](../../spec/system/conformance.uv) | SUT-profiili, alkutila ja palautus, generoidut syötteet, sallitut havainnot ja mutaatiot |
-| [Simulaatio](../../spec/system/simulation.uv) | Ympäristöroolit, sessioiden viestit, virtuaaliaika, tapahtumavalinta ja uusinta |
-| [Työtila ja käyttöpinnat](../../spec/system/workspace.uv) | Intentiojäljet, muutosten kohdistus, generointi, vaihtoehtojen vertailu ja CLI/LSP/MCP-tulosten vastaavuus |
-
-Kieli- ja stdlib-malli kuvaa verifiointipalvelun havaittavat ratkaisut
-ja kattavuuden. Kielioperaatioiden normatiiviset merkitykset tulevat
-kielireferenssistä ja kanonisesta semantiikasta. Mallissa tunnisteet
-edustavat esimerkiksi linkitettyjä malleja ja semanttisia arvoja.
-Arkkitehtuurigraafi kuvaa loogisia vastuita. Toteutustarkistus edellyttää
-kattavaa projektiota todellisista paketointi- ja lähdekoodihavainnoista.
-
-[Kielen hyväksymiskokeissa](../../packages/language/tests/system-specification.test.ts)
-odotetut tulokset annetaan käsin. Ne tarkistavat muun muassa kielletyn
-riippuvuuden, epäluotetun pluginin, väärän laajuuden evidenssin ja
-mallin vastaisen pohjadatan. Tavoitekoodin myöhemmät refinementit
-kytkevät sopimukset havaintoihin ja tarkistavat toteutuksen vastaavuuden.
-Pluginin väite kanonisesta hyväksynnästä tai sessioyhteensopivuudesta
-edellyttää riippumatonta tarkistusta kyseisellä verifiointireitillä.
+Jokainen tehtävä nimeää malliin vietävät hyväksymisehdot ja kuvaa erikseen
+todellisesta kohteesta tarvittavan evidenssin. Soveltuvat ehdot kuvataan
+omistavassa .uv-moduulissa tyyppeinä, predikaatteina, käyttäytymisenä tai
+refinementeina. Malliin lisätään vain kyseisen viipaleen ja sen
+riippuvuuksien kannalta tarvittava osa. Käsin määrätyt tunnetut
+vertailutulokset tukevat erityisesti semantiikan ja käännöksen
+riippumatonta tarkistusta. [Työpaketit ja hyväksyntä](../../next/README.md)
 
 ```text
 Käyttäjän intentio → .uv-järjestelmämalli ja ympäristötilakoneet

@@ -1,5 +1,3 @@
-import "../../spec/system.uv"
-
 describe "Delivery obligations for the parallel Unvibe implementation. The successor remains the subject of the pinned harness."
 module UnvibeDelivery
     provides Task WorkPlan WellOrdered DelaysSimulation CompletionFamilies CoverageReady CutoverReady end provides
@@ -33,14 +31,14 @@ module UnvibeDelivery
     ] end type
 
     type CoverageRow = product family:String, derivation:Bool, generalRoute:Bool,
-        preservesClaimAndScope:Bool, replay:Bool end product end type
+        preservesClaimAndScope:Bool, replay:Bool, acceptanceBindingsChecked:Bool end product end type
 
     // Inputs are checked acceptance observations, including the correspondence argument.
     // These flags never mean that every individual promise has been automatically proved.
     type CoverageReady(rows:Set(CoverageRow)) =
         CompletionFamilies=(collect set r in rows yield r.family end collect)
         and (forall r in rows where
-            r.derivation=true and r.generalRoute=true and r.preservesClaimAndScope=true and r.replay=true
+            r.derivation=true and r.generalRoute=true and r.preservesClaimAndScope=true and r.replay=true and r.acceptanceBindingsChecked=true
         end forall)
     end type
 
