@@ -12,6 +12,21 @@ Tämä dokumentti perustuu edelliseen GitHub-katselmointiin, jonka vertailupiste
 
 Käyttäjä määrittelee mallin, tyypit, väitteet, lemmat ja ympäristöskenaariot Unvibessa. Kernel johtaa niistä velvoitteet ja valitsee yhteensopivan integraation. Kielen kattavuus tarkoittaa, että jokaiselle hyvin muodostetun mallin soveltuvalle velvoitteelle on merkityksen säilyttävä reitti ulkoiseen tarkistukseen. Avoin todistus ja puuttuva käännös raportoidaan erikseen. [Todistusvelvoitekatalogi](08-verification-obligation-catalog.md)
 
+### Valmiiden komponenttien ensisijaisuus
+
+Käytä ensisijaisesti olemassa olevia Unviben komponentteja sekä valmiita
+kirjastoja ja työkaluja, jotka täyttävät tehtävän semanttiset ja tekniset
+vaatimukset. Yhdistä niitä tarvittaessa. Rajaa oma toteutus Unviben
+vastuisiin, kuten .uv-mallin kääntämiseen, velvoitteiden reitittämiseen,
+havaintojen sovittamiseen ja evidenssin käsittelyyn. Pidä työkalukohtaiset
+riippuvuudet niitä käyttävissä plugineissa.
+
+Jokaisessa toteutuskatselmoinnissa osoitetaan, mitä valmiita komponentteja
+käytetään. Jos tarvitaan oma yleiskäyttöinen komponentti, dokumentoi
+harkitut vaihtoehdot, vaatimus jota ne eivät yhdessäkään täytä, ja pienin
+oma toteutus, jolla puute korjataan. Lisää hyväksymiskoe, joka todentaa
+kyseisen vaatimuksen.
+
 ## 2. Nykytilan yhteenveto
 
 | Alue | Edellisessä katselmoinnissa havaittu toteutus | Jäljellä oleva puute |
@@ -316,7 +331,7 @@ Erota normatiiviset tavoitteet, ympäristöoletukset ja suunnitteluratkaisun par
 
 **Ratkaisu:** aja järjestelmän ja ympäristön .uv-tilakoneista koostettu malli virtuaalisessa ajassa. Behavior, Session ja Composition antavat sille sallitut siirtymät, rajapinnat ja kytkennät. Lean-integraatio evaluoi sallitut siirtymät ja tarkistaa syntyvän jäljen.
 
-DES-ajo voidaan toteuttaa omana pluginina, jos valmis moottori ei sovi sessioiden ja tilakoneiden suoritukseen. Plugin omistaa tapahtumajonon, virtuaalikellon, samanaikaisten tapahtumien ajoituksen, siemennetyn otannan ja mittarit. Palveluaika, saapumisprosessi, timeout, retry ja häiriöt tulevat .uv-mallista. Ajoituksessa tehty valinta kohdistuu mallin sallimaan tapahtumaan, ja se tallennetaan uusintaa varten. Sama .uv-semanttiikka ohjaa sekä simulaatiota että muita tarkistuksia.
+DES-plugin sovittaa valmiin simulaatiomoottorin tai valmiit osat .uv:n sessioihin ja tilakoneisiin. Arvioi erikseen tapahtumajono, virtuaalikello, samanaikaisten tapahtumien ajoitus, siemennetty otanta ja mittarit. Toteuta itse vain ne osat, joille valmiit vaihtoehdot eivät täytä mallin suoritus- ja uusintavaatimuksia. Palveluaika, saapumisprosessi, timeout, retry ja häiriöt tulevat .uv-mallista. Ajoituksessa tehty valinta kohdistuu mallin sallimaan tapahtumaan, ja se tallennetaan uusintaa varten. Sama .uv-semanttiikka ohjaa sekä simulaatiota että muita tarkistuksia.
 
 ### Tapahtumien valinta ja samanaikaisuus
 
