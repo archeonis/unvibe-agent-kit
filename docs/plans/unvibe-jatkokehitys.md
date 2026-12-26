@@ -31,7 +31,7 @@ Käyttäjä määrittelee mallin, tyypit, väitteet, lemmat ja ympäristöskenaa
 | ID | Prioriteetti | Kehityskohde | Riippuvuus |
 |---|---|---|---|
 | D0 | P0 | Kernelin tietomalli, versioitu plugin-sopimus ja dynaaminen lataus | – |
-| D1 | P0 | Lean-pohjainen kanoninen suoritettava semantiikka | D0 |
+| D1 | P0 | Lean-pohjainen kanoninen semantiikka koko kielelle ja stdlibille | D0 |
 | D2 | P0 | Mallintarkistuksen migraatio ja evidenssisopimus | D1 |
 | D3 | P0 | Intentio, velvoitekattavuus ja automaattinen haastaminen | D1. Valmistelu voi alkaa rinnakkain. |
 | D4 | P0 | Ympäristötilakoneet, sessiotyypit sekä aika- ja resurssimallit | D0, D1:n semanttinen rajapinta |
@@ -193,7 +193,42 @@ Luokittele erot semantiikkaviitteen perusteella ja dokumentoi
 hyväksytyt tarkoitukselliset muutokset. Kunkin tuotantoreitin
 semanttinen ratkaisu tulee yhdestä kanonisesta palvelusta.
 
+### Standardikirjaston natiivi semantiikka
+
+Kaikki julkaistut stdlib-moduulit kuuluvat kanonisen .uv-semantiikan
+piiriin. Tavalliset .uv-määrittelyt linkitetään ja käännetään Leanille
+samojen sääntöjen mukaan kuin käyttäjän omat määrittelyt. Jokaiselle
+stdlibin käyttämälle kieliprimitiiville määritellään kanoninen merkitys,
+mukaan lukien osittaisten operaatioiden määrittelyehdot. Pluginien
+tuottamat havainnot syötetään malliin tyypitettyinä .uv-arvoina. Esimerkiksi
+AST-säännön tai laadullisen väitteen tulkinta kuuluu .uv-semanttiikkaan,
+kun taas lähdekoodin lukeminen tai laadullisen havainnon hankkiminen
+kuuluu pluginille. Ulkoisen havainnon puuttumisella on oma tilansa.
+
+Natiivi semanttinen tuki kattaa tyyppien muodostamisen, jäsenyyden,
+määritelmien tulkinnan ja soveltuvien todistusvelvoitteiden johtamisen.
+Päätettävät tapaukset voidaan evaluoida. Muissa tapauksissa
+propositionaalinen merkitys säilyy ja velvoite voidaan ohjata
+todistusreitille. Todistamatta jäänyt väite voi jäädä avoimeksi.
+Semanttisen käännöksen puute on kattavuusvirhe.
+
 **Hyväksymiskriteerit:**
+- CI johtaa moduuli- ja vientiluettelon julkaistavasta
+  `packages/language/stdlib`-hakemistosta ja vertaa sitä
+  [stdlibin verifiointi-inventaarioon](../../packages/language/reference/stdlib-verification-inventory.json).
+  Jokainen julkinen tyyppi, määrittely ja väite linkitetään tavallisen
+  .uv-importin kautta ja saa kanonisen semanttisen käännöksen. Puuttuva
+  moduuli, vienti, kieliprimitiivi tai käännös kaataa tarkistuksen.
+- Jokaiselle viennille on sen lajiin sopiva semanttinen hyväksymiskoe.
+  Tyypeille testataan jäsenyys ja sen ulkopuolelle jäävä arvo, kun
+  vastaavat tapaukset ovat mahdollisia. Määrittelyille testataan tulos
+  ja soveltuvat raja- ja määrittelemättömyystapaukset. Väitteille
+  tarkistetaan johdettu velvoite ja sille kuuluva todistusreitti.
+  Havainnoista riippuvat määrittelyt testataan tyypitetyllä
+  havaintoaineistolla sekä puuttuvan havainnon tapauksella.
+- Puhdas pakettiasennus läpäisee koko stdlib-inventaarion kanonisen
+  semantiikan kautta. Vanhan evaluaattorin poistaminen edellyttää tätä
+  tarkistusta. Pelkkä importin onnistuminen ei täytä hyväksymiskriteeriä.
 - Nykyisen tuetun kielifragmentin regressiot ajetaan vanhalla ja uudella toteutuksella; kaikki erot luokitellaan ja hyväksytään ennen vanhan evaluaattorin poistamista.
 - Tarkat kokonaisluvut, osittaisuus, tuntematon totuus, rakenteellinen ja ekstensionaalinen yhtäsuuruus eivät sekoitu.
 - Riippuvat tyypit, Quote/El, universumit ja rekursio saavat käännössäännöt ja testit. Dokumentoi välivaiheiden fragmentit. Valmiissa reitissä hyvin muodostettu väite saa velvoitteen riippumatta siitä, ratkeaako se automaattisesti.
