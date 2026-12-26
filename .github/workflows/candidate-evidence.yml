@@ -1,0 +1,78 @@
+name: Verify Unvibe candidate evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      gate:
+        description: Evidence gate
+        required: true
+        type: choice
+        options: [smoke, Q03, D05]
+      run_id:
+        description: Successful trusted candidate workflow run
+        required: true
+        type: string
+      review_comment_id:
+        description: Independent GitHub approval record
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  verify:
+    if: github.repository == 'archeonis/unvibe-agent-kit' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      packages: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: trusted
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - name: Identify the candidate
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ $RUN_ID =~ ^[1-9][0-9]*$ ]]
+          candidate=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .head_sha)
+          [[ $candidate =~ ^[a-f0-9]{40}$ ]]
+          echo "sha=$candidate" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: candidate
+          fetch-depth: 0
+          ref: ${{ steps.candidate.outputs.sha }}
+          persist-credentials: false
+      - name: Install trusted baseline tooling for final gate checks
+        if: inputs.gate != 'smoke'
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/gate-baseline"
+          mkdir "$baseline"
+          cp trusted/next/baseline/registry-consumer/{package.json,package-lock.json,registry.npmrc} "$baseline/"
+          (cd "$baseline"; npm ci --userconfig="$baseline/registry.npmrc" --ignore-scripts --no-audit --no-fund --cache="$RUNNER_TEMP/gate-cache")
+          mkdir -p candidate/node_modules/@archeonis
+          ln -s "$baseline/node_modules/@archeonis/unvibe-language" candidate/node_modules/@archeonis/unvibe-language
+      - name: Authenticate producer, archive and independent review
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GATE: ${{ inputs.gate }}
+          RUN_ID: ${{ inputs.run_id }}
+          REVIEW_COMMENT_ID: ${{ inputs.review_comment_id }}
+        run: node ../trusted/.github/scripts/candidate-provenance.mjs "$GATE" "$RUN_ID" "$REVIEW_COMMENT_ID"

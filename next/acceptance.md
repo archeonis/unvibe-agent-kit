@@ -23,6 +23,10 @@ Run from the clean candidate checkout with the baseline harness available. H03 w
 
 Reuse prior checked evidence automatically when semantic dependencies, scope, subject, engine and translator identities and trust policy still match. Record the original receipt and the checked reuse basis. Issue a new candidate-bound receipt after verifying that basis. Changes to any dependency invalidate affected receipts. Keep independent review for material judgment, assumptions, inventory and trust-policy changes and for final exact-candidate gates. Run final clean package, public entry point and integration checks on the gated artifact.
 
+The **Verify Unvibe candidate evidence** workflow takes a gate, a successful main-branch candidate run ID and a GitHub approval comment ID. It retrieves the original run attempt and its artifact through GitHub, checks the server-provided archive digest and then validates the packed candidate digest. An independent repository writer records approval as a JSON comment. For `smoke` the comment contains `decision: "accept"`, `reviewer`, `gate`, `candidate`, `packageSha256` and `receiptSha256`. Use the GitHub comment author's login as `reviewer`. For Q03 and D05 it contains the inventory, task and review digests as `inventorySha256`, `tasksSha256` and `reviewSha256` instead of `receiptSha256`. Use GitHub logins for task owners. The reviewer must differ from the run initiators and the task owners recorded for the gate.
+
+The H03 workflow emits `candidate-smoke-<attempt>` and `baseline-acceptance-<attempt>`. A final gate requires its own approved `candidate-Q03` or `candidate-D05` job and exact `candidate-<gate>-<attempt>` artifact containing `evidence.json` and the referenced files. Until those runners exist, the trusted final gate refuses an incomplete run. The local `check-plan` gate remains available for model and integrity diagnostics.
+
 ```sh
 node next/check-plan.mjs --accept H02
 node next/check-plan.mjs --gate Q03 /path/to/evidence.json

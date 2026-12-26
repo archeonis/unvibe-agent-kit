@@ -33,4 +33,10 @@ checks whitespace and the repository test inventory.
 
 Only paths outside `next/` contribute to legacy suite selection. A mixed diff runs the union of affected legacy areas, or the full legacy gate when a legacy path independently requires it. Git reports renames as separate old and new paths. For example, moving a legacy source under `next/` still requires checking the legacy deletion. Internal changes under `next/` never widen the gate.
 
+## Successor CI
+
+The [candidate workflow](workflows/candidate.yml) checks a separate [runner and manifest inventory](candidate-inventory.json). Candidate prose changes stop after inventory validation. Executable candidate changes also run the `next/` layout and isolated package smoke checks. Root product test selection continues to use the existing classifier. Updates to the candidate workflow or inventory go through the reviewed gate-change path.
+
+An isolated main-branch registry consumer runs H01–H03 binding checks and the H02 conformance harness. [Candidate evidence verification](workflows/candidate-evidence.yml) authenticates GitHub runner, archive and independent approval provenance before handing a final bundle to the local semantic gate.
+
 Pull requests are checked against the first parent of the tested merge commit. Pushes to main are checked against the event's previous commit. An unavailable or inconsistent diff fails selection before tests run. Explicit publication and registry verification keep their existing separate checks. Integration still publishes only the exact tested candidate.

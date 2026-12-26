@@ -1,0 +1,132 @@
+name: Unvibe candidate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - next/**
+      - .github/candidate-inventory.json
+      - .github/scripts/candidate-*.mjs
+      - .github/workflows/candidate*.yml
+  push:
+    branches: [main]
+    paths:
+      - next/**
+      - .github/candidate-inventory.json
+      - .github/scripts/candidate-*.mjs
+      - .github/workflows/candidate*.yml
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      scope: ${{ steps.inventory.outputs.scope }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - id: inventory
+        env:
+          BEFORE: ${{ github.event.before }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              test "$(git rev-parse "$GITHUB_SHA^2")" = "$PR_HEAD"
+              base=$(git rev-parse "$GITHUB_SHA^1")
+              ;;
+            push) base=$BEFORE ;;
+            workflow_dispatch)
+              test "$GITHUB_REF" = refs/heads/main
+              node .github/scripts/candidate-inventory.mjs
+              echo 'scope=candidate' >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
+          scope=$(node .github/scripts/candidate-inventory.mjs "$base" "$GITHUB_SHA")
+          printf 'scope=%s\n' "$scope" >> "$GITHUB_OUTPUT"
+
+  candidate-smoke:
+    needs: scope
+    if: needs.scope.outputs.scope == 'candidate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - name: Install and verify the candidate workspace
+        working-directory: next
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check:layout
+          node --test tests/ci/candidate-ci.test.mjs
+      - name: Pack and test the isolated consumer
+        run: node next/scripts/candidate-smoke.mjs "$RUNNER_TEMP/candidate-smoke"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: candidate-smoke-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate-smoke
+          if-no-files-found: error
+
+  baseline-acceptance:
+    needs: scope
+    if: needs.scope.outputs.scope == 'candidate' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - name: Install the pinned registry consumer
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/unvibe-baseline"
+          mkdir "$baseline"
+          cp next/baseline/registry-consumer/{package.json,package-lock.json,registry.npmrc} "$baseline/"
+          cd "$baseline"
+          npm ci --userconfig="$baseline/registry.npmrc" --ignore-scripts --no-audit --no-fund --cache="$RUNNER_TEMP/baseline-cache"
+      - name: Verify completed bindings and H02 conformance
+        env:
+          UNVIBE_BASELINE_CONSUMER: ${{ runner.temp }}/unvibe-baseline
+        run: |
+          set -euo pipefail
+          receipt="$RUNNER_TEMP/baseline-results"
+          mkdir "$receipt"
+          ln -s "$UNVIBE_BASELINE_CONSUMER/node_modules" node_modules
+          trap 'unlink node_modules' EXIT
+          for task in H01 H02 H03; do
+            node next/check-plan.mjs --accept "$task" | tee "$receipt/$task.log"
+          done
+          node --test next/tests/kernel/run.test.mjs | tee "$receipt/conformance.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: baseline-acceptance-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/baseline-results
+          if-no-files-found: error
