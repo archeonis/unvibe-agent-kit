@@ -9,10 +9,11 @@ import { runConcreteCounterScenario, runExhaustiveTraceScenario, verifyTrustedCo
 import { runCommunicationScenario } from "./communication-scenario.mjs";
 import { runConcreteOperationScenario } from "./concrete-operation-scenario.mjs";
 
-const workspaceManifest = (name) => JSON.parse(readFileSync(new URL(`../${name === "plugin-fast-check" ? "plugins" : "packages"}/${name}/package.json`, import.meta.url), "utf8"));
-const cli = workspaceManifest("cli");
-const kernel = workspaceManifest("kernel");
-const sampler = workspaceManifest("plugin-fast-check");
+const workspaceManifest = (directory) => JSON.parse(readFileSync(new URL(`../${directory}/package.json`, import.meta.url), "utf8"));
+const cli = workspaceManifest("packages/cli");
+const kernel = workspaceManifest("packages/kernel");
+const sampler = workspaceManifest("plugins/plugin-fast-check");
+const backends = ["plugins/plugin-alloy", "plugins/plugin-tlc"].map(workspaceManifest);
 assert.equal(cli.dependencies[kernel.name], kernel.version);
 for (const name of ["UNVIBE_ALLOY_JAR","UNVIBE_TLC_JAR"]) {
   assert.ok(process.env[name],name+" must point to a compatible JAR");
@@ -70,7 +71,6 @@ try {
   const exhaustive = join(consumer,"exhaustive-counter");
   runExhaustiveTraceScenario(exhaustive,verifyFrom(exhaustive));
   console.log("Published CLI exhausts the admitted prefixes with --trace-coverage.");
-  const backends = ["plugin-alloy","plugin-tlc"].map(workspaceManifest);
   install(...backends.map(({name,version})=>`${name}@${version}`));
   for (const {name,version} of backends) {
     const entry = lock()[`node_modules/${name}`];
