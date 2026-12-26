@@ -63,70 +63,23 @@ Rinnakkaistoteutuksen vaihto käsitellään vasta
 
 Kernel omistaa linkitettyjen julistusten identiteetit, velvoitteiden johtamisen, reitityksen ja evidenssin elinkaaren. Kernelin Node-moduuli löytää ja lataa pluginit dynaamisesti yhteisen plugin-sopimuksen kautta. Pluginsopimus on kernelille ja plugineille yhteinen riippuvuus. Plugin ei tarvitse kernelin toteutusta. Työkaluriippuvuudet, niiden asetukset ja formaatit kuuluvat integraatioihin. Kernelin lähdekoodi ja ajonaikaiset riippuvuudet ovat riippumattomia Leanista, Z3:sta, TLC:stä, Alloysta, fast-checkistä, Strykeristä ja DES-moottorista. Sama sääntö koskee epäsuoria riippuvuuksia, jotka vetäisivät työkalut mukaan kernelin mukana.
 
-Selkeytä nykyistä `plugin-api`-pakettia yhdeksi versioiduksi TypeScript-sopimukseksi. Samat käsitteet kulkevat kernelin, pluginien, evidenssitallennuksen ja käyttöliittymien läpi.
+Versioitu `plugin-api` omistaa kernelin ja pluginien yhteiset
+TypeScript-tietueet. Kernel käyttää niitä suoraan ja pitää ajojen
+orkestroinnin, työjonot ja evidenssin hyväksynnän omassa tilassaan.
+Plugin saa muuttumattoman syötteen ja rajatut host-palvelut. Se palauttaa
+evidenssikandidaatin, jonka kernel liittää alkuperäiseen velvoitteeseen
+ja tarkistuttaa soveltuvalla ulkoisella reitillä. [Kernelin tietomalli ja plugin-raja](../../next/architecture/kernel-model.md)
 
-| Käsite | Sisältö ja vastuu |
-|---|---|
-| `LinkedModel` | Linkitetyt .uv-julistukset, ratkaistut symboliviittaukset, lähdekohdat ja semanttinen identiteetti. Plugin saa alkuperäiseen väitteeseen johtavan muuttumattoman malliviitteen. |
-| `VerificationObligation` | Velvoitteen tunniste, väitelaji, kohde, oletukset, riippuvuudet, johdetut osavelvoitteet ja semanttinen laajuus. Väitelajeihin kuuluvat esimerkiksi jäsenyys, konstruktiivisuus, invariantti ja toteutuksen vastaavuus. |
-| `VerificationScope` | Linkitetyistä tyypeistä ja väitteestä johdettu koko laajuus tai käyttäjän erikseen pyytämä rajaus. Äärellinen carrier tai askelraja tarvitaan silloin, kun käyttäjä haluaa erikseen rajatun tarkistuksen. |
-| `Capability` | Tuetut väitelajit, semanttiset fragmentit, laajuudet ja evidenssityypit. Kernel valitsee reitin sopivuuden ja luottamuspolitiikan perusteella. |
-| `VerificationRequest` ja `CheckContext` | Pyyntö sisältää velvoitteen ja siihen sidotut syötteet. Ajokonteksti määrittää erikseen aikabudjetin, työrajan ja peruutuksen. |
-| `VerificationResult` ja `Evidence` | Tulostila ja evidenssin laji erikseen. Määrittele omat muodot tarkistetulle todistukselle, solverin johtopäätökselle, kattavalle äärelliselle tulokselle, uusitulle vastaesimerkille, otannalle ja simulaatiolle. |
+### Tavoitearkkitehtuuri
 
-Pluginin minimisopimus ilmoittaa API-version ja kyvykkyydet, arvioi soveltuvuuden tiettyyn pyyntöön ja palauttaa tyypitetyn tuloksen. Työkalukohtainen käännös ja suoritus tapahtuvat pluginissa. Kernel vahvistaa tuloksen identiteetin ja hyväksyttävän evidenssitason. Väitteen ja sen evidenssin tyypit ovat eri asioita. Esimerkiksi rajattu MBT-tulos voi kertoa toteutuksen havaituista askelista ja jäädä voimassa, vaikka saman mallin askelrajaton invariantti vaatii vielä lemman.
-
-### Ehdotus projektin rakenteeksi
-
-Säilytä nykyiset julkiset paketit. Dynaaminen plugin-lataaja sijaitsee
-moduulissa `kernel/src/node/plugin-loader/`. Varsinaiset pluginit ovat
-erillisiä paketteja repon juuressa olevassa `plugins/`-hakemistossa.
-Lisää plugin-paketit sitä mukaa kuin integraatiot toteutetaan.
-
-```text
-packages/
-  language/         .uv-grammatiikka, parseri, AST, nimiensidonta ja stdlib
-  plugin-api/       linkitetty tietomalli, velvoitteet, kyvykkyydet ja evidenssi
-  sut-api/          SUT-istunnon ja havaintojen sopimus
-  kernel/
-    src/
-      verification/ velvoitteiden johtaminen, reititys ja hyväksymissäännöt
-      node/plugin-loader/ pluginien löytäminen ja dynaaminen lataus
-  cli/              unvibe-komento sekä LSP- ja MCP-palvelimet
-  agents/           agentit ja skillit
-plugins/
-  plugin-lean/      Lean-määrittelyt, evaluointipalvelu ja todistusten tarkistus
-  plugin-z3/        Z3-käännös ja haku
-  plugin-tlc/       TLC-käännös ja ajalliset tilamallit
-  plugin-alloy/     olemassa olevat äärelliset reitit korvausporttiin asti
-  plugin-typescript/ lähdekoodihavaintojen projektio
-  plugin-fast-check/ PBT- ja MBT-otanta
-  plugin-stryker/   toteutusmutaatiot ja .uv:sta johdettujen ajokokeiden kytkentä
-  plugin-des/       diskreettitapahtuma-ajon sovitus
-  plugin-pi-judge/  laadulliset havainnot
-```
-
-CLI, LSP ja MCP käyttävät samaa kernelin julkista rajapintaa. Kernelin
-`src/node/plugin-loader/` lukee projektiasetukset ja löytää asennettujen pluginien
-ilmoittamat kyvykkyydet pakettien metadataa lukemalla. Puhtaat
-reititysfunktiot valitsevat velvoitteeseen sopivan kyvykkyyden. Lataaja
-tarkistaa valitun paketin luottamuspolitiikan ennen dynaamista tuontia
-ja validoi ladatun moduulin API-version ja kyvykkyydet `plugin-api`:n
-sopimusta vasten ennen ajoa. Sama luottamuspolitiikka koskee CLI:tä, LSP:tä
-ja MCP:tä.
-
-`kernel` käyttää kielen syntaksia ja semantiikasta riippumattoman
-`plugin-api`:n sopimusta. Pluginit käyttävät julkisia sopimuksia ja
-omia työkalujaan. Tarvittaessa `sut-api` liittää toteutuksen
-havaintorajapintaan. Pluginien työkaluriippuvuudet kuuluvat niiden omiin
-paketteihin. Jos nykyinen `plugin-api` tarvitsee
-`language`-paketista tietotyyppejä, pidä riippuvuus tyyppitasolla ja
-ajonaikainen sopimus riippumattomana evaluointitoteutuksesta.
-
-Puhdas asennus voi käyttää parseria, nimiensidontaa ja muita käytettävissä
-olevia toimintoja ennen ulkoisen työkalun asennusta. Työkalua vaativalla
-reitillä puuttuva integraatio näkyy täsmällisenä diagnostiikkana
-ja jättää velvoitteen avoimeksi.
+[Rinnakkaisen toteutuksen tavoitearkkitehtuuri](../../next/architecture/README.md)
+määrittää `next/`-hakemiston pakettijaon, riippuvuussuunnat,
+plugin-lataajan sijainnin ja vastuut. Kieli, CLI/LSP/MCP ja pluginit
+käyttävät sitä oman työpakettinsa rajapintakriteerinä. [K01](../../next/work-packages/01-kernel/k01.md)
+toteuttaa yhteiset tyypit. [K02](../../next/work-packages/01-kernel/k02.md)
+kytkee ne lataukseen ja [K03](../../next/work-packages/01-kernel/k03.md)
+ensimmäiseen päästä päähän -ajoon. Tarkat käyttäytymissopimukset
+kirjoitetaan `next/spec/`-hakemistoon viipaleittain.
 
 ### Funktionaalinen TypeScript-toteutus
 

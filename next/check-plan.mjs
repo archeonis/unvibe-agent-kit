@@ -83,6 +83,8 @@ for (const [id, file] of documents) {
 
   const target = content.match(/^\*\*Spec target\*\* (.+)$/m)?.[1];
   assert.match(target ?? "", /^(?:`next\/spec\/(?:[a-z][a-z-]+\/)*[a-z][a-z-]+\.uv`|Delivery evidence only)$/);
+  const designLine = content.match(/^\*\*Design\*\* (.+)$/m)?.[1];
+  assert.match(designLine ?? "", /\]\(\.\.\/\.\.\/architecture\/(?:README|kernel-model)\.md\)/, id + " has no architecture reference");
   assert.match(content, /^## Specification slice\n\n\S/m, id);
   const ids = content.match(/^\*\*Catalog\*\* (.+)$/m)?.[1];
   assert.ok(ids, id + " catalog link");

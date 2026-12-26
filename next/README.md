@@ -2,6 +2,8 @@
 
 This directory owns the successor implementation and its delivery plan. Keep candidate source, fixtures, isolated workspace manifests and packaging here as they are introduced. The root workspace continues to serve the released implementation until the final cutover. Create the successor product model under `next/spec/` as each implementation slice enters development. Start with the narrow isolation contract in H01 and the first observable execution contract in H02. The existing [delivery model](spec/delivery.uv) describes the work graph and acceptance gates. [Architecture roadmap](../docs/plans/unvibe-jatkokehitys.md)
 
+The [target architecture](architecture/README.md) defines package boundaries, dependency directions and external-tool ownership. The [kernel model](architecture/kernel-model.md) defines the readonly shared records that kernel and plugins use through the versioned plugin API. These are design contracts for the work packages. Each task formalizes the applicable behavior in its own .uv slice.
+
 ## Work packages
 
 | Package | Tasks | Delivered outcome |
