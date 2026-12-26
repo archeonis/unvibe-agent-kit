@@ -21,7 +21,7 @@ function installed(name,entry) {
     return target;
 }
 const cli=installed("cli","bin/unvibe.mjs");
-const {encodePoint,listPoint,recordPoint,setPoint}=await import(pathToFileURL(installed("language","dist/index.js")));
+const {encodePoint,listPoint,recordPoint,setPoint,unit,variantPoint}=await import(pathToFileURL(installed("language","dist/index.js")));
 const fixture=JSON.parse(readFileSync(new URL("./fixtures/k01/linked-view.json",import.meta.url))).view;
 const folder=mkdtempSync(join(tmpdir(),"unvibe-k01-model-"));
 after(()=>rmSync(folder,{recursive:true,force:true}));
@@ -93,4 +93,33 @@ test("plugin discovery, selection and authority have separate observable conditi
     verify("ReplayVisibility",true,true,true,true);
     verify("ReplayVisibility",true,false,false,false);
     verify("ReplayVisibility",false,false,true,false);
+});
+
+
+test("kernel attempt reports separate cancellation, unavailability and invalid evidence",()=>{
+    const entry="next/spec/kernel/run.uv";
+    const request=recordPoint({obligation:"example-claim",model:"model-v1",subject:"subject-v1",scope:"scope-v1"});
+    const changedScope=recordPoint({...request.fields,scope:"scope-v2"});
+    const absent=variantPoint("None",unit);
+    const returned=variantPoint("Returned",request);
+    const noRun=listPoint(["planned","finished"]);
+    const ran=listPoint(["planned","running","finished"]);
+    const recheck=listPoint(["planned","running","rechecking","finished"]);
+    const verify=(expected,cause,verdict,diagnostic,candidate,rechecked,phases,report=request)=>
+        check(entry,"KernelRun.AttemptReports",expected,recordPoint({request,report,candidate,rechecked,cause,verdict,diagnostic,phases}));
+    verify(true,"cancelled","open","cancelled",absent,false,ran);
+    verify(true,"unavailable","open","unavailable-plugin",absent,false,noRun);
+    verify(true,"invalid","rejected","invalid-result",absent,false,ran);
+    verify(true,"no-candidate","open","no-candidate",absent,false,ran);
+    verify(true,"candidate","accepted","",returned,true,recheck);
+    verify(true,"candidate","rejected","evidence-rejected",returned,false,recheck);
+    verify(false,"candidate","accepted","",returned,false,recheck);
+    verify(false,"candidate","accepted","",variantPoint("Returned",changedScope),true,recheck);
+    verify(false,"candidate","accepted","",returned,true,recheck,changedScope);
+    verify(false,"candidate","accepted","",returned,true,ran);
+    verify(false,"cancelled","open","unavailable-plugin",absent,false,ran);
+    verify(false,"invalid","open","no-candidate",absent,false,ran);
+    const route=variantPoint("Trusted","fixture-provider");
+    check(entry,"KernelRun.RepeatableRoute",true,route,route);
+    check(entry,"KernelRun.RepeatableRoute",false,route,variantPoint("Trusted","other-provider"));
 });

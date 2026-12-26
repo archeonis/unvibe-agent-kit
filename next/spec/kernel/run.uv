@@ -1,6 +1,7 @@
 describe "Observable loading and evidence admission for a single verification attempt."
 module KernelRun
-    provides Identity Evidence Route Outcome Observation AdmissibleOutcome NoRouteKeepsOpen end provides
+    provides Identity Evidence Route Outcome Observation AdmissibleOutcome NoRouteKeepsOpen
+        Attempt AttemptReports RepeatableRoute end provides
 
     type Identity = product obligation:String, model:String, subject:String, scope:String end product end type
     type Evidence = sum None:Unit, Returned:Identity end sum end type
@@ -38,4 +39,34 @@ module KernelRun
             case Unavailable(u) then NoRouteKeepsOpen(o) end case
         end match
     end type
+    type Attempt = product request:Identity, report:Identity, candidate:Evidence, rechecked:Bool,
+        cause:String, verdict:String, diagnostic:String, phases:List(String) end product end type
+
+    type RanWithoutAdmission(phases:List(String)) =
+        phases=["planned","finished"] or phases=["planned","running","finished"]
+        or phases=["planned","running","rechecking","finished"]
+    end type
+
+    type AttemptReports(a:Attempt) =
+        a.request=a.report and
+        (if a.cause="cancelled" then a.verdict="open" and a.diagnostic="cancelled"
+            and a.rechecked=false and RanWithoutAdmission(a.phases)
+        else if a.cause="unavailable" then a.verdict="open" and a.diagnostic="unavailable-plugin"
+            and a.candidate=Variant("None",unit) and a.rechecked=false and a.phases=["planned","finished"]
+        else if a.cause="invalid" then a.verdict="rejected" and a.diagnostic="invalid-result"
+            and a.rechecked=false and a.phases=["planned","running","finished"]
+        else if a.cause="no-candidate" then a.verdict="open" and a.diagnostic!=""
+            and a.candidate=Variant("None",unit) and a.rechecked=false and a.phases=["planned","running","finished"]
+        else if a.cause="candidate" then a.phases=["planned","running","rechecking","finished"] and
+            (match a.candidate
+                case Returned(identity) then
+                    if identity=a.request and a.rechecked=true then a.verdict="accepted" and a.diagnostic=""
+                    else a.verdict="rejected" and a.diagnostic="evidence-rejected"
+                    end case
+                case None(u) then a.verdict!=a.verdict end case
+            end match)
+        else a.verdict!=a.verdict)
+    end type
+
+    type RepeatableRoute(first:Route, second:Route) = first=second end type
 end module
