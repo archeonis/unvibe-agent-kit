@@ -8,7 +8,7 @@ The successor needs an oracle that survives replacing the tool under development
 
 ## Inputs and ownership
 
-Start with the exact current release, its packages and public entry points, the existing specs and fixtures, and the successor's boundaries. This package owns the reproducible baseline, the first observable plugin/evidence slice and the isolated candidate build path. The trusted CI inventory amendment goes through the reviewed workflow path. Verify tool and package identities rather than inferring them from working-tree revisions.
+Start with the exact current release, its packages and public entry points, the existing specs and fixtures, and the successor's boundaries. This package owns the reproducible baseline, the first observable plugin/evidence slice and the isolated candidate build path. Current-version CI already isolates successor-only changes. Register candidate checks through the reviewed workflow path. Verify tool and package identities rather than inferring them from working-tree revisions.
 
 ## Handoff and completion
 

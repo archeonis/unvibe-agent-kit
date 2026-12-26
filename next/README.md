@@ -14,6 +14,8 @@ Unvibe is intended to let an agent move from user intent to an observable, verif
 
 When taking a task, read this overview, its work-package README, the task and the linked acceptance evidence from its direct predecessors. Follow the [architecture](architecture/README.md) and [shared kernel model](architecture/kernel-model.md) for cross-package decisions. Keep changes in the owned slice, and bring decisions affecting another package back to the shared contract. Use the existing release as the baseline and the pinned harness as an independent checker for the new implementation.
 
+The [existing component reuse inventory](reuse.md) records the current source, migration boundary and owning tasks for each component. Follow the reuse links in each task when selecting implementation dependencies and parity fixtures.
+
 The [product verification catalog](../docs/plans/08-verification-obligation-catalog.md) defines the coverage target. The [delivery graph](spec/delivery.uv) defines task prerequisites. The work-package READMEs explain intent and handoffs, and individual tasks own their acceptance criteria. Product behavior belongs to the .uv slice added during that task.
 
 ## Work packages
@@ -90,4 +92,4 @@ node next/check-plan.mjs --accept H02
 
 The default check evaluates the .uv delivery assertions with the current language package. It also checks task-document links, explicit spec slices, criterion categories, dependency parity, catalog coverage, the complete core predecessor set for Q03 and final cutover ancestry. `--accept` checks that all model criteria for the selected task point to declarations that now exist and are exported. Review their meaning and the linked execution evidence separately. Its negative fixtures cover cycles, missing prerequisites, early DES, missing general verification and cutover without DES acceptance. These checks validate the plan and its model. Use the [candidate gate commands](acceptance.md#execute-the-candidate-gate) when real implementation evidence is available.
 
-The trusted test inventory needs a reviewed change before integrating the new top-level path into the merge pipeline. H03 owns onboarding `next/` and candidate test discovery. The current planning branch leaves the production test gate and publication configuration unchanged.
+The current-version CI gate routes successor-only changes to lightweight diff checks. H03 owns candidate test discovery, isolated packaging and candidate evidence checks. [Merged CI isolation](https://github.com/archeonis/unvibe-agent-kit/pull/12)

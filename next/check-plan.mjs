@@ -146,8 +146,15 @@ for (const [id, file] of documents) {
   assert.equal(modelCriteria.size === 0, target === "Delivery evidence only", id + " .uv criterion coverage");
   requiredBindings.set(id, modelCriteria);
   taskCriteria.set(id, idsForTask);
-  for (const link of content.matchAll(/\]\(([^)]+)\)/g))
-    assert.ok((await stat(resolve(dirname(file), link[1]))).isFile(), id + " " + link[1]);
+  for (const [, target] of content.matchAll(/\]\(([^)]+)\)/g)) {
+    const [path, anchor] = target.split("#", 2);
+    const linkedFile = resolve(dirname(file), path);
+    assert.ok((await stat(linkedFile)).isFile(), id + " " + target);
+    if (anchor) {
+      const linkedText = await readFile(linkedFile, "utf8");
+      assert.ok(linkedText.includes(`<a name="${anchor}"></a>`), id + " missing anchor in " + target);
+    }
+  }
 }
 assert.deepEqual([...linkedFamilies].sort(), families);
 
