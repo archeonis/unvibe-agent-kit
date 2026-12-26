@@ -27,6 +27,8 @@ The **Verify Unvibe candidate evidence** workflow takes a gate, a successful mai
 
 The H03 workflow emits `candidate-smoke-<attempt>` and `baseline-acceptance-<attempt>`. A final gate requires its own approved `candidate-Q03` or `candidate-D05` job and exact `candidate-<gate>-<attempt>` artifact containing `evidence.json` and the referenced files. Until those runners exist, the trusted final gate refuses an incomplete run. The local `check-plan` gate remains available for model and integrity diagnostics.
 
+A reused criterion receipt identifies the original trusted `gate` and `runId` inside its `reuse` record. The verifier obtains the original result from that run, checks the semantic dependency fingerprint, and rejects a different outcome or a chained reuse record. Multiple criteria referring to the same original run share one verified download during gate execution. Q02 and D05 receipts always require execution against the final candidate.
+
 ```sh
 node next/check-plan.mjs --accept H02
 node next/check-plan.mjs --gate Q03 /path/to/evidence.json

@@ -59,7 +59,7 @@ test("authentic provenance rejects rehashed archives and independently substitut
 });
 
 test("checked obligations reuse evidence only for identical semantic dependencies", async () => {
-    const {reuseCheckedReceipt}=await import("../../../.github/scripts/candidate-provenance.mjs");
+    const {assertReceiptReuse,reuseCheckedReceipt}=await import("../../../.github/scripts/candidate-provenance.mjs");
     const dependencies={obligation:"O1",judgment:"safety",model:"model-v1",subject:"subject-v1",scope:"scope-v1",
         assumptions:"assumptions-v1",dependencies:"dependency-v1",translator:"translator-v1",engine:"engine-v1",trustPolicy:"trust-v1"};
     const previous={kind:"obligation",criterion:"example",candidate:"a".repeat(40),packageSha256:"b".repeat(64),
@@ -70,6 +70,10 @@ test("checked obligations reuse evidence only for identical semantic dependencie
     assert.equal(reused.reuse.originalCandidate,previous.candidate);
     assert.equal(reused.reuse.originalPackageSha256,previous.packageSha256);
     assert.match(reused.reuse.semanticIdentity,/^[a-f0-9]{64}$/);
+    const recorded={...reused,reuse:{...reused.reuse,gate:"Q03",runId:"42"}};
+    assertReceiptReuse(previous,recorded);
+    assert.throws(()=>assertReceiptReuse(previous,{...recorded,outcome:"different outcome"}),/Changed reused outcome/);
+    assert.throws(()=>assertReceiptReuse(previous,{...recorded,reuse:{...recorded.reuse,originalCandidate:"f".repeat(40)}}),/Recorded reuse basis/);
     for (const field of ["assumptions","trustPolicy","scope"]) {
         assert.equal(reuseCheckedReceipt(previous,{...current,dependencies:{...dependencies,[field]:"changed"}}),undefined,field);
     }

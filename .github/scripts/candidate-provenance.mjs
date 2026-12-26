@@ -76,6 +76,16 @@ export function reuseCheckedReceipt(checked, current) {
             originalReceiptSha256:sha256(JSON.stringify(checked))}};
 }
 
+export function assertReceiptReuse(checked, current) {
+    assert(!checked.reuse,"Reuse must identify the original executed receipt");
+    const expected=reuseCheckedReceipt(checked,current);
+    assert(expected,"Semantic dependencies differ or receipt requires fresh execution");
+    const {gate,runId,...basis}=current.reuse;
+    assert(["Q03","D05"].includes(gate) && id.test(String(runId)),"Reuse needs an original trusted run");
+    assert.deepEqual(basis,expected.reuse,"Recorded reuse basis does not match the original receipt");
+    for (const field of ["command","subject","scope","outcome"]) assert.equal(current[field],expected[field],"Changed reused "+field);
+}
+
 function api(path, args=[]) {
     return execFileSync("gh",["api","--hostname","github.com","repos/"+repository+"/"+path,...args],{
         maxBuffer:4*1024*1024,stdio:["ignore","pipe","inherit"],
@@ -113,8 +123,8 @@ function downloadArtifact(artifact, directory) {
     return files;
 }
 
-function verifyFromGitHub(gate, runId, commentId) {
-    assert(id.test(runId) && id.test(commentId), "Run and review comment IDs are required");
+function trustedArtifact(gate, runId, directory) {
+    assert(id.test(String(runId)),"Trusted run ID is required");
     assert(["smoke","Q03","D05"].includes(gate), "Unknown evidence gate");
     const run=jsonApi("actions/runs/"+runId);
     const workflow=jsonApi("actions/workflows/candidate.yml");
@@ -126,6 +136,50 @@ function verifyFromGitHub(gate, runId, commentId) {
     assert(id.test(String(artifact.id)),"Invalid artifact ID");
     const jobs=pages(`actions/runs/${runId}/attempts/${run.run_attempt}/jobs?per_page=100`).flatMap(page=>page.jobs);
     assertTrustedRun({run,workflow,artifact,jobs,gate});
+    return {run, files:downloadArtifact(artifact,directory)};
+}
+
+function evidenceFile(files, reference) {
+    const bytes=readFileSync(join(files,safePath(reference.path)));
+    assert.equal(sha256(bytes),reference.sha256,"Evidence digest for "+reference.path);
+    return bytes;
+}
+
+function readGateBundle(gate,{run,files}) {
+    const manifest=JSON.parse(readFileSync(join(files,"evidence.json"),"utf8"));
+    assert.equal(manifest.gate,gate);
+    assert.equal(manifest.candidate,run.head_sha);
+    evidenceFile(files,manifest.packageArchive);
+    return manifest;
+}
+
+function verifyReusedEvidence(manifest, files, directory) {
+    const originals=new Map();
+    for (const [taskId,task] of Object.entries(manifest.tasks)) {
+        for (const reference of Object.values(task.criteria)) {
+            const current=JSON.parse(evidenceFile(files,reference));
+            if (!current.reuse) continue;
+            const {gate,runId}=current.reuse;
+            assert(["Q03","D05"].includes(gate) && id.test(String(runId)),"Reuse needs an original trusted run");
+            assert(!["Q02","D05"].includes(taskId),"Final package and integration evidence must be freshly executed");
+            const key=gate+"/"+runId;
+            if (!originals.has(key)) {
+                const original=trustedArtifact(gate,String(runId),mkdtempSync(join(directory,"original-")));
+                originals.set(key,{files:original.files,manifest:readGateBundle(gate,original)});
+            }
+            const original=originals.get(key);
+            const oldReference=original.manifest.tasks[taskId]?.criteria?.[current.criterion];
+            assert(oldReference,"Original runner did not record this criterion");
+            const checked=JSON.parse(evidenceFile(original.files,oldReference));
+            assert.equal(checked.candidate,original.manifest.candidate);
+            assert.equal(checked.packageSha256,original.manifest.packageArchive.sha256);
+            assertReceiptReuse(checked,current);
+        }
+    }
+}
+
+function verifyFromGitHub(gate, runId, commentId) {
+    assert(id.test(commentId), "Review comment ID is required");
     const record=jsonApi("issues/comments/"+commentId);
     assert.equal(String(record.id),commentId);
     const approval=JSON.parse(record.body);
@@ -133,7 +187,7 @@ function verifyFromGitHub(gate, runId, commentId) {
     const {permission}=jsonApi("collaborators/"+record.user.login+"/permission");
     const directory=mkdtempSync(join(tmpdir(),"unvibe-trusted-evidence-"));
     try {
-        const files=downloadArtifact(artifact,directory);
+        const {run,files}=trustedArtifact(gate,runId,directory);
         if (gate==="smoke") {
             const receiptBytes=readFileSync(join(files,"smoke-receipt.json"));
             const receipt=JSON.parse(receiptBytes);
@@ -146,19 +200,15 @@ function verifyFromGitHub(gate, runId, commentId) {
                 binding:{gate,candidate:run.head_sha,packageSha256,receiptSha256:sha256(receiptBytes)}});
         } else {
             const manifestPath=join(files,"evidence.json");
-            const manifest=JSON.parse(readFileSync(manifestPath,"utf8"));
-            assert.equal(manifest.gate,gate);
-            assert.equal(manifest.candidate,run.head_sha);
-            assert.equal(sha256(readFileSync(join(files,safePath(manifest.packageArchive.path)))),manifest.packageArchive.sha256);
-            const reviewBytes=readFileSync(join(files,safePath(manifest.review.path)));
-            assert.equal(sha256(reviewBytes),manifest.review.sha256);
-            const review=JSON.parse(reviewBytes);
+            const manifest=readGateBundle(gate,{run,files});
+            const review=JSON.parse(evidenceFile(files,manifest.review));
             assert.equal(review.reviewer,approval.reviewer);
             assertReviewed({record,approval,permission,owners:[
                 run.actor.login, run.triggering_actor.login, ...Object.values(manifest.tasks).map(task=>task.owner),
             ],binding:{gate,candidate:run.head_sha,packageSha256:manifest.packageArchive.sha256,
                 inventorySha256:manifest.inventory.sha256,tasksSha256:sha256(JSON.stringify(manifest.tasks)),
                 reviewSha256:manifest.review.sha256}});
+            verifyReusedEvidence(manifest,files,directory);
             assert.equal(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),run.head_sha,
                 "Gate must execute from the verified candidate");
             const env={PATH:process.env.PATH,HOME:process.env.HOME};
