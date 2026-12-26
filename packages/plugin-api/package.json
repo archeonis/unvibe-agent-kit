@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-plugin-api",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "TypeScript contracts for Unvibe plugins.",
   "type": "module",
   "repository": {
@@ -25,6 +25,6 @@
     "registry": "https://npm.pkg.github.com"
   },
   "dependencies": {
-    "@archeonis/unvibe-language": "0.12.0"
+    "@archeonis/unvibe-language": "0.13.0"
   }
 }

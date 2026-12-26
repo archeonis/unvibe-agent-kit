@@ -1,6 +1,6 @@
 {
   "name": "@archeonis/unvibe-plugin-tlc",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "TLC finite behavior model checks for Unvibe.",
   "type": "module",
   "repository": {
@@ -24,7 +24,7 @@
     "witness.mjs"
   ],
   "dependencies": {
-    "@archeonis/unvibe-plugin-api": "0.3.0"
+    "@archeonis/unvibe-plugin-api": "0.4.0"
   },
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
