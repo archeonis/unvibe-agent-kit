@@ -79,12 +79,35 @@ Selkeytä nykyistä `plugin-api`-pakettia yhdeksi versioiduksi TypeScript-sopimu
 
 Pluginin minimisopimus ilmoittaa API-version ja kyvykkyydet, arvioi soveltuvuuden tiettyyn pyyntöön ja palauttaa tyypitetyn tuloksen. Työkalukohtainen käännös ja suoritus tapahtuvat pluginissa. Kernel vahvistaa tuloksen identiteetin ja hyväksyttävän evidenssitason. Väitteen ja sen evidenssin tyypit ovat eri asioita. Esimerkiksi rajattu MBT-tulos voi kertoa toteutuksen havaituista askelista ja jäädä voimassa, vaikka saman mallin askelrajaton invariantti vaatii vielä lemman.
 
+### Funktionaalinen TypeScript-toteutus
+
+Toteuta uusi TypeScript-koodi funktionaalisella tyylillä kernelissä,
+plugin-sopimuksessa ja integraatioissa. Määrittele tietomallit ja
+rajapintasopimukset `type`-aliaksina. Käytä lukutilaisia tietueita ja
+tunnisteellisia unionityyppejä esimerkiksi velvoitteiden, tapahtumien ja
+tulosten esittämiseen. Koosta toiminnallisuus moduuleista, funktioista ja
+tarvittaessa funktioita palauttavista tehtaista. Uusissa omissa
+TypeScript-toteutuksissa jätetään pois `interface`- ja `class`-määrittelyt.
+
+Pidä velvoitteiden johtaminen ja reitin valinta puhtaina funktioina. Anna
+tarvittavat syötteet, riippuvuudet ja tila parametreina. Mallinna tilan
+muutokset eksplisiittisinä siirtyminä. Esimerkiksi DES:n yksittäinen
+siirtymä palauttaa seuraavan tilan ja syntyneet havainnot. Prosessien
+käynnistys, tiedostot, kellot ja ulkoisten työkalujen istunnot käsitellään
+integraatioiden rajoilla. Ulkoisen kirjaston luokkapohjainen API voidaan
+sovittaa Unviben funktiosopimukseen adapterissa.
+
 **Hyväksymiskriteerit**
 
 - Kernelin riippuvuustesti osoittaa, että kernel rakentuu ja muodostaa velvoitteet ilman todistimia, testimoottoreita tai niiden paketteja. Rekisteröity testiplugin voi suorittaa velvoitteen samasta julkisesta rajapinnasta.
 - CLI, LSP ja MCP käyttävät samoja velvoite- ja evidenssityyppejä. Tuntematon sopimusversio, ristiriitainen kyvykkyys ja väärän lajin evidenssi tunnistetaan.
 - Rajaton ja tyyppimäärittelyssään rajattu väite säilyttävät omat kohdejoukkonsa ilman erillistä scope- tai carrier-määrittelyä. Erikseen rajatun tarkistuksen tulos ei kuittaa laajempaa velvoitetta. Aikabudjetin muutos ei muuta väitteen kohdejoukkoa.
 - Uusi toteutus jo tunnetulle väitelajille voidaan ottaa käyttöön rekisteröimällä plugin. Väitelajin laajennus määrittelee myös sen semantiikan, johdon ja hyväksyttävän evidenssin.
+- TypeScriptin syntaksipuuhun perustuva tarkistus tunnistaa uuden oman
+  `interface`-määrittelyn, `class`-määrittelyn ja luokkalausekkeen.
+  Hyväksymisfixture käyttää `type`-aliasta ja moduulifunktioita. Testi
+  osoittaa myös, että velvoitteiden johtaminen ja reitin valinta antavat
+  samoilla syötteillä saman tuloksen muuttamatta syötettyä mallia.
 
 [Nykyiset mallintarkistuksen TypeScript-tyypit](../../packages/plugin-api/model-check.d.mts)
 
