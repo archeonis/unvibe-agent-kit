@@ -1,6 +1,6 @@
 describe "Isolation and public boundaries of the parallel Unvibe implementation."
 module UnvibeArchitecture
-    provides IsolatedCandidate PreservesPublicBoundaries end provides
+    provides IsolatedCandidate PreservesPublicBoundaries KernelDependenciesAllowed FunctionalTypeScript end provides
 
     // Package identities here are repository-relative workspace paths.
     type IsolatedCandidate(candidateWorkspaces:Set(String), rootWorkspaces:Set(String),
@@ -15,5 +15,16 @@ module UnvibeArchitecture
     // The corresponding observations must use the same contract and scope.
     type PreservesPublicBoundaries(released:Set(String), retained:Set(String)) =
         forall boundary in released where boundary in retained end forall
+    end type
+
+    // The dependency observation includes the transitive runtime closure of the kernel.
+    type KernelDependenciesAllowed(runtime:Set(String), sharedContracts:Set(String), enginesAndPlugins:Set(String)) =
+        forall dependency in runtime where
+            dependency in sharedContracts and dependency not in enginesAndPlugins
+        end forall
+    end type
+
+    type FunctionalTypeScript(classDeclarations:Int, interfaceDeclarations:Int) =
+        classDeclarations=0 and interfaceDeclarations=0
     end type
 end module

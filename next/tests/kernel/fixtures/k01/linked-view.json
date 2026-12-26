@@ -1,0 +1,133 @@
+{
+  "provenance": {
+    "package": "@archeonis/unvibe-language",
+    "version": "0.13.0",
+    "revision": "a11d5e68d5ba9763a5f40c6e621ffb2449c95549",
+    "sourceDigest": "bf1660be779f9294b01f61ef50d72cda00f9e258137a1a41e4b0ac9f53e6871c"
+  },
+  "view": {
+    "model": {
+      "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+      "entrypoints": [
+        "k01-linked.uv"
+      ],
+      "languageVersion": "8-candidate-0.3",
+      "semanticsVersion": "unvibe-evaluator-v27"
+    },
+    "sources": [
+      {
+        "id": "k01-linked.uv",
+        "digest": "bf1660be779f9294b01f61ef50d72cda00f9e258137a1a41e4b0ac9f53e6871c"
+      }
+    ],
+    "modules": [
+      {
+        "id": "[\"Fixture\"]",
+        "name": "Fixture",
+        "source": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "file": "k01-linked.uv",
+          "start": 7,
+          "end": 14
+        }
+      }
+    ],
+    "declarations": [
+      {
+        "id": "[\"Fixture\",\"Increment\"]",
+        "name": "Increment",
+        "source": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "file": "k01-linked.uv",
+          "start": 53,
+          "end": 62
+        }
+      },
+      {
+        "id": "[\"Fixture\",\"Result\"]",
+        "name": "Result",
+        "source": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "file": "k01-linked.uv",
+          "start": 102,
+          "end": 108
+        }
+      }
+    ],
+    "binders": [
+      {
+        "id": "[\"[\\\"Fixture\\\",\\\"Increment\\\"]\",\"binding\",63]",
+        "name": "n",
+        "source": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "file": "k01-linked.uv",
+          "start": 63,
+          "end": 64
+        }
+      },
+      {
+        "id": "[\"[\\\"Fixture\\\",\\\"Result\\\"]\",\"binding\",109]",
+        "name": "n",
+        "source": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "file": "k01-linked.uv",
+          "start": 109,
+          "end": 110
+        }
+      }
+    ],
+    "references": [
+      {
+        "source": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "file": "k01-linked.uv",
+          "start": 26,
+          "end": 32
+        },
+        "target": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "symbol": "[\"Fixture\",\"Result\"]"
+        }
+      },
+      {
+        "source": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "file": "k01-linked.uv",
+          "start": 128,
+          "end": 137
+        },
+        "target": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "symbol": "[\"Fixture\",\"Increment\"]"
+        }
+      }
+    ],
+    "lexicalReferences": [
+      {
+        "source": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "file": "k01-linked.uv",
+          "start": 82,
+          "end": 83
+        },
+        "target": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "symbol": "[\"[\\\"Fixture\\\",\\\"Increment\\\"]\",\"binding\",63]"
+        }
+      },
+      {
+        "source": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "file": "k01-linked.uv",
+          "start": 138,
+          "end": 139
+        },
+        "target": {
+          "snapshot": "unvibe-model-v1:8b8ad2798f6b2215b36819d94079340bb8f63ff2252eacdf5bd4f83ba2f3c423",
+          "symbol": "[\"[\\\"Fixture\\\",\\\"Result\\\"]\",\"binding\",109]"
+        }
+      }
+    ],
+    "imports": []
+  }
+}

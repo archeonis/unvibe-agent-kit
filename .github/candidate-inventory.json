@@ -8,6 +8,9 @@
     "next/scripts/candidate-smoke.mjs",
     "next/scripts/check-layout.mjs",
     "next/tests/ci/candidate-ci.test.mjs",
+    "next/tests/kernel/fixtures/k01/boundary.cases.mjs",
+    "next/tests/kernel/fixtures/k01/consumer.ts",
+    "next/tests/kernel/fixtures/k01/sut-consumer.ts",
     "next/tests/kernel/fixtures/provider.mjs",
     "next/tests/kernel/fixtures/run.mjs",
     "next/tests/kernel/run.test.mjs"

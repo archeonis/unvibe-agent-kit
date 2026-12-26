@@ -1,0 +1,5 @@
+module Fixture
+  provides Result end provides
+  type Increment(n:Int):point Int = n+1 end type
+  type Result(n:Int):point Int = Increment(n) end type
+end module

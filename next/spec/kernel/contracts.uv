@@ -1,0 +1,43 @@
+describe "Versioned data at the public kernel and plugin boundary."
+module KernelContracts
+    provides ModelRef SymbolRef LinkedView Scope EvidenceClass Obligation Capability Request Observation Attempt
+        Candidate BoundaryDecision ResolvedSymbol TypedCandidate BoundaryReports LookupReports end provides
+
+    type ModelRef = product snapshot:String, entries:Set(String), languageVersion:String, semanticsVersion:String end product end type
+    type SymbolRef = product snapshot:String, symbol:String end product end type
+    type LinkedView = product model:ModelRef, declarations:Set(String), binders:Set(String) end product end type
+    type Scope = sum Derived:String, Restricted:product parent:String, restriction:String end product end sum end type
+    type EvidenceClass = sum Observed:Unit, Witness:Unit, Proof:Unit, Solver:Unit, Assessment:Unit end sum end type
+
+    type Obligation = product id:String, origin:SymbolRef, clause:String, judgment:String, scope:Scope,
+        assumptions:Set(String), dependencies:Set(String), requiredEvidence:EvidenceClass end product end type
+    type Capability = product apiVersion:Int, id:String, judgments:Set(String), evidence:Set(EvidenceClass) end product end type
+    type Request = product apiVersion:Int, model:ModelRef, obligation:Obligation, capability:String end product end type
+    type Observation = product subject:String, projection:String, pointType:SymbolRef, encodedPoint:String end product end type
+    type Attempt = product id:String, wallTimeMs:Int, cancelled:Bool end product end type
+
+    // Payload integrity and authorization are checked later. This boundary classifies candidate shape only.
+    type Candidate = sum Observations:Observation, Witness:String, Proof:String, SolverResult:String,
+        Assessment:String, Declined:String, Incomplete:String, Failed:String end sum end type
+
+    type BoundaryDecision(version:Int, tagKnown:Bool, shapeMatches:Bool): point String =
+        if version!=1 then "incompatible-version"
+        else if tagKnown=false then "invalid-tag"
+        else if shapeMatches=false then "invalid-payload"
+        else "valid"
+    end type
+
+    type ResolvedSymbol(view:LinkedView, reference:SymbolRef): point String =
+        if view.model.snapshot!=reference.snapshot then "stale-snapshot"
+        else if reference.symbol in view.declarations or reference.symbol in view.binders then "resolved"
+        else "unknown-symbol"
+    end type
+
+    type TypedCandidate(required:EvidenceClass, offered:EvidenceClass) = required=offered end type
+    type BoundaryReports(version:Int, tagKnown:Bool, shapeMatches:Bool, result:String) =
+        result=BoundaryDecision(version,tagKnown,shapeMatches)
+    end type
+    type LookupReports(view:LinkedView, reference:SymbolRef, result:String) =
+        result=ResolvedSymbol(view,reference)
+    end type
+end module
