@@ -1,6 +1,6 @@
 describe "Delivery obligations for the parallel Unvibe implementation. The successor remains the subject of the pinned harness."
 module UnvibeDelivery
-    provides Task WorkPlan WellOrdered DelaysSimulation CompletionFamilies CoverageReady CutoverReady end provides
+    provides Task WorkPlan WellOrdered DelaysSimulation CompletionFamilies CoverageReady TasksAccepted CoreReady CutoverReady end provides
 
     type Task = product rank:Int, packageId:String, dependencies:Set(String) end product end type
 
@@ -30,32 +30,65 @@ module UnvibeDelivery
         "REF-01","REF-02","REF-03","REF-04","REF-05","EVD-01","EVD-02","EVD-03","EVD-04"
     ] end type
 
-    type CoverageRow = product family:String, derivation:Bool, generalRoute:Bool,
-        preservesClaimAndScope:Bool, replay:Bool, acceptanceBindingsChecked:Bool end product end type
+    type CoverageKey = product construction:String, family:String, judgment:String,
+        generalRouteRequired:Bool, replayRequired:Bool end product end type
+    type Disposition = sum Checked:String, Inapplicable:String end sum end type
+    type CoveredDisposition(required:Bool, disposition:Disposition) =
+        match disposition
+            case Checked(receipt) then required=true and receipt!="" end case
+            case Inapplicable(reason) then required=false and reason!="" end case
+        end match
+    end type
+    type CoverageRow = product key:CoverageKey, candidate:String, derivation:Bool, generalRoute:Disposition,
+        preservesClaimScopeAndAssumptions:Bool, correspondence:Bool, evidenceKindsChecked:Bool,
+        replay:Disposition, acceptanceBindingsChecked:Bool end product end type
 
-    // Inputs are checked acceptance observations, including the correspondence argument.
-    // These flags never mean that every individual promise has been automatically proved.
-    type CoverageReady(rows:Set(CoverageRow)) =
-        CompletionFamilies=(collect set r in rows yield r.family end collect)
+    // The audited inventory and observation rows come from the same immutable candidate.
+    // These checks establish route coverage and never require every project claim to be closed.
+    type CoverageReady(candidate:String, required:Set(CoverageKey), rows:Set(CoverageRow)) =
+        candidate!=""
+        and CompletionFamilies=(collect set k in required yield k.family end collect)
+        and required=(collect set r in rows yield r.key end collect)
         and (forall r in rows where
-            r.derivation=true and r.generalRoute=true and r.preservesClaimAndScope=true and r.replay=true and r.acceptanceBindingsChecked=true
+            r.candidate=candidate and r.derivation=true
+            and CoveredDisposition(r.key.generalRouteRequired,r.generalRoute)
+            and r.preservesClaimScopeAndAssumptions=true and r.correspondence=true and r.evidenceKindsChecked=true
+            and CoveredDisposition(r.key.replayRequired,r.replay) and r.acceptanceBindingsChecked=true
         end forall)
     end type
 
-    type StagedAcceptance = product nativeStdlib:Bool, combinedModels:Bool, publicSurfaces:Bool,
-        cleanCandidate:Bool, currentScopeParity:Bool, desAccepted:Bool, rollbackExercised:Bool end product end type
+    type AcceptedTask = product id:String, candidate:String, criteria:Set(String),
+        owner:String, reviewer:String, reviewRef:String end product end type
 
-    type CutoverReady(rows:Set(CoverageRow), a:StagedAcceptance) =
-        CoverageReady(rows)
-        and a.nativeStdlib=true and a.combinedModels=true and a.publicSurfaces=true
-        and a.cleanCandidate=true and a.currentScopeParity=true and a.desAccepted=true and a.rollbackExercised=true
+    type TasksAccepted(candidate:String, required:Map(String,Set(String)), accepted:Set(AcceptedTask)) =
+        keys(required)=(collect set a in accepted yield a.id end collect)
+        and (forall a in accepted where a.candidate=candidate and a.criteria=required[a.id]
+            and a.owner!="" and a.reviewer!="" and a.reviewer!=a.owner and a.reviewRef!="" end forall)
+    end type
+
+    type CoreAcceptance = product candidate:String, nativeStdlib:Bool, combinedModels:Bool, publicSurfaces:Bool,
+        cleanCandidate:Bool, currentScopeParity:Bool, coreBindingsChecked:Bool,
+        noLegacyRuntimeFallback:Bool, rollbackExercised:Bool end product end type
+
+    type CoreReady(required:Set(CoverageKey), rows:Set(CoverageRow), a:CoreAcceptance) =
+        CoverageReady(a.candidate,required,rows)
+        and a.nativeStdlib=true and a.combinedModels=true and a.publicSurfaces=true and a.cleanCandidate=true
+        and a.currentScopeParity=true and a.coreBindingsChecked=true and a.noLegacyRuntimeFallback=true
+        and a.rollbackExercised=true
+    end type
+
+    type FinalAcceptance = product candidate:String, desAccepted:Bool, desBindingsChecked:Bool end product end type
+
+    type CutoverReady(required:Set(CoverageKey), rows:Set(CoverageRow), a:CoreAcceptance, final:FinalAcceptance) =
+        CoreReady(required,rows,a)
+        and final.candidate=a.candidate and final.desAccepted=true and final.desBindingsChecked=true
     end type
 
     type WorkPlan: point Map(String,Task) = map
         "H01" -> record rank:1,packageId:"harness",dependencies:set[] end record,
         "H02" -> record rank:2,packageId:"harness",dependencies:set["H01"] end record,
         "H03" -> record rank:3,packageId:"harness",dependencies:set["H02"] end record,
-        "K01" -> record rank:4,packageId:"kernel",dependencies:set["H02"] end record,
+        "K01" -> record rank:4,packageId:"kernel",dependencies:set["H03"] end record,
         "K02" -> record rank:5,packageId:"kernel",dependencies:set["K01"] end record,
         "K03" -> record rank:6,packageId:"kernel",dependencies:set["K02"] end record,
         "L01" -> record rank:7,packageId:"language",dependencies:set["K01"] end record,
@@ -69,8 +102,8 @@ module UnvibeDelivery
         "V05" -> record rank:15,packageId:"verification",dependencies:set["V03","V04"] end record,
         "W01" -> record rank:16,packageId:"workflow",dependencies:set["V01"] end record,
         "W02" -> record rank:17,packageId:"workflow",dependencies:set["W01","V05"] end record,
-        "W03" -> record rank:18,packageId:"workflow",dependencies:set["W01","L04"] end record,
-        "C01" -> record rank:19,packageId:"conformance",dependencies:set["K03","V01"] end record,
+        "W03" -> record rank:19,packageId:"workflow",dependencies:set["W01","L04","C01"] end record,
+        "C01" -> record rank:18,packageId:"conformance",dependencies:set["K03","V01"] end record,
         "C02" -> record rank:20,packageId:"conformance",dependencies:set["C01","V05"] end record,
         "C03" -> record rank:21,packageId:"conformance",dependencies:set["C01","L04"] end record,
         "C04" -> record rank:22,packageId:"conformance",dependencies:set["C02","V05"] end record,
@@ -84,7 +117,7 @@ module UnvibeDelivery
         "D01" -> record rank:30,packageId:"des",dependencies:set["Q03"] end record,
         "D02" -> record rank:31,packageId:"des",dependencies:set["Q03","D01"] end record,
         "D03" -> record rank:32,packageId:"des",dependencies:set["Q03","D02"] end record,
-        "D04" -> record rank:33,packageId:"des",dependencies:set["Q03","D02"] end record,
+        "D04" -> record rank:33,packageId:"des",dependencies:set["Q03","D03"] end record,
         "D05" -> record rank:34,packageId:"des",dependencies:set["Q03","D03","D04"] end record
     end map end type
 end module

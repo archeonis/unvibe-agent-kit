@@ -68,7 +68,7 @@ When closing a task, add a `## .uv acceptance bindings` section with a binding f
 - H02-A2 → `next/spec/kernel/run.uv` `KernelRun.AdmissibleOutcome`
 ```
 
-Q01 audits these bindings and their checked evidence across core tasks. D05 repeats the audit with the DES tasks included. Completed work must retain both the .uv requirement and the evidence that supports it.
+Q01 audits these bindings and their checked evidence across its accepted predecessors. Q03 checks all core tasks and D05 repeats the audit on the final candidate including DES. Use the [candidate acceptance evidence checks](acceptance.md) to submit the exact candidate and its independently reviewed execution receipts. Completed work must retain both the .uv requirement and the evidence that supports it.
 
 The existing [definition of done](../docs/plans/08-verification-obligation-catalog.md#definition-of-done) is binding. Q01 inventories each semantic construction and each applicable obligation family against its derivation, full general route, applicable specialized routes, translation correspondence, negative case and replay. A well-formed model with an open proof retains its path. A missing general translation blocks completion. Q02 checks the handover against installed surfaces. Q03 must include every core task. D05 repeats those checks on the final candidate and includes the DES acceptance and rollback evidence.
 
@@ -84,6 +84,6 @@ node next/check-plan.mjs --mermaid
 node next/check-plan.mjs --accept H02
 ```
 
-The check evaluates the .uv delivery assertions with the current language package. It also checks task-document links, explicit spec slices, criterion categories, dependency parity, catalog coverage, the complete core predecessor set for Q03 and final cutover ancestry. `--accept` checks that all model criteria for the selected task point to declarations that now exist and are exported. Review their meaning and the linked execution evidence separately. Its negative fixtures cover cycles, missing prerequisites, early DES, missing general verification and cutover without DES acceptance. These checks validate the plan and its model. Successor implementation evidence is produced by the tasks.
+The default check evaluates the .uv delivery assertions with the current language package. It also checks task-document links, explicit spec slices, criterion categories, dependency parity, catalog coverage, the complete core predecessor set for Q03 and final cutover ancestry. `--accept` checks that all model criteria for the selected task point to declarations that now exist and are exported. Review their meaning and the linked execution evidence separately. Its negative fixtures cover cycles, missing prerequisites, early DES, missing general verification and cutover without DES acceptance. These checks validate the plan and its model. Use the [candidate gate commands](acceptance.md#execute-the-candidate-gate) when real implementation evidence is available.
 
 The trusted test inventory needs a reviewed change before integrating the new top-level path into the merge pipeline. H03 owns onboarding `next/` and candidate test discovery. The current planning branch leaves the production test gate and publication configuration unchanged.
