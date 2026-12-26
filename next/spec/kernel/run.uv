@@ -1,0 +1,41 @@
+describe "Observable loading and evidence admission for a single verification attempt."
+module KernelRun
+    provides Identity Evidence Route Outcome Observation AdmissibleOutcome NoRouteKeepsOpen end provides
+
+    type Identity = product obligation:String, model:String, subject:String, scope:String end product end type
+    type Evidence = sum None:Unit, Returned:Identity end sum end type
+    type Route = sum Trusted:String, Untrusted:String, Unavailable:Unit end sum end type
+    type OpenObligation = product identity:Identity, diagnostic:String end product end type
+    type Outcome = sum Accepted:Identity, Rejected:Identity, Open:OpenObligation end sum end type
+
+    type Observation = product request:Identity, route:Route, loads:List(String),
+        candidate:Evidence, rechecked:Bool, outcome:Outcome end product end type
+
+    type UnloadedOpen(o:Observation, diagnostic:String) =
+        o.loads=[] and o.candidate=Variant("None",unit) and o.rechecked=false
+        and o.outcome=Variant("Open",record identity:o.request,diagnostic:diagnostic end record)
+    end type
+
+    type NoRouteKeepsOpen(o:Observation) =
+        o.route=Variant("Unavailable",unit) and UnloadedOpen(o,"no-eligible-route")
+    end type
+
+    type AdmissibleOutcome(o:Observation) =
+        match o.route
+            case Trusted(provider) then o.loads=[provider] and
+                (match o.candidate
+                    case Returned(identity) then
+                        if identity=o.request and o.rechecked=true then
+                            o.outcome=Variant("Accepted",o.request)
+                        else o.outcome=Variant("Rejected",o.request)
+                    end case
+                    case None(u) then o.rechecked=false and
+                        o.outcome=Variant("Open",record identity:o.request,diagnostic:"no-candidate" end record)
+                    end case
+                end match)
+            end case
+            case Untrusted(provider) then UnloadedOpen(o,"untrusted-route") end case
+            case Unavailable(u) then NoRouteKeepsOpen(o) end case
+        end match
+    end type
+end module
