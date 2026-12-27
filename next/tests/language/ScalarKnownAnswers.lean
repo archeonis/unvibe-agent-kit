@@ -129,6 +129,8 @@ example : UnvibeRecursive.check .nondecreasing = .invalidRecursion := by decide
 #print axioms UnvibeGeneral.alternateControlBranch
 #print axioms UnvibeGeneral.unknownControlCondition
 #print axioms UnvibeGeneral.controlledBranchesForm
+#print axioms UnvibeGeneral.intervalInclusionSound
+#print axioms UnvibeGeneral.intervalPredicateAgrees
 
 namespace UnvibeFiniteQuantifier
 

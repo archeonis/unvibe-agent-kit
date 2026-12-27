@@ -68,6 +68,19 @@ module Main requires Numbers.Base Numbers.Increment end requires
     type InclusionUniverseRefuted : U₀ = U₁ end type
     type InclusionMixed : U₀ = Int end type
     type InclusionUnresolved : Restricted(Int,x=>x>0) = Int end type
+    type Window = Restricted(Int,x=>x>=1 and x<=3) end type
+    type WindowAlias = Window end type
+    type WindowIncluded(lo:Int,hi:Int) : Restricted(Int,x=>lo<=x and hi>=x) = Window end type
+    type WindowRefuted : Restricted(Int,x=>x>=0 and x<=2) = Restricted(Int,x=>x<=3 and x>=1) end type
+    type EmptyWindow : String = Restricted(Int,x=>x>=4 and x<=3) end type
+    type WindowTargetRefuted : Restricted(Int,x=>x>=0 and x<=2) = Int end type
+    type SingletonWindow : 1 = Restricted(Int,x=>x>=1 and x<=1) end type
+    type NegativeWindow : Int = Restricted(Int,x=>x>= -2 and x<= -1) end type
+    type StrictWindowOpen : Int = Restricted(Int,x=>x>0 and x<=3) end type
+    type WindowEquality = Window = Restricted(Int,x=>x<=3 and x>=1) end type
+    type UndefinedBound = [1][4] end type
+    type PartialWindow = Restricted(Int,x=>x>=UndefinedBound and x<=3) end type
+    type PartialWindowAlias = PartialWindow end type
     type AnnotatedNested = MatchingResult(4)+2 end type
     type NestedMismatch = NonmatchingResult++"!" end type
     type Shadow = let x = Numbers.Base in let y = x+2 in let x = 1 in x+y end type
@@ -166,6 +179,12 @@ test("all five outcomes, exact points, membership and operational failures come 
     assert.deepEqual((await judge(service,model,"LetDomain","member",9007199254740993n)).result,{kind:"true"});
     assert.deepEqual((await judge(service,model,"LetDomain","member",9007199254740994n)).result,{kind:"false"});
     assert.deepEqual((await judge(service,model,"UnreachedCall","member",11n)).result,{kind:"true"});
+    assert.deepEqual((await judge(service,model,"WindowAlias","member",1n)).result,{kind:"true"});
+    assert.deepEqual((await judge(service,model,"WindowAlias","member",3n)).result,{kind:"true"});
+    assert.deepEqual((await judge(service,model,"WindowAlias","member",4n)).result,{kind:"false"});
+    assert.deepEqual((await judge(service,model,"WindowEquality")).result,{kind:"unknown",diagnostic:"formation-required"});
+    assert.deepEqual((await judge(service,model,"PartialWindowAlias","member",5n)).result,
+        {kind:"unknown",diagnostic:"formation-required"});
     assert.deepEqual((await judge(service,model,"WholeRecord","member",9007199254740993n)).result,{kind:"false"});
     assert.deepEqual((await judge(service,model,"UndefinedRecord","member",1n)).result,{kind:"undefined"});
     assert.deepEqual((await judge(service,model,"WholeRecord")).result,{kind:"invalid",diagnostic:"invalid-formation"});
@@ -198,6 +217,14 @@ test("all five outcomes, exact points, membership and operational failures come 
         ["InclusionUniverseRefuted","contract",[],{kind:"contract",satisfied:false,witness:["code",["universe","0"]]}],
         ["InclusionMixed","contract",[],{kind:"contract",satisfied:false,witness:["int","0"]}],
         ["InclusionUnresolved","contract",[],{kind:"unknown",diagnostic:"formation-required"}],
+        ["WindowIncluded","contract",[0n,4n],{kind:"contract",satisfied:true}],
+        ["WindowIncluded","contract",[2n,4n],{kind:"contract",satisfied:false,witness:["int","1"]}],
+        ["WindowRefuted","contract",[],{kind:"contract",satisfied:false,witness:["int","3"]}],
+        ["EmptyWindow","contract",[],{kind:"contract",satisfied:true}],
+        ["WindowTargetRefuted","contract",[],{kind:"contract",satisfied:false,witness:["int","-1"]}],
+        ["SingletonWindow","contract",[],{kind:"contract",satisfied:true}],
+        ["NegativeWindow","contract",[],{kind:"contract",satisfied:true}],
+        ["StrictWindowOpen","contract",[],{kind:"unknown",diagnostic:"formation-required"}],
         ["Big","contract",[],{kind:"invalid",diagnostic:"invalid-formation"}],
     ]) {
         const judgment = await service.evaluate(model,{...request(model,name,kind),args});

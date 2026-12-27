@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { materializeNativeWorker } from "./native-worker.mjs";
-import { pinnedToolchain, runLean, version } from "./toolchain.mjs";
+import { compileLean, pinnedToolchain, version } from "./toolchain.mjs";
 
 const scalar = fileURLToPath(new URL("Scalar.lean", import.meta.url));
 const worker = fileURLToPath(new URL("Worker.lean", import.meta.url));
 export const scalarProtocol = 1;
-export const scalarFragment = "unvibe-scalar-v13";
+export const scalarFragment = "unvibe-scalar-v14";
 const unknown = diagnostic => ({kind:"unknown",diagnostic});
 const validUnits = value => Array.isArray(value)
     && value.every(unit => Number.isInteger(unit) && unit >= 0 && unit <= 65535);
@@ -30,6 +30,8 @@ function validCode(value,depth = 96) {
     if (!Array.isArray(value) || depth === 0) return false;
     const [tag,data] = value;
     if (tag === "empty") return value.length === 1;
+    if (tag === "int-interval") return value.length === 3
+        && validScalarAtom(["int",data]) && validScalarAtom(["int",value[2]]);
     if (value.length === 2) {
         if (tag === "primitive") return ["int","bool","string"].includes(data);
         if (tag === "universe") return typeof data === "string" && /^(?:0|[1-9][0-9]*)$/u.test(data);
@@ -126,7 +128,7 @@ export async function openLeanScalarWorker(toolchainRoot,{
         if (manifestPath !== undefined || manifestSha256 !== undefined) {
             native = await materializeNativeWorker({manifestPath,manifestSha256},directory,sourceIdentity);
         } else {
-            await runLean(toolchain,["--root=" + fileURLToPath(new URL(".",import.meta.url)),
+            await compileLean(toolchain,["--root=" + fileURLToPath(new URL(".",import.meta.url)),
                 "-o",join(directory,"Scalar.olean"),scalar],directory);
         }
         identity = Object.freeze(native ? {...sourceIdentity,

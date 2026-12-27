@@ -46,9 +46,13 @@ export async function inspectToolchain(configured) {
   return {root,executable,binary,runtime};
 }
 
-export async function runLean(toolchain,args,cwd,signal) {
-  return run(toolchain.executable,args,{cwd,signal,timeout:25_000,maxBuffer:256_000,
+export async function runLean(toolchain,args,cwd,signal,timeout = 25_000) {
+  return run(toolchain.executable,args,{cwd,signal,timeout,maxBuffer:256_000,
     env:{HOME:cwd,LANG:"C",PATH:"/usr/bin:/bin",LEAN_SYSROOT:toolchain.root}});
+}
+
+export function compileLean(toolchain,args,cwd) {
+  return runLean(toolchain,args,cwd,undefined,60_000);
 }
 
 export async function pinnedToolchain(configured) {

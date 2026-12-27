@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { nativeWorkerFilename } from "../plugins/lean/native-worker.mjs";
-import { pinnedToolchain, releaseArchive, runLean, version } from "../plugins/lean/toolchain.mjs";
+import { compileLean, pinnedToolchain, releaseArchive, version } from "../plugins/lean/toolchain.mjs";
 import { scalarProtocol } from "../plugins/lean/worker.mjs";
 
 const run = promisify(execFile);
@@ -40,7 +40,7 @@ try {
     await copyFile(join(sources,"Worker.lean"),worker);
     const env = {HOME:directory,LANG:"C",PATH:`${join(root,"bin")}:/usr/bin:/bin`,
         LEAN_SYSROOT:root,LEAN_PATH:directory};
-    await runLean(toolchain,["--root="+directory,"-o",join(directory,"Scalar.olean"),
+    await compileLean(toolchain,["--root="+directory,"-o",join(directory,"Scalar.olean"),
         "-c",join(directory,"Scalar.c"),scalar],directory);
     await run(toolchain.executable,["--root="+directory,"-c",join(directory,"Worker.c"),worker],
         {cwd:directory,env,timeout:25_000});

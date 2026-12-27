@@ -34,6 +34,7 @@ inductive Code where
   | bool (value : Bool)
   | string (codeUnits : List Nat)
   | unit | null | empty
+  | intInterval (lower upper : Int)
   | «universe» (level : Nat)
   | quote (inner : Code)
   deriving DecidableEq, Repr
@@ -63,6 +64,7 @@ inductive Descriptor where
   | exact (value : Atom)
   | primitive (sort : ScalarSort)
   | empty
+  | intInterval (lower upper : Int)
   | «universe» (level : Nat)
   deriving DecidableEq, Repr
 
@@ -115,6 +117,7 @@ inductive Expr where
   | lookup (items : List Atom) (index : Expr)
   | checkedLet (pointOnly : Bool) (initializer substitutedBody : Expr)
   | checkedAnnotation (pointOnly : Bool) (domain body : Expr)
+  | intInterval (lower upper : Expr)
   deriving Repr
 
 inductive Shape where
@@ -156,6 +159,7 @@ private def codeShape : Code → Shape
   | .unit => .point .unit
   | .null => .point .null
   | .empty => .truth
+  | .intInterval _ _ => .domain .int
   | .universe n => .universe n
   | .quote c => .code (codeShape c)
 
@@ -214,6 +218,10 @@ def form : Expr → Option Shape
     let _ ← form domain
     let shape ← form body
     if pointOnly && !pointShape shape then none else some shape
+  | .intInterval lower upper => do
+    let a ← form lower
+    let b ← form upper
+    if a == .point .int && b == .point .int then some (.domain .int) else none
 
 private def truthOf : Option Descriptor → Truth
   | some (.exact .unit) | some (.primitive .unit) => .yes
@@ -232,6 +240,10 @@ private def admits (atom : Atom) : Descriptor → Bool
   | .exact same => decide (atom = same)
   | .primitive sort => decide (atom.sort = sort)
   | .empty => false
+  | .intInterval lower upper =>
+    match atom with
+    | .int value => lower ≤ value && value ≤ upper
+    | _ => false
   | .universe level =>
     match atom with
     | .code code => decide (code.level ≤ level)
@@ -246,6 +258,7 @@ private def descriptorCode : Descriptor → Code
   | .exact (.code value) => .quote value
   | .primitive s => .primitive s
   | .empty => .empty
+  | .intInterval lower upper => .intInterval lower upper
   | .universe n => .universe n
 
 private def codeDescriptor : Code → Descriptor
@@ -257,6 +270,7 @@ private def codeDescriptor : Code → Descriptor
   | .quote c => .exact (.code c)
   | .primitive s => primitiveValue s
   | .empty => .empty
+  | .intInterval lower upper => .intInterval lower upper
   | .universe n => .universe n
 
 private def quoteValue (value : Option Descriptor) : Option Descriptor :=
@@ -303,6 +317,10 @@ private def lookupValue (items : List Atom) (key : Option Descriptor) : Option D
     if index < 0 then none else (items[index.toNat]?).map Descriptor.exact
   | _ => none
 
+private def intervalValue : Option Descriptor → Option Descriptor → Option Descriptor
+  | some (.exact (.int lower)), some (.exact (.int upper)) => some (.intInterval lower upper)
+  | _, _ => none
+
 def eval : Expr → Option Descriptor
   | .literal v => some (.exact v)
   | .bound _ => none
@@ -325,6 +343,7 @@ def eval : Expr → Option Descriptor
     | some _ => eval body
     | none => none
   | .checkedAnnotation _ _ body => eval body
+  | .intInterval lower upper => intervalValue (eval lower) (eval upper)
 
 inductive Denotes : Expr → Option Descriptor → Prop where
   | literal (v : Atom) : Denotes (.literal v) (some (.exact v))
@@ -356,6 +375,8 @@ inductive Denotes : Expr → Option Descriptor → Prop where
       Denotes initializer none → Denotes (.checkedLet pointOnly initializer body) none
   | checkedAnnotation {pointOnly : Bool} {domain body : Expr} {value : Option Descriptor} :
       Denotes body value → Denotes (.checkedAnnotation pointOnly domain body) value
+  | intInterval {lower upper : Expr} {a b : Option Descriptor} :
+      Denotes lower a → Denotes upper b → Denotes (.intInterval lower upper) (intervalValue a b)
 
 theorem evalSound (expression : Expr) : Denotes expression (eval expression) := by
   induction expression with
@@ -375,6 +396,7 @@ theorem evalSound (expression : Expr) : Denotes expression (eval expression) := 
     | some initial => simpa [eval, h] using Denotes.checkedLetDefined (h ▸ hi) hb
     | none => simpa [eval, h] using Denotes.checkedLetUndefined (body := _) (h ▸ hi)
   | checkedAnnotation _ _ _ _ hb => exact .checkedAnnotation hb
+  | intInterval _ _ ha hb => exact .intInterval ha hb
   | ite c _ _ hc ha hb =>
     cases h : truthOf (eval c) with
     | yes => simpa [eval,h] using Denotes.iteYes hc h ha
@@ -393,6 +415,7 @@ theorem evalComplete {e : Expr} {r : Option Descriptor} (derivation : Denotes e 
   | checkedLetDefined _ _ hi hb => rw [eval, hi]; exact hb
   | checkedLetUndefined _ hi => rw [eval, hi]
   | checkedAnnotation _ hb => exact hb
+  | intInterval _ _ ha hb => rw [eval,ha,hb]
   | iteYes _ condition _ hc ha => rw [eval,hc,condition]; exact ha
   | iteNo _ condition _ hc hb => rw [eval,hc,condition]; exact hb
   | iteUnknown _ condition hc => rw [eval,hc,condition]
@@ -438,6 +461,7 @@ def substituteInts (inputs : List Int) : Expr → Expr
   | .lookup xs key => .lookup xs (substituteInts inputs key)
   | .checkedLet pointOnly a b => .checkedLet pointOnly (substituteInts inputs a) (substituteInts inputs b)
   | .checkedAnnotation pointOnly a b => .checkedAnnotation pointOnly (substituteInts inputs a) (substituteInts inputs b)
+  | .intInterval a b => .intInterval (substituteInts inputs a) (substituteInts inputs b)
   | expression => expression
 
 theorem substituteNewBinder (captured : List Int) (point : Int) :
@@ -469,6 +493,7 @@ theorem substituteKeepsShape (left right : List Int) (sameSlots : left.length = 
   | lookup _ _ h => simp only [substituteInts, form, h]
   | checkedLet _ _ _ a b => simp only [substituteInts, form, a, b]
   | checkedAnnotation _ _ _ a b => simp only [substituteInts, form, a, b]
+  | intInterval _ _ a b => simp only [substituteInts, form, a, b]
 
 def admitsIntRestrictionShape (arity : Nat) (predicate : Expr) : Bool :=
   (form (substituteInts (List.replicate (arity+1) 0) predicate)).any truthShape
@@ -501,7 +526,7 @@ theorem elQuoteRoundTrip (descriptor : Descriptor) :
     elValue (quoteValue (some descriptor)) = some (canonicalDescriptor descriptor) := by
   cases descriptor with
   | exact point => cases point <;> rfl
-  | primitive _ | empty | «universe» _ => rfl
+  | primitive _ | empty | intInterval _ _ | «universe» _ => rfl
 
 theorem universeClassifiesByLevel (code : Code) (level : Nat) :
     admits (.code code) (.universe level) = decide (code.level ≤ level) := rfl
@@ -512,7 +537,7 @@ theorem quotationShapeLevel (code : Code) : shapeLevel (codeShape code) = code.l
   induction code with
   | primitive sort => cases sort <;> rfl
   | quote _ ih => simp only [codeShape, shapeLevel, Code.level, ih]
-  | int _ | bool _ | string _ | unit | null | empty | «universe» _ => rfl
+  | int _ | bool _ | string _ | unit | null | empty | intInterval _ _ | «universe» _ => rfl
 
 theorem universeArgumentFormation (code : Code) (level : Nat) :
     (form (.requireUniverse level (.literal (.code code)) (.literal .unit))).isSome =
@@ -1019,7 +1044,8 @@ private def expansionRemaining : Nat → List (Nat × Expr) → Option Nat
       let next := depth + 1
       let children := match expression with
         | .unary _ a | .lookup _ a | .quote a | .el a => [(next, a)]
-        | .checkedLet _ a b | .checkedAnnotation _ a b | .binary _ a b | .requireUniverse _ a b =>
+        | .checkedLet _ a b | .checkedAnnotation _ a b | .binary _ a b | .requireUniverse _ a b |
+          .intInterval a b =>
           [(next, a), (next, b)]
         | .ite a b c => [(next, a), (next, b), (next, c)]
         | _ => []
@@ -1047,6 +1073,46 @@ theorem exactActualAgrees (expression : Expr) (value : Atom) :
     | none => simp [exactActual, formed, evaluated]
     | some descriptor => cases descriptor <;> simp [exactActual, formed, evaluated]
 
+private def isIntervalVariable (query : Query) (index : Nat) : Bool :=
+  match query.terms[index]? with
+  | some (.local 0) => true
+  | _ => false
+
+private def intervalEndpoint (query : Query) (lower : Bool) (index : Nat) : Option Nat := do
+  let .node "binary" [operator] [left, right] ← query.terms[index]? | none
+  match lower, label operator with
+  | true, ">=" | false, "<=" => if isIntervalVariable query left then some right else none
+  | true, "<=" | false, ">=" => if isIntervalVariable query right then some left else none
+  | _, _ => none
+
+private def intervalEndpoints (query : Query) (arguments : List Nat) : Option (Nat × Nat) := do
+  let [base, predicate] := arguments | none
+  let .builtin "Int" ← query.terms[base]? | none
+  let .node "binder" [] [scope] ← query.terms[predicate]? | none
+  let .bind 1 body ← query.terms[scope]? | none
+  let .node "binary" [operator] [first, second] ← query.terms[body]? | none
+  if label operator != "and" then none else
+    (do return (← intervalEndpoint query true first, ← intervalEndpoint query false second)) <|>
+    (do return (← intervalEndpoint query true second, ← intervalEndpoint query false first))
+
+private def lowerEndpoint (query : Query) (locals : List Lowered) (lower : Nat → Lower Lowered)
+    (index : Nat) : Lower Expr := do
+  match ← require query.terms[index]? with
+  | .atom (.int value) => return .literal (.int value)
+  | .local (slot + 1) => require (← require locals[slot]?).expression
+  | .definition _ => require (← lower index).expression
+  | .node "unary" [op] [child] =>
+    let .atom (.int value) ← require query.terms[child]? | throw .formation
+    if label op == "-" then return .literal (.int (-value)) else throw .formation
+  | _ => throw .formation
+
+private def mayReturnInterval : Expr → Bool
+  | .intInterval _ _ => true
+  | .ite _ yes no => mayReturnInterval yes || mayReturnInterval no
+  | .checkedLet _ _ body | .checkedAnnotation _ _ body | .requireUniverse _ _ body => mayReturnInterval body
+  | .el _ => true
+  | _ => false
+
 private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower Lowered
   | 0, _, _ => throw .budget
   | depth + 1, locals, index => do
@@ -1062,7 +1128,16 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
       if !declaration.domains.isEmpty then throw .formation
       return (← lowerDeclared (lowerTerm query depth []) declaration).1
     | .node "call" [] (callee :: arguments) =>
-      let .definition slot ← require query.terms[callee]? | throw .formation
+      let target ← require query.terms[callee]?
+      if let .builtin "Restricted" := target then
+        let (lo, hi) ← require (intervalEndpoints query arguments)
+        let lowerBound ← lowerEndpoint query locals lower lo
+        let upperBound ← lowerEndpoint query locals lower hi
+        inspectExpansion [lowerBound, upperBound]
+        let some (.int a) := exactActual lowerBound | throw .formation
+        let some (.int b) := exactActual upperBound | throw .formation
+        return .scalar (.intInterval (.literal (.int a)) (.literal (.int b)))
+      let .definition slot := target | throw .formation
       let declaration ← require (declarationOf query slot)
       let actuals ← arguments.mapM scalar
       inspectExpansion actuals
@@ -1084,7 +1159,13 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
     | .node "unary" [op] [arg] =>
       return .scalar (.unary (← require (Unary.fromToken (label op))) (← scalar arg))
     | .node "binary" [op] [left, right] =>
-      return .scalar (.binary (← require (Binary.fromToken (label op))) (← scalar left) (← scalar right))
+      let operator ← require (Binary.fromToken (label op))
+      let a ← scalar left
+      let b ← scalar right
+      if operator == .eq || operator == .ne then
+        inspectExpansion [a, b]
+        if mayReturnInterval a || mayReturnInterval b then throw .formation
+      return .scalar (.binary operator a b)
     | .node "if" [] [condition, yes, no] =>
       let condition ← scalar condition
       let yes ← lower yes
@@ -1202,6 +1283,44 @@ theorem pointContractAgrees (body domain : Expr) (value : Atom) (satisfied : Boo
     intro same
     rw [same]
 
+private def intervalInclusion (lo hi : Int) : Descriptor → Bool
+  | .primitive .int => true
+  | .intInterval a b => hi < lo || (a ≤ lo && hi ≤ b)
+  | .exact (.int n) => hi < lo || (lo == n && hi == n)
+  | _ => hi < lo
+
+theorem intervalInclusionSound {lo hi : Int} {target : Descriptor} {point : Atom}
+    (known : intervalInclusion lo hi target = true) (member : admits point (.intInterval lo hi) = true) :
+    admits point target = true := by
+  cases point <;> simp [admits] at member
+  case int value =>
+    have nonempty : ¬ hi < lo := Int.not_lt.mpr (Int.le_trans member.1 member.2)
+    cases target with
+    | exact targetValue =>
+      cases targetValue <;> simp [intervalInclusion, nonempty] at known
+      case int point =>
+        have equal : value = point :=
+          Int.le_antisymm (known.2 ▸ member.2) (known.1 ▸ member.1)
+        simp [admits, equal]
+    | primitive sort =>
+      cases sort <;> simp [intervalInclusion, nonempty] at known
+      simp [admits, Atom.sort]
+    | empty => simp [intervalInclusion, nonempty] at known
+    | «universe» _ => simp [intervalInclusion, nonempty] at known
+    | intInterval a b =>
+      simp [intervalInclusion, nonempty] at known
+      simp [admits, Int.le_trans known.1 member.1, Int.le_trans member.2 known.2]
+
+theorem intervalPredicateAgrees (lo hi value : Int) :
+    truthOf (eval (.binary .and
+      (.binary .ge (.literal (.int value)) (.literal (.int lo)))
+      (.binary .le (.literal (.int value)) (.literal (.int hi))))) =
+    (if admits (.int value) (.intInterval lo hi) then Truth.yes else Truth.no) := by
+  change truthOf (truthValue ((truthOf (decideTruth (lo ≤ value))).and
+    (truthOf (decideTruth (value ≤ hi))))) = _
+  by_cases lower : lo ≤ value <;> by_cases upper : value ≤ hi <;>
+    simp [decideTruth, truthValue, truthOf, Truth.and, admits, lower, upper]
+
 private def knownInclusion : Descriptor → Descriptor → Bool
   | .empty, _ => true
   | .exact value, target => admits value target
@@ -1209,6 +1328,7 @@ private def knownInclusion : Descriptor → Descriptor → Bool
   | .primitive .unit, .exact .unit | .primitive .null, .exact .null => true
   | .universe source, .universe target => source ≤ target
   | .universe _, .primitive target => target == .code
+  | .intInterval lo hi, target => intervalInclusion lo hi target
   | _, _ => false
 
 theorem knownInclusionSound {source target : Descriptor} {value : Atom}
@@ -1229,6 +1349,8 @@ theorem knownInclusionSound {source target : Descriptor} {value : Atom}
       all_goals cases value <;> simp [admits, Atom.sort] at member ⊢
     | empty => simp [knownInclusion] at known
     | «universe» _ => simp [knownInclusion] at known
+    | intInterval _ _ => simp [knownInclusion] at known
+  | intInterval lo hi => exact intervalInclusionSound (lo := lo) (hi := hi) known member
   | «universe» sourceLevel =>
     cases target with
     | «universe» targetLevel =>
@@ -1240,6 +1362,7 @@ theorem knownInclusionSound {source target : Descriptor} {value : Atom}
       cases value <;> simp [admits, Atom.sort, same] at member ⊢
     | exact _ => simp [knownInclusion] at known
     | empty => simp [knownInclusion] at known
+    | intInterval _ _ => simp [knownInclusion] at known
 
 private def samples : ScalarSort → List Atom
   | .int => [.int 0, .int 1]
@@ -1256,8 +1379,10 @@ private def counterexamples (source target : Descriptor) : List Atom :=
     | .empty => []
     | .primitive sort => samples sort
     | .universe _ => samples .code
+    | .intInterval lower upper => [.int lower, .int upper]
   match target with
   | .universe level => .code (.universe level) :: base
+  | .intInterval lower _ => .int (lower - 1) :: base
   | _ => base
 
 /-- A successful result either proves inclusion or supplies a checked counterexample. -/
