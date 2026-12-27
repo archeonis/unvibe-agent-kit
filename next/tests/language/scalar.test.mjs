@@ -231,18 +231,31 @@ test("all five outcomes, exact points, membership and operational failures come 
         assert.equal(judgment.provenance.name,"Lean");
     }
     const record = (await judge(service,model,"WholeRecord","point")).result.value;
+    const nested = (await judge(service,model,"NestedValue","point")).result.value;
+    const reordered = ["record",nested[1].toReversed().map(([name,value]) =>
+        [name,value[0] === "record" ? ["record",value[1].toReversed()] : value])];
     const structured = {kind:"unknown",diagnostic:"structured-judgment-required"};
-    for (const [name,point] of [
-        ["WholeRecord",record],
-        ["NestedValue",(await judge(service,model,"NestedValue","point")).result.value],
-        ["ListDomain",["list",[["int","7"]]]],
-        ["SetDomain",["set",[["int","7"]]]],
-        ["MapDomain",["map",[[["int","7"],["string",loneSurrogate]]]]],
-        ["VariantDomain",["variant","Case",["int","7"]]],
-        ["QuoteDomain",["quote","quote","snapshot","Main","RecordShape",null,[],"0","identity"]],
+    const missingFormation = {kind:"unknown",diagnostic:"formation-required"};
+    for (const [name,point,expected] of [
+        ["WholeRecord",record,{kind:"true"}],
+        ["WholeRecord",["record",[["x",["int","9007199254740992"]]]],{kind:"false"}],
+        ["WholeRecord",["record",[["wrong",["int","9007199254740993"]]]],{kind:"false"}],
+        ["WholeRecord",["record",[]],{kind:"false"}],
+        ["WholeRecord",["list",[]],{kind:"false"}],
+        ["UndefinedRecord",record,{kind:"undefined"}],
+        ["InvalidRecord",record,{kind:"invalid",diagnostic:"invalid-formation"}],
+        ["NestedValue",reordered,{kind:"true"}],
+        ["NestedValue",["record",reordered[1].map(([label,value]) =>
+            [label,label === loneSurrogate ? ["null"] : value])],{kind:"false"}],
+        ["NestedValue",["record",[["__proto__",["quote","quote","snapshot","Main","RecordShape",null,[],"0","identity"]]]],structured],
+        ["ListDomain",["list",[["int","7"]]],missingFormation],
+        ["SetDomain",["set",[["int","7"]]],missingFormation],
+        ["MapDomain",["map",[[["int","7"],["string",loneSurrogate]]]],missingFormation],
+        ["VariantDomain",["variant","Case",["int","7"]],missingFormation],
+        ["QuoteDomain",["quote","quote","snapshot","Main","RecordShape",null,[],"0","identity"],structured],
     ]) {
         const judgment = await judge(service,model,name,"member",["unvibe-point-v1",point]);
-        assert.deepEqual(judgment.result,structured,name);
+        assert.deepEqual(judgment.result,expected,name);
         assert.equal(judgment.provenance.name,"Lean");
     }
     const field = await service.evaluate(model,{...request(model,"ReadRecord","point"),args:[record]});

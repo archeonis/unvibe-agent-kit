@@ -1365,6 +1365,52 @@ theorem materializePointRecord (depth : Nat) (guard : Expr) (fields : List (List
       let point ← materializePoint depth field.2
       pure (field.1, point)) <;> simp [tail, Function.comp]
 
+mutual
+  inductive SingletonKey where
+    | atom (value : Atom)
+    | record (fields : FieldKeys)
+    deriving DecidableEq
+  inductive FieldKeys where
+    | nil
+    | cons (label : List Nat) (value : SingletonKey) (tail : FieldKeys)
+    deriving DecidableEq
+end
+
+def orderRecordFields (fields : List (List Nat × α)) : List (List Nat × α) :=
+  fields.mergeSort (fun a b => compare a.1 b.1 != .gt)
+
+theorem orderRecordFieldsPreserves (fields : List (List Nat × α)) :
+    (orderRecordFields fields).Perm fields := List.mergeSort_perm _ _
+
+private def singletonKey : Nat → Point → Option SingletonKey
+  | 0, _ => none
+  | _ + 1, .atom (.code _) => none
+  | _ + 1, .atom value => some (.atom value)
+  | depth + 1, .record fields => do
+    let keys ← (orderRecordFields fields).mapM fun (label, point) => do
+      return (label, ← singletonKey depth point)
+    return .record (keys.foldr (fun (label, key) tail => .cons label key tail) .nil)
+  | _ + 1, _ => none
+
+private def singletonMember (candidate target : Point) : Option Bool := do
+  let key ← singletonKey 96 candidate
+  let targetKey ← singletonKey 96 target
+  return decide (key = targetKey)
+
+theorem singletonMemberAgrees (candidate target : Point) :
+    singletonMember candidate target = some true ↔
+      ∃ key, singletonKey 96 candidate = some key ∧ singletonKey 96 target = some key := by
+  cases a : singletonKey 96 candidate <;> cases b : singletonKey 96 target <;>
+    simp [singletonMember, a, b]
+  exact eq_comm
+
+theorem singletonMismatchAgrees (candidate target : Point) :
+    singletonMember candidate target = some false ↔
+      ∃ key targetKey, singletonKey 96 candidate = some key ∧
+        singletonKey 96 target = some targetKey ∧ key ≠ targetKey := by
+  cases a : singletonKey 96 candidate <;> cases b : singletonKey 96 target <;>
+    simp [singletonMember, a, b]
+
 private def pointContract (body domain : Expr) : Option (Atom × Bool) := do
   let .exact value ← eval body | none
   let descriptor ← eval domain
@@ -1561,6 +1607,12 @@ theorem descriptorCounterexampleSound {source target : Descriptor} {value : Atom
   · simp at result
     simpa using List.find?_some result
 
+private def membershipPoint (query : Query) : Except Deferred (Option Atom) :=
+  match query.point with
+  | none => .ok none
+  | some (.atom atom) => .ok (some atom)
+  | some _ => .error .structured
+
 private def judgePlan (query : Query) (lowered : Lowered) (annotation : Option Expr) : Except Deferred Result := do
   match lowered with
   | .scalar expression =>
@@ -1568,7 +1620,7 @@ private def judgePlan (query : Query) (lowered : Lowered) (annotation : Option E
     | .point => return .scalar (judge .point expression)
     | .truth => return .scalar (judge .truth expression)
     | .member =>
-      let some point := query.point.bind Point.scalarAtom | return .scalar .invalid
+      let some point ← membershipPoint query | return .scalar .invalid
       return .scalar (judge .truth (.binary .member (.literal point) expression))
     | .contract =>
       let some domain := annotation | return .scalar .invalid
@@ -1586,7 +1638,14 @@ private def judgePlan (query : Query) (lowered : Lowered) (annotation : Option E
     if form guard != some (.point .unit) || query.kind == .truth || query.kind == .contract then
       return .scalar .invalid
     if (eval guard).isNone then return .scalar .undefined
-    if query.kind == .member then return .scalar .falsity
+    if query.kind == .member then
+      match query.point with
+      | none => return .scalar .invalid
+      | some (.record fields) =>
+        let some target := materializePoint 96 lowered | throw .budget
+        let some member := singletonMember (.record fields) target | throw .structured
+        return .scalar (if member then .truth else .falsity)
+      | some _ => return .scalar .falsity
     let some point := materializePoint 96 lowered | throw .formation
     return .point point
   | .controlled formation execution =>
@@ -1604,7 +1663,7 @@ private def judgePlan (query : Query) (lowered : Lowered) (annotation : Option E
         | _ => return .scalar .undefined
       | .truth => return .scalar (truthJudgment (some shape) (fun _ => value))
       | .member =>
-        let some point := query.point.bind Point.scalarAtom | return .scalar .invalid
+        let some point ← membershipPoint query | return .scalar .invalid
         return .scalar (truthJudgment (some .truth) (fun _ => binaryValue .member (some (.exact point)) value))
       | .contract => throw .callAdmission
 
@@ -1633,27 +1692,25 @@ private def lowerEntry (query : Query) (args : List Atom) : Lower ((Lowered × O
 def evaluate (query : Query) : Except Deferred Result :=
   match query.args.mapM Point.scalarAtom with
   | none => .error .structured
-  | some args =>
-    if query.point.any (fun point => point.scalarAtom.isNone) then .error .structured
-    else do
-      let (((lowered, annotation), checks), _) ← (lowerEntry query args).run 2048
-      let expansion := (0, lowered.initializer) :: checks.map (fun entry => (0, entry.2))
-      if (expansionRemaining 2048 expansion).isNone then throw .budget
-      match admit checks with
-      | .admitted => judgePlan query lowered annotation
-      | .invalid => return .scalar .invalid
-      | .undefined => return .scalar .undefined
-      | .rejected => return .rejected
+  | some args => do
+    let (((lowered, annotation), checks), _) ← (lowerEntry query args).run 2048
+    let expansion := (0, lowered.initializer) :: checks.map (fun entry => (0, entry.2))
+    if (expansionRemaining 2048 expansion).isNone then throw .budget
+    match admit checks with
+    | .admitted => judgePlan query lowered annotation
+    | .invalid => return .scalar .invalid
+    | .undefined => return .scalar .undefined
+    | .rejected => return .rejected
 
 theorem structuredArgumentsStayOpen (query : Query)
     (h : query.args.mapM Point.scalarAtom = none) :
     evaluate query = .error .structured := by
   simp [evaluate, h]
 
-theorem structuredMembershipStaysOpen (query : Query)
-    (h : query.point.any (fun point => point.scalarAtom.isNone) = true) :
-    evaluate query = .error .structured := by
-  cases args : query.args.mapM Point.scalarAtom <;> simp [evaluate, args, h]
+theorem scalarMembershipKeepsStructuredInputOpen (query : Query) (point : Point)
+    (present : query.point = some point) (structured : point.scalarAtom = none) :
+    membershipPoint query = .error .structured := by
+  cases point <;> simp_all [membershipPoint, Point.scalarAtom]
 
 theorem nearestLocal (initializer : Expr) (locals : List Expr) :
     (initializer :: locals)[0]? = some initializer := rfl

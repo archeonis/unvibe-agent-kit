@@ -156,8 +156,7 @@ private def encodeGeneralPoint : Nat → UnvibeGeneral.Point → Option Json
   | 0, _ => none
   | _ + 1, .atom atom => some (encodeAtom atom)
   | depth + 1, .record fields => do
-    let ordered := fields.mergeSort (fun a b => compareUnits a.1 b.1 != .gt)
-    let encoded ← ordered.mapM fun (label, point) => do
+    let encoded ← (UnvibeGeneral.orderRecordFields fields).mapM fun (label, point) => do
       return Json.arr #[toJson label, ← encodeGeneralPoint depth point]
     return .arr #[.str "record",.arr encoded.toArray]
   | _, _ => none

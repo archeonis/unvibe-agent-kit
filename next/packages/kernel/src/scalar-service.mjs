@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { LinkedJudgmentBudget, lowerGeneralJudgment, lowerQueryPoints } from "./general-judgment.mjs";
 
-export const scalarTranslation = "unvibe-linked-scalar-v10";
+export const scalarTranslation = "unvibe-linked-scalar-v11";
 export const scalarUnit = Symbol("Unvibe scalar unit");
 
 const primitive = new Map([
