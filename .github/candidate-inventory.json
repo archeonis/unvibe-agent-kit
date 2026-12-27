@@ -52,6 +52,7 @@
     "next/tests/language/finite.test.mjs",
     "next/tests/language/fixtures/l05/counter.ts",
     "next/tests/language/linking.test.mjs",
+    "next/tests/language/recursion.test.mjs",
     "next/tests/language/scalar.test.mjs",
     "next/tests/language/universe.test.mjs"
   ],

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const scalarTranslation = "unvibe-linked-scalar-v5";
+export const scalarTranslation = "unvibe-linked-scalar-v6";
 export const scalarUnit = Symbol("Unvibe scalar unit");
 
 const primitive = new Map([
@@ -12,6 +12,7 @@ const binaryOperators = new Set([
 const finiteOperations = new Set(["union","intersection","difference"]);
 
 class UnsupportedScalar extends Error {}
+class NondecreasingRecursion extends Error {}
 
 function at({file,start,end}) {
     return JSON.stringify([file,start.offset,end.offset]);
@@ -93,9 +94,9 @@ function lowering(snapshot) {
         return expression(predicate.body,locals,new Set([id]));
     }
 
-    function expression(node, locals, ancestors) {
+    function expression(node, locals, ancestors, recursion) {
         if (--remaining < 0) throw new UnsupportedScalar("Scalar lowering exceeded its work limit");
-        const lower = value => expression(value,locals,ancestors);
+        const lower = value => expression(value,locals,ancestors,recursion);
         switch (node.kind) {
         case "integer": case "boolean": case "string": case "unit": case "null":
             return ["literal",literal(node)];
@@ -119,6 +120,12 @@ function lowering(snapshot) {
             if (core(node.callee,"Quote")) return ["quote",lower(argument)];
             if (core(node.callee,"El")) return ["el",lower(argument)];
             const target = references.get(at(node.callee.span));
+            if (recursion && target === recursion.target) {
+                const binding = lexical.get(at(ungroup(argument).span));
+                if (binding === recursion.original) throw new NondecreasingRecursion();
+                if (recursion.smaller && binding === recursion.smaller) return ["bound",0];
+                throw new UnsupportedScalar("Recursive call does not use a directly matched subpoint");
+            }
             const row = declarations.get(target);
             if (!row || row.result || ancestors.has(target) || row.parameters.length !== 1) break;
             const [parameter] = row.parameters;
@@ -152,6 +159,95 @@ function lowering(snapshot) {
             throw new UnsupportedScalar("Finite declarations require unannotated, acyclic, closed definitions");
         }
         return lower(row.body,new Set([...ancestors,id]));
+    }
+
+    function ungroup(node) {
+        while (node?.kind === "group") node = node.expression;
+        return node;
+    }
+
+    function recursiveChain(domain) {
+        const target = references.get(at(ungroup(domain).span));
+        const row = declarations.get(target);
+        const recursive = ungroup(row?.body);
+        if (!row || row.parameters.length || row.result || recursive?.kind !== "recursive") return;
+        const carrier = ungroup(recursive.body);
+        const name = binders.get(at(recursive.name.span));
+        if (!name || carrier.kind !== "sum" || carrier.fields.length !== 2) return;
+        const base = carrier.fields.find(field => core(ungroup(field.value),"Unit"));
+        const next = carrier.fields.find(field => lexical.get(at(ungroup(field.value).span)) === name);
+        if (base && next) return {base:base.label,next:next.label};
+    }
+
+    function chainInput(node, tags, ancestors) {
+        let depth = 0;
+        const aliases = new Set(ancestors);
+        while (--remaining >= 0) {
+            node = ungroup(node);
+            if (node.kind === "identifier" || node.kind === "projection") {
+                const target = references.get(at(node.span));
+                const row = declarations.get(target);
+                if (!row || row.result || row.parameters.length || aliases.has(target)) break;
+                aliases.add(target);
+                node = row.body;
+                continue;
+            }
+            if (node.kind !== "call" || !core(node.callee,"Variant") || node.arguments.length !== 2) break;
+            const tag = ungroup(node.arguments[0]);
+            if (tag.kind !== "string") break;
+            const payload = node.arguments[1];
+            if (tag.value === tags.base) return {depth,payload:expression(payload,new Map(),aliases)};
+            if (tag.value !== tags.next) return;
+            depth++;
+            node = payload;
+        }
+        throw new UnsupportedScalar("Expected a closed chain constructor or alias");
+    }
+
+    function strictStep([tag,op,left,right]) {
+        if (tag === "bound") return true;
+        if (tag === "unary" && op === "-") return strictStep(left);
+        if (tag === "binary" && ["+","-","*"].includes(op)) return strictStep(left) || strictStep(right);
+        return tag === "lookup" && strictStep(left);
+    }
+
+    function recursivePoint(node, ancestors) {
+        if (--remaining < 0) throw new UnsupportedScalar("Recursive lowering exceeded its work limit");
+        node = ungroup(node);
+        if (node.kind === "identifier" || node.kind === "projection") {
+            return finiteBody(references.get(at(node.span)),ancestors,recursivePoint);
+        }
+        const unsupported = "Expected a closed call to a structural Int fold";
+        if (node.kind !== "call" || node.arguments.length !== 1) throw new UnsupportedScalar(unsupported);
+        const target = references.get(at(node.callee.span));
+        const row = declarations.get(target);
+        if (!row || ancestors.has(target) || row.parameters.length !== 1
+            || row.result?.kind !== "point" || !core(ungroup(row.result.domain),"Int")) throw new UnsupportedScalar(unsupported);
+        const [parameter] = row.parameters;
+        const tags = recursiveChain(parameter.domain);
+        const original = binders.get(at(parameter.name.span));
+        const body = ungroup(row.body);
+        if (!tags || !original) throw new UnsupportedScalar(unsupported);
+        if (body.kind === "call" && references.get(at(body.callee.span)) === target && body.arguments.length === 1
+            && lexical.get(at(ungroup(body.arguments[0]).span)) === original) return ["nondecreasing"];
+        if (body.kind !== "match" || body.cases.length !== 2 || lexical.get(at(ungroup(body.subject).span)) !== original) {
+            throw new UnsupportedScalar(unsupported);
+        }
+        const base = body.cases.find(branch => branch.pattern.tag === tags.base);
+        const step = body.cases.find(branch => branch.pattern.tag === tags.next);
+        const smaller = step?.pattern.payload && binders.get(at(step.pattern.payload.span));
+        if (!base || base.pattern.payload || !smaller) throw new UnsupportedScalar(unsupported);
+        const context = new Set([...ancestors,target]);
+        try {
+            const initial = expression(base.body,new Map(),context,{target,original});
+            const next = expression(step.body,new Map(),context,{target,original,smaller});
+            if (!strictStep(next)) throw new UnsupportedScalar("Expected a strict structural recursive step");
+            const input = chainInput(node.arguments[0],tags,ancestors);
+            return input ? ["fold",initial,next,input.payload,String(input.depth)] : ["bad-constructor"];
+        } catch (error) {
+            if (error instanceof NondecreasingRecursion) return ["nondecreasing"];
+            throw error;
+        }
     }
 
     function pairFields(node) {
@@ -255,6 +351,7 @@ function lowering(snapshot) {
             const ancestors = new Set();
             return kind === "point" ? ["point",finiteBody(id,ancestors,finiteSet)] : finiteBody(id,ancestors,finiteTruth);
         },
+        recursive:id => finiteBody(id,new Set(),recursivePoint),
     };
 }
 
@@ -280,7 +377,12 @@ function candidate(snapshot, query) {
         return {judgment:query.kind,expression:lower.declaration(symbol,args.map(value=>["literal",atom(value)]))};
     } catch (error) {
         if (!(error instanceof UnsupportedScalar) || args.length !== 0) throw error;
-        return {judgment:"finite",expression:lower.finite(symbol,query.kind)};
+        try {
+            return {judgment:"finite",expression:lower.finite(symbol,query.kind)};
+        } catch (finiteError) {
+            if (!(finiteError instanceof UnsupportedScalar) || query.kind !== "point") throw finiteError;
+            return {judgment:"recursive",expression:lower.recursive(symbol)};
+        }
     }
 }
 

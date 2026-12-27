@@ -162,9 +162,25 @@ private def encodeFiniteResult : Except UnvibeFinite.Failure UnvibeFinite.Result
   | .error .undefined => encodeOutcome .undefined
   | .error .budget => Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "finite-budget")]
 
+private def decodeRecursive (json : Json) : Except String UnvibeRecursive.Query := do
+  match (← json.getArr?).toList with
+  | [.str "nondecreasing"] => return .nondecreasing
+  | [.str "bad-constructor"] => return .badConstructor
+  | [.str "fold", base, step, payload, .str depth] =>
+    return .fold (← decodeExpr 96 base) (← decodeExpr 96 step) (← decodeExpr 96 payload) (← decodeLevel depth)
+  | _ => throw "invalid recursive query"
+
+private def encodeRecursive : UnvibeRecursive.Result → Json
+  | .value integer => encodeOutcome (.exact (.int integer))
+  | .undefined => encodeOutcome .undefined
+  | .invalid => encodeOutcome .invalid
+  | .invalidRecursion => Json.mkObj [("kind",.str "invalid"),("diagnostic",.str "invalid-recursion")]
+  | .budget => Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "recursion-budget")]
+
 private inductive Prepared where
   | scalar (expression : UnvibeScalar.Expr)
   | finite (query : UnvibeFinite.Query)
+  | recursive (query : UnvibeRecursive.Query)
 
 private abbrev Cache := List (String × Prepared)
 
@@ -195,11 +211,15 @@ private def handle (cache : Cache) (request : Json) : Except String (Json × Cac
   let prepared ← match previous with
     | some prepared => pure prepared
     | none =>
-      if mode = "finite" then Prepared.finite <$> decodeFiniteQuery (← request.getObjVal? "expression")
-      else Prepared.scalar <$> decodeExpr 96 (← request.getObjVal? "expression")
+      let raw ← request.getObjVal? "expression"
+      match mode with
+      | "finite" => Prepared.finite <$> decodeFiniteQuery raw
+      | "recursive" => Prepared.recursive <$> decodeRecursive raw
+      | _ => Prepared.scalar <$> decodeExpr 96 raw
   let result ← match prepared with
     | .scalar expression => encodeOutcome <$> evaluate request expression
     | .finite query => pure (encodeFiniteResult (UnvibeFinite.judgeQuery query))
+    | .recursive query => pure (encodeRecursive (UnvibeRecursive.check query))
   let next := if previous.isSome then cache else (key,prepared) :: cache.take 63
   return (Json.mkObj [("protocol",toJson (1 : Nat)),("id",.str id),("cached",.bool previous.isSome),
     ("result",result)], next)

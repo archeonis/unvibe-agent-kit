@@ -10,7 +10,7 @@ import { pinnedToolchain, runLean, version } from "./toolchain.mjs";
 const scalar = fileURLToPath(new URL("Scalar.lean", import.meta.url));
 const worker = fileURLToPath(new URL("Worker.lean", import.meta.url));
 export const scalarProtocol = 1;
-export const scalarFragment = "unvibe-scalar-v3";
+export const scalarFragment = "unvibe-scalar-v4";
 const unknown = diagnostic => ({kind:"unknown",diagnostic});
 
 function validScalarAtom(value) {
@@ -59,8 +59,8 @@ function validOutcome(value) {
     switch (value?.kind) {
     case "point": return validPoint(value.value);
     case "true": case "false": case "undefined": return true;
-    case "invalid": return value.diagnostic === "invalid-formation";
-    case "unknown": return value.diagnostic === "finite-budget";
+    case "invalid": return ["invalid-formation","invalid-recursion"].includes(value.diagnostic);
+    case "unknown": return ["finite-budget","recursion-budget"].includes(value.diagnostic);
     default: return false;
     }
 }

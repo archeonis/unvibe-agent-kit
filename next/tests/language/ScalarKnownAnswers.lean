@@ -92,3 +92,18 @@ example : UnvibeFinite.relationView .converse [edge 1 4] = [.pair (.int 4) (.int
 #print axioms UnvibeFinite.memDifference
 #print axioms UnvibeFinite.memCompose
 #print axioms UnvibeFinite.memRelationView
+
+private def increment : Expr := .binary .add (integer 1) (.bound 0)
+private def partialStep : Expr := .lookup [.int 7] (.bound 0)
+
+example : UnvibeRecursive.check (.fold (integer 0) increment truth 3) = .value 3 := by decide
+example : UnvibeRecursive.check (.fold (integer 2) partialStep truth 1) = .undefined := by decide
+example : UnvibeRecursive.check (.fold (integer 0) increment truth 64) = .value 64 := by decide
+example : UnvibeRecursive.check (.fold (integer 0) increment truth 65) = .budget := by decide
+example : UnvibeRecursive.check (.fold (integer 0) increment (integer 1) 3) = .invalid := by decide
+example : UnvibeRecursive.check .nondecreasing = .invalidRecursion := by decide
+
+#print axioms UnvibeRecursive.foldDenotes
+#print axioms UnvibeRecursive.foldDeterminate
+#print axioms UnvibeRecursive.strictSubpointDecreases
+#print axioms UnvibeRecursive.stepFormationIndependent

@@ -81,3 +81,19 @@ module FiniteJudgments
         admitted=true iff (first=originalSecond and second=originalFirst)
     end type
 end module
+
+describe "Structural recursion on a chain and the outcomes of a partial scalar fold."
+module RecursiveJudgments
+    provides Descends LengthExample PartialExample end provides
+
+    type Descends(parentDepth:Int,childDepth:Int,accepted:Bool) =
+        parentDepth>=0 and childDepth>=0
+        and (accepted=true iff childDepth<parentDepth)
+    end type
+    type LengthExample(depth:Int,result:Int) =
+        depth>=0 and result=depth
+    end type
+    type PartialExample(depth:Int,outcome:String) =
+        depth>=0 and (if depth=0 then outcome="point" else outcome="undefined")
+    end type
+end module

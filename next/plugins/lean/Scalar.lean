@@ -619,3 +619,68 @@ def judgeQuery : Query → Except Failure Result
     return .truth (decide (value ∈ inputs) != negated)
 
 end UnvibeFinite
+
+namespace UnvibeRecursive
+
+open UnvibeScalar
+
+set_option autoImplicit false
+
+inductive Query where
+  | fold (base step : Expr) (terminalPayload : Expr) (depth : Nat)
+  | nondecreasing
+  | badConstructor
+
+inductive Result where
+  | value (value : Int)
+  | undefined | invalid | invalidRecursion | budget
+  deriving DecidableEq
+
+private def integer (expression : Expr) : Option Int :=
+  match eval expression with
+  | some (.exact (.int value)) => some value
+  | _ => none
+
+def fold (base : Option Int) (step : Int → Option Int) : Nat → Option Int
+  | 0 => base
+  | n+1 => (fold base step n).bind step
+
+inductive Denotes (base : Option Int) (step : Int → Option Int) : Nat → Option Int → Prop where
+  | terminal : Denotes base step 0 base
+  | advance {depth : Nat} {previous : Option Int} :
+      Denotes base step depth previous → Denotes base step (depth+1) (previous.bind step)
+
+theorem foldDenotes (base : Option Int) (step : Int → Option Int) (depth : Nat) :
+    Denotes base step depth (fold base step depth) := by
+  induction depth with
+  | zero => exact .terminal
+  | succ _ hypothesis => exact .advance hypothesis
+
+theorem foldDeterminate {base : Option Int} {step : Int → Option Int} {depth : Nat}
+    {value : Option Int} (derivation : Denotes base step depth value) :
+    fold base step depth = value := by
+  induction derivation with
+  | terminal => rfl
+  | advance _ hypothesis => simp only [fold, hypothesis]
+
+theorem strictSubpointDecreases (remaining : Nat) : remaining < remaining+1 :=
+  Nat.lt_succ_self _
+
+theorem stepFormationIndependent (step : Expr) (sample : Int) :
+    form (substituteInts [sample] step) = form (substituteInts [0] step) :=
+  substituteKeepsShape [sample] [0] rfl step
+
+def check (query : Query) : Result :=
+  match query with
+  | .nondecreasing => .invalidRecursion
+  | .badConstructor => .invalid
+  | .fold base step payload depth =>
+    if form base ≠ some (.point .int) || form (substituteInts [0] step) ≠ some (.point .int)
+        || form payload ≠ some (.point .unit) then .invalid
+    else if depth > 64 then .budget
+    else if eval payload = none then .undefined
+    else match fold (integer base) (fun input => integer (substituteInts [input] step)) depth with
+      | some value => .value value
+      | none => .undefined
+
+end UnvibeRecursive
