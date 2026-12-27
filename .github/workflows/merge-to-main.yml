@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: Task branch (task/<slug>)
+        description: Assigned Agent OS branch or task/<slug>
         required: true
         type: string
       sha:

@@ -11,12 +11,16 @@ if [[ $# != 5 ]] && { [[ $# != 3 ]] || $verify_only; }; then
   fail 'Usage (from primary checkout): cleanup-task.sh [--verify-only] REMOTE_BRANCH TASK_SHA PUBLISHED_SHA LOCAL_BRANCH ABSOLUTE_WORKTREE'
 fi
 branch=$1 task_sha=$2 published=$3
-[[ $branch =~ ^task/[a-z0-9]+(-[a-z0-9]+)*$ && ${#branch} -le 100 ]] || fail 'Invalid remote task branch'
+local_task='[a-z0-9]+(-[a-z0-9]+)*'
+task_uuid='[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}'
+[[ ($branch =~ ^task/$local_task$ && ${#branch} -le 100) ||
+   ($branch =~ ^$local_task/$local_task-$task_uuid(-r[0-9]{1,16})?$ && ${#branch} -le 145) ]] || fail 'Invalid remote task branch'
 [[ $task_sha =~ ^[0-9a-f]{40}$ && $published =~ ^[0-9a-f]{40}$ ]] || fail 'Invalid commit SHA'
 root=$(git rev-parse --show-toplevel)
 [[ $(pwd -P) == "$root" ]] || fail 'Run cleanup from the primary checkout root'
 if [[ $# == 3 ]]; then
   # The trusted fixture on main still calls the candidate helper with three arguments.
+  [[ $branch == task/* ]] || fail 'Explicit local branch and worktree required for an Agent OS branch'
   local_branch=$branch
   worktree="$root/.agents/git-worktrees/${branch#task/}"
 else
