@@ -46,7 +46,14 @@ module Main requires Numbers.Base Numbers.Increment end requires
     type BodyUndefined = PartialCall(4) end type
     type RejectedCall = DependentArguments(7,6).copy end type
     type UndefinedCall = PartialCall([1][4]) end type
-    type UnreachedCall = if unit then 11 else DependentArguments(7,6).copy end type
+    type ScalarDependent(first:Int, second:first) = second+2 end type
+    type RejectedScalarCall = ScalarDependent(7,6) end type
+    type SelectedRejectedCall = if Never then 11 else ScalarDependent(7,6) end type
+    type UnreachedCall = if unit then 11 else ScalarDependent(7,6) end type
+    type UnreachedUndefinedCall = if Never then PartialCall([1][4]) else 11 end type
+    type UndefinedConditionCall = if ([unit][4] and unit) then ScalarDependent(7,6) else 11 end type
+    type BadCallBody(v:Int) = true and unit end type
+    type InvalidDeadCall = if unit then 11 else BadCallBody(1) end type
     type MatchingResult(n:Int) : point (n+1) = n+1 end type
     type NonmatchingResult : point Int = "outside" end type
     type UndefinedAnnotation(n:Int) : point [1][n] = 2 end type
@@ -140,8 +147,13 @@ test("all five outcomes, exact points, membership and operational failures come 
         ["CrossModule",{kind:"point",value:["int","9007199254741000"]}],
         ["BodyUndefined",{kind:"undefined"}],
         ["RejectedCall",{kind:"unknown",diagnostic:"call-admission-required"}],
-        ["UndefinedCall",{kind:"unknown",diagnostic:"call-admission-required"}],
-        ["UnreachedCall",{kind:"unknown",diagnostic:"call-admission-required"}],
+        ["UndefinedCall",{kind:"undefined"}],
+        ["RejectedScalarCall",{kind:"invalid",diagnostic:"invalid-argument"}],
+        ["SelectedRejectedCall",{kind:"invalid",diagnostic:"invalid-argument"}],
+        ["UnreachedCall",{kind:"point",value:["int","11"]}],
+        ["UnreachedUndefinedCall",{kind:"point",value:["int","11"]}],
+        ["UndefinedConditionCall",{kind:"undefined"}],
+        ["InvalidDeadCall",{kind:"invalid",diagnostic:"invalid-formation"}],
         ["PointBodyFailure",{kind:"invalid",diagnostic:"invalid-formation"}],
         ["InvalidAnnotation",{kind:"invalid",diagnostic:"invalid-formation"}],
         ["AnnotatedNested",{kind:"point",value:["int","7"]}],
@@ -153,6 +165,7 @@ test("all five outcomes, exact points, membership and operational failures come 
     }
     assert.deepEqual((await judge(service,model,"LetDomain","member",9007199254740993n)).result,{kind:"true"});
     assert.deepEqual((await judge(service,model,"LetDomain","member",9007199254740994n)).result,{kind:"false"});
+    assert.deepEqual((await judge(service,model,"UnreachedCall","member",11n)).result,{kind:"true"});
     assert.deepEqual((await judge(service,model,"WholeRecord","member",9007199254740993n)).result,{kind:"false"});
     assert.deepEqual((await judge(service,model,"UndefinedRecord","member",1n)).result,{kind:"undefined"});
     assert.deepEqual((await judge(service,model,"WholeRecord")).result,{kind:"invalid",diagnostic:"invalid-formation"});

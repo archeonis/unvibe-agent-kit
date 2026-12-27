@@ -895,20 +895,70 @@ private def declarationOf (query : Query) (slot : Nat) : Option Declaration := d
     return ⟨domains, some (label result == "point", descriptor), ← scopedBody (body, definition.arity)⟩
   | _, _ => none
 
+private inductive ScalarControl where
+  | expression (expression : Expr)
+  | undefined
+  | rejected
+  | conditional (condition : Expr) (yes no : ScalarControl)
+
+private def runControl : ScalarControl → Except Unit (Option Descriptor)
+  | .expression expression => .ok (eval expression)
+  | .undefined => .ok none
+  | .rejected => .error ()
+  | .conditional condition yes no =>
+    match truthOf (eval condition) with
+    | .yes => runControl yes
+    | .no => runControl no
+    | .unknown => .ok none
+
+theorem selectedControlBranch (condition : Expr) (yes no : ScalarControl)
+    (selected : truthOf (eval condition) = .yes) :
+    runControl (.conditional condition yes no) = runControl yes := by
+  simp [runControl, selected]
+
+theorem alternateControlBranch (condition : Expr) (yes no : ScalarControl)
+    (selected : truthOf (eval condition) = .no) :
+    runControl (.conditional condition yes no) = runControl no := by
+  simp [runControl, selected]
+
+theorem unknownControlCondition (condition : Expr) (yes no : ScalarControl)
+    (unknown : truthOf (eval condition) = .unknown) :
+    runControl (.conditional condition yes no) = .ok none := by
+  simp [runControl, unknown]
+
+theorem controlledBranchesForm (condition yes no : Expr) (shape : Shape) :
+    form (.ite condition yes no) = some shape ↔
+      ∃ conditionShape yesShape noShape,
+        form condition = some conditionShape ∧ truthShape conditionShape = true ∧
+        form yes = some yesShape ∧ form no = some noShape ∧ branchShape yesShape noShape = some shape := by
+  cases c : form condition <;> cases y : form yes <;> cases n : form no <;> simp [form, c, y, n]
+  all_goals split <;> simp_all
+
 private inductive Lowered where
   | scalar (expression : Expr)
   | record (defined : Expr) (fields : List (List Nat × Lowered))
+  | controlled (formation : Expr) (control : ScalarControl)
 
 private def Lowered.expression : Lowered → Option Expr
   | .scalar expression => some expression
-  | .record _ _ => none
+  | .record _ _ | .controlled _ _ => none
 
 private def Lowered.initializer : Lowered → Expr
-  | .scalar expression | .record expression _ => expression
+  | .scalar expression | .record expression _ | .controlled expression _ => expression
 
-private def Lowered.after (initializer : Expr) : Lowered → Lowered
-  | .scalar expression => .scalar (.checkedLet false initializer expression)
-  | .record defined fields => .record (.checkedLet false initializer defined) fields
+private def Lowered.ordinaryInitializer : Lowered → Lower Expr
+  | .scalar expression | .record expression _ => pure expression
+  | .controlled _ _ => throw .callAdmission
+
+private def Lowered.after (initializer : Expr) : Lowered → Lower Lowered
+  | .scalar expression => pure (.scalar (.checkedLet false initializer expression))
+  | .record defined fields => pure (.record (.checkedLet false initializer defined) fields)
+  | .controlled _ _ => throw .callAdmission
+
+private def Lowered.control : Lowered → Option (Expr × ScalarControl)
+  | .scalar expression => some (expression, .expression expression)
+  | .controlled formation execution => some (formation, execution)
+  | .record _ _ => none
 
 private def lowerDeclared (lower : Nat → Lower Lowered) (declaration : Declaration) :
     Lower (Lowered × Option Expr) := do
@@ -935,15 +985,31 @@ private def admit : List (Atom × Expr) → Admission
       | none => .undefined
       | some descriptor => if admits argument descriptor then admit rest else .rejected
 
-private def lowerArguments (lowerDomain : List Lowered → Nat → Lower Lowered)
-    (domains : List Nat) (arguments : List Atom) : Lower (List Lowered × List (Atom × Expr)) := do
+private def lowerArgumentExpressions (lowerDomain : List Lowered → Nat → Lower Lowered)
+    (domains : List Nat) (arguments : List Expr) : Lower (List Lowered × List Expr) := do
   if domains.length != arguments.length then throw .callAdmission
   let (locals, reversed) ← (domains.zip arguments).foldlM
     (fun (locals, checks) (domain, argument) => do
       let expression ← require (← lowerDomain locals domain).expression
-      pure (.scalar (.literal argument) :: locals, (argument, expression) :: checks))
+      pure (.scalar argument :: locals, expression :: checks))
     ([], [])
   return (locals, reversed.reverse)
+
+private def lowerArguments (lowerDomain : List Lowered → Nat → Lower Lowered)
+    (domains : List Nat) (arguments : List Atom) : Lower (List Lowered × List (Atom × Expr)) := do
+  let (locals, checks) ← lowerArgumentExpressions lowerDomain domains (arguments.map Expr.literal)
+  return (locals, arguments.zip checks)
+
+private def pointSort : Shape → Option ScalarSort
+  | .point sort => some sort
+  | .code _ => some .code
+  | _ => none
+
+private def compatibleArgument (actual domain : Expr) : Bool :=
+  match (form actual).bind pointSort, form domain with
+  | some sort, some (.domain expected) | some sort, some (.point expected) => sort == expected
+  | some .code, some (.universe _) | some .code, some (.code _) => true
+  | _, _ => false
 
 private def expansionRemaining : Nat → List (Nat × Expr) → Option Nat
   | remaining, [] => some remaining
@@ -1000,28 +1066,47 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
       let declaration ← require (declarationOf query slot)
       let actuals ← arguments.mapM scalar
       inspectExpansion actuals
-      let some points := actuals.mapM exactActual | throw .callAdmission
-      let (bindings, checks) ← lowerArguments (lowerTerm query depth) declaration.domains points
-      inspectExpansion (checks.map Prod.snd)
-      if admit checks != .admitted then throw .callAdmission
-      return (← lowerDeclared (lowerTerm query depth bindings) declaration).1
+      let (bindings, domains) ← lowerArgumentExpressions (lowerTerm query depth) declaration.domains actuals
+      inspectExpansion domains
+      let admission :=
+        match actuals.mapM exactActual with
+        | some points => admit (points.zip domains)
+        | none =>
+          if actuals.any (fun actual => (eval actual).isNone) then .undefined else .invalid
+      if admission == .admitted then
+        return (← lowerDeclared (lowerTerm query depth bindings) declaration).1
+      if admission == .invalid || !(actuals.zip domains).all (fun (actual, domain) => compatibleArgument actual domain) then
+        throw .callAdmission
+      let (body, _) ← lowerDeclared (lowerTerm query depth bindings) declaration
+      let some formation := body.expression | throw .callAdmission
+      let control := if admission == .rejected then ScalarControl.rejected else .undefined
+      return .controlled formation control
     | .node "unary" [op] [arg] =>
       return .scalar (.unary (← require (Unary.fromToken (label op))) (← scalar arg))
     | .node "binary" [op] [left, right] =>
       return .scalar (.binary (← require (Binary.fromToken (label op))) (← scalar left) (← scalar right))
     | .node "if" [] [condition, yes, no] =>
-      return .scalar (.ite (← scalar condition) (← scalar yes) (← scalar no))
+      let condition ← scalar condition
+      let yes ← lower yes
+      let no ← lower no
+      match yes, no with
+      | .scalar a, .scalar b => return .scalar (.ite condition a b)
+      | _, _ =>
+        let (yesForm, yesControl) ← require yes.control
+        let (noForm, noControl) ← require no.control
+        return .controlled (.ite condition yesForm noForm) (.conditional condition yesControl noControl)
     | .node "record" labels children =>
       if labels.eraseDups.length != labels.length then throw .formation
       let fields ← children.mapM lower
-      return .record (recordGuard (fields.map Lowered.initializer)) (labels.zip fields)
+      return .record (recordGuard (← fields.mapM Lowered.ordinaryInitializer)) (labels.zip fields)
     | .node "projection" [field] [base] =>
       match ← lower base with
       | .record defined fields =>
         match fields.lookup field with
-        | some value => return value.after defined
+        | some value => value.after defined
         | none => return .scalar (.bound 0)
       | .scalar _ => return .scalar (.bound 0)
+      | .controlled _ _ => throw .callAdmission
     | .node "index" [] [base, key] =>
       match ← require query.terms[base]? with
       | .node "list" [] items =>
@@ -1038,7 +1123,8 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
       match ← require query.terms[scope]? with
       | .bind 1 body =>
         let initializer ← lower value
-        return (← lowerTerm query depth (initializer :: locals) body).after initializer.initializer
+        let expression ← initializer.ordinaryInitializer
+        (← lowerTerm query depth (initializer :: locals) body).after expression
       | _ => throw .formation
     | _ => throw .formation
 
@@ -1055,6 +1141,7 @@ inductive Result where
 
 private def materializePoint : Nat → Lowered → Option Point
   | 0, _ => none
+  | _ + 1, .controlled _ _ => none
   | _ + 1, .scalar expression =>
     match eval expression with
     | some (.exact atom) => some (.atom atom)
@@ -1226,6 +1313,24 @@ private def judgePlan (query : Query) (lowered : Lowered) (annotation : Option E
     if query.kind == .member then return .scalar .falsity
     let some point := materializePoint 96 lowered | throw .formation
     return .point point
+  | .controlled formation execution =>
+    let some shape := form formation | return .scalar .invalid
+    if query.kind == .contract then throw .callAdmission
+    if (query.kind == .point && !pointShape shape) || (query.kind == .truth && !truthShape shape) then
+      return .scalar .invalid
+    match runControl execution with
+    | .error _ => return .rejected
+    | .ok value =>
+      match query.kind with
+      | .point =>
+        match value with
+        | some (.exact atom) => return .scalar (.exact atom)
+        | _ => return .scalar .undefined
+      | .truth => return .scalar (truthJudgment (some shape) (fun _ => value))
+      | .member =>
+        let some point := query.point | return .scalar .invalid
+        return .scalar (truthJudgment (some .truth) (fun _ => binaryValue .member (some (.exact point)) value))
+      | .contract => throw .callAdmission
 
 theorem argumentsAdmitted (entries : List (Atom × Expr)) :
     admit entries = .admitted ↔
