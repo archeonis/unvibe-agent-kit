@@ -1,0 +1,29 @@
+describe "Canonical identities and diagnostics at the Unvibe source linkage boundary."
+module LanguageLinking
+    provides Location Identity LocatedLink ResolvedImport ResolvedReference LocatedDiagnostic PreservedFormation end provides
+
+    type Location = product source:String, start:Int, stop:Int end product end type
+    type Identity = product snapshot:String, symbol:String, location:Location end product end type
+
+    type LocatedLink(expected:Location, actual:Location) =
+        expected=actual and actual.source!="" and actual.start>=0 and actual.stop>=actual.start
+    end type
+
+    type ResolvedImport(expectedSource:Location, actualSource:Location, expectedTarget:String, actualTarget:String) =
+        LocatedLink(expectedSource,actualSource) and expectedTarget!="" and expectedTarget=actualTarget
+    end type
+
+    type ResolvedReference(use:Location, actualUse:Location, expected:Identity, actual:Identity) =
+        LocatedLink(use,actualUse) and expected=actual and actual.snapshot!="" and actual.symbol!=""
+    end type
+
+    type LocatedDiagnostic(expected:Location, actual:Location, expectedKind:String, actualKind:String) =
+        LocatedLink(expected,actual) and expectedKind=actualKind
+        and (actualKind="syntax" or actualKind="linkage" or actualKind="source-unavailable")
+    end type
+
+    type PreservedFormation(linked:Identity, formed:Identity, linkedPhase:String, formationPhase:String, resolutions:Int) =
+        linked=formed and linked.snapshot!="" and linked.symbol!=""
+        and linkedPhase="linking" and formationPhase="formation" and resolutions=0
+    end type
+end module
