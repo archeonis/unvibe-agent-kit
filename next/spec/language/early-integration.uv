@@ -1,0 +1,51 @@
+describe "Bounded counter and observations across the linked language, Lean and TypeScript boundaries."
+module EarlyCounter
+    provides State Initial Advance MutatedAdvance Safe ObservedStep Gluing ReachedBound ObservationOutcome end provides
+
+    type State = Restricted(Int, n=>n>=0 and n<=2) end type
+    type Initial = 0 end type
+    type Advance(before:Int) = if before<2 then before+1 else before end type
+    type MutatedAdvance(before:Int) = before+1 end type
+    type Safe(state:Int) = state>=0 and state<=2 end type
+    type ObservedStep(before:Int, nextState:Int) =
+        (before<2 and nextState=before+1) or (before>=2 and nextState=before)
+    end type
+    type Gluing(abstractState:Int, observedState:Int) = abstractState=observedState end type
+    type ReachedBound(state:Int) = state=2 end type
+    type ObservationOutcome(present:Bool, agrees:Bool, outcome:String) =
+        if present=false then outcome="missing-observation"
+        else if agrees=true then outcome="observed"
+        else outcome="violating-trace"
+    end type
+    type Command = sum Tick:Unit end sum end type
+    type InitialState:point Int = Initial end type
+    type RuntimeStep(state:Int, cmd:Command):point product next:Int,output:Int end product =
+        let nextState=Advance(state) in record next:nextState,output:nextState end record
+    end type
+    type TraceCarrier:point product abstractStates:Set(Int),concreteStates:Set(Int),commands:Set(Command) end product =
+        record abstractStates:set[0,1,2],concreteStates:set[0,1,2,3],commands:set[Variant("Tick",unit)] end record
+    end type
+    type TraceScope:point product kind:String,runs:Int,maxSteps:Int end product =
+        record kind:"traces",runs:1,maxSteps:3 end record
+    end type
+    refinement CounterTrace abstract initial EarlyCounter.InitialState step EarlyCounter.RuntimeStep end abstract
+        concrete "../../tests/language/fixtures/l05/counter.ts" gluing EarlyCounter.Gluing
+        carrier EarlyCounter.TraceCarrier scope EarlyCounter.TraceScope
+    end refinement
+end module
+
+module EarlyUniverse
+    provides Decode Witness FormationOutcome end provides
+    type Decode(T:U₀,x:El(T)):point El(T) = x end type
+    type Witness:point Int = Decode(Quote(Int),7) end type
+    type FormationOutcome(codeLevel:Int, requiredLevel:Int, sameBinder:Bool, formed:Bool) =
+        (formed=true iff (codeLevel<=requiredLevel and sameBinder=true))
+    end type
+end module
+
+module EarlyBenchmark
+    provides ComparableProtocol end provides
+    type ComparableProtocol(cold:Int, warmup:Int, warm:Int, sameWorkload:Bool) =
+        cold>=7 and warmup>=9 and warm>=36 and sameWorkload=true
+    end type
+end module

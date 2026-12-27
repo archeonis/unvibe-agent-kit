@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const scalarTranslation = "unvibe-linked-scalar-v1";
+export const scalarTranslation = "unvibe-linked-scalar-v2";
 export const scalarUnit = Symbol("Unvibe scalar unit");
 
 const primitive = new Map([
@@ -42,19 +42,27 @@ function lowering(snapshot) {
     const declarations = new Map(specification.files.flatMap(({ast}) =>
         ast.modules.flatMap(({declarations}) => declarations.map(row => [row.id,row]))));
     const references = new Map(specification.references.map(({span,targetId}) => [at(span),targetId]));
+    const lexical = new Map(specification.lexicalReferences.map(({span,bindingId}) => [at(span),bindingId]));
+    const binders = new Map(specification.symbols.filter(({kind}) => kind === "binding").map(({id,span}) => [at(span),id]));
     let remaining = 2048;
 
-    function declaration(id, ancestors) {
+    function declaration(id, arguments_, ancestors) {
         const row = declarations.get(id);
-        if (!row || row.parameters.length || row.result || ancestors.has(id)) {
-            throw new UnsupportedScalar("The first Lean route supports unannotated, acyclic, nullary declarations");
+        if (!row || row.result || ancestors.has(id)) {
+            throw new UnsupportedScalar("The Lean route supports unannotated, acyclic scalar declarations");
         }
-        return expression(row.body,new Set([...ancestors,id]));
+        if (row.parameters.some(({domain}) => domain.kind !== "identifier" || domain.name !== "Int" || references.has(at(domain.span)))) {
+            throw new UnsupportedScalar("Parameterized scalar declarations require direct Int arguments");
+        }
+        if (row.parameters.length !== arguments_.length) throw new TypeError("Scalar argument count does not match the declaration");
+        const bindings = new Map(row.parameters.map(({name},index) => [binders.get(at(name.span)),arguments_[index]]));
+        if (bindings.has(undefined)) throw new TypeError("Missing linked scalar parameter");
+        return expression(row.body,bindings,new Set([...ancestors,id]));
     }
 
-    function expression(node, ancestors) {
+    function expression(node, locals, ancestors) {
         if (--remaining < 0) throw new UnsupportedScalar("Scalar lowering exceeded its work limit");
-        const lower = value => expression(value,ancestors);
+        const lower = value => expression(value,locals,ancestors);
         switch (node.kind) {
         case "integer": case "boolean": case "string": case "unit": case "null":
             return ["literal",literal(node)];
@@ -62,8 +70,10 @@ function lowering(snapshot) {
             return lower(node.expression);
         case "identifier": case "projection": {
             const position = at(node.span);
+            const binding = lexical.get(position);
+            if (locals.has(binding)) return locals.get(binding);
             const target = references.get(position);
-            if (target) return declaration(target,ancestors);
+            if (target) return declaration(target,[],ancestors);
             if (node.kind === "identifier" && primitive.has(node.name)) return ["primitive",primitive.get(node.name)];
             if (node.kind === "identifier" && node.name === "Never") return ["empty"];
             break;
@@ -84,11 +94,19 @@ function lowering(snapshot) {
         throw new UnsupportedScalar("Expression is outside the checked scalar fragment: " + node.kind);
     }
 
-    return id => declaration(id,new Set());
+    return (id,arguments_) => declaration(id,arguments_,new Set());
+}
+
+/** Lower a declaration with symbolic Int inputs for the scoped counter proof. */
+export function lowerIntegerDeclaration(snapshot,symbol,arity) {
+    if (!Number.isSafeInteger(arity) || arity < 0 || arity > 4) throw new TypeError("Unsupported proof arity");
+    return lowering(snapshot)(symbol,Array.from({length:arity},(_,index) => ["argument",index]));
 }
 
 function candidate(snapshot, query) {
-    const expression = lowering(snapshot)(query.symbol.symbol);
+    const args = query.args ?? [];
+    if (!Array.isArray(args) || args.some(value => typeof value !== "bigint")) throw new TypeError("Expected exact Int arguments");
+    const expression = lowering(snapshot)(query.symbol.symbol,args.map(value => ["literal",atom(value)]));
     if (query.kind === "member") {
         const point = atom(query.point);
         return {judgment:"truth",expression:["binary","belongs to",["literal",point],expression]};
