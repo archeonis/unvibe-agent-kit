@@ -76,6 +76,30 @@ inductive Binary where
   | and | or | implies | iff
   deriving DecidableEq, Repr
 
+def Unary.fromToken : String → Option Unary
+  | "-" => some .negate
+  | "not" => some .not
+  | _ => none
+
+def Binary.fromToken : String → Option Binary
+  | "+" => some .add
+  | "-" => some .sub
+  | "*" => some .mul
+  | "++" => some .concat
+  | "=" => some .eq
+  | "!=" => some .ne
+  | "<" => some .lt
+  | "<=" => some .le
+  | ">" => some .gt
+  | ">=" => some .ge
+  | "belongs to" => some .member
+  | "not belongs to" => some .notMember
+  | "and" => some .and
+  | "or" => some .or
+  | "implies" => some .implies
+  | "iff" => some .iff
+  | _ => none
+
 inductive Expr where
   | literal (value : Atom)
   | bound (slot : Nat)
@@ -89,6 +113,7 @@ inductive Expr where
   | binary (op : Binary) (left right : Expr)
   | ite (condition yes no : Expr)
   | lookup (items : List Atom) (index : Expr)
+  | checkedLet (initializer substitutedBody : Expr)
   deriving Repr
 
 inductive Shape where
@@ -181,6 +206,7 @@ def form : Expr → Option Shape
     if keyShape = .point .int && items.all (fun value => decide (value.sort = first.sort)) then
       some (.point first.sort)
     else none
+  | .checkedLet initializer body => (form initializer).bind (fun _ => form body)
 
 private def truthOf : Option Descriptor → Truth
   | some (.exact .unit) | some (.primitive .unit) => .yes
@@ -287,6 +313,10 @@ def eval : Expr → Option Descriptor
     | .no => eval b
     | .unknown => none
   | .lookup items key => lookupValue items (eval key)
+  | .checkedLet initializer body =>
+    match eval initializer with
+    | some _ => eval body
+    | none => none
 
 inductive Denotes : Expr → Option Descriptor → Prop where
   | literal (v : Atom) : Denotes (.literal v) (some (.exact v))
@@ -312,6 +342,10 @@ inductive Denotes : Expr → Option Descriptor → Prop where
       Denotes c condition → truthOf condition = .unknown → Denotes (.ite c a b) none
   | lookup {items : List Atom} {key : Expr} {value : Option Descriptor} :
       Denotes key value → Denotes (.lookup items key) (lookupValue items value)
+  | checkedLetDefined {initializer body : Expr} {initial : Descriptor} {value : Option Descriptor} :
+      Denotes initializer (some initial) → Denotes body value → Denotes (.checkedLet initializer body) value
+  | checkedLetUndefined {initializer body : Expr} :
+      Denotes initializer none → Denotes (.checkedLet initializer body) none
 
 theorem evalSound (expression : Expr) : Denotes expression (eval expression) := by
   induction expression with
@@ -326,6 +360,10 @@ theorem evalSound (expression : Expr) : Denotes expression (eval expression) := 
   | unary _ _ h => exact .unary h
   | binary _ _ _ l r => exact .binary l r
   | lookup _ _ h => exact .lookup h
+  | checkedLet initializer _ hi hb =>
+    cases h : eval initializer with
+    | some initial => simpa [eval, h] using Denotes.checkedLetDefined (h ▸ hi) hb
+    | none => simpa [eval, h] using Denotes.checkedLetUndefined (body := _) (h ▸ hi)
   | ite c _ _ hc ha hb =>
     cases h : truthOf (eval c) with
     | yes => simpa [eval,h] using Denotes.iteYes hc h ha
@@ -341,6 +379,8 @@ theorem evalComplete {e : Expr} {r : Option Descriptor} (derivation : Denotes e 
   | unary _ h => rw [eval,h]
   | binary _ _ hl hr => rw [eval,hl,hr]
   | lookup _ h => rw [eval,h]
+  | checkedLetDefined _ _ hi hb => rw [eval, hi]; exact hb
+  | checkedLetUndefined _ hi => rw [eval, hi]
   | iteYes _ condition _ hc ha => rw [eval,hc,condition]; exact ha
   | iteNo _ condition _ hc hb => rw [eval,hc,condition]; exact hb
   | iteUnknown _ condition hc => rw [eval,hc,condition]
@@ -384,6 +424,7 @@ def substituteInts (inputs : List Int) : Expr → Expr
   | .binary op l r => .binary op (substituteInts inputs l) (substituteInts inputs r)
   | .ite c a b => .ite (substituteInts inputs c) (substituteInts inputs a) (substituteInts inputs b)
   | .lookup xs key => .lookup xs (substituteInts inputs key)
+  | .checkedLet a b => .checkedLet (substituteInts inputs a) (substituteInts inputs b)
   | expression => expression
 
 theorem substituteNewBinder (captured : List Int) (point : Int) :
@@ -413,6 +454,7 @@ theorem substituteKeepsShape (left right : List Int) (sameSlots : left.length = 
   | binary _ _ _ l r => simp only [substituteInts, form, l, r]
   | ite _ _ _ c a b => simp only [substituteInts, form, c, a, b]
   | lookup _ _ h => simp only [substituteInts, form, h]
+  | checkedLet _ _ a b => simp only [substituteInts, form, a, b]
 
 def admitsIntRestrictionShape (arity : Nat) (predicate : Expr) : Bool :=
   (form (substituteInts (List.replicate (arity+1) 0) predicate)).any truthShape
@@ -782,5 +824,131 @@ def check (query : Query) : Bool := Id.run do
     let some required := scopeRequirement query.definitions.size scopes term | return false
     scopes := scopes.push required
   return query.definitions.all (declarationRoot query scopes)
+
+inductive Deferred where
+  | formation | budget
+
+private abbrev Lower := StateT Nat (Except Deferred)
+
+private def require (value : Option α) : Lower α :=
+  match value with
+  | some value => pure value
+  | none => throw .formation
+
+private def countTerm : Lower Unit := do
+  let remaining ← get
+  if remaining == 0 then throw .budget
+  set (remaining - 1)
+
+private def label (value : List Nat) : String :=
+  String.mk (value.map Char.ofNat)
+
+private def builtinExpr : String → Option Expr
+  | "Never" => some .empty
+  | "Int" => some (.primitive .int)
+  | "Bool" => some (.primitive .bool)
+  | "String" => some (.primitive .string)
+  | "Unit" => some (.primitive .unit)
+  | "Null" => some (.primitive .null)
+  | _ => none
+
+private def bodyOf (query : Query) (slot : Nat) : Option Nat := do
+  let definition ← query.definitions[slot]?
+  if definition.arity != 0 then none else
+    match ← query.terms[definition.root]? with
+    | .node "declaration" [result] [body] =>
+      if label result != "inferred" then none else
+        match ← query.terms[body]? with
+        | .bind 0 child => some child
+        | _ => none
+    | _ => none
+
+private def lowerTerm (query : Query) : Nat → List Expr → Nat → Lower Expr
+  | 0, _, _ => throw .budget
+  | depth + 1, locals, index => do
+    countTerm
+    let lower := lowerTerm query depth locals
+    match ← require query.terms[index]? with
+    | .atom value => return .literal value
+    | .builtin name => require (builtinExpr name)
+    | .local slot => require locals[slot]?
+    | .definition slot => lowerTerm query depth [] (← require (bodyOf query slot))
+    | .node "unary" [op] [arg] =>
+      return .unary (← require (Unary.fromToken (label op))) (← lower arg)
+    | .node "binary" [op] [left, right] =>
+      return .binary (← require (Binary.fromToken (label op))) (← lower left) (← lower right)
+    | .node "if" [] [condition, yes, no] =>
+      return .ite (← lower condition) (← lower yes) (← lower no)
+    | .node "index" [] [base, key] =>
+      match ← require query.terms[base]? with
+      | .node "list" [] items =>
+        let atoms ← items.mapM fun index => do
+          countTerm
+          match ← require query.terms[index]? with
+          | .atom value => pure value
+          | _ => throw .formation
+        let first ← require atoms.head?
+        if !(atoms.all (fun value => decide (value.sort = first.sort))) then throw .formation
+        return .lookup atoms (← lower key)
+      | _ => throw .formation
+    | .node "let" [] [value, scope] =>
+      match ← require query.terms[scope]? with
+      | .bind 1 body =>
+        let initializer ← lower value
+        return .checkedLet initializer (← lowerTerm query depth (initializer :: locals) body)
+      | _ => throw .formation
+    | _ => throw .formation
+
+private def withinExpansion : Nat → List (Nat × Expr) → Bool
+  | _, [] => true
+  | 0, _ :: _ => false
+  | remaining + 1, (depth, expression) :: pending =>
+    if depth ≥ 96 then false else
+      let next := depth + 1
+      let children := match expression with
+        | .unary _ a | .lookup _ a | .quote a | .el a => [(next, a)]
+        | .checkedLet a b | .binary _ a b | .requireUniverse _ a b => [(next, a), (next, b)]
+        | .ite a b c => [(next, a), (next, b), (next, c)]
+        | _ => []
+      withinExpansion remaining (children ++ pending)
+
+/-- This continuation interprets only the scalar part of the linked closure. -/
+def evaluate (query : Query) : Except Deferred Outcome := do
+  let plan := do
+    let body ← require (bodyOf query query.target)
+    lowerTerm query 96 [] body
+  let (expression, _) ← plan.run 2048
+  if !withinExpansion 2048 [(0, expression)] then throw .budget
+  match query.kind with
+  | .point => return judge .point expression
+  | .truth => return judge .truth expression
+  | .member =>
+    let some point := query.point | return .invalid
+    return judge .truth (.binary .member (.literal point) expression)
+
+theorem nearestLocal (initializer : Expr) (locals : List Expr) :
+    (initializer :: locals)[0]? = some initializer := rfl
+
+theorem enclosingLocal (initializer : Expr) (locals : List Expr) (slot : Nat) :
+    (initializer :: locals)[slot + 1]? = locals[slot]? := rfl
+
+theorem letFormation (initializer body : Expr) (shape : Shape) :
+    form (.checkedLet initializer body) = some shape ↔
+      (∃ initializerShape, form initializer = some initializerShape) ∧ form body = some shape := by
+  cases h : form initializer <;> simp [form, h]
+
+theorem letDenotation (initializer body : Expr) {value : Option Descriptor} :
+    Denotes (.checkedLet initializer body) value ↔
+      (Denotes initializer none ∧ value = none) ∨
+      (∃ point : Descriptor, Denotes initializer (some point) ∧ Denotes body value) := by
+  constructor
+  · intro h
+    cases h with
+    | checkedLetDefined initializerDenotes bodyDenotes => exact .inr ⟨_, initializerDenotes, bodyDenotes⟩
+    | checkedLetUndefined initializerDenotes => exact .inl ⟨initializerDenotes, rfl⟩
+  · intro h
+    rcases h with ⟨initializerDenotes, rfl⟩ | ⟨_, initializerDenotes, bodyDenotes⟩
+    · exact .checkedLetUndefined initializerDenotes
+    · exact .checkedLetDefined initializerDenotes bodyDenotes
 
 end UnvibeGeneral

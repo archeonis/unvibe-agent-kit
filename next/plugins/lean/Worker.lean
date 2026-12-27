@@ -33,29 +33,15 @@ private def decodeAtom (json : Json) : Except String Atom := do
   | [.str "null"] => return .null
   | _ => throw "invalid scalar point"
 
-private def decodeUnary : String → Except String Unary
-  | "-" => .ok .negate
-  | "not" => .ok .not
-  | _ => .error "unknown unary operation"
+private def decodeUnary (token : String) : Except String Unary :=
+  match Unary.fromToken token with
+  | some op => .ok op
+  | none => .error "unknown unary operation"
 
-private def decodeBinary : String → Except String Binary
-  | "+" => .ok .add
-  | "-" => .ok .sub
-  | "*" => .ok .mul
-  | "++" => .ok .concat
-  | "=" => .ok .eq
-  | "!=" => .ok .ne
-  | "<" => .ok .lt
-  | "<=" => .ok .le
-  | ">" => .ok .gt
-  | ">=" => .ok .ge
-  | "belongs to" => .ok .member
-  | "not belongs to" => .ok .notMember
-  | "and" => .ok .and
-  | "or" => .ok .or
-  | "implies" => .ok .implies
-  | "iff" => .ok .iff
-  | _ => .error "unknown binary operation"
+private def decodeBinary (token : String) : Except String Binary :=
+  match Binary.fromToken token with
+  | some op => .ok op
+  | none => .error "unknown binary operation"
 
 private def decodeExpr : Nat → Json → Except String UnvibeScalar.Expr
   | 0, _ => .error "scalar syntax depth exceeded"
@@ -297,7 +283,12 @@ private def handle (cache : Cache) (request : Json) : Except String (Json × Cac
       pure (Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "linked-budget")])
     | .general (some query) =>
       if UnvibeGeneral.check query then
-        pure (Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "formation-required")])
+        pure (match UnvibeGeneral.evaluate query with
+          | .ok outcome => encodeOutcome outcome
+          | .error .formation =>
+            Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "formation-required")]
+          | .error .budget =>
+            Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "linked-budget")])
       else pure (Json.mkObj [("kind",.str "invalid"),("diagnostic",.str "invalid-linked-judgment")])
   let next := if previous.isSome then cache else (key,prepared) :: cache.take 63
   return (Json.mkObj [("protocol",toJson (1 : Nat)),("id",.str id),("cached",.bool previous.isSome),

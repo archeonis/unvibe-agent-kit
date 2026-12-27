@@ -11,6 +11,7 @@ import { materializeNativeWorker, nativeWorkerFilename } from "../../plugins/lea
 
 const toolchainRoot = process.env.UNVIBE_LEAN_TOOLCHAIN;
 assert(toolchainRoot,"Set UNVIBE_LEAN_TOOLCHAIN to the verified Lean 4.19.0 installation");
+const duplicateLocals = Array.from({length:13},(_,i) => `let x${i+1} = x${i}+x${i} in `).join("");
 const roots = [{id:"main.uv",text:`import "numbers.uv"
 module Main requires Numbers.Base end requires
     type Big = Numbers.Base + 7 end type
@@ -23,6 +24,14 @@ module Main requires Numbers.Base end requires
     type IllFormed = true and unit end type
     type Outside = Restricted(Int, x=>x>0) end type
     type Deferred = let data = record x: Numbers.Base end record in data.x = Numbers.Base end type
+    type Shadow = let x = Numbers.Base in let y = x+2 in let x = 1 in x+y end type
+    type UnusedPartial = let x = [1][3] in 2 end type
+    type UsedPartial = let x = [1][3] in x+2 end type
+    type InvalidLet = let x = (true and unit) in 2 end type
+    type LetDomain = let x = Numbers.Base in x end type
+    type EmptyLookup = let x = [][0] in x end type
+    type MixedLookup = let x = [1,"a"][0] in x end type
+    type LargeLet = let x0 = 1 in ${duplicateLocals}x13 end type
 end module`}];
 
 async function linked(base = "9007199254740993", semanticsVersion = "native-fixture-v1") {
@@ -68,6 +77,21 @@ test("all five outcomes, exact points, membership and operational failures come 
         assert.equal(deferred.provenance.name,"Lean");
         assert.equal(deferred.provenance.reused,name === "Outside");
     }
+    for (const [name,expected] of [
+        ["Shadow",{kind:"point",value:["int","9007199254740996"]}],
+        ["UnusedPartial",{kind:"undefined"}],
+        ["UsedPartial",{kind:"undefined"}],
+        ["InvalidLet",{kind:"invalid",diagnostic:"invalid-formation"}],
+        ["EmptyLookup",{kind:"unknown",diagnostic:"formation-required"}],
+        ["MixedLookup",{kind:"unknown",diagnostic:"formation-required"}],
+        ["LargeLet",{kind:"unknown",diagnostic:"linked-budget"}],
+    ]) {
+        const judgment = await judge(service,model,name,"point");
+        assert.deepEqual(judgment.result,expected,name);
+        assert.equal(judgment.provenance.name,"Lean");
+    }
+    assert.deepEqual((await judge(service,model,"LetDomain","member",9007199254740993n)).result,{kind:"true"});
+    assert.deepEqual((await judge(service,model,"LetDomain","member",9007199254740994n)).result,{kind:"false"});
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",9007199254740993n)).result,{kind:"true"});
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",scalarUnit)).result,{kind:"false"});
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",undefined)).result,
@@ -134,9 +158,9 @@ test("a Lean protocol fault is distinct from a truth judgment or timeout",async 
     };
     const dangling = await worker.evaluate({judgment:"general",key:"unbound-wire",expression:linked});
     assert.deepEqual(dangling.result,{kind:"invalid",diagnostic:"invalid-linked-judgment"});
-    linked.terms[0] = ["atom",["bool",true]];
+    linked.terms[0] = ["builtin","Never"];
     const closed = await worker.evaluate({judgment:"general",key:"closed-wire",expression:linked});
-    assert.deepEqual(closed.result,{kind:"unknown",diagnostic:"formation-required"});
+    assert.deepEqual(closed.result,{kind:"false"});
     const budget = await worker.evaluate({judgment:"general",key:"linked-budget",expression:null});
     assert.deepEqual(budget.result,{kind:"unknown",diagnostic:"linked-budget"});
     const oversized = {...linked,terms:[["atom",["string",Array(27000).fill(65535)]],...linked.terms.slice(1)]};
