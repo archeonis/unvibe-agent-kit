@@ -96,7 +96,7 @@ jobs:
           mkdir "$proof"
           "$lean/bin/lean" -o "$proof/Scalar.olean" plugins/lean/Scalar.lean
           LEAN_PATH="$proof" "$lean/bin/lean" tests/language/ScalarKnownAnswers.lean
-          UNVIBE_LEAN_TOOLCHAIN="$lean" node --test --test-concurrency=1 tests/language/scalar.test.mjs
+          UNVIBE_LEAN_TOOLCHAIN="$lean" node --test --test-concurrency=1 tests/language/scalar.test.mjs tests/language/early-integration.test.mjs
       - name: Verify the Node plugin loader and Docker isolation
         working-directory: next
         run: |
@@ -150,7 +150,7 @@ jobs:
           mkdir "$receipt"
           ln -s "$UNVIBE_BASELINE_CONSUMER/node_modules" node_modules
           trap 'unlink node_modules' EXIT
-          for task in H01 H02 H03 K01 K02 K03 L01 L02; do
+          for task in H01 H02 H03 K01 K02 K03 L01 L02 L05; do
             node next/check-plan.mjs --accept "$task" | tee "$receipt/$task.log"
           done
           node --test next/tests/kernel/run.test.mjs next/tests/kernel/contracts-model.test.mjs | tee "$receipt/conformance.log"
