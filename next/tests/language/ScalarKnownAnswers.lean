@@ -41,3 +41,19 @@ example : Denotes (.binary .and undefinedTruth truth) none := evalSound _
 
 #print axioms UnvibeScalar.evalSound
 #print axioms UnvibeScalar.evalComplete
+
+private def window : Expr :=
+  .binary .and (.binary .ge (.bound 2) (.bound 0)) (.binary .le (.bound 2) (.bound 1))
+
+example : restrictedMember [2,5] (.int 3) window = .truth := by decide
+example : restrictedMember [5,2] (.int 3) window = .falsity := by decide
+example : restrictedMember [2,5] (.bool true) window = .falsity := by decide
+example : restrictedMember [2] (.int 4)
+    (.binary .eq (.lookup [.int 0,.int 1] (.binary .sub (.bound 1) (.bound 0))) (integer 0)) = .undefined := by decide
+example : restrictedMember [2] (.int 3) (.binary .add (.bound 0) (.bound 1)) = .invalid := by decide
+example : restrictedMember [2] (.int 3) (.binary .eq (.bound 0) (.bound 2)) = .invalid := by decide
+
+#print axioms UnvibeScalar.substituteNewBinder
+#print axioms UnvibeScalar.substituteCapturedBinder
+#print axioms UnvibeScalar.restrictionFormationIndependent
+#print axioms UnvibeScalar.restrictedMemberDenotation

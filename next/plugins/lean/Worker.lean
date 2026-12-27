@@ -58,6 +58,7 @@ private def decodeExpr : Nat → Json → Except String UnvibeScalar.Expr
     let fields ← json.getArr?
     match fields.toList with
     | [.str "literal", atom] => return .literal (← decodeAtom atom)
+    | [.str "bound", slot] => return .bound (← slot.getNat?)
     | [.str "primitive", .str sort] => return .primitive (← decodeSort sort)
     | [.str "empty"] => return .empty
     | [.str "unary", .str op, arg] => return .unary (← decodeUnary op) (← decodeExpr fuel arg)
@@ -85,23 +86,35 @@ private def encodeOutcome : Outcome → Json
 
 private abbrev Cache := List (String × UnvibeScalar.Expr)
 
+private def decodeInteger (json : Json) : Except String Int := do
+  let value ← json.getStr?
+  match value.toInt? with
+  | some integer => return integer
+  | none => throw "invalid captured integer"
+
+private def evaluate (request : Json) (expression : UnvibeScalar.Expr) : Except String Outcome := do
+  let mode ← request.getObjValAs? String "judgment"
+  match mode with
+  | "point" => return judge .point expression
+  | "truth" => return judge .truth expression
+  | "int-restriction" =>
+    let captured ← (← (← request.getObjVal? "captured").getArr?).toList.mapM decodeInteger
+    let point ← decodeAtom (← request.getObjVal? "point")
+    return restrictedMember captured point expression
+  | _ => throw "unsupported scalar judgment"
+
 private def handle (cache : Cache) (request : Json) : Except String (Json × Cache) := do
   let version : Nat ← request.getObjValAs? Nat "protocol"
   if version != 1 then throw "unsupported scalar protocol"
   let id ← request.getObjValAs? String "id"
   let key ← request.getObjValAs? String "key"
-  let mode ← request.getObjValAs? String "judgment"
-  let judgment ← match mode with
-    | "point" => pure Judgment.point
-    | "truth" => pure Judgment.truth
-    | _ => throw "unsupported scalar judgment"
   let previous := cache.lookup key
   let expression ← match previous with
     | some expression => pure expression
     | none => decodeExpr 96 (← request.getObjVal? "expression")
   let next := if previous.isSome then cache else (key,expression) :: cache.take 63
   return (Json.mkObj [("protocol",toJson (1 : Nat)),("id",.str id),("cached",.bool previous.isSome),
-    ("result",encodeOutcome (judge judgment expression))], next)
+    ("result",encodeOutcome (← evaluate request expression))], next)
 
 private def serve (input output : IO.FS.Stream) : IO Unit := do
   let mut cache : Cache := []

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const scalarTranslation = "unvibe-linked-scalar-v2";
+export const scalarTranslation = "unvibe-linked-scalar-v3";
 export const scalarUnit = Symbol("Unvibe scalar unit");
 
 const primitive = new Map([
@@ -46,18 +46,45 @@ function lowering(snapshot) {
     const binders = new Map(specification.symbols.filter(({kind}) => kind === "binding").map(({id,span}) => [at(span),id]));
     let remaining = 2048;
 
-    function declaration(id, arguments_, ancestors) {
-        const row = declarations.get(id);
-        if (!row || row.result || ancestors.has(id)) {
-            throw new UnsupportedScalar("The Lean route supports unannotated, acyclic scalar declarations");
-        }
+    function integerParameters(row, arguments_) {
         if (row.parameters.some(({domain}) => domain.kind !== "identifier" || domain.name !== "Int" || references.has(at(domain.span)))) {
             throw new UnsupportedScalar("Parameterized scalar declarations require direct Int arguments");
         }
         if (row.parameters.length !== arguments_.length) throw new TypeError("Scalar argument count does not match the declaration");
         const bindings = new Map(row.parameters.map(({name},index) => [binders.get(at(name.span)),arguments_[index]]));
         if (bindings.has(undefined)) throw new TypeError("Missing linked scalar parameter");
+        return bindings;
+    }
+
+    function declaration(id, arguments_, ancestors) {
+        const row = declarations.get(id);
+        if (!row || row.result || ancestors.has(id)) {
+            throw new UnsupportedScalar("The Lean route supports unannotated, acyclic scalar declarations");
+        }
+        const bindings = integerParameters(row,arguments_);
         return expression(row.body,bindings,new Set([...ancestors,id]));
+    }
+
+    function core(node,name) {
+        return node?.kind === "identifier" && node.name === name
+            && !references.has(at(node.span)) && !lexical.has(at(node.span));
+    }
+
+    function integerRestriction(id,arity) {
+        const row = declarations.get(id);
+        let body = row?.body;
+        while (body?.kind === "group") body = body.expression;
+        if (body?.kind !== "call" || !core(body.callee,"Restricted")) return;
+        const [domain,predicate] = body.arguments;
+        if (row.result || body.arguments.length !== 2 || !core(domain,"Int")
+            || predicate?.kind !== "binder" || predicate.parameters.length !== 1) {
+            throw new UnsupportedScalar("Dependent membership requires a direct Restricted(Int, x=>...) declaration");
+        }
+        const locals = integerParameters(row,Array.from({length:arity},(_,slot)=>["bound",slot]));
+        const point = binders.get(at(predicate.parameters[0].span));
+        if (!point || locals.has(point)) throw new TypeError("Missing distinct linked restriction binder");
+        locals.set(point,["bound",arity]);
+        return expression(predicate.body,locals,new Set([id]));
     }
 
     function expression(node, locals, ancestors) {
@@ -94,24 +121,31 @@ function lowering(snapshot) {
         throw new UnsupportedScalar("Expression is outside the checked scalar fragment: " + node.kind);
     }
 
-    return (id,arguments_) => declaration(id,arguments_,new Set());
+    return {
+        declaration:(id,arguments_) => declaration(id,arguments_,new Set()),
+        integerRestriction,
+    };
 }
 
 /** Lower a declaration with symbolic Int inputs for the scoped counter proof. */
 export function lowerIntegerDeclaration(snapshot,symbol,arity) {
     if (!Number.isSafeInteger(arity) || arity < 0 || arity > 4) throw new TypeError("Unsupported proof arity");
-    return lowering(snapshot)(symbol,Array.from({length:arity},(_,index) => ["argument",index]));
+    return lowering(snapshot).declaration(symbol,Array.from({length:arity},(_,index) => ["argument",index]));
 }
 
 function candidate(snapshot, query) {
     const args = query.args ?? [];
     if (!Array.isArray(args) || args.some(value => typeof value !== "bigint")) throw new TypeError("Expected exact Int arguments");
-    const expression = lowering(snapshot)(query.symbol.symbol,args.map(value => ["literal",atom(value)]));
+    const lower = lowering(snapshot);
+    const symbol = query.symbol.symbol;
     if (query.kind === "member") {
         const point = atom(query.point);
+        const predicate = lower.integerRestriction(symbol,args.length);
+        if (predicate) return {judgment:"int-restriction",expression:predicate,captured:args.map(value=>value.toString()),point};
+        const expression = lower.declaration(symbol,args.map(value=>["literal",atom(value)]));
         return {judgment:"truth",expression:["binary","belongs to",["literal",point],expression]};
     }
-    return {judgment:query.kind,expression};
+    return {judgment:query.kind,expression:lower.declaration(symbol,args.map(value=>["literal",atom(value)]))};
 }
 
 function keyOf(model, identity, query, prepared) {

@@ -21,3 +21,22 @@ module ScalarJudgments
 
     type AttemptIdentity = product snapshot:String, semantics:String, tool:String, translation:String end product end type
 end module
+
+describe "Formation and membership for integer restrictions that capture earlier integer parameters."
+module DependentJudgments
+    provides Bounds WindowMember SwappedRejects PartialMember end provides
+
+    type Bounds = product lower:Int, upper:Int end product end type
+    type WindowMember(bounds:Bounds, sample:Int, admitted:Bool) =
+        admitted=true iff (sample>=bounds.lower and sample<=bounds.upper)
+    end type
+    type SwappedRejects(bounds:Bounds, sample:Int, original:Bool, swapped:Bool) =
+        bounds.lower<bounds.upper and sample>=bounds.lower and sample<=bounds.upper
+        and original=true and swapped=false
+    end type
+    type PartialMember(outcome:String, formation:Bool, hasIndex:Bool) =
+        if formation=false then outcome="invalid"
+        else if hasIndex=false then outcome="undefined"
+        else outcome="true" or outcome="false"
+    end type
+end module

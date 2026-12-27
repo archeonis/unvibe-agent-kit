@@ -60,6 +60,7 @@ inductive Binary where
 
 inductive Expr where
   | literal (value : Atom)
+  | bound (slot : Nat)
   | primitive (sort : ScalarSort)
   | empty
   | unary (op : Unary) (arg : Expr)
@@ -99,6 +100,7 @@ private def primitiveValue : ScalarSort → Descriptor
 
 def form : Expr → Option Shape
   | .literal v => some (.point v.sort)
+  | .bound _ => none
   | .primitive s => some (primitiveShape s)
   | .empty => some .truth
   | .unary op e => do
@@ -181,6 +183,7 @@ private def lookupValue (items : List Atom) (key : Option Descriptor) : Option D
 
 def eval : Expr → Option Descriptor
   | .literal v => some (.exact v)
+  | .bound _ => none
   | .primitive s => some (primitiveValue s)
   | .empty => some .empty
   | .unary op e => unaryValue op (eval e)
@@ -194,6 +197,7 @@ def eval : Expr → Option Descriptor
 
 inductive Denotes : Expr → Option Descriptor → Prop where
   | literal (v : Atom) : Denotes (.literal v) (some (.exact v))
+  | unbound (slot : Nat) : Denotes (.bound slot) none
   | primitive (s : ScalarSort) : Denotes (.primitive s) (some (primitiveValue s))
   | empty : Denotes .empty (some .empty)
   | unary {op : Unary} {arg : Expr} {value : Option Descriptor} :
@@ -212,6 +216,7 @@ inductive Denotes : Expr → Option Descriptor → Prop where
 theorem evalSound (expression : Expr) : Denotes expression (eval expression) := by
   induction expression with
   | literal v => exact .literal v
+  | bound slot => exact .unbound slot
   | primitive s => exact .primitive s
   | empty => exact .empty
   | unary _ _ h => exact .unary h
@@ -225,7 +230,7 @@ theorem evalSound (expression : Expr) : Denotes expression (eval expression) := 
 
 theorem evalComplete {e : Expr} {r : Option Descriptor} (derivation : Denotes e r) : eval e = r := by
   induction derivation with
-  | literal _ | primitive _ | empty => rfl
+  | literal _ | unbound _ | primitive _ | empty => rfl
   | unary _ h => rw [eval,h]
   | binary _ _ hl hr => rw [eval,hl,hr]
   | lookup _ h => rw [eval,h]
@@ -242,19 +247,82 @@ inductive Outcome where
   | truth | falsity | undefined | invalid
   deriving DecidableEq, Repr
 
+private def truthJudgment (shape : Option Shape) (value : Unit → Option Descriptor) : Outcome :=
+  if shape.any truthShape then
+    match truthOf (value ()) with
+    | .yes => .truth
+    | .no => .falsity
+    | .unknown => .undefined
+  else .invalid
+
 def judge (judgment : Judgment) (expression : Expr) : Outcome :=
-  match judgment, form expression with
-  | .point, some (.point _) =>
-    match eval expression with
-    | some (.exact value) => .exact value
-    | _ => .undefined
-  | .truth, some shape =>
-    if truthShape shape then
-      match truthOf (eval expression) with
-      | .yes => .truth
-      | .no => .falsity
-      | .unknown => .undefined
-    else .invalid
-  | _, _ => .invalid
+  match judgment with
+  | .point =>
+    match form expression with
+    | some (.point _) =>
+      match eval expression with
+      | some (.exact value) => .exact value
+      | _ => .undefined
+    | _ => .invalid
+  | .truth => truthJudgment (form expression) (fun _ => eval expression)
+
+def substituteInts (inputs : List Int) : Expr → Expr
+  | .bound slot =>
+    match inputs[slot]? with
+    | some value => .literal (.int value)
+    | none => .bound slot
+  | .unary op e => .unary op (substituteInts inputs e)
+  | .binary op l r => .binary op (substituteInts inputs l) (substituteInts inputs r)
+  | .ite c a b => .ite (substituteInts inputs c) (substituteInts inputs a) (substituteInts inputs b)
+  | .lookup xs key => .lookup xs (substituteInts inputs key)
+  | expression => expression
+
+theorem substituteNewBinder (captured : List Int) (point : Int) :
+    substituteInts (captured ++ [point]) (.bound captured.length) = .literal (.int point) := by
+  rw [substituteInts, List.getElem?_concat_length]
+
+theorem substituteCapturedBinder (captured : List Int) (point : Int) (slot : Nat)
+    (earlier : slot < captured.length) :
+    substituteInts (captured ++ [point]) (.bound slot) = substituteInts captured (.bound slot) := by
+  simp only [substituteInts, List.getElem?_append_left earlier]
+
+theorem substituteKeepsShape (left right : List Int) (sameSlots : left.length = right.length)
+    (expression : Expr) : form (substituteInts left expression) = form (substituteInts right expression) := by
+  induction expression with
+  | literal _ | primitive _ | empty => rfl
+  | bound slot =>
+    by_cases valid : slot < left.length
+    · have alsoValid : slot < right.length := sameSlots ▸ valid
+      simp only [substituteInts, List.getElem?_eq_getElem valid, List.getElem?_eq_getElem alsoValid, form, Atom.sort]
+    · have invalid : left.length ≤ slot := Nat.le_of_not_gt valid
+      have alsoInvalid : right.length ≤ slot := sameSlots ▸ invalid
+      simp only [substituteInts, List.getElem?_eq_none invalid, List.getElem?_eq_none alsoInvalid]
+  | unary _ _ h => simp only [substituteInts, form, h]
+  | binary _ _ _ l r => simp only [substituteInts, form, l, r]
+  | ite _ _ _ c a b => simp only [substituteInts, form, c, a, b]
+  | lookup _ _ h => simp only [substituteInts, form, h]
+
+def admitsIntRestrictionShape (arity : Nat) (predicate : Expr) : Bool :=
+  (form (substituteInts (List.replicate (arity+1) 0) predicate)).any truthShape
+
+theorem restrictionFormationIndependent (captured : List Int) (point : Int) (predicate : Expr) :
+    (form (substituteInts (captured ++ [point]) predicate)).any truthShape =
+      admitsIntRestrictionShape captured.length predicate := by
+  unfold admitsIntRestrictionShape
+  rw [substituteKeepsShape (captured ++ [point]) (List.replicate (captured.length+1) 0) (by simp)]
+
+def restrictedMember (captured : List Int) (point : Atom) (predicate : Expr) : Outcome :=
+  if admitsIntRestrictionShape captured.length predicate then
+    match point with
+    | .int value => judge .truth (substituteInts (captured ++ [value]) predicate)
+    | _ => .falsity
+  else .invalid
+
+theorem restrictedMemberDenotation (captured : List Int) (point : Int) (predicate : Expr)
+    (formed : admitsIntRestrictionShape captured.length predicate = true)
+    (result : Option Descriptor) (denotation : Denotes (substituteInts (captured ++ [point]) predicate) result) :
+    restrictedMember captured (.int point) predicate =
+      truthJudgment (form (substituteInts (captured ++ [point]) predicate)) (fun _ => result) := by
+  simp only [restrictedMember, formed, if_true, judge, evalComplete denotation]
 
 end UnvibeScalar

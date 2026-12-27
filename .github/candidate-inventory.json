@@ -47,6 +47,7 @@
     "next/tests/kernel/plugin-loading.test.mjs",
     "next/tests/kernel/run.test.mjs",
     "next/tests/language/ScalarKnownAnswers.lean",
+    "next/tests/language/dependent-restriction.test.mjs",
     "next/tests/language/early-integration.test.mjs",
     "next/tests/language/fixtures/l05/counter.ts",
     "next/tests/language/linking.test.mjs",

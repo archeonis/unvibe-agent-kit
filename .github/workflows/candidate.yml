@@ -96,7 +96,7 @@ jobs:
           mkdir "$proof"
           "$lean/bin/lean" -o "$proof/Scalar.olean" plugins/lean/Scalar.lean
           LEAN_PATH="$proof" "$lean/bin/lean" tests/language/ScalarKnownAnswers.lean
-          UNVIBE_LEAN_TOOLCHAIN="$lean" node --test --test-concurrency=1 tests/language/scalar.test.mjs tests/language/early-integration.test.mjs
+          UNVIBE_LEAN_TOOLCHAIN="$lean" node --test --test-concurrency=1 tests/language/scalar.test.mjs tests/language/early-integration.test.mjs tests/language/dependent-restriction.test.mjs
       - name: Verify the Node plugin loader and Docker isolation
         working-directory: next
         run: |
