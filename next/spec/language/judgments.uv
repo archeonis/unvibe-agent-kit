@@ -24,7 +24,7 @@ end module
 
 describe "Formation and membership for integer restrictions that capture earlier integer parameters."
 module DependentJudgments
-    provides Bounds WindowMember SwappedRejects PartialMember end provides
+    provides Bounds WindowMember SwappedRejects PartialMember TwoOffsetWindow end provides
 
     type Bounds = product lower:Int, upper:Int end product end type
     type WindowMember(bounds:Bounds, sample:Int, admitted:Bool) =
@@ -38,6 +38,9 @@ module DependentJudgments
         if formation=false then outcome="invalid"
         else if hasIndex=false then outcome="undefined"
         else outcome="true" or outcome="false"
+    end type
+    type TwoOffsetWindow(upper:Int,sample:Int,admitted:Bool) =
+        admitted=true iff sample+1<=upper
     end type
 end module
 
@@ -62,7 +65,7 @@ end module
 
 describe "Membership observations of finite sets and relations."
 module FiniteJudgments
-    provides UnionMembership IntersectionMembership DifferenceMembership ComposedEdge ReversedEdge end provides
+    provides UnionMembership IntersectionMembership DifferenceMembership ComposedEdge ReversedEdge NumericOrder end provides
 
     type UnionMembership(left:Bool,right:Bool,admitted:Bool) =
         admitted=true iff (left=true or right=true)
@@ -79,6 +82,9 @@ module FiniteJudgments
     end type
     type ReversedEdge(first:Int,second:Int,originalFirst:Int,originalSecond:Int,admitted:Bool) =
         admitted=true iff (first=originalSecond and second=originalFirst)
+    end type
+    type NumericOrder(first:Int,second:Int,ordered:Bool) =
+        ordered=true iff first<=second
     end type
 end module
 

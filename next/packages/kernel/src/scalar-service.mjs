@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const scalarTranslation = "unvibe-linked-scalar-v6";
+export const scalarTranslation = "unvibe-linked-scalar-v7";
 export const scalarUnit = Symbol("Unvibe scalar unit");
 
 const primitive = new Map([
@@ -142,6 +142,27 @@ function lowering(snapshot) {
         case "binary":
             if (binaryOperators.has(node.operator)) return ["binary",node.operator,lower(node.left),lower(node.right)];
             break;
+        case "forall": case "exists": {
+            const [binding] = node.bindings;
+            if (node.bindings.length !== 1 || binding.kind !== "collection-binding") break;
+            const source = ungroup(binding.source);
+            if (source.kind !== "list" || !source.items.length || source.items.length > 32
+                || source.items.some(item => ungroup(item).kind !== "integer")) break;
+            const slot = binders.get(at(binding.name.span));
+            if (!slot || locals.has(slot)) throw new TypeError("Missing distinct linked quantifier binder");
+            const connective = node.kind === "forall" ? "and" : "or";
+            const identity = node.kind === "forall" ? ["literal",["unit"]] : ["empty"];
+            let terms = [identity,...source.items.map(item => expression(node.body,
+                new Map([...locals,[slot,lower(item)]]),ancestors,recursion))];
+            while (terms.length > 1) {
+                const paired = [];
+                for (let i=0; i<terms.length; i+=2) {
+                    paired.push(i+1 < terms.length ? ["binary",connective,terms[i],terms[i+1]] : terms[i]);
+                }
+                terms = paired;
+            }
+            return terms[0];
+        }
         case "if":
             return ["if",lower(node.condition),lower(node.consequent),lower(node.alternative)];
         case "index":

@@ -10,6 +10,18 @@ const source = `module WindowModel
     type Swapped(low:Int,high:Int) = Restricted(Int, value=>value>=high and value<=low) end type
     type Partial(anchor:Int) = Restricted(Int, value=>[0,1][value-anchor]=0) end type
     type IllFormed(anchor:Int) = Restricted(Int, value=>value+anchor) end type
+    type All(upper:Int) =
+        Restricted(Int, value=>forall offset in [0,1] where value+offset<=upper end forall)
+    end type
+    type AllPartial(anchor:Int) =
+        Restricted(Int, value=>forall offset in [0,1] where [0,1][value+offset-anchor]=offset end forall)
+    end type
+    type SomePartial(anchor:Int) =
+        Restricted(Int, value=>exists offset in [0,1] where [0,1][value+offset-anchor]=offset end exists)
+    end type
+    type IllFormedAll(anchor:Int) =
+        Restricted(Int, value=>forall offset in [0] where value+offset-anchor end forall)
+    end type
 end module`;
 
 test("Lean preserves the linked capture order when checking dependent integer membership",async t => {
@@ -31,6 +43,13 @@ test("Lean preserves the linked capture order when checking dependent integer me
         ["Partial",[2n],4n,"undefined"],
         ["IllFormed",[2n],3n,"invalid"],
         ["IllFormed",[2n],false,"invalid"],
+        ["All",[3n],2n,"true"],
+        ["All",[3n],3n,"false"],
+        ["AllPartial",[2n],3n,"false"],
+        ["AllPartial",[2n],4n,"undefined"],
+        ["SomePartial",[2n],2n,"true"],
+        ["SomePartial",[2n],4n,"undefined"],
+        ["IllFormedAll",[1n],1n,"invalid"],
     ];
     for (const [name,args,point,kind] of rows) {
         const response = await service.evaluate(snapshot,{

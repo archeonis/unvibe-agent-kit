@@ -9,6 +9,12 @@ assert(toolchainRoot,"Set UNVIBE_LEAN_TOOLCHAIN to the verified Lean installatio
 const largeRelation = Array.from({length:65},(_,i) => `record first:${i}, second:${i} end record`).join(",");
 const fixture = `module FiniteFixture
     type Equal = set[1,"1",1]=set["1",1] end type
+    type OrderedIntegers = set[10,2,-2,-10,2] end type
+    type OrderedPairs = set[record first:10,second:1 end record,
+                            record first:2,second:10 end record,
+                            record first:2,second:2 end record] end type
+    type OrderedScalars = set["a",10,true,null,unit,false] end type
+    type OrderedText = set["","a","𐀀","a"] end type
     type Distinct = set[1]=set["1"] end type
     type InUnion = 3 in (set[1,2] union set[2,3]) end type
     type InIntersection = 1 in (set[1,2] intersection set[2,3]) end type
@@ -66,6 +72,16 @@ test("Lean checks finite extensional sets and composes pair relations by their s
         ["InIntersection","false"], ["InDifference","true"], ["Empty","true"], ["TwiceMatches","true"],
         ["Projections","true"], ["RangeMatches","true"], ["ReverseMatches","true"],
     ]) assert.deepEqual(await evaluate(name,"truth"),{kind},name);
+
+    for (const [name,expected] of [
+        ["OrderedIntegers",[["int","-10"],["int","-2"],["int","2"],["int","10"]]],
+        ["OrderedPairs",[[2,2],[2,10],[10,1]].map(([first,second])=>
+            ["record",[["first",["int",String(first)]],["second",["int",String(second)]]]])],
+        ["OrderedScalars",[["unit"],["null"],["bool",false],["bool",true],["int","10"],["string",[97]]]],
+        ["OrderedText",[["string",[97]],["string",[55296,56320]],["string",[57344]]]],
+    ]) {
+        assert.deepEqual(await evaluate(name,"point"),{kind:"point",value:["set",expected]},name);
+    }
 
     const joined = await evaluate("Joined","point");
     assert.equal(joined.kind,"point");

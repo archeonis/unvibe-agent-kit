@@ -152,9 +152,44 @@ private def encodeItem : UnvibeFinite.Item → Json
   | .pair first second =>
     .arr #[.str "record",.arr #[.arr #[.str "first",encodeAtom first],.arr #[.str "second",encodeAtom second]]]
 
+private def compareUnits : List Nat → List Nat → Ordering
+  | [], [] => .eq
+  | [], _ :: _ => .lt
+  | _ :: _, [] => .gt
+  | a :: as, b :: bs =>
+    match compare a b with
+    | .eq => compareUnits as bs
+    | other => other
+
+private def atomOrder : Atom → Nat
+  | .unit => 0
+  | .null => 1
+  | .bool _ => 2
+  | .int _ => 3
+  | .string _ => 4
+  | .code _ => 10
+
+private def compareAtom (a b : Atom) : Ordering :=
+  match a, b with
+  | .int x, .int y => compare x y
+  | .bool x, .bool y => compare x y
+  | .string x, .string y => compareUnits x y
+  | .code x, .code y => compare (encodeCode x).compress (encodeCode y).compress
+  | x, y => compare (atomOrder x) (atomOrder y)
+
+private def compareFiniteItem : UnvibeFinite.Item → UnvibeFinite.Item → Ordering
+  | .scalar a, .scalar b => compareAtom a b
+  | .scalar a, .pair _ _ => compare (atomOrder a) 5
+  | .pair _ _, .scalar b => compare 5 (atomOrder b)
+  | .pair a₁ a₂, .pair b₁ b₂ =>
+    match compareAtom a₁ b₁ with
+    | .eq => compareAtom a₂ b₂
+    | other => other
+
 private def encodeFiniteResult : Except UnvibeFinite.Failure UnvibeFinite.Result → Json
   | .ok (.point items) =>
-    let encoded := (items.map encodeItem).mergeSort (fun a b => a.compress ≤ b.compress)
+    let ordered := items.mergeSort (fun a b => compareFiniteItem a b != .gt)
+    let encoded := ordered.map encodeItem
     Json.mkObj [("kind",.str "point"),("value",.arr #[.str "set",.arr encoded.toArray])]
   | .ok (.truth true) => encodeOutcome .truth
   | .ok (.truth false) => encodeOutcome .falsity

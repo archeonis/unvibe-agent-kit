@@ -107,3 +107,54 @@ example : UnvibeRecursive.check .nondecreasing = .invalidRecursion := by decide
 #print axioms UnvibeRecursive.foldDeterminate
 #print axioms UnvibeRecursive.strictSubpointDecreases
 #print axioms UnvibeRecursive.stepFormationIndependent
+
+namespace UnvibeFiniteQuantifier
+
+open UnvibeScalar
+
+set_option autoImplicit false
+
+theorem andAssoc (p q r : Truth) : (p.and q).and r = p.and (q.and r) := by
+  cases p <;> cases q <;> cases r <;> decide
+
+theorem orAssoc (p q r : Truth) : (p.or q).or r = p.or (q.or r) := by
+  cases p <;> cases q <;> cases r <;> decide
+
+theorem andIdentity (p : Truth) : Truth.yes.and p = p := by cases p <;> decide
+theorem orIdentity (p : Truth) : Truth.no.or p = p := by cases p <;> decide
+
+theorem allAppend (left right : List Truth) :
+    (left ++ right).foldr Truth.and .yes =
+      (left.foldr Truth.and .yes).and (right.foldr Truth.and .yes) := by
+  induction left with
+  | nil => simp [andIdentity]
+  | cons p rest hypothesis => simp [hypothesis, andAssoc]
+
+theorem anyAppend (left right : List Truth) :
+    (left ++ right).foldr Truth.or .no =
+      (left.foldr Truth.or .no).or (right.foldr Truth.or .no) := by
+  induction left with
+  | nil => simp [orIdentity]
+  | cons p rest hypothesis => simp [hypothesis, orAssoc]
+
+theorem allFalse (values : List Truth) :
+    values.foldr Truth.and .yes = .no ↔ Truth.no ∈ values := by
+  induction values with
+  | nil => simp
+  | cons value rest hypothesis =>
+    cases value <;> cases observation : rest.foldr Truth.and .yes <;>
+      simp_all [Truth.and]
+
+theorem anyTrue (values : List Truth) :
+    values.foldr Truth.or .no = .yes ↔ Truth.yes ∈ values := by
+  induction values with
+  | nil => simp
+  | cons value rest hypothesis =>
+    cases value <;> cases observation : rest.foldr Truth.or .no <;>
+      simp_all [Truth.or]
+
+example : ([.unknown,.no] : List Truth).foldr Truth.and .yes = .no := by decide
+example : ([.unknown,.yes] : List Truth).foldr Truth.or .no = .yes := by decide
+example : ([.unknown,.yes] : List Truth).foldr Truth.and .yes = .unknown := by decide
+
+end UnvibeFiniteQuantifier
