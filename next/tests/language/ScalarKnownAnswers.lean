@@ -118,6 +118,7 @@ example : UnvibeRecursive.check .nondecreasing = .invalidRecursion := by decide
 #print axioms UnvibeGeneral.projectionOfUndefinedRecord
 #print axioms UnvibeGeneral.materializePointAtom
 #print axioms UnvibeGeneral.materializePointRecord
+#print axioms UnvibeGeneral.argumentsAdmitted
 
 namespace UnvibeFiniteQuantifier
 

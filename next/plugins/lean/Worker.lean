@@ -161,6 +161,7 @@ private def linkedBudget : Json :=
 
 private def encodeGeneralResult : Except UnvibeGeneral.Deferred UnvibeGeneral.Result → Json
   | .ok (.scalar outcome) => encodeOutcome outcome
+  | .ok .rejected => Json.mkObj [("kind",.str "invalid"),("diagnostic",.str "invalid-argument")]
   | .ok (.point value) =>
     match encodeGeneralPoint 96 value with
     | some encoded =>

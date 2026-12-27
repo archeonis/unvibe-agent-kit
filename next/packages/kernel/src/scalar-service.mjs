@@ -394,7 +394,8 @@ export function lowerIntegerDeclaration(snapshot,symbol,arity) {
 
 function candidate(snapshot, query) {
     const args = query.args ?? [];
-    if (!Array.isArray(args) || args.some(value => typeof value !== "bigint")) throw new TypeError("Expected exact Int arguments");
+    if (!Array.isArray(args)) throw new TypeError("Expected positional arguments");
+    if (args.some(value => typeof value !== "bigint")) throw new UnsupportedScalar("The quick route expects Int arguments");
     const lower = lowering(snapshot);
     const symbol = query.symbol.symbol;
     if (query.kind === "member") {

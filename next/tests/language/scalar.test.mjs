@@ -36,6 +36,10 @@ module Main requires Numbers.Base end requires
     type UndefinedRecord = record x:1,missing:[1][3] end record end type
     type InvalidRecord = record x:1,missing:Int end record end type
     type BoundedRecord = let value = "${"a".repeat(1600)}" in record ${repeatedFields} end record end type
+    type DependentArguments(first:Int, second:first) = record original:first,copy:second end record end type
+    type ScalarArguments(flag:Bool, name:String) = record selected:flag,label:name end record end type
+    type UndefinedArgumentDomain(sample:[1][4]) = sample end type
+    type ArgumentOrder(first:1, second:[1][4]) = first end type
     type Shadow = let x = Numbers.Base in let y = x+2 in let x = 1 in x+y end type
     type UnusedPartial = let x = [1][3] in 2 end type
     type UsedPartial = let x = [1][3] in x+2 end type
@@ -118,6 +122,19 @@ test("all five outcomes, exact points, membership and operational failures come 
     assert.deepEqual((await judge(service,model,"WholeRecord","member",9007199254740993n)).result,{kind:"false"});
     assert.deepEqual((await judge(service,model,"UndefinedRecord","member",1n)).result,{kind:"undefined"});
     assert.deepEqual((await judge(service,model,"WholeRecord")).result,{kind:"invalid",diagnostic:"invalid-formation"});
+    for (const [name,args,expected] of [
+        ["DependentArguments",[7n,7n],{kind:"point",value:["record",[["copy",["int","7"]],["original",["int","7"]]]]}],
+        ["DependentArguments",[7n,6n],{kind:"invalid",diagnostic:"invalid-argument"}],
+        ["DependentArguments",["wrong",1n],{kind:"invalid",diagnostic:"invalid-argument"}],
+        ["ScalarArguments",[true,"A"],{kind:"point",value:["record",[["label",["string",[65]]],["selected",["bool",true]]]]}],
+        ["UndefinedArgumentDomain",[1n],{kind:"undefined"}],
+        ["ArgumentOrder",[2n,1n],{kind:"invalid",diagnostic:"invalid-argument"}],
+        ["ArgumentOrder",[1n,1n],{kind:"undefined"}],
+    ]) {
+        const judgment = await service.evaluate(model,{...request(model,name,"point"),args});
+        assert.deepEqual(judgment.result,expected,name);
+        assert.equal(judgment.provenance.name,"Lean");
+    }
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",9007199254740993n)).result,{kind:"true"});
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",scalarUnit)).result,{kind:"false"});
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",undefined)).result,

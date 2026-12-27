@@ -854,16 +854,17 @@ private def builtinExpr : String → Option Expr
   | "Null" => some (.primitive .null)
   | _ => none
 
-private def bodyOf (query : Query) (slot : Nat) : Option Nat := do
+private def declarationOf (query : Query) (slot : Nat) : Option (List Nat × Nat) := do
   let definition ← query.definitions[slot]?
-  if definition.arity != 0 then none else
-    match ← query.terms[definition.root]? with
-    | .node "declaration" [result] [body] =>
-      if label result != "inferred" then none else
-        match ← query.terms[body]? with
-        | .bind 0 child => some child
-        | _ => none
-    | _ => none
+  let .node "declaration" [result] parts ← query.terms[definition.root]? | none
+  if label result != "inferred" || parts.length != definition.arity + 1 then none else do
+    let domainScopes := parts.take definition.arity
+    let domains ← (domainScopes.zipIdx 0).mapM fun (part, position) => do
+      let .bind count child ← query.terms[part]? | none
+      if count == position then some child else none
+    let body ← parts.getLast?
+    let .bind count child ← query.terms[body]? | none
+    if count == definition.arity then some (domains, child) else none
 
 private inductive Lowered where
   | scalar (expression : Expr)
@@ -894,7 +895,10 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
     | .atom value => return .scalar (.literal value)
     | .builtin name => return .scalar (← require (builtinExpr name))
     | .local slot => require locals[slot]?
-    | .definition slot => lowerTerm query depth [] (← require (bodyOf query slot))
+    | .definition slot =>
+      let (domains, body) ← require (declarationOf query slot)
+      if !domains.isEmpty then throw .formation
+      lowerTerm query depth [] body
     | .node "unary" [op] [arg] =>
       return .scalar (.unary (← require (Unary.fromToken (label op))) (← scalar arg))
     | .node "binary" [op] [left, right] =>
@@ -952,6 +956,7 @@ inductive Point where
 inductive Result where
   | scalar (outcome : Outcome)
   | point (value : Point)
+  | rejected
 
 private def materializePoint : Nat → Lowered → Option Point
   | 0, _ => none
@@ -987,13 +992,7 @@ theorem materializePointRecord (depth : Nat) (guard : Expr) (fields : List (List
       let point ← materializePoint depth field.2
       pure (field.1, point)) <;> simp [tail, Function.comp]
 
-/-- Check the linked plan before returning a scalar or record point. -/
-def evaluate (query : Query) : Except Deferred Result := do
-  let plan := do
-    let body ← require (bodyOf query query.target)
-    lowerTerm query 96 [] body
-  let (lowered, _) ← plan.run 2048
-  if !withinExpansion 2048 [(0, lowered.initializer)] then throw .budget
+private def judgePlan (query : Query) (lowered : Lowered) : Except Deferred Result := do
   match lowered with
   | .scalar expression =>
     match query.kind with
@@ -1008,6 +1007,54 @@ def evaluate (query : Query) : Except Deferred Result := do
     if query.kind == .member then return .scalar .falsity
     let some point := materializePoint 96 lowered | throw .formation
     return .point point
+
+private inductive Admission where
+  | admitted | invalid | undefined | rejected
+  deriving DecidableEq
+
+private def admit : List (Atom × Expr) → Admission
+  | [] => .admitted
+  | (argument, domain) :: rest =>
+    if (form domain).isNone then .invalid else
+      match eval domain with
+      | none => .undefined
+      | some descriptor => if admits argument descriptor then admit rest else .rejected
+
+theorem argumentsAdmitted (entries : List (Atom × Expr)) :
+    admit entries = .admitted ↔
+      ∀ entry ∈ entries, (form entry.2).isSome = true ∧
+        ∃ descriptor, eval entry.2 = some descriptor ∧ admits entry.1 descriptor = true := by
+  induction entries with
+  | nil => simp [admit]
+  | cons entry rest h =>
+    obtain ⟨argument, domain⟩ := entry
+    cases shape : form domain with
+    | none => simp [admit, shape]
+    | some shapeValue =>
+      cases value : eval domain with
+      | none => simp [admit, shape, value]
+      | some descriptor =>
+        cases membership : admits argument descriptor <;> simp [admit, shape, value, membership, h]
+
+private def lowerEntry (query : Query) : Lower (Lowered × List (Atom × Expr)) := do
+  let (domains, body) ← require (declarationOf query query.target)
+  let (locals, reversed) ← (domains.zip query.args).foldlM
+    (fun (locals, checks) (domain, argument) => do
+      let expression ← require (← lowerTerm query 96 locals domain).expression
+      pure (.scalar (.literal argument) :: locals, (argument, expression) :: checks))
+    ([], [])
+  return (← lowerTerm query 96 locals body, reversed.reverse)
+
+/-- Check argument domains in declaration order before judging the body. -/
+def evaluate (query : Query) : Except Deferred Result := do
+  let ((lowered, checks), _) ← (lowerEntry query).run 2048
+  let expansion := (0, lowered.initializer) :: checks.map (fun entry => (0, entry.2))
+  if !withinExpansion 2048 expansion then throw .budget
+  match admit checks with
+  | .admitted => judgePlan query lowered
+  | .invalid => return .scalar .invalid
+  | .undefined => return .scalar .undefined
+  | .rejected => return .rejected
 
 theorem nearestLocal (initializer : Expr) (locals : List Expr) :
     (initializer :: locals)[0]? = some initializer := rfl
