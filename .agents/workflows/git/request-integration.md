@@ -12,6 +12,10 @@ sources:
 ---
 # Request integration
 
+For Agent OS-managed tasks, push the exact tested tip to the branch assigned by the lease. Record acceptance evidence in Agent OS. The project completion rule dispatches the merge workflow after the required criteria pass, including Inbox approval when specified. Use the resulting run to verify publication and clean up the worktree as described below.
+
+For legacy tasks without an Agent OS integration rule:
+
 Start this playbook automatically when the requested changes meet the [integration readiness rules](trunk-integration.md); routine changes do not need a separate merge approval. From the recorded [task worktree](task-worktree.md), confirm that the workspace and local branch match the task and that the working tree is clean. Set `slug`, `worktree`, and `local_branch` from the recorded task identity, then run the following in Bash. Push the exact task tip to `task/<slug>` without changing the local upstream. On first publication leave `previous_sha` empty so the push requires the remote ref to be absent. On retry set it to the last SHA you confirmed publishing for this task; require a fast-forward from that SHA. If the push result is uncertain, reconcile the exact remote ref before proceeding. Never adopt an existing ref just because it has a compatible tip. Generate a new request ID for each dispatch. The dispatch selects the workflow definition on `main`, not the task branch.[^gh-dispatch][^git-lease]
 
 ```bash

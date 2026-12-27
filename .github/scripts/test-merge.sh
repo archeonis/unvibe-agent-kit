@@ -409,3 +409,20 @@ cleanup
 main_is "$candidate"
 task_absent
 printf 'PASS: safe cleanup works for a sibling checkout with a different local branch name\n'
+
+branch=general/k03-run-a-complete-verification-request-through-th-0d7ecf07-d934-47aa-b566-8abd51dd953d
+fixture agent-os-task pass
+for invalid in general/k03 general/nested/k03-0d7ecf07-d934-47aa-b566-8abd51dd953d main; do
+  expect_failure 'Invalid task branch' bash "$merge_script" prepare "$invalid" "$head" "$request_id" "$bundle"
+  expect_failure 'Invalid remote task branch' bash "$cleanup_script" "$invalid" "$head" "$head" general/local "$PWD/unused"
+done
+prepare
+checkout_candidate
+fixture_test
+setup_cleanup "$PWD/agent-os-worktree" "$branch"
+publish
+cleanup
+main_is "$candidate"
+[[ ! -e $task_worktree && $(git --git-dir="$remote" rev-list --parents -n1 refs/heads/main) == "$candidate $base $head" ]]
+task_absent
+printf 'PASS: integrated and cleaned a UUID-suffixed Agent OS branch using the exact tested commit\n'
