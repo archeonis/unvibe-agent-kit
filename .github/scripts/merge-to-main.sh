@@ -20,7 +20,10 @@ import_bundle() {
   resolve FETCH_HEAD
 }
 validate_request() {
-  [[ $1 =~ ^task/[a-z0-9]+(-[a-z0-9]+)*$ && ${#1} -le 53 ]] || fail 'Invalid task branch'
+  local local_task='[a-z0-9]+(-[a-z0-9]+)*'
+  local task_uuid='[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}'
+  [[ ($1 =~ ^task/$local_task$ && ${#1} -le 53) ||
+     ($1 =~ ^$local_task/$local_task-$task_uuid(-r[0-9]{1,16})?$ && ${#1} -le 145) ]] || fail 'Invalid task branch'
   sha_ok "$2" || fail 'Invalid task SHA'
   [[ $3 =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || fail 'Invalid request ID'
 }
