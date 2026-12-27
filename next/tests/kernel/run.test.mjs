@@ -126,3 +126,118 @@ for (const [index,example] of cases.entries()) {
             rechecked:rechecks.length>0&&example.recheck===true,outcome},example.admissible);
     });
 }
+
+// K03-A1–A3. Project the fixed H02 identity onto the typed K01 view at the test boundary.
+const k03View = JSON.parse(readFileSync(new URL("./fixtures/k01/linked-view.json",import.meta.url),"utf8")).view;
+const k03Origin = {snapshot:k03View.model.snapshot,symbol:k03View.binders[0].id};
+const k03Subject = {kind:"artifact",revision:request.subject,projection:"h02-bootstrap"};
+const k03Scope = {kind:"derived",domain:k03Origin};
+const k03Request = {apiVersion:1,model:k03View.model,route:"h02",inputs:[],obligation:{
+    id:request.obligation,family:"EVD-01",origin:k03Origin,clause:"H02",judgment:"truth",operands:[],
+    assumptions:[],dependencies:[],subgoals:[],scope:k03Scope,subject:k03Subject,requiredEvidence:"proof",
+}};
+const k03Selector = {kind:"proof",fragment:"h02-bootstrap"};
+const k03Tool = {id:"h02-reference",version:baseline.installedUnvibe[packageName+"language"].version};
+const k03Caps = [{apiVersion:1,id:"h02",kind:"proof",families:["EVD-01"],fragment:"h02-bootstrap",scopes:["derived"],evidence:["proof"]}];
+const k03Trust = {packages:Object.fromEntries(["alpha","beta","broken","forged","interruptible"].map(name=>[name,{mode:"host",version:"1.0.0"}]))};
+
+async function installK03(name,answer) {
+    const directory=join(scratch,"node_modules",name);
+    const {mkdir}=await import("node:fs/promises");
+    await mkdir(directory,{recursive:true});
+    const manifest={apiVersion:1,entry:"backend.mjs",tool:k03Tool,capabilities:k03Caps};
+    writeFileSync(join(directory,"package.json"),JSON.stringify({name,version:"1.0.0",unvibe:manifest}));
+    writeFileSync(join(directory,"backend.mjs"),`export const manifest=${JSON.stringify(manifest)};
+        export async function check(request,context,host){
+            await host.resolveModel(request.model);
+            ${answer === null ? 'return {kind:"proof"};' : ''}
+            return {kind:"proof",evidence:{format:"h02-bootstrap",payload:${JSON.stringify(JSON.stringify(answer))},identity:{
+                obligation:request.obligation.id,model:request.model,subject:request.obligation.subject,scope:request.obligation.scope,
+                assumptionsDigest:"h02-fixture",translator:{id:"fixture-bridge",version:"1"},
+                provider:{id:${JSON.stringify(name)},version:"1.0.0"},tool:manifest.tool,
+                replay:{recipe:"h02-fixture",digest:"fixture-only"},
+            }}};
+        }
+    `);
+}
+
+function k03Identity(result) {
+    assert.equal(result.obligation,request.obligation);
+    assert.deepEqual(result.model,k03Request.model);
+    assert.deepEqual(result.subject,k03Subject);
+    assert.deepEqual(result.scope,k03Scope);
+    return request;
+}
+
+function checkH02Candidate(original,candidate) {
+    assert.deepEqual(original,k03Request);
+    const value=JSON.parse(candidate.evidence.payload);
+    if (!value || ["obligation","model","subject","scope"].some(field=>value[field]!==request[field])) return false;
+    judge("k03-h02-self", "K03 trusted fixture", "AdmissibleOutcome", {
+        request,route:trusted,loads:[trusted.value],candidate:tag("Returned",value),rechecked:true,outcome:tag("Accepted",request),
+    },true);
+    return candidate.evidence.format==="h02-bootstrap";
+}
+
+function judgeAttempt(name,result,cause,candidate=noCandidate,rechecked=false) {
+    judge("k03-"+name,name,"AttemptReports",{
+        request,report:k03Identity(result.report),candidate,rechecked,cause,verdict:result.report.verdict,
+        diagnostic:result.report.diagnostic??"",phases:result.phases,
+    },true);
+}
+
+const loadK03 = () => import("../../packages/kernel/dist/verification-run.js");
+const loadCatalog = async names => (await import("../../packages/kernel/dist/plugin-loader.js")).discoverPlugins(scratch,names);
+const k03Context = (wallTimeMs,signal=new AbortController().signal) => ({attempt:"h02-bootstrap",limits:{wallTimeMs},signal});
+
+test("K03 checks the fixed H02 obligation independently of the plugin's claim",async()=>{
+    const {runVerification,replayVerification}=await loadK03();
+    await installK03("alpha",request);
+    await installK03("beta",request);
+    await installK03("forged",wrongScope);
+    const catalog=await loadCatalog(["beta","alpha"]);
+    const run=(plugins,time)=>runVerification(plugins,k03Request,k03Selector,k03View,k03Context(time),k03Trust,checkH02Candidate);
+    const first=await run(catalog,4000);
+    const second=await run([...catalog].reverse(),8000);
+    assert.equal(first.report.verdict,"accepted");
+    assert.equal(first.report.basis,"proof");
+    assert.deepEqual(second.report,first.report);
+    judgeAttempt("accepted",first,"candidate",tag("Returned",request),true);
+    for (const result of [first,second]) {
+        const replay=replayVerification(result,true);
+        assert.deepEqual(replay,{backend:{id:"alpha",version:"1.0.0"},tool:k03Tool});
+        assert.equal(replayVerification(result,false),undefined);
+        assert.equal(JSON.stringify(result.report).includes("h02-reference"),false);
+    }
+    const forged=await run(await loadCatalog(["forged"]),4000);
+    assert.equal(forged.report.verdict,"rejected");
+    assert.equal(forged.report.diagnostic,"evidence-rejected");
+    judgeAttempt("forged",forged,"candidate",tag("Returned",wrongScope));
+});
+
+test("K03 distinguishes cancellation, invalid results and unavailable plugins",async()=>{
+    const {runVerification}=await loadK03();
+    await installK03("broken",null);
+    await installK03("interruptible",request);
+    const ready=await loadCatalog(["interruptible"]);
+    const abort=new AbortController();
+    const run=(catalog,signal,recheck=()=>assert.fail("The evidence checker should not run"))=>
+        runVerification(catalog,k03Request,k03Selector,k03View,k03Context(4000,signal),k03Trust,recheck);
+    abort.abort();
+    const stopped=await run(ready,abort.signal);
+    const invalid=await run(await loadCatalog(["broken"]));
+    const unavailable=await run([]);
+    assert.equal(stopped.report.diagnostic,"cancelled");
+    assert.equal(invalid.report.diagnostic,"invalid-result");
+    assert.equal(unavailable.report.diagnostic,"unavailable-plugin");
+    judgeAttempt("cancelled",stopped,"cancelled");
+    judgeAttempt("invalid",invalid,"invalid");
+    judgeAttempt("unavailable",unavailable,"unavailable");
+
+    const inFlight=new AbortController();
+    const interrupted=await run(ready,inFlight.signal,()=>{
+        inFlight.abort();
+        return new Promise(()=>{});
+    });
+    judgeAttempt("recheck-cancelled",interrupted,"cancelled",tag("Returned",request));
+});
