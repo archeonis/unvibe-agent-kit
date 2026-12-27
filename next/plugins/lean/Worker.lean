@@ -159,6 +159,9 @@ private def encodeGeneralPoint : Nat → UnvibeGeneral.Point → Option Json
     let encoded ← (UnvibeGeneral.orderRecordFields fields).mapM fun (label, point) => do
       return Json.arr #[toJson label, ← encodeGeneralPoint depth point]
     return .arr #[.str "record",.arr encoded.toArray]
+  | depth + 1, .list items => do
+    let encoded ← items.mapM (encodeGeneralPoint depth)
+    return .arr #[.str "list",.arr encoded.toArray]
   | _, _ => none
 
 private def linkedBudget : Json :=
@@ -171,6 +174,14 @@ private def encodeGeneralResult : Except UnvibeGeneral.Deferred UnvibeGeneral.Re
     let value := encodeAtom observation
     let fields := [("kind",.str "contract"),("satisfied",.bool satisfied),("observation",value)]
     Json.mkObj (if satisfied then fields else fields ++ [("witness",value)])
+  | .ok (.pointContract observation satisfied) =>
+    match encodeGeneralPoint 96 observation with
+    | some value =>
+      if value.compress.utf8ByteSize > (if satisfied then 131072 else 65536) then linkedBudget
+      else
+        let fields := [("kind",.str "contract"),("satisfied",.bool satisfied),("observation",value)]
+        Json.mkObj (if satisfied then fields else fields ++ [("witness",value)])
+    | none => linkedBudget
   | .ok (.inclusion witness) =>
     let fields := [("kind",.str "contract"),("satisfied",.bool witness.isNone)]
     Json.mkObj (match witness with

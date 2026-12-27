@@ -11,7 +11,7 @@ import { compileLean, pinnedToolchain, version } from "./toolchain.mjs";
 const scalar = fileURLToPath(new URL("Scalar.lean", import.meta.url));
 const worker = fileURLToPath(new URL("Worker.lean", import.meta.url));
 export const scalarProtocol = 1;
-export const scalarFragment = "unvibe-scalar-v21";
+export const scalarFragment = "unvibe-scalar-v22";
 const unknown = diagnostic => ({kind:"unknown",diagnostic});
 const validUnits = value => Array.isArray(value)
     && value.every(unit => Number.isInteger(unit) && unit >= 0 && unit <= 65535);
@@ -54,6 +54,10 @@ function validFiniteItem(value) {
 }
 
 function validPoint(value) {
+    if (Array.isArray(value) && value[0] === "list") {
+        return value.length === 2 && Array.isArray(value[1]) && value[1].every(item =>
+            validScalarAtom(item) && item[0] === "int" && Number(item[1]) >= 0 && Number(item[1]) <= 65535);
+    }
     if (!Array.isArray(value) || value[0] !== "set") return validAtom(value);
     return value.length === 2 && Array.isArray(value[1]) && value[1].length <= 4096
         && value[1].every(validFiniteItem);
@@ -66,9 +70,9 @@ function validOutcome(value) {
         const {observation,satisfied,witness} = value;
         if (typeof satisfied !== "boolean") return false;
         if (observation === undefined) return satisfied ? witness === undefined : validAtom(witness);
-        if (!validAtom(observation)) return false;
+        if (!validPoint(observation)) return false;
         if (satisfied) return witness === undefined;
-        return validAtom(witness) && JSON.stringify(witness) === JSON.stringify(observation);
+        return validPoint(witness) && JSON.stringify(witness) === JSON.stringify(observation);
     }
     case "true": case "false": case "undefined": return true;
     case "invalid": return ["invalid-formation","invalid-recursion","invalid-linked-judgment","invalid-argument"].includes(value.diagnostic);

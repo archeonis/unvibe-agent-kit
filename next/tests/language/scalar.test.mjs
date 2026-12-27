@@ -476,6 +476,50 @@ test("closed stdlib products check the exact field set through linked declaratio
         {kind:"unknown",diagnostic:"structured-judgment-required"});
 });
 
+test("stdlib UTF-16 conversions preserve exact code units and check the result contract",async t => {
+    const linked = await linkProject({
+        projectRoot:fileURLToPath(new URL("../../",import.meta.url)),
+        specification:"spec/language/stdlib.uv",
+    },{semanticsVersion:"native-stdlib-v1"});
+    assert.equal(linked.status,"linked",JSON.stringify(linked.diagnostic));
+    const {snapshot} = linked;
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    const query = async (module,name,kind,args) => {
+        const symbol = {snapshot:snapshot.view.model.snapshot,symbol:JSON.stringify([module,name])};
+        const response = await service.evaluate(snapshot,{kind,symbol,args});
+        assert.equal(response.provenance.name,"Lean");
+        assert.ok(response.provenance.worker >= 1);
+        return response.result;
+    };
+    for (const [source,units] of [
+        ["",[]],["A😀"+loneSurrogate,[65,55357,56832,55296]],
+    ]) {
+        const list = ["list",units.map(unit => ["int",String(unit)])];
+        for (const [module,toList,toString] of [
+            ["Strings","Units","FromUnits"],["StdlibFixture","UserUnits","UserFromUnits"],
+        ]) {
+            const result = await query(module,toList,"point",[source]);
+            assert.deepEqual(result,{kind:"point",value:list});
+            assert.deepEqual(await query(module,toString,"point",[result.value]),{kind:"point",value:["string",units]});
+            assert.deepEqual(await query(module,toList,"contract",[source]),
+                {kind:"contract",satisfied:true,observation:list});
+        }
+    }
+    const observation = ["list",[["int","65"]]];
+    assert.deepEqual(await query("StdlibFixture","UserShortUnits","contract",["A"]),
+        {kind:"contract",satisfied:false,observation,witness:observation});
+    assert.deepEqual(await query("Strings","Units","point",[1n]),
+        {kind:"invalid",diagnostic:"invalid-argument"});
+    for (const int of ["-1","65536"]) {
+        const bad = ["list",[["int",int]]];
+        assert.deepEqual(await query("Strings","FromUnits","point",[bad]),
+            {kind:"invalid",diagnostic:"invalid-argument"});
+        assert.deepEqual(await query("StdlibFixture","UserFromUnits","point",[bad]),
+            {kind:"invalid",diagnostic:"invalid-formation"});
+    }
+});
+
 test("a Lean protocol fault is distinct from a truth judgment or timeout",async t => {
     const worker = await openLeanScalarWorker(toolchainRoot);
     t.after(() => worker.close());

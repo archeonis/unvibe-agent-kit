@@ -1328,6 +1328,7 @@ inductive Result where
   | point (value : Point)
   | rejected
   | contract (observation : Atom) (satisfied : Bool)
+  | pointContract (observation : Point) (satisfied : Bool)
   | inclusion (witness : Option Atom)
 
 private def materializePoint : Nat → Lowered → Option Point
@@ -1777,6 +1778,12 @@ private def lowerStructuralDomain (query : Query) : Nat → Nat → Lower Struct
       | .builtin "Set", [element] => return .set (← lower element)
       | .builtin "Map", [key, value] => return .map (← lower key) (← lower value)
       | .builtin "Intersect", _ :: _ => return .intersection (← arguments.mapM lower)
+      | .builtin "Restricted", [_, _] =>
+        let expression ← require (← lowerTerm query depth [] index).expression
+        inspectExpansion [expression]
+        let _ ← require (form expression)
+        let .intInterval lower upper ← require (eval expression) | throw .formation
+        return .scalar (.intInterval lower upper)
       | .definition slot, [argument] =>
         let declaration ← require (declarationOf query slot)
         let _ ← require (fieldSetFamily query declaration)
@@ -1855,6 +1862,84 @@ private def checkStructuralMembership (query : Query) : Except Deferred Result :
     | _ => throw .formation
   return .scalar (if structuralMember 96 domain point then .truth else .falsity)
 
+private def encodeUnits (units : List Nat) : List Point :=
+  units.map (fun unit => .atom (.int (Int.ofNat unit)))
+
+private def decodeUnit : Point → Option Nat
+  | .atom (.int unit) => if 0 ≤ unit ∧ unit ≤ 65535 then some unit.toNat else none
+  | _ => none
+
+private def decodeUnits (points : List Point) : Option (List Nat) :=
+  points.mapM decodeUnit
+
+theorem codeUnitsRoundTrip (units : List Nat) (bounded : units.all (· ≤ 65535) = true) :
+    decodeUnits (encodeUnits units) = some units := by
+  induction units with
+  | nil => rfl
+  | cons unit rest ih =>
+    simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at bounded
+    have inRange : 0 ≤ (Int.ofNat unit) ∧ (Int.ofNat unit) ≤ 65535 :=
+      ⟨Int.ofNat_nonneg _, Int.ofNat_le.mpr bounded.1⟩
+    have decoded : decodeUnit (.atom (.int (Int.ofNat unit))) = some unit := by
+      rw [decodeUnit, if_pos inRange]
+      rfl
+    change List.mapM decodeUnit (.atom (.int (Int.ofNat unit)) :: encodeUnits rest) = _
+    rw [List.mapM_cons, decoded]
+    change (do
+      let others ← decodeUnits (encodeUnits rest)
+      pure (unit :: others)) = some (unit :: rest)
+    rw [ih bounded.2]
+    rfl
+
+private inductive UnitConversion where
+  | toList | toString
+
+private def unitConversion (query : Query) (body : Nat) : Option UnitConversion := do
+  let .node "call" [] [callee, argument] ← query.terms[body]? | none
+  let .local 0 ← query.terms[argument]? | none
+  match query.terms[callee]? with
+  | some (.builtin "codeUnits") => some .toList
+  | some (.builtin "fromCodeUnits") => some .toString
+  | _ => none
+
+private def conversionDomain (conversion : UnitConversion) : StructuralDomain → Bool :=
+  match conversion with
+  | .toList => fun
+    | .scalar (.primitive .string) | .scalar (.exact (.string _)) => true
+    | _ => false
+  | .toString => fun
+    | .list (.scalar (.primitive .int)) | .list (.scalar (.exact (.int _)))
+    | .list (.scalar (.intInterval _ _)) | .list (.scalar .empty) => true
+    | _ => false
+
+private def applyUnitConversion (conversion : UnitConversion) (point : Point) : Except Deferred (Option Point) :=
+  match conversion, point with
+  | .toList, .atom (.string units) =>
+    if units.length > 100000 then .error .budget else .ok (some (.list (encodeUnits units)))
+  | .toString, .list elements =>
+    .ok ((decodeUnits elements).map (fun units => .atom (.string units)))
+  | _, _ => .ok none
+
+private def checkUnitConversion (query : Query) : Except Deferred Result := do
+  let [argument] := query.args | throw .formation
+  let some declaration := declarationOf query query.target | throw .formation
+  let [parameter] := declaration.domains | throw .formation
+  let some conversion := unitConversion query declaration.body | throw .formation
+  let (domain, remaining) ← (lowerStructuralDomain query 96 parameter).run 2048
+  if !conversionDomain conversion domain then return .scalar .invalid
+  let resultDomain ← match declaration.annotation with
+    | none => pure none
+    | some (_, index) =>
+      some <$> Prod.fst <$> (lowerStructuralDomain query 96 index).run remaining
+  if !structuralMember 96 domain argument then return .rejected
+  let some result ← applyUnitConversion conversion argument | return .scalar .invalid
+  if query.kind == .contract then
+    let some expected := resultDomain | return .scalar .invalid
+    return .pointContract result (structuralMember 96 expected result)
+  match result with
+  | .atom atom => return .scalar (.exact atom)
+  | _ => return .point result
+
 /-- Check argument domains in declaration order before judging the body. -/
 private def evaluateLinked (query : Query) : Except Deferred Result :=
   match query.args.mapM Point.scalarAtom with
@@ -1873,17 +1958,19 @@ def evaluate (query : Query) : Except Deferred Result :=
   let original := evaluateLinked query
   match original with
   | .error .formation | .error .structured =>
-    if query.kind == .member then
-      match checkStructuralMembership query with
-      | .error .formation => original
-      | result => result
-    else original
+    let fallback := match query.kind with
+      | .member => checkStructuralMembership query
+      | .point | .contract => checkUnitConversion query
+      | .truth => original
+    match fallback with
+    | .error .formation => original
+    | result => result
   | result => result
 
-theorem structuredArgumentsStayOpen (query : Query)
-    (h : query.args.mapM Point.scalarAtom = none) (kind : query.kind ≠ .member) :
-    evaluate query = .error .structured := by
-  simp [evaluate, evaluateLinked, h, kind]
+theorem scalarRouteKeepsStructuredArgumentsOpen (query : Query)
+    (h : query.args.mapM Point.scalarAtom = none) :
+    evaluateLinked query = .error .structured := by
+  simp [evaluateLinked, h]
 
 theorem scalarMembershipKeepsStructuredInputOpen (query : Query) (point : Point)
     (present : query.point = some point) (structured : point.scalarAtom = none) :
