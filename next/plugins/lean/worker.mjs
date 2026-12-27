@@ -11,7 +11,7 @@ import { pinnedToolchain, runLean, version } from "./toolchain.mjs";
 const scalar = fileURLToPath(new URL("Scalar.lean", import.meta.url));
 const worker = fileURLToPath(new URL("Worker.lean", import.meta.url));
 export const scalarProtocol = 1;
-export const scalarFragment = "unvibe-scalar-v6";
+export const scalarFragment = "unvibe-scalar-v7";
 const unknown = diagnostic => ({kind:"unknown",diagnostic});
 
 function validScalarAtom(value) {

@@ -113,7 +113,7 @@ inductive Expr where
   | binary (op : Binary) (left right : Expr)
   | ite (condition yes no : Expr)
   | lookup (items : List Atom) (index : Expr)
-  | checkedLet (initializer substitutedBody : Expr)
+  | checkedLet (pointOnly : Bool) (initializer substitutedBody : Expr)
   deriving Repr
 
 inductive Shape where
@@ -206,7 +206,9 @@ def form : Expr → Option Shape
     if keyShape = .point .int && items.all (fun value => decide (value.sort = first.sort)) then
       some (.point first.sort)
     else none
-  | .checkedLet initializer body => (form initializer).bind (fun _ => form body)
+  | .checkedLet pointOnly initializer body => do
+    let shape ← form initializer
+    if pointOnly && !pointShape shape then none else form body
 
 private def truthOf : Option Descriptor → Truth
   | some (.exact .unit) | some (.primitive .unit) => .yes
@@ -313,7 +315,7 @@ def eval : Expr → Option Descriptor
     | .no => eval b
     | .unknown => none
   | .lookup items key => lookupValue items (eval key)
-  | .checkedLet initializer body =>
+  | .checkedLet _ initializer body =>
     match eval initializer with
     | some _ => eval body
     | none => none
@@ -342,10 +344,10 @@ inductive Denotes : Expr → Option Descriptor → Prop where
       Denotes c condition → truthOf condition = .unknown → Denotes (.ite c a b) none
   | lookup {items : List Atom} {key : Expr} {value : Option Descriptor} :
       Denotes key value → Denotes (.lookup items key) (lookupValue items value)
-  | checkedLetDefined {initializer body : Expr} {initial : Descriptor} {value : Option Descriptor} :
-      Denotes initializer (some initial) → Denotes body value → Denotes (.checkedLet initializer body) value
-  | checkedLetUndefined {initializer body : Expr} :
-      Denotes initializer none → Denotes (.checkedLet initializer body) none
+  | checkedLetDefined {pointOnly : Bool} {initializer body : Expr} {initial : Descriptor} {value : Option Descriptor} :
+      Denotes initializer (some initial) → Denotes body value → Denotes (.checkedLet pointOnly initializer body) value
+  | checkedLetUndefined {pointOnly : Bool} {initializer body : Expr} :
+      Denotes initializer none → Denotes (.checkedLet pointOnly initializer body) none
 
 theorem evalSound (expression : Expr) : Denotes expression (eval expression) := by
   induction expression with
@@ -360,7 +362,7 @@ theorem evalSound (expression : Expr) : Denotes expression (eval expression) := 
   | unary _ _ h => exact .unary h
   | binary _ _ _ l r => exact .binary l r
   | lookup _ _ h => exact .lookup h
-  | checkedLet initializer _ hi hb =>
+  | checkedLet _ initializer _ hi hb =>
     cases h : eval initializer with
     | some initial => simpa [eval, h] using Denotes.checkedLetDefined (h ▸ hi) hb
     | none => simpa [eval, h] using Denotes.checkedLetUndefined (body := _) (h ▸ hi)
@@ -424,7 +426,7 @@ def substituteInts (inputs : List Int) : Expr → Expr
   | .binary op l r => .binary op (substituteInts inputs l) (substituteInts inputs r)
   | .ite c a b => .ite (substituteInts inputs c) (substituteInts inputs a) (substituteInts inputs b)
   | .lookup xs key => .lookup xs (substituteInts inputs key)
-  | .checkedLet a b => .checkedLet (substituteInts inputs a) (substituteInts inputs b)
+  | .checkedLet pointOnly a b => .checkedLet pointOnly (substituteInts inputs a) (substituteInts inputs b)
   | expression => expression
 
 theorem substituteNewBinder (captured : List Int) (point : Int) :
@@ -454,7 +456,7 @@ theorem substituteKeepsShape (left right : List Int) (sameSlots : left.length = 
   | binary _ _ _ l r => simp only [substituteInts, form, l, r]
   | ite _ _ _ c a b => simp only [substituteInts, form, c, a, b]
   | lookup _ _ h => simp only [substituteInts, form, h]
-  | checkedLet _ _ a b => simp only [substituteInts, form, a, b]
+  | checkedLet _ _ _ a b => simp only [substituteInts, form, a, b]
 
 def admitsIntRestrictionShape (arity : Nat) (predicate : Expr) : Bool :=
   (form (substituteInts (List.replicate (arity+1) 0) predicate)).any truthShape
@@ -863,22 +865,52 @@ private def bodyOf (query : Query) (slot : Nat) : Option Nat := do
         | _ => none
     | _ => none
 
-private def lowerTerm (query : Query) : Nat → List Expr → Nat → Lower Expr
+private inductive Lowered where
+  | scalar (expression : Expr)
+  | record (defined : Expr) (fields : List (List Nat × Lowered))
+
+private def Lowered.expression : Lowered → Option Expr
+  | .scalar expression => some expression
+  | .record _ _ => none
+
+private def Lowered.initializer : Lowered → Expr
+  | .scalar expression | .record expression _ => expression
+
+private def Lowered.after (initializer : Expr) : Lowered → Lowered
+  | .scalar expression => .scalar (.checkedLet false initializer expression)
+  | .record defined fields => .record (.checkedLet false initializer defined) fields
+
+private def recordGuard : List Expr → Expr
+  | [] => .literal .unit
+  | field :: rest => .checkedLet true field (recordGuard rest)
+
+private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower Lowered
   | 0, _, _ => throw .budget
   | depth + 1, locals, index => do
     countTerm
     let lower := lowerTerm query depth locals
+    let scalar := fun child => do require (← lower child).expression
     match ← require query.terms[index]? with
-    | .atom value => return .literal value
-    | .builtin name => require (builtinExpr name)
+    | .atom value => return .scalar (.literal value)
+    | .builtin name => return .scalar (← require (builtinExpr name))
     | .local slot => require locals[slot]?
     | .definition slot => lowerTerm query depth [] (← require (bodyOf query slot))
     | .node "unary" [op] [arg] =>
-      return .unary (← require (Unary.fromToken (label op))) (← lower arg)
+      return .scalar (.unary (← require (Unary.fromToken (label op))) (← scalar arg))
     | .node "binary" [op] [left, right] =>
-      return .binary (← require (Binary.fromToken (label op))) (← lower left) (← lower right)
+      return .scalar (.binary (← require (Binary.fromToken (label op))) (← scalar left) (← scalar right))
     | .node "if" [] [condition, yes, no] =>
-      return .ite (← lower condition) (← lower yes) (← lower no)
+      return .scalar (.ite (← scalar condition) (← scalar yes) (← scalar no))
+    | .node "record" labels children =>
+      let fields ← children.mapM lower
+      return .record (recordGuard (fields.map Lowered.initializer)) (labels.zip fields)
+    | .node "projection" [field] [base] =>
+      match ← lower base with
+      | .record defined fields =>
+        match fields.lookup field with
+        | some value => return value.after defined
+        | none => return .scalar (.bound 0)
+      | .scalar _ => return .scalar (.bound 0)
     | .node "index" [] [base, key] =>
       match ← require query.terms[base]? with
       | .node "list" [] items =>
@@ -889,13 +921,13 @@ private def lowerTerm (query : Query) : Nat → List Expr → Nat → Lower Expr
           | _ => throw .formation
         let first ← require atoms.head?
         if !(atoms.all (fun value => decide (value.sort = first.sort))) then throw .formation
-        return .lookup atoms (← lower key)
+        return .scalar (.lookup atoms (← scalar key))
       | _ => throw .formation
     | .node "let" [] [value, scope] =>
       match ← require query.terms[scope]? with
       | .bind 1 body =>
         let initializer ← lower value
-        return .checkedLet initializer (← lowerTerm query depth (initializer :: locals) body)
+        return (← lowerTerm query depth (initializer :: locals) body).after initializer.initializer
       | _ => throw .formation
     | _ => throw .formation
 
@@ -907,16 +939,16 @@ private def withinExpansion : Nat → List (Nat × Expr) → Bool
       let next := depth + 1
       let children := match expression with
         | .unary _ a | .lookup _ a | .quote a | .el a => [(next, a)]
-        | .checkedLet a b | .binary _ a b | .requireUniverse _ a b => [(next, a), (next, b)]
+        | .checkedLet _ a b | .binary _ a b | .requireUniverse _ a b => [(next, a), (next, b)]
         | .ite a b c => [(next, a), (next, b), (next, c)]
         | _ => []
       withinExpansion remaining (children ++ pending)
 
-/-- This continuation interprets only the scalar part of the linked closure. -/
+/-- Lower scalar judgments, including fields reached through strict record projections. -/
 def evaluate (query : Query) : Except Deferred Outcome := do
   let plan := do
     let body ← require (bodyOf query query.target)
-    lowerTerm query 96 [] body
+    require (← lowerTerm query 96 [] body).expression
   let (expression, _) ← plan.run 2048
   if !withinExpansion 2048 [(0, expression)] then throw .budget
   match query.kind with
@@ -933,12 +965,12 @@ theorem enclosingLocal (initializer : Expr) (locals : List Expr) (slot : Nat) :
     (initializer :: locals)[slot + 1]? = locals[slot]? := rfl
 
 theorem letFormation (initializer body : Expr) (shape : Shape) :
-    form (.checkedLet initializer body) = some shape ↔
+    form (.checkedLet false initializer body) = some shape ↔
       (∃ initializerShape, form initializer = some initializerShape) ∧ form body = some shape := by
   cases h : form initializer <;> simp [form, h]
 
-theorem letDenotation (initializer body : Expr) {value : Option Descriptor} :
-    Denotes (.checkedLet initializer body) value ↔
+theorem letDenotation (pointOnly : Bool) (initializer body : Expr) {value : Option Descriptor} :
+    Denotes (.checkedLet pointOnly initializer body) value ↔
       (Denotes initializer none ∧ value = none) ∨
       (∃ point : Descriptor, Denotes initializer (some point) ∧ Denotes body value) := by
   constructor
@@ -950,5 +982,43 @@ theorem letDenotation (initializer body : Expr) {value : Option Descriptor} :
     rcases h with ⟨initializerDenotes, rfl⟩ | ⟨_, initializerDenotes, bodyDenotes⟩
     · exact .checkedLetUndefined initializerDenotes
     · exact .checkedLetDefined initializerDenotes bodyDenotes
+
+theorem recordFormation (fields : List Expr) :
+    form (recordGuard fields) = some (.point .unit) ↔
+      ∀ field ∈ fields, ∃ shape, form field = some shape ∧ pointShape shape = true := by
+  induction fields with
+  | nil => simp [recordGuard, form, Atom.sort]
+  | cons field rest h =>
+    cases shape : form field with
+    | none => simp [recordGuard, form, shape]
+    | some shapeValue =>
+      cases point : pointShape shapeValue <;> simp [recordGuard, form, shape, point, h]
+
+theorem recordDenotation (fields : List Expr) :
+    eval (recordGuard fields) = some (.exact .unit) ↔
+      ∀ field ∈ fields, (eval field).isSome = true := by
+  induction fields with
+  | nil => simp [recordGuard, eval]
+  | cons field rest h =>
+    cases fieldValue : eval field <;> simp [recordGuard, eval, fieldValue, h]
+
+theorem projectionOfDefinedRecord (fields : List Expr) (selected : Expr)
+    (defined : ∀ field ∈ fields, (eval field).isSome = true) :
+    eval (.checkedLet false (recordGuard fields) selected) = eval selected := by
+  rw [eval, (recordDenotation fields).2 defined]
+
+theorem projectionOfUndefinedRecord {fields : List Expr} {field : Expr} (selected : Expr)
+    (member : field ∈ fields) (undefined : eval field = none) :
+    eval (.checkedLet false (recordGuard fields) selected) = none := by
+  induction fields with
+  | nil => simp at member
+  | cons first rest h =>
+    rcases List.mem_cons.mp member with rfl | inRest
+    · simp [recordGuard, eval, undefined]
+    · cases firstValue : eval first with
+      | none => simp [recordGuard, eval, firstValue]
+      | some value =>
+        simp only [recordGuard, eval, firstValue]
+        exact h inRest
 
 end UnvibeGeneral

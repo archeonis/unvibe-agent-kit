@@ -23,7 +23,13 @@ module Main requires Numbers.Base end requires
     type Decisive = [unit][3] and Never end type
     type IllFormed = true and unit end type
     type Outside = Restricted(Int, x=>x>0) end type
-    type Deferred = let data = record x: Numbers.Base end record in data.x = Numbers.Base end type
+    type RecordProjection = let data = record x: Numbers.Base end record in data.x = Numbers.Base end type
+    type NestedRecord = let data = record ignored:7,pair:record key:Numbers.Base,other:2 end record end record
+        in let nested = data.pair in nested.key+nested.other end type
+    type UndefinedSibling = let data = record x:1,missing:[1][3] end record in data.x end type
+    type InvalidSibling = let data = record x:1,missing:Int end record in data.x end type
+    type MissingField = let data = record x:[1][3] end record in data.absent end type
+    type DeferredRecord = record x:Numbers.Base end record end type
     type Shadow = let x = Numbers.Base in let y = x+2 in let x = 1 in x+y end type
     type UnusedPartial = let x = [1][3] in 2 end type
     type UsedPartial = let x = [1][3] in x+2 end type
@@ -67,18 +73,22 @@ test("all five outcomes, exact points, membership and operational failures come 
     }
     for (const [name,expected] of [
         ["Equal","true"],["Different","false"],["Undefined","undefined"],["Decisive","false"],
-        ["IllFormed","invalid"],["Outside","unknown"],
+        ["IllFormed","invalid"],["Outside","unknown"],["RecordProjection","true"],
     ]) {
         assert.equal((await judge(service,model,name)).result.kind,expected,name);
     }
-    for (const name of ["Outside","Deferred"]) {
-        const deferred = await judge(service,model,name);
+    for (const [name,kind] of [["Outside","truth"],["DeferredRecord","point"]]) {
+        const deferred = await judge(service,model,name,kind);
         assert.deepEqual(deferred.result,{kind:"unknown",diagnostic:"formation-required"},name);
         assert.equal(deferred.provenance.name,"Lean");
         assert.equal(deferred.provenance.reused,name === "Outside");
     }
     for (const [name,expected] of [
         ["Shadow",{kind:"point",value:["int","9007199254740996"]}],
+        ["NestedRecord",{kind:"point",value:["int","9007199254740995"]}],
+        ["UndefinedSibling",{kind:"undefined"}],
+        ["InvalidSibling",{kind:"invalid",diagnostic:"invalid-formation"}],
+        ["MissingField",{kind:"invalid",diagnostic:"invalid-formation"}],
         ["UnusedPartial",{kind:"undefined"}],
         ["UsedPartial",{kind:"undefined"}],
         ["InvalidLet",{kind:"invalid",diagnostic:"invalid-formation"}],
