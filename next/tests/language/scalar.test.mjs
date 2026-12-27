@@ -9,6 +9,7 @@ import { createLeanScalarService } from "../../packages/cli/src/scalar-route.mjs
 import { scalarUnit, scalarTranslation } from "../../packages/kernel/dist/scalar-service.mjs";
 import { openLeanScalarWorker } from "../../plugins/lean/worker.mjs";
 import { materializeNativeWorker, nativeWorkerFilename } from "../../plugins/lean/native-worker.mjs";
+import { pointEncoding } from "@archeonis/unvibe-plugin-api";
 
 const toolchainRoot = process.env.UNVIBE_LEAN_TOOLCHAIN;
 assert(toolchainRoot,"Set UNVIBE_LEAN_TOOLCHAIN to the verified Lean 4.19.0 installation");
@@ -588,6 +589,72 @@ test("recursive stdlib membership follows guarded subpoints and reports budget e
     assert.deepEqual(await query("StdlibFixture","UserChain",["variant","Next",stop]),{kind:"true"});
     assert.deepEqual(await query("StdlibFixture","UserChain",["variant","Next",done]),{kind:"false"});
     assert.deepEqual(await query("StdlibFixture","Unguarded",stop),{kind:"unknown",diagnostic:"formation-required"});
+});
+
+/**
+ * @param {import("@archeonis/unvibe-plugin-api").SymbolRef} type
+ * @param {string | undefined} verdict
+ * @returns {import("@archeonis/unvibe-plugin-api").ObservationBatch}
+ */
+function observeAssessment(type,verdict) {
+    /** @type {import("@archeonis/unvibe-plugin-api").SubjectRef} */
+    const subject = {kind:"sut",profile:"assessment-fixture",setupVersion:"1",observationVersion:"1"};
+    const projection = "assessment";
+    if (verdict === undefined) return {subject,projection,coverage:"partial",values:[]};
+    const finding = ["record",[
+        ["id",["string","criterion"]],
+        ["verdict",["string",verdict]],
+        ["reason",["string","Observed criterion"]],
+        ["references",["list",[]]],
+    ]];
+    const point = [pointEncoding,["record",[["criteria",["list",[finding]]]]]];
+    return {
+        subject,projection,coverage:"complete",
+        values:[{type,encoding:pointEncoding,value:JSON.stringify(point)}],
+    };
+}
+
+test("typed assessment observations check the published verdict domain and report missing data",async t => {
+    const linked = await linkProject({
+        projectRoot:fileURLToPath(new URL("../../",import.meta.url)),
+        specification:"spec/language/stdlib.uv",
+    },{semanticsVersion:"native-stdlib-v1"});
+    assert.equal(linked.status,"linked",JSON.stringify(linked.diagnostic));
+    const {snapshot} = linked;
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    for (const [module,name] of [["Judge","Assessment"],["StdlibFixture","UserAssessment"]]) {
+        const symbol = {snapshot:snapshot.view.model.snapshot,symbol:JSON.stringify([module,name])};
+        let membershipRequests = 0;
+        const check = async verdict => {
+            const batch = observeAssessment(symbol,verdict);
+            assert.equal(batch.subject.kind,"sut");
+            const [observation] = batch.values;
+            if (!observation) return {kind:"unknown",diagnostic:"missing-observation"};
+            assert.equal(batch.projection,"assessment");
+            assert.equal(batch.coverage,"complete");
+            assert.deepEqual(observation.type,symbol);
+            assert.equal(observation.encoding,"unvibe-point-v1");
+            membershipRequests++;
+            const result = await service.evaluate(snapshot,{
+                kind:"member",symbol:observation.type,point:JSON.parse(observation.value),
+            });
+            assert.equal(result.provenance.name,"Lean");
+            assert.ok(result.provenance.worker >= 1);
+            return result.result;
+        };
+        assert.deepEqual(await check("met"),{kind:"true"});
+        assert.deepEqual(await check("unmet"),{kind:"true"});
+        assert.deepEqual(await check("pending"),{kind:"false"});
+        assert.deepEqual(await check(undefined),{kind:"unknown",diagnostic:"missing-observation"});
+        assert.equal(membershipRequests,3);
+    }
+    const symbol = {snapshot:snapshot.view.model.snapshot,symbol:'["Strings","CodeUnit"]'};
+    for (const point of [["record",[]],["list",[]],["set",[]],["map",[]]]) {
+        const result = await service.evaluate(snapshot,{kind:"member",symbol,point});
+        assert.deepEqual(result.result,{kind:"false"});
+        assert.equal(result.provenance.name,"Lean");
+    }
 });
 
 test("a Lean protocol fault is distinct from a truth judgment or timeout",async t => {

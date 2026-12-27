@@ -1699,6 +1699,7 @@ private inductive StructuralDomain where
   | intersection (domains : List StructuralDomain)
   | fieldSet (names : List (List Nat))
   | nonEmptyString
+  | stringSet (values : List (List Nat))
   | recursive (body : StructuralDomain)
   | self
 
@@ -1783,12 +1784,19 @@ private def fieldSetFamily (query : Query) (declaration : Declaration) : Option 
   if declaration.annotation.isSome || !hasEmptyProduct query base then none
   else capturedKeysEquality query (← binderBody query predicate)
 
-private def literalFieldSet (query : Query) (index : Nat) : Lower (List (List Nat)) := do
+private def literalStringSet (query : Query) (index : Nat) : Lower (List (List Nat)) := do
   let .node "set" [] fields ← require query.terms[index]? | throw .formation
   fields.mapM fun field => do
     countTerm
     let .atom (.string name) ← require query.terms[field]? | throw .formation
     return name
+
+private def stringSetRestriction (query : Query) (arguments : List Nat) : Option Nat := do
+  let [base, predicate] := arguments | none
+  if !isBuiltin query base "String" then none else do
+    let body ← binderBody query predicate
+    let (value, choices) ← binaryArguments query body "in"
+    if isLocal query value 0 then some choices else none
 
 private def fieldSetArgument : Point → Option (List (List Nat))
   | .set fields => fields.mapM fun
@@ -1831,6 +1839,8 @@ private def lowerStructuralDomain (query : Query) : Nat → Option (Nat × Bool)
       | .builtin "Intersect", _ :: _ => return .intersection (← arguments.mapM (lower scope))
       | .builtin "Restricted", [_, _] =>
         if nonEmptyStringRule query arguments then return .nonEmptyString
+        if let some choices := stringSetRestriction query arguments then
+          return .stringSet (← literalStringSet query choices)
         let expression ← require (← lowerTerm query depth [] index).expression
         inspectExpansion [expression]
         let _ ← require (form expression)
@@ -1839,7 +1849,7 @@ private def lowerStructuralDomain (query : Query) : Nat → Option (Nat × Bool)
       | .definition slot, [argument] =>
         let declaration ← require (declarationOf query slot)
         let _ ← require (fieldSetFamily query declaration)
-        return .fieldSet (← literalFieldSet query argument)
+        return .fieldSet (← literalStringSet query argument)
       | _, _ => throw .formation
     | .node "recursive" [] [binder] =>
       if scope.isSome then throw .formation
@@ -1874,6 +1884,7 @@ private def structuralMember : Nat → Option StructuralDomain → StructuralDom
     match domain, point with
     | .scalar descriptor, .atom atom => return admits atom descriptor
     | .nonEmptyString, .atom (.string units) => return !units.isEmpty
+    | .stringSet values, .atom (.string units) => return values.contains units
     | .list element, .list items | .set element, .set items => items.allM (member element)
     | .map key value, .map entries =>
       entries.allM fun (k, v) => do
@@ -1917,6 +1928,15 @@ theorem fieldSetMembershipNames (names : List (List Nat)) (fields : List (List N
   · intro h
     exact ⟨fun name => (h name).mp, fun name => (h name).mpr⟩
 
+theorem stringSetMembership (depth : Nat) (values : List (List Nat)) (units : List Nat) :
+    structuralMember (depth + 1) none (.stringSet values) (.atom (.string units)) =
+      (do countTerm; pure (decide (units ∈ values))) := by
+  have comparison : values.contains units = decide (units ∈ values) := by
+    apply Bool.eq_iff_iff.mpr
+    rw [List.contains_iff_mem, decide_eq_true_eq]
+  change (do countTerm; pure (values.contains units)) = _
+  rw [comparison]
+
 theorem recursiveMembershipReusesBinder (depth : Nat) (body : StructuralDomain) (value : Point) :
     structuralMember (depth + 1) none (.recursive body) value =
       (do countTerm; structuralMember depth (some body) body value) := rfl
@@ -1932,6 +1952,7 @@ private def checkStructuralMembership (query : Query) : Except Deferred Result :
       if !declaration.domains.isEmpty || declaration.annotation.isSome then throw .formation
       let (domain, _) ← (lowerStructuralDomain query 96 none declaration.body).run 2048
       match domain with
+      | .scalar (.intInterval _ _) => pure domain
       | .scalar _ => throw .formation
       | _ => pure domain
     | [argument] =>

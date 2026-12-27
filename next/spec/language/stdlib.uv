@@ -1,12 +1,18 @@
 import Metrics.*
 import Session.*
 import Strings.*
+import Judge.*
 
 describe "Compare a packaged metrics carrier with the same product in a user module."
 module StdlibFixture
     requires Metrics.Function Session.Message end requires
     provides ImportedMetrics UserMetrics ImportedMessage UserMessage UserFieldSet DifferentFields end provides
 
+    type UserVerdict = Restricted(String, answer=>answer in set["unmet","met"]) end type
+    type UserFinding = product
+        id:String, verdict:UserVerdict, reason:String, references:List(product material:String, quote:String end product)
+    end product end type
+    type UserAssessment = product criteria:List(UserFinding) end product end type
     type UserChain = recursive R . sum Stop:Unit, Next:R end sum end type
     type Unguarded = recursive R . R end type
     type UserNonEmpty = Restricted(String, s=>cardinality(codeUnits(s))>0) end type
