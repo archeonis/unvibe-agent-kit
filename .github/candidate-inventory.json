@@ -5,10 +5,12 @@
     "next/fixtures/package-smoke/consumer-check.mjs",
     "next/fixtures/package-smoke/plugin-api.mjs",
     "next/fixtures/package-smoke/sut-api.mjs",
+    "next/packages/cli/src/scalar-route.mjs",
     "next/packages/kernel/src/contracts.ts",
     "next/packages/kernel/src/plugin-backend.ts",
     "next/packages/kernel/src/plugin-isolation.ts",
     "next/packages/kernel/src/plugin-loader.ts",
+    "next/packages/kernel/src/scalar-service.mjs",
     "next/packages/kernel/src/verification-run.ts",
     "next/packages/language/src/core/ast.ts",
     "next/packages/language/src/core/model.ts",
@@ -25,6 +27,10 @@
     "next/packages/plugin-api/src/contracts.ts",
     "next/packages/plugin-api/src/index.ts",
     "next/packages/sut-api/src/index.ts",
+    "next/plugins/lean/Scalar.lean",
+    "next/plugins/lean/Worker.lean",
+    "next/plugins/lean/toolchain.mjs",
+    "next/plugins/lean/worker.mjs",
     "next/scripts/candidate-smoke.mjs",
     "next/scripts/check-layout.mjs",
     "next/tests/ci/candidate-ci.test.mjs",
@@ -37,7 +43,9 @@
     "next/tests/kernel/fixtures/run.mjs",
     "next/tests/kernel/plugin-loading.test.mjs",
     "next/tests/kernel/run.test.mjs",
-    "next/tests/language/linking.test.mjs"
+    "next/tests/language/ScalarKnownAnswers.lean",
+    "next/tests/language/linking.test.mjs",
+    "next/tests/language/scalar.test.mjs"
   ],
   "manifests": [
     "next/baseline/registry-consumer/package-lock.json",
@@ -53,6 +61,7 @@
     "next/packages/plugin-api/tsconfig.json",
     "next/packages/sut-api/package.json",
     "next/packages/sut-api/tsconfig.json",
+    "next/plugins/lean/package.json",
     "next/tsconfig.contracts.json"
   ]
 }

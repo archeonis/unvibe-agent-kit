@@ -12,7 +12,7 @@ const protectedPaths = new Set([
     ".github/scripts/candidate-inventory.mjs",
     ".github/scripts/candidate-provenance.mjs",
 ]);
-const runner = /\.(?:[cm]?[jt]sx?|sh|bash|py|rb|pl|ps1|exe|cmd|bat)$/i;
+const runner = /\.(?:[cm]?[jt]sx?|sh|bash|py|rb|pl|ps1|exe|cmd|bat|lean)$/i;
 const manifest = /(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|tsconfig(?:\.[^/]+)?\.json|(?:[^/]+[.-])?manifest\.json|pnpm-(?:lock\.yaml|workspace\.yaml)|yarn\.lock)$/i;
 
 function git(root, ...args) {

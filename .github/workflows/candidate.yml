@@ -82,6 +82,21 @@ jobs:
           node --test tests/kernel/contracts.test.mjs
           npm run build:language
           node --test tests/language/linking.test.mjs
+      - name: Check Lean scalar correspondence and the production route
+        working-directory: next
+        run: |
+          set -euo pipefail
+          lean="$RUNNER_TEMP/lean-4.19.0-linux"
+          archive="$RUNNER_TEMP/lean-4.19.0-linux.tar.zst"
+          curl --fail --silent --show-error --location --retry 2 --max-time 180 \
+            -o "$archive" https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst
+          printf '%s  %s\n' 6fe3ce97a58f44e2b3567d455b994eacec5bfe9ae7774f2a573444480ba813fe "$archive" | sha256sum --check
+          tar --use-compress-program=zstd -xf "$archive" -C "$RUNNER_TEMP"
+          proof="$RUNNER_TEMP/unvibe-scalar-proof"
+          mkdir "$proof"
+          "$lean/bin/lean" -o "$proof/Scalar.olean" plugins/lean/Scalar.lean
+          LEAN_PATH="$proof" "$lean/bin/lean" tests/language/ScalarKnownAnswers.lean
+          UNVIBE_LEAN_TOOLCHAIN="$lean" node --test --test-concurrency=1 tests/language/scalar.test.mjs
       - name: Verify the Node plugin loader and Docker isolation
         working-directory: next
         run: |
@@ -135,7 +150,7 @@ jobs:
           mkdir "$receipt"
           ln -s "$UNVIBE_BASELINE_CONSUMER/node_modules" node_modules
           trap 'unlink node_modules' EXIT
-          for task in H01 H02 H03 K01 K02 K03 L01; do
+          for task in H01 H02 H03 K01 K02 K03 L01 L02; do
             node next/check-plan.mjs --accept "$task" | tee "$receipt/$task.log"
           done
           node --test next/tests/kernel/run.test.mjs next/tests/kernel/contracts-model.test.mjs | tee "$receipt/conformance.log"
