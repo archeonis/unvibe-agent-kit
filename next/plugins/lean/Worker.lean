@@ -18,13 +18,16 @@ private def decodeLevel (digits : String) : Except String Nat :=
   | some level => .ok level
   | none => .error "invalid universe level"
 
+private def decodeInteger (json : Json) : Except String Int := do
+  let value ← json.getStr?
+  match value.toInt? with
+  | some integer => return integer
+  | none => throw "invalid exact integer"
+
 private def decodeAtom (json : Json) : Except String Atom := do
   let fields ← json.getArr?
   match fields.toList with
-  | [.str "int", .str digits] =>
-    match digits.toInt? with
-    | some value => return .int value
-    | none => throw "invalid exact integer"
+  | [.str "int", digits] => return .int (← decodeInteger digits)
   | [.str "bool", .bool value] => return .bool value
   | [.str "string", units] =>
     let values ← (← units.getArr?).toList.mapM Json.getNat?
@@ -243,11 +246,36 @@ private def decodeCodeUnits (value : Json) : Except String (List Nat) := do
   let units ← (← value.getArr?).toList.mapM Json.getNat?
   if units.all (· ≤ 65535) then return units else throw "invalid UTF-16 code unit"
 
+private def decodeCode : Nat → Json → Except String Code
+  | 0, _ => .error "linked code depth exceeded"
+  | depth + 1, json => do
+    match (← json.getArr?).toList with
+    | [.str "empty"] => return .empty
+    | [.str "primitive", .str "int"] => return .primitive .int
+    | [.str "primitive", .str "bool"] => return .primitive .bool
+    | [.str "primitive", .str "string"] => return .primitive .string
+    | [.str "universe", .str level] => return .universe (← decodeLevel level)
+    | [.str "int-interval", lower, upper] =>
+      let decodeBound : Json → Except String (Option Int)
+        | .null => pure none
+        | raw => some <$> decodeInteger raw
+      return .intInterval (← decodeBound lower) (← decodeBound upper)
+    | [.str "quote", inner] => return .quote (← decodeCode depth inner)
+    | _ =>
+      match ← decodeAtom json with
+      | .int value => return .int value
+      | .bool value => return .bool value
+      | .string value => return .string value
+      | .unit => return .unit
+      | .null => return .null
+      | .code _ => throw "expected a scalar code"
+
 private def decodeGeneralPoint : Nat → Json → Except String UnvibeGeneral.Point
   | 0, _ => .error "linked point depth exceeded"
   | depth + 1, json => do
     let child := decodeGeneralPoint depth
     match (← json.getArr?).toList with
+    | [.str "code", descriptor] => return .atom (.code (← decodeCode depth descriptor))
     | [.str "record", fields] =>
       let pairs ← (← fields.getArr?).toList.mapM fun field => do
         let [label, point] := (← field.getArr?).toList | throw "invalid record field"
@@ -310,12 +338,6 @@ private inductive Prepared where
   | general (query : Option UnvibeGeneral.Query)
 
 private abbrev Cache := List (String × Prepared)
-
-private def decodeInteger (json : Json) : Except String Int := do
-  let value ← json.getStr?
-  match value.toInt? with
-  | some integer => return integer
-  | none => throw "invalid captured integer"
 
 private def evaluate (request : Json) (expression : UnvibeScalar.Expr) : Except String Outcome := do
   let mode ← request.getObjValAs? String "judgment"

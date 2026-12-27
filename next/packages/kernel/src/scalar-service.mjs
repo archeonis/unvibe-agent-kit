@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { LinkedJudgmentBudget, lowerGeneralJudgment, lowerQueryPoints } from "./general-judgment.mjs";
 
-export const scalarTranslation = "unvibe-linked-scalar-v9";
+export const scalarTranslation = "unvibe-linked-scalar-v10";
 export const scalarUnit = Symbol("Unvibe scalar unit");
 
 const primitive = new Map([
@@ -400,7 +400,7 @@ function candidate(snapshot, query) {
     const lower = lowering(snapshot);
     const symbol = query.symbol.symbol;
     if (query.kind === "member") {
-        if (Array.isArray(query.point)) throw new UnsupportedScalar("Tagged membership points use the general route");
+        if (Array.isArray(query.point)) throw new UnsupportedScalar("Tagged membership inputs use the general route");
         const point = atom(query.point);
         const predicate = lower.integerRestriction(symbol,args.length);
         if (predicate) return {judgment:"int-restriction",expression:predicate,captured:args.map(value=>value.toString()),point};

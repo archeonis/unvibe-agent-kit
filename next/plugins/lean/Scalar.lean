@@ -547,6 +547,13 @@ theorem elQuoteRoundTrip (descriptor : Descriptor) :
 theorem universeClassifiesByLevel (code : Code) (level : Nat) :
     admits (.code code) (.universe level) = decide (code.level ≤ level) := rfl
 
+theorem universeCodeJudgment (code : Code) (level : Nat) :
+    judge .truth (.binary .member (.literal (.code code)) (.universe level)) =
+      if code.level ≤ level then .truth else .falsity := by
+  by_cases admitted : code.level ≤ level <;>
+    simp [judge, truthJudgment, form, pointShape, truthShape, eval, binaryValue, admits,
+      decideTruth, truthValue, truthOf, admitted]
+
 theorem quotingRaisesLevel (code : Code) : (Code.quote code).level = code.level+1 := rfl
 
 theorem quotationShapeLevel (code : Code) : shapeLevel (codeShape code) = code.level := by
@@ -1228,6 +1235,9 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
       return (← lowerDeclared (lowerTerm query depth []) declaration).1
     | .node "call" [] (callee :: arguments) =>
       let target ← require query.terms[callee]?
+      if let .builtin "El" := target then
+        let [argument] := arguments | throw .formation
+        return .scalar (.el (← scalar argument))
       if let .builtin "Restricted" := target then
         let predicate ← require (closedPredicate query arguments)
         let constraints ← collectIntervalConstraints query depth predicate

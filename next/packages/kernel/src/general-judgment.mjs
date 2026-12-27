@@ -17,12 +17,43 @@ function pointText(value) {
     return units(value);
 }
 
+function pointInteger(value) {
+    if (typeof value !== "string" || !/^(?:0|-?[1-9][0-9]*)$/u.test(value)) throw new TypeError("Invalid exact Int");
+    return value;
+}
+
 /** Lower exact points supplied through the released point transport or the candidate value wire. */
 export function lowerQueryPoints(args,memberPoint,isMember,encodeAtom) {
     let remaining = maxTerms;
 
-    function encode(value,depth) {
+    function charge(depth) {
         if (depth >= 96 || remaining-- === 0) throw new LinkedJudgmentBudget();
+    }
+
+    function encodeCode(value,depth) {
+        const [tag,data] = pointTuple(value);
+        if (["unit","null","int","bool","string"].includes(tag)) return encode(value,depth);
+        charge(depth);
+        switch (tag) {
+        case "empty": return [pointTuple(value,1)[0]];
+        case "primitive":
+            pointTuple(value,2);
+            if (!["int","bool","string"].includes(data)) throw new TypeError("Invalid primitive descriptor");
+            return [tag,data];
+        case "universe":
+            pointTuple(value,2);
+            if (typeof data !== "string" || !/^(?:0|[1-9][0-9]*)$/u.test(data)) throw new TypeError("Invalid universe level");
+            return [tag,data];
+        case "int-interval":
+            return [tag,...pointTuple(value,3).slice(1).map(bound => bound === null ? null : pointInteger(bound))];
+        case "quote":
+            return [tag,encodeCode(pointTuple(value,2)[1],depth+1)];
+        default: throw new TypeError("Unknown quotation descriptor");
+        }
+    }
+
+    function encode(value,depth) {
+        charge(depth);
         if (!Array.isArray(value)) return encodeAtom(value);
         const child = point => encode(point,depth+1);
         const [tag,data] = value;
@@ -31,10 +62,8 @@ export function lowerQueryPoints(args,memberPoint,isMember,encodeAtom) {
             return child(pointTuple(value,2)[1]);
         case "unit": case "null":
             return [pointTuple(value,1)[0]];
-        case "int":
-            pointTuple(value,2);
-            if (typeof data !== "string" || !/^(?:0|-?[1-9][0-9]*)$/u.test(data)) throw new TypeError("Invalid exact Int");
-            return [tag,data];
+        case "int": return [tag,pointInteger(pointTuple(value,2)[1])];
+        case "code": return [tag,encodeCode(pointTuple(value,2)[1],depth+1)];
         case "bool":
             pointTuple(value,2);
             if (typeof data !== "boolean") throw new TypeError("Invalid exact Bool");
