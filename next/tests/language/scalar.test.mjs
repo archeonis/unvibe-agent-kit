@@ -372,6 +372,29 @@ test("timeout and cancellation discard the worker and the next request can succe
     assert.equal(after.provenance.reused,false);
 });
 
+test("well-formed requests reach Lean when they exceed the quick route or shadow Int",async t => {
+    const linked = await linkSources([{id:"general-fallback.uv",text:`module Main
+        type Captured(Int:Int, value:Int) = value end type
+        type Deep = ${"-(".repeat(110)}1${")".repeat(110)} end type
+        type Oversized = "${"A".repeat(45000)}" end type
+        end module`}],{byPath:async()=>undefined,byModule:async()=>[]},{semanticsVersion:"general-fallback-v1"});
+    assert.equal(linked.status,"linked",JSON.stringify(linked.diagnostic));
+    const {snapshot} = linked;
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    for (const [name,args,expected] of [
+        ["Captured",[7n,7n],{kind:"point",value:["int","7"]}],
+        ["Captured",[7n,8n],{kind:"invalid",diagnostic:"invalid-argument"}],
+        ["Deep",[],{kind:"unknown",diagnostic:"linked-budget"}],
+        ["Oversized",[],{kind:"unknown",diagnostic:"linked-budget"}],
+    ]) {
+        const response = await service.evaluate(snapshot,{...request(snapshot,name,"point"),args});
+        assert.deepEqual(response.result,expected,name);
+        assert.equal(response.provenance.name,"Lean");
+        assert.ok(response.provenance.worker >= 1,name);
+    }
+});
+
 test("a Lean protocol fault is distinct from a truth judgment or timeout",async t => {
     const worker = await openLeanScalarWorker(toolchainRoot);
     t.after(() => worker.close());

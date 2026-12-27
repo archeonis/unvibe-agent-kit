@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { LinkedJudgmentBudget, lowerGeneralJudgment, lowerQueryPoints } from "./general-judgment.mjs";
 
-export const scalarTranslation = "unvibe-linked-scalar-v11";
+export const scalarTranslation = "unvibe-linked-scalar-v12";
 export const scalarUnit = Symbol("Unvibe scalar unit");
 
 const primitive = new Map([
@@ -59,7 +59,7 @@ function lowering(snapshot) {
     let remaining = 2048;
 
     function integerParameters(row, arguments_) {
-        if (row.parameters.some(({domain}) => domain.kind !== "identifier" || domain.name !== "Int" || references.has(at(domain.span)))) {
+        if (row.parameters.some(({domain}) => !core(domain,"Int"))) {
             throw new UnsupportedScalar("Parameterized scalar declarations require direct Int arguments");
         }
         if (row.parameters.length !== arguments_.length) throw new TypeError("Scalar argument count does not match the declaration");
@@ -118,8 +118,8 @@ function lowering(snapshot) {
             if (locals.has(binding)) return locals.get(binding);
             const target = references.get(position);
             if (target) return declaration(target,[],ancestors);
-            if (node.kind === "identifier" && primitive.has(node.name)) return ["primitive",primitive.get(node.name)];
-            if (node.kind === "identifier" && node.name === "Never") return ["empty"];
+            if (primitive.has(node.name) && core(node,node.name)) return ["primitive",primitive.get(node.name)];
+            if (core(node,"Never")) return ["empty"];
             const level = universeLevel(node);
             if (level !== undefined) return ["universe",level];
             break;
@@ -426,19 +426,48 @@ function keyOf(model, identity, query, prepared) {
     ])).digest("hex");
 }
 
-function prepare(snapshot,query) {
-    try { return candidate(snapshot,query); }
-    catch (error) {
-        if (!(error instanceof UnsupportedScalar)) throw error;
-        const {specification} = snapshot;
-        try {
-            const {args,point} = lowerQueryPoints(query.args ?? [],query.point,query.kind === "member",atom);
-            return {judgment:"general",expression:lowerGeneralJudgment(specification,indexSpecification(specification),
-                query.symbol.symbol,query.kind,args,point)};
-        } catch (budget) {
-            if (!(budget instanceof LinkedJudgmentBudget)) throw budget;
-            return {judgment:"general",expression:null};
+// Reserve room for the request envelope, including its cache key and id.
+const quickWireBytes = 130048;
+const quickWireDepth = 96;
+
+function quickPayloadFits(payload) {
+    const pending = Object.values(payload).map(value => [value,0]);
+    let remaining = quickWireBytes;
+    while (pending.length) {
+        const [value,depth] = pending.pop();
+        if (--remaining < 0) return false;
+        if (Array.isArray(value)) {
+            if (depth >= quickWireDepth || value.length > remaining) return false;
+            remaining -= 2;
+            for (const child of value) pending.push([child,depth+1]);
+        } else if (typeof value === "string") {
+            if (value.length > remaining) return false;
+            remaining -= Buffer.byteLength(JSON.stringify(value));
+        } else if (typeof value === "number" || typeof value === "boolean") {
+            remaining -= String(value).length;
+        } else {
+            return false;
         }
+        if (remaining < 0) return false;
+    }
+    return true;
+}
+
+function prepare(snapshot,query) {
+    try {
+        const prepared = candidate(snapshot,query);
+        if (quickPayloadFits(prepared)) return prepared;
+    } catch (error) {
+        if (!(error instanceof UnsupportedScalar)) throw error;
+    }
+    const {specification} = snapshot;
+    try {
+        const {args,point} = lowerQueryPoints(query.args ?? [],query.point,query.kind === "member",atom);
+        return {judgment:"general",expression:lowerGeneralJudgment(specification,indexSpecification(specification),
+            query.symbol.symbol,query.kind,args,point)};
+    } catch (budget) {
+        if (!(budget instanceof LinkedJudgmentBudget)) throw budget;
+        return {judgment:"general",expression:null};
     }
 }
 
