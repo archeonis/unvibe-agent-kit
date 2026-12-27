@@ -170,6 +170,8 @@ private def encodeGeneralResult : Except UnvibeGeneral.Deferred UnvibeGeneral.Re
     | none => linkedBudget
   | .error .formation =>
     Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "formation-required")]
+  | .error .callAdmission =>
+    Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "call-admission-required")]
   | .error .budget => linkedBudget
 
 private def atomOrder : Atom → Nat

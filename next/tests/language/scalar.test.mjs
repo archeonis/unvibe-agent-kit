@@ -15,7 +15,7 @@ const duplicateLocals = Array.from({length:13},(_,i) => `let x${i+1} = x${i}+x${
 const loneSurrogate = String.fromCharCode(0xd800);
 const repeatedFields = Array.from({length:32},(_,i) => `field${i}: value`).join(",");
 const roots = [{id:"main.uv",text:`import "numbers.uv"
-module Main requires Numbers.Base end requires
+module Main requires Numbers.Base Numbers.Increment end requires
     type Big = Numbers.Base + 7 end type
     type Alias = Numbers.Base end type
     type Equal = Alias = Numbers.Base end type
@@ -40,6 +40,13 @@ module Main requires Numbers.Base end requires
     type ScalarArguments(flag:Bool, name:String) = record selected:flag,label:name end record end type
     type UndefinedArgumentDomain(sample:[1][4]) = sample end type
     type ArgumentOrder(first:1, second:[1][4]) = first end type
+    type LocalNested = let n = 7 in DependentArguments(n,n).copy end type
+    type CrossModule = Numbers.Increment(LocalNested) end type
+    type PartialCall(value:Int) = [1][value] end type
+    type BodyUndefined = PartialCall(4) end type
+    type RejectedCall = DependentArguments(7,6).copy end type
+    type UndefinedCall = PartialCall([1][4]) end type
+    type UnreachedCall = if unit then 11 else DependentArguments(7,6).copy end type
     type Shadow = let x = Numbers.Base in let y = x+2 in let x = 1 in x+y end type
     type UnusedPartial = let x = [1][3] in 2 end type
     type UsedPartial = let x = [1][3] in x+2 end type
@@ -54,7 +61,8 @@ async function linked(base = "9007199254740993", semanticsVersion = "native-fixt
     const report = await linkSources(roots,{
         byPath:async (_from,path) => {
             assert.equal(path,"numbers.uv");
-            return {id:path,text:`module Numbers provides Base end provides type Base = ${base} end type end module`};
+            return {id:path,text:`module Numbers provides Base Increment end provides
+                type Base = ${base} end type type Increment(n:Int) = n+Base end type end module`};
         },
         byModule:async () => [],
     },{semanticsVersion});
@@ -112,6 +120,12 @@ test("all five outcomes, exact points, membership and operational failures come 
         ["EmptyLookup",{kind:"unknown",diagnostic:"formation-required"}],
         ["MixedLookup",{kind:"unknown",diagnostic:"formation-required"}],
         ["LargeLet",{kind:"unknown",diagnostic:"linked-budget"}],
+        ["LocalNested",{kind:"point",value:["int","7"]}],
+        ["CrossModule",{kind:"point",value:["int","9007199254741000"]}],
+        ["BodyUndefined",{kind:"undefined"}],
+        ["RejectedCall",{kind:"unknown",diagnostic:"call-admission-required"}],
+        ["UndefinedCall",{kind:"unknown",diagnostic:"call-admission-required"}],
+        ["UnreachedCall",{kind:"unknown",diagnostic:"call-admission-required"}],
     ]) {
         const judgment = await judge(service,model,name,"point");
         assert.deepEqual(judgment.result,expected,name);

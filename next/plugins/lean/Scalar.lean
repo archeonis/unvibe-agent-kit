@@ -828,7 +828,7 @@ def check (query : Query) : Bool := Id.run do
   return query.definitions.all (declarationRoot query scopes)
 
 inductive Deferred where
-  | formation | budget
+  | formation | budget | callAdmission
 
 private abbrev Lower := StateT Nat (Except Deferred)
 
@@ -885,6 +885,63 @@ private def recordGuard : List Expr → Expr
   | [] => .literal .unit
   | field :: rest => .checkedLet true field (recordGuard rest)
 
+private inductive Admission where
+  | admitted | invalid | undefined | rejected
+  deriving DecidableEq
+
+private def admit : List (Atom × Expr) → Admission
+  | [] => .admitted
+  | (argument, domain) :: rest =>
+    if (form domain).isNone then .invalid else
+      match eval domain with
+      | none => .undefined
+      | some descriptor => if admits argument descriptor then admit rest else .rejected
+
+private def lowerArguments (lowerDomain : List Lowered → Nat → Lower Lowered)
+    (domains : List Nat) (arguments : List Atom) : Lower (List Lowered × List (Atom × Expr)) := do
+  if domains.length != arguments.length then throw .callAdmission
+  let (locals, reversed) ← (domains.zip arguments).foldlM
+    (fun (locals, checks) (domain, argument) => do
+      let expression ← require (← lowerDomain locals domain).expression
+      pure (.scalar (.literal argument) :: locals, (argument, expression) :: checks))
+    ([], [])
+  return (locals, reversed.reverse)
+
+private def expansionRemaining : Nat → List (Nat × Expr) → Option Nat
+  | remaining, [] => some remaining
+  | 0, _ :: _ => none
+  | remaining + 1, (depth, expression) :: pending =>
+    if depth ≥ 96 then none else
+      let next := depth + 1
+      let children := match expression with
+        | .unary _ a | .lookup _ a | .quote a | .el a => [(next, a)]
+        | .checkedLet _ a b | .binary _ a b | .requireUniverse _ a b => [(next, a), (next, b)]
+        | .ite a b c => [(next, a), (next, b), (next, c)]
+        | _ => []
+      expansionRemaining remaining (children ++ pending)
+
+private def inspectExpansion (expressions : List Expr) : Lower Unit := do
+  let remaining ← get
+  let some unused := expansionRemaining remaining (expressions.map (0, ·)) | throw .budget
+  set unused
+
+private def exactActual (expression : Expr) : Option Atom :=
+  if (form expression).any pointShape then
+    match eval expression with
+    | some (.exact value) => some value
+    | _ => none
+  else none
+
+theorem exactActualAgrees (expression : Expr) (value : Atom) :
+    exactActual expression = some value ↔
+      (form expression).any pointShape = true ∧ eval expression = some (.exact value) := by
+  cases formed : (form expression).any pointShape with
+  | false => simp [exactActual, formed]
+  | true =>
+    cases evaluated : eval expression with
+    | none => simp [exactActual, formed, evaluated]
+    | some descriptor => cases descriptor <;> simp [exactActual, formed, evaluated]
+
 private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower Lowered
   | 0, _, _ => throw .budget
   | depth + 1, locals, index => do
@@ -899,6 +956,16 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
       let (domains, body) ← require (declarationOf query slot)
       if !domains.isEmpty then throw .formation
       lowerTerm query depth [] body
+    | .node "call" [] (callee :: arguments) =>
+      let .definition slot ← require query.terms[callee]? | throw .formation
+      let (domains, body) ← require (declarationOf query slot)
+      let actuals ← arguments.mapM scalar
+      inspectExpansion actuals
+      let some points := actuals.mapM exactActual | throw .callAdmission
+      let (bindings, checks) ← lowerArguments (lowerTerm query depth) domains points
+      inspectExpansion (checks.map Prod.snd)
+      if admit checks != .admitted then throw .callAdmission
+      lowerTerm query depth bindings body
     | .node "unary" [op] [arg] =>
       return .scalar (.unary (← require (Unary.fromToken (label op))) (← scalar arg))
     | .node "binary" [op] [left, right] =>
@@ -935,19 +1002,6 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
         return (← lowerTerm query depth (initializer :: locals) body).after initializer.initializer
       | _ => throw .formation
     | _ => throw .formation
-
-private def withinExpansion : Nat → List (Nat × Expr) → Bool
-  | _, [] => true
-  | 0, _ :: _ => false
-  | remaining + 1, (depth, expression) :: pending =>
-    if depth ≥ 96 then false else
-      let next := depth + 1
-      let children := match expression with
-        | .unary _ a | .lookup _ a | .quote a | .el a => [(next, a)]
-        | .checkedLet _ a b | .binary _ a b | .requireUniverse _ a b => [(next, a), (next, b)]
-        | .ite a b c => [(next, a), (next, b), (next, c)]
-        | _ => []
-      withinExpansion remaining (children ++ pending)
 
 inductive Point where
   | atom (value : Atom)
@@ -1008,18 +1062,6 @@ private def judgePlan (query : Query) (lowered : Lowered) : Except Deferred Resu
     let some point := materializePoint 96 lowered | throw .formation
     return .point point
 
-private inductive Admission where
-  | admitted | invalid | undefined | rejected
-  deriving DecidableEq
-
-private def admit : List (Atom × Expr) → Admission
-  | [] => .admitted
-  | (argument, domain) :: rest =>
-    if (form domain).isNone then .invalid else
-      match eval domain with
-      | none => .undefined
-      | some descriptor => if admits argument descriptor then admit rest else .rejected
-
 theorem argumentsAdmitted (entries : List (Atom × Expr)) :
     admit entries = .admitted ↔
       ∀ entry ∈ entries, (form entry.2).isSome = true ∧
@@ -1038,18 +1080,14 @@ theorem argumentsAdmitted (entries : List (Atom × Expr)) :
 
 private def lowerEntry (query : Query) : Lower (Lowered × List (Atom × Expr)) := do
   let (domains, body) ← require (declarationOf query query.target)
-  let (locals, reversed) ← (domains.zip query.args).foldlM
-    (fun (locals, checks) (domain, argument) => do
-      let expression ← require (← lowerTerm query 96 locals domain).expression
-      pure (.scalar (.literal argument) :: locals, (argument, expression) :: checks))
-    ([], [])
-  return (← lowerTerm query 96 locals body, reversed.reverse)
+  let (locals, checks) ← lowerArguments (lowerTerm query 96) domains query.args
+  return (← lowerTerm query 96 locals body, checks)
 
 /-- Check argument domains in declaration order before judging the body. -/
 def evaluate (query : Query) : Except Deferred Result := do
   let ((lowered, checks), _) ← (lowerEntry query).run 2048
   let expansion := (0, lowered.initializer) :: checks.map (fun entry => (0, entry.2))
-  if !withinExpansion 2048 expansion then throw .budget
+  if (expansionRemaining 2048 expansion).isNone then throw .budget
   match admit checks with
   | .admitted => judgePlan query lowered
   | .invalid => return .scalar .invalid
