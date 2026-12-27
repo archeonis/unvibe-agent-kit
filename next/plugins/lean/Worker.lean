@@ -114,7 +114,59 @@ private def encodeOutcome : Outcome → Json
   | .undefined => Json.mkObj [("kind",.str "undefined")]
   | .invalid => Json.mkObj [("kind",.str "invalid"),("diagnostic",.str "invalid-formation")]
 
-private abbrev Cache := List (String × UnvibeScalar.Expr)
+private def decodeItem (json : Json) : Except String UnvibeFinite.ItemExpr := do
+  match (← json.getArr?).toList with
+  | [.str "scalar", value] => return .scalar (← decodeExpr 96 value)
+  | [.str "pair", first, second] => return .pair (← decodeExpr 96 first) (← decodeExpr 96 second)
+  | _ => throw "invalid finite point"
+
+private def decodeFinite : Nat → Json → Except String UnvibeFinite.Expr
+  | 0, _ => .error "finite syntax depth exceeded"
+  | fuel + 1, json => do
+    match (← json.getArr?).toList with
+    | [.str "set", items] => return .literal (← (← items.getArr?).toList.mapM decodeItem)
+    | [.str "compose", left, right] => return .compose (← decodeFinite fuel left) (← decodeFinite fuel right)
+    | [.str "domain", source] => return .relationView .domain (← decodeFinite fuel source)
+    | [.str "range", source] => return .relationView .range (← decodeFinite fuel source)
+    | [.str "converse", source] => return .relationView .converse (← decodeFinite fuel source)
+    | [.str op, left, right] =>
+      let operation : UnvibeFinite.Operation ← match op with
+        | "union" => pure .union
+        | "intersection" => pure .intersection
+        | "difference" => pure .difference
+        | _ => throw "invalid finite operation"
+      return .combine operation (← decodeFinite fuel left) (← decodeFinite fuel right)
+    | _ => throw "unknown finite expression"
+
+private def decodeFiniteQuery (json : Json) : Except String UnvibeFinite.Query := do
+  match (← json.getArr?).toList with
+  | [.str "point", expression] => return .point (← decodeFinite 96 expression)
+  | [.str "equal", left, right, .bool negated] =>
+    return .equal (← decodeFinite 96 left) (← decodeFinite 96 right) negated
+  | [.str "contains", item, expression, .bool negated] =>
+    return .contains (← decodeItem item) (← decodeFinite 96 expression) negated
+  | _ => throw "unknown finite judgment"
+
+private def encodeItem : UnvibeFinite.Item → Json
+  | .scalar value => encodeAtom value
+  | .pair first second =>
+    .arr #[.str "record",.arr #[.arr #[.str "first",encodeAtom first],.arr #[.str "second",encodeAtom second]]]
+
+private def encodeFiniteResult : Except UnvibeFinite.Failure UnvibeFinite.Result → Json
+  | .ok (.point items) =>
+    let encoded := (items.map encodeItem).mergeSort (fun a b => a.compress ≤ b.compress)
+    Json.mkObj [("kind",.str "point"),("value",.arr #[.str "set",.arr encoded.toArray])]
+  | .ok (.truth true) => encodeOutcome .truth
+  | .ok (.truth false) => encodeOutcome .falsity
+  | .error .invalid => encodeOutcome .invalid
+  | .error .undefined => encodeOutcome .undefined
+  | .error .budget => Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "finite-budget")]
+
+private inductive Prepared where
+  | scalar (expression : UnvibeScalar.Expr)
+  | finite (query : UnvibeFinite.Query)
+
+private abbrev Cache := List (String × Prepared)
 
 private def decodeInteger (json : Json) : Except String Int := do
   let value ← json.getStr?
@@ -139,12 +191,18 @@ private def handle (cache : Cache) (request : Json) : Except String (Json × Cac
   let id ← request.getObjValAs? String "id"
   let key ← request.getObjValAs? String "key"
   let previous := cache.lookup key
-  let expression ← match previous with
-    | some expression => pure expression
-    | none => decodeExpr 96 (← request.getObjVal? "expression")
-  let next := if previous.isSome then cache else (key,expression) :: cache.take 63
+  let mode ← request.getObjValAs? String "judgment"
+  let prepared ← match previous with
+    | some prepared => pure prepared
+    | none =>
+      if mode = "finite" then Prepared.finite <$> decodeFiniteQuery (← request.getObjVal? "expression")
+      else Prepared.scalar <$> decodeExpr 96 (← request.getObjVal? "expression")
+  let result ← match prepared with
+    | .scalar expression => encodeOutcome <$> evaluate request expression
+    | .finite query => pure (encodeFiniteResult (UnvibeFinite.judgeQuery query))
+  let next := if previous.isSome then cache else (key,prepared) :: cache.take 63
   return (Json.mkObj [("protocol",toJson (1 : Nat)),("id",.str id),("cached",.bool previous.isSome),
-    ("result",encodeOutcome (← evaluate request expression))], next)
+    ("result",result)], next)
 
 private def serve (input output : IO.FS.Stream) : IO Unit := do
   let mut cache : Cache := []

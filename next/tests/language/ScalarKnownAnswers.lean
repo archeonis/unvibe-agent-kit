@@ -75,3 +75,20 @@ example : judge .point (.requireUniverse 0 quoteUniverse (integer 7)) = .invalid
 #print axioms UnvibeScalar.quotingRaisesLevel
 #print axioms UnvibeScalar.quotationShapeLevel
 #print axioms UnvibeScalar.universeArgumentFormation
+
+private def edge (first second : Int) : UnvibeFinite.Edge := (.int first,.int second)
+
+example : UnvibeFinite.compose [edge 1 7,edge 1 8] [edge 7 4,edge 8 4] =
+  [.pair (.int 1) (.int 4)] := by decide
+
+example : UnvibeFinite.compose [edge 1 7] [edge 8 4] = [] := by decide
+example : UnvibeFinite.compose [] [edge 7 4] = [] := by decide
+
+example : UnvibeFinite.relationView .domain [edge 1 4,edge 1 5] = [.scalar (.int 1)] := by decide
+example : UnvibeFinite.relationView .converse [edge 1 4] = [.pair (.int 4) (.int 1)] := by decide
+
+#print axioms UnvibeFinite.memUnion
+#print axioms UnvibeFinite.memIntersection
+#print axioms UnvibeFinite.memDifference
+#print axioms UnvibeFinite.memCompose
+#print axioms UnvibeFinite.memRelationView

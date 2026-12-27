@@ -59,3 +59,25 @@ module UniverseJudgments
         (equal=true iff first=second)
     end type
 end module
+
+describe "Membership observations of finite sets and relations."
+module FiniteJudgments
+    provides UnionMembership IntersectionMembership DifferenceMembership ComposedEdge ReversedEdge end provides
+
+    type UnionMembership(left:Bool,right:Bool,admitted:Bool) =
+        admitted=true iff (left=true or right=true)
+    end type
+    type IntersectionMembership(left:Bool,right:Bool,admitted:Bool) =
+        admitted=true iff (left=true and right=true)
+    end type
+    type DifferenceMembership(left:Bool,right:Bool,admitted:Bool) =
+        admitted=true iff (left=true and right=false)
+    end type
+    type ComposedEdge(first:Int,second:Int,expected:Bool) =
+        expected=true iff
+          (first=1 and second=4) or (first=1 and second=5) or (first=2 and second=4)
+    end type
+    type ReversedEdge(first:Int,second:Int,originalFirst:Int,originalSecond:Int,admitted:Bool) =
+        admitted=true iff (first=originalSecond and second=originalFirst)
+    end type
+end module

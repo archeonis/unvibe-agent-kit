@@ -465,3 +465,157 @@ theorem universeArgumentFormation (code : Code) (level : Nat) :
     simp [form, quotationShapeLevel, admits, admitted]
 
 end UnvibeScalar
+
+namespace UnvibeFinite
+
+open UnvibeScalar
+
+set_option autoImplicit false
+
+inductive Item where
+  | scalar (value : Atom)
+  | pair (first second : Atom)
+  deriving DecidableEq
+
+inductive ItemExpr where
+  | scalar (value : UnvibeScalar.Expr)
+  | pair (first second : UnvibeScalar.Expr)
+
+inductive Operation where
+  | union | intersection | difference
+
+inductive RelationView where
+  | domain | range | converse
+
+inductive Expr where
+  | literal (items : List ItemExpr)
+  | combine (operation : Operation) (left right : Expr)
+  | compose (left right : Expr)
+  | relationView (view : RelationView) (source : Expr)
+
+inductive Query where
+  | point (expression : Expr)
+  | equal (left right : Expr) (negated : Bool)
+  | contains (item : ItemExpr) (expression : Expr) (negated : Bool)
+
+inductive Failure where
+  | invalid | undefined | budget
+  deriving DecidableEq
+
+inductive Result where
+  | point (items : List Item)
+  | truth (value : Bool)
+
+def unique : List Item → List Item
+  | [] => []
+  | first :: rest => if first ∈ rest then unique rest else first :: unique rest
+
+theorem memUnique (item : Item) (inputs : List Item) :
+    item ∈ unique inputs ↔ item ∈ inputs := by
+  induction inputs with
+  | nil => simp [unique]
+  | cons first rest ih =>
+    by_cases duplicate : first ∈ rest
+    · simp [unique, duplicate, ih]
+      exact fun equal => equal ▸ duplicate
+    · simp [unique, duplicate, ih]
+
+def setOperation (operation : Operation) (left right : List Item) : List Item :=
+  unique (match operation with
+    | .union => left ++ right
+    | .intersection => left.filter (fun point => decide (point ∈ right))
+    | .difference => left.filter (fun point => decide (point ∉ right)))
+
+theorem memUnion (item : Item) (left right : List Item) :
+    item ∈ setOperation .union left right ↔ item ∈ left ∨ item ∈ right := by
+  simp [setOperation, memUnique]
+
+theorem memIntersection (item : Item) (left right : List Item) :
+    item ∈ setOperation .intersection left right ↔ item ∈ left ∧ item ∈ right := by
+  simp [setOperation, memUnique]
+
+theorem memDifference (item : Item) (left right : List Item) :
+    item ∈ setOperation .difference left right ↔ item ∈ left ∧ item ∉ right := by
+  simp [setOperation, memUnique]
+
+abbrev Edge := Atom × Atom
+
+def viewPoint (view : RelationView) (edge : Edge) : Item :=
+  match view with
+  | .domain => .scalar edge.1
+  | .range => .scalar edge.2
+  | .converse => .pair edge.2 edge.1
+
+def relationView (view : RelationView) (edges : List Edge) : List Item :=
+  unique (edges.map (viewPoint view))
+
+theorem memRelationView (view : RelationView) (item : Item) (edges : List Edge) :
+    item ∈ relationView view edges ↔ ∃ edge ∈ edges, viewPoint view edge = item := by
+  simp [relationView, memUnique, List.mem_map]
+
+def joined (left right : Edge) : List Item :=
+  if left.2 = right.1 then [.pair left.1 right.2] else []
+
+def compose (left right : List Edge) : List Item :=
+  unique (left.flatMap (fun p => right.flatMap (joined p)))
+
+theorem memCompose (item : Item) (left right : List Edge) :
+    item ∈ compose left right ↔
+      ∃ p ∈ left, ∃ q ∈ right, p.2 = q.1 ∧ item = Item.pair p.1 q.2 := by
+  have membership (p q : Edge) :
+      item ∈ joined p q ↔ p.2 = q.1 ∧ item = Item.pair p.1 q.2 := by
+    by_cases shared : p.2 = q.1 <;> simp [joined, shared, eq_comm]
+  simp [compose, memUnique, List.mem_flatMap, membership]
+
+private def evalPoint (expression : UnvibeScalar.Expr) : Except Failure Atom :=
+  match judge .point expression with
+  | .exact value => .ok value
+  | .undefined => .error .undefined
+  | _ => .error .invalid
+
+private def evalItem : ItemExpr → Except Failure Item
+  | .scalar expression => Item.scalar <$> evalPoint expression
+  | .pair first second => Item.pair <$> evalPoint first <*> evalPoint second
+
+private def edge : Item → Except Failure Edge
+  | .pair first second => .ok (first,second)
+  | .scalar _ => .error .invalid
+
+private def limit (left right : List Item) : Except Failure Unit :=
+  if left.length + right.length > 4096 || left.length * right.length > 16384 then
+    .error .budget
+  else .ok ()
+
+def eval : Expr → Except Failure (List Item)
+  | .literal items => unique <$> items.mapM evalItem
+  | .combine operation left right => do
+    let a ← eval left
+    let b ← eval right
+    limit a b
+    return setOperation operation a b
+  | .compose left right => do
+    let a ← eval left
+    let b ← eval right
+    let edges₁ ← a.mapM edge
+    let edges₂ ← b.mapM edge
+    limit a b
+    if edges₁.length * edges₂.length > 4096 then throw .budget
+    return compose edges₁ edges₂
+  | .relationView view source => do
+    let edges ← (← eval source).mapM edge
+    return relationView view edges
+
+def judgeQuery : Query → Except Failure Result
+  | .point expression => Result.point <$> eval expression
+  | .equal left right negated => do
+    let a ← eval left
+    let b ← eval right
+    limit a b
+    let same := a.all (fun value => decide (value ∈ b)) && b.all (fun value => decide (value ∈ a))
+    return .truth (same != negated)
+  | .contains item expression negated => do
+    let value ← evalItem item
+    let inputs ← eval expression
+    return .truth (decide (value ∈ inputs) != negated)
+
+end UnvibeFinite

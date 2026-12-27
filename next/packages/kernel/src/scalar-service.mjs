@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const scalarTranslation = "unvibe-linked-scalar-v4";
+export const scalarTranslation = "unvibe-linked-scalar-v5";
 export const scalarUnit = Symbol("Unvibe scalar unit");
 
 const primitive = new Map([
@@ -9,6 +9,7 @@ const primitive = new Map([
 const binaryOperators = new Set([
     "+","-","*","++","=","!=","<","<=",">",">=","belongs to","not belongs to","and","or","implies","iff",
 ]);
+const finiteOperations = new Set(["union","intersection","difference"]);
 
 class UnsupportedScalar extends Error {}
 
@@ -145,9 +146,115 @@ function lowering(snapshot) {
         throw new UnsupportedScalar("Expression is outside the checked scalar fragment: " + node.kind);
     }
 
+    function finiteBody(id, ancestors, lower) {
+        const row = declarations.get(id);
+        if (!row || row.result || row.parameters.length || ancestors.has(id)) {
+            throw new UnsupportedScalar("Finite declarations require unannotated, acyclic, closed definitions");
+        }
+        return lower(row.body,new Set([...ancestors,id]));
+    }
+
+    function pairFields(node) {
+        if (node.kind !== "record" || node.fields.length !== 2) return;
+        const first = node.fields.find(field => field.label === "first");
+        const second = node.fields.find(field => field.label === "second");
+        if (first && second) return [first.value,second.value];
+    }
+
+    function finiteItem(node, ancestors) {
+        if (node.kind === "group") return finiteItem(node.expression,ancestors);
+        const fields = pairFields(node);
+        const scalar = value => expression(value,new Map(),ancestors);
+        return fields ? ["pair",...fields.map(scalar)] : ["scalar",scalar(node)];
+    }
+
+    function projectionOf(node,label,binding) {
+        return node?.kind === "projection" && node.label === label
+            && lexical.get(at(node.base.span)) === binding;
+    }
+
+    // Recognize the released composition comprehension by linked occurrences.
+    // The local names and the source order of the record fields are immaterial.
+    function composition(node) {
+        if (node.bindings.length !== 2 || node.yield.kind !== "set"
+            || node.where?.kind !== "binary" || node.where.operator !== "=") return;
+        const [left,right] = node.bindings;
+        if (left.kind !== "collection-binding" || right.kind !== "collection-binding") return;
+        const first = binders.get(at(left.name.span));
+        const second = binders.get(at(right.name.span));
+        const fields = pairFields(node.yield.value);
+        if (!first || !second || !fields) return;
+        if (projectionOf(node.where.left,"second",first) && projectionOf(node.where.right,"first",second)
+            && projectionOf(fields[0],"first",first) && projectionOf(fields[1],"second",second)) {
+            return [left.source,right.source];
+        }
+    }
+
+    function relationView(node) {
+        if (node.bindings.length !== 1 || node.yield.kind !== "set" || node.where) return;
+        const [source] = node.bindings;
+        if (source.kind !== "collection-binding") return;
+        const binding = binders.get(at(source.name.span));
+        if (!binding) return;
+        const value = node.yield.value;
+        if (projectionOf(value,"first",binding)) return "domain";
+        if (projectionOf(value,"second",binding)) return "range";
+        const fields = pairFields(value);
+        if (fields && projectionOf(fields[0],"second",binding) && projectionOf(fields[1],"first",binding)) {
+            return "converse";
+        }
+    }
+
+    function finiteSet(node, ancestors) {
+        if (--remaining < 0) throw new UnsupportedScalar("Finite lowering exceeded its work limit");
+        const lower = value => finiteSet(value,ancestors);
+        switch (node.kind) {
+        case "group":
+            return lower(node.expression);
+        case "identifier": case "projection":
+            return finiteBody(references.get(at(node.span)),ancestors,finiteSet);
+        case "set":
+            if (node.items.length <= 2048) return ["set",node.items.map(item => finiteItem(item,ancestors))];
+            break;
+        case "binary":
+            if (finiteOperations.has(node.operator)) return [node.operator,lower(node.left),lower(node.right)];
+            break;
+        case "collect": {
+            const sources = composition(node);
+            if (sources) return ["compose",...sources.map(lower)];
+            const view = relationView(node);
+            if (view) return [view,lower(node.bindings[0].source)];
+            break;
+        }
+        }
+        throw new UnsupportedScalar("Expression is outside the checked finite-set fragment");
+    }
+
+    function finiteTruth(node, ancestors) {
+        if (--remaining < 0) throw new UnsupportedScalar("Finite lowering exceeded its work limit");
+        if (node.kind === "group") return finiteTruth(node.expression,ancestors);
+        if (node.kind === "identifier" || node.kind === "projection") {
+            return finiteBody(references.get(at(node.span)),ancestors,finiteTruth);
+        }
+        if (node.kind === "binary") {
+            const {operator,left,right} = node;
+            if (operator === "=" || operator === "!=") {
+                return ["equal",finiteSet(left,ancestors),finiteSet(right,ancestors),operator === "!="];
+            }
+            if (operator === "in" || operator === "not in") {
+                return ["contains",finiteItem(left,ancestors),finiteSet(right,ancestors),operator === "not in"];
+            }
+        }
+        throw new UnsupportedScalar("Judgment is outside the checked finite-set fragment");
+    }
+
     return {
         declaration:(id,arguments_) => declaration(id,arguments_,new Set()),
         integerRestriction,
+        finite(id,kind) {
+            const ancestors = new Set();
+            return kind === "point" ? ["point",finiteBody(id,ancestors,finiteSet)] : finiteBody(id,ancestors,finiteTruth);
+        },
     };
 }
 
@@ -169,7 +276,12 @@ function candidate(snapshot, query) {
         const expression = lower.declaration(symbol,args.map(value=>["literal",atom(value)]));
         return {judgment:"truth",expression:["binary","belongs to",["literal",point],expression]};
     }
-    return {judgment:query.kind,expression:lower.declaration(symbol,args.map(value=>["literal",atom(value)]))};
+    try {
+        return {judgment:query.kind,expression:lower.declaration(symbol,args.map(value=>["literal",atom(value)]))};
+    } catch (error) {
+        if (!(error instanceof UnsupportedScalar) || args.length !== 0) throw error;
+        return {judgment:"finite",expression:lower.finite(symbol,query.kind)};
+    }
 }
 
 function keyOf(model, identity, query, prepared) {

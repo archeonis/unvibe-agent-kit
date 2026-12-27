@@ -10,7 +10,7 @@ import { pinnedToolchain, runLean, version } from "./toolchain.mjs";
 const scalar = fileURLToPath(new URL("Scalar.lean", import.meta.url));
 const worker = fileURLToPath(new URL("Worker.lean", import.meta.url));
 export const scalarProtocol = 1;
-export const scalarFragment = "unvibe-scalar-v2";
+export const scalarFragment = "unvibe-scalar-v3";
 const unknown = diagnostic => ({kind:"unknown",diagnostic});
 
 function validScalarAtom(value) {
@@ -41,11 +41,26 @@ function validAtom(value) {
     return validScalarAtom(value);
 }
 
+function validFiniteItem(value) {
+    if (!Array.isArray(value) || value[0] !== "record") return validAtom(value);
+    const fields = value[1];
+    return value.length === 2 && Array.isArray(fields) && fields.length === 2
+        && fields.every((field,index) => Array.isArray(field) && field.length === 2
+            && field[0] === ["first","second"][index] && validAtom(field[1]));
+}
+
+function validPoint(value) {
+    if (!Array.isArray(value) || value[0] !== "set") return validAtom(value);
+    return value.length === 2 && Array.isArray(value[1]) && value[1].length <= 4096
+        && value[1].every(validFiniteItem);
+}
+
 function validOutcome(value) {
     switch (value?.kind) {
-    case "point": return validAtom(value.value);
+    case "point": return validPoint(value.value);
     case "true": case "false": case "undefined": return true;
     case "invalid": return value.diagnostic === "invalid-formation";
+    case "unknown": return value.diagnostic === "finite-budget";
     default: return false;
     }
 }
