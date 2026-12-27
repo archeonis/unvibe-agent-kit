@@ -114,6 +114,7 @@ inductive Expr where
   | ite (condition yes no : Expr)
   | lookup (items : List Atom) (index : Expr)
   | checkedLet (pointOnly : Bool) (initializer substitutedBody : Expr)
+  | checkedAnnotation (pointOnly : Bool) (domain body : Expr)
   deriving Repr
 
 inductive Shape where
@@ -209,6 +210,10 @@ def form : Expr → Option Shape
   | .checkedLet pointOnly initializer body => do
     let shape ← form initializer
     if pointOnly && !pointShape shape then none else form body
+  | .checkedAnnotation pointOnly domain body => do
+    let _ ← form domain
+    let shape ← form body
+    if pointOnly && !pointShape shape then none else some shape
 
 private def truthOf : Option Descriptor → Truth
   | some (.exact .unit) | some (.primitive .unit) => .yes
@@ -319,6 +324,7 @@ def eval : Expr → Option Descriptor
     match eval initializer with
     | some _ => eval body
     | none => none
+  | .checkedAnnotation _ _ body => eval body
 
 inductive Denotes : Expr → Option Descriptor → Prop where
   | literal (v : Atom) : Denotes (.literal v) (some (.exact v))
@@ -348,6 +354,8 @@ inductive Denotes : Expr → Option Descriptor → Prop where
       Denotes initializer (some initial) → Denotes body value → Denotes (.checkedLet pointOnly initializer body) value
   | checkedLetUndefined {pointOnly : Bool} {initializer body : Expr} :
       Denotes initializer none → Denotes (.checkedLet pointOnly initializer body) none
+  | checkedAnnotation {pointOnly : Bool} {domain body : Expr} {value : Option Descriptor} :
+      Denotes body value → Denotes (.checkedAnnotation pointOnly domain body) value
 
 theorem evalSound (expression : Expr) : Denotes expression (eval expression) := by
   induction expression with
@@ -366,6 +374,7 @@ theorem evalSound (expression : Expr) : Denotes expression (eval expression) := 
     cases h : eval initializer with
     | some initial => simpa [eval, h] using Denotes.checkedLetDefined (h ▸ hi) hb
     | none => simpa [eval, h] using Denotes.checkedLetUndefined (body := _) (h ▸ hi)
+  | checkedAnnotation _ _ _ _ hb => exact .checkedAnnotation hb
   | ite c _ _ hc ha hb =>
     cases h : truthOf (eval c) with
     | yes => simpa [eval,h] using Denotes.iteYes hc h ha
@@ -383,6 +392,7 @@ theorem evalComplete {e : Expr} {r : Option Descriptor} (derivation : Denotes e 
   | lookup _ h => rw [eval,h]
   | checkedLetDefined _ _ hi hb => rw [eval, hi]; exact hb
   | checkedLetUndefined _ hi => rw [eval, hi]
+  | checkedAnnotation _ hb => exact hb
   | iteYes _ condition _ hc ha => rw [eval,hc,condition]; exact ha
   | iteNo _ condition _ hc hb => rw [eval,hc,condition]; exact hb
   | iteUnknown _ condition hc => rw [eval,hc,condition]
@@ -427,6 +437,7 @@ def substituteInts (inputs : List Int) : Expr → Expr
   | .ite c a b => .ite (substituteInts inputs c) (substituteInts inputs a) (substituteInts inputs b)
   | .lookup xs key => .lookup xs (substituteInts inputs key)
   | .checkedLet pointOnly a b => .checkedLet pointOnly (substituteInts inputs a) (substituteInts inputs b)
+  | .checkedAnnotation pointOnly a b => .checkedAnnotation pointOnly (substituteInts inputs a) (substituteInts inputs b)
   | expression => expression
 
 theorem substituteNewBinder (captured : List Int) (point : Int) :
@@ -457,6 +468,7 @@ theorem substituteKeepsShape (left right : List Int) (sameSlots : left.length = 
   | ite _ _ _ c a b => simp only [substituteInts, form, c, a, b]
   | lookup _ _ h => simp only [substituteInts, form, h]
   | checkedLet _ _ _ a b => simp only [substituteInts, form, a, b]
+  | checkedAnnotation _ _ _ a b => simp only [substituteInts, form, a, b]
 
 def admitsIntRestrictionShape (arity : Nat) (predicate : Expr) : Bool :=
   (form (substituteInts (List.replicate (arity+1) 0) predicate)).any truthShape
@@ -746,7 +758,7 @@ structure Definition where
   root : Nat
 
 inductive Judgment where
-  | point | truth | member
+  | point | truth | member | contract
   deriving DecidableEq
 
 structure Query where
@@ -854,17 +866,24 @@ private def builtinExpr : String → Option Expr
   | "Null" => some (.primitive .null)
   | _ => none
 
-private def declarationOf (query : Query) (slot : Nat) : Option (List Nat × Nat) := do
+private structure Declaration where
+  domains : List Nat
+  annotation : Option (Bool × Nat)
+  body : Nat
+
+private def declarationOf (query : Query) (slot : Nat) : Option Declaration := do
   let definition ← query.definitions[slot]?
   let .node "declaration" [result] parts ← query.terms[definition.root]? | none
-  if label result != "inferred" || parts.length != definition.arity + 1 then none else do
-    let domainScopes := parts.take definition.arity
-    let domains ← (domainScopes.zipIdx 0).mapM fun (part, position) => do
-      let .bind count child ← query.terms[part]? | none
-      if count == position then some child else none
-    let body ← parts.getLast?
-    let .bind count child ← query.terms[body]? | none
-    if count == definition.arity then some (domains, child) else none
+  let scopedBody := fun (part, expected) => do
+    let .bind count child ← query.terms[part]? | none
+    if count == expected then some child else none
+  let domains ← ((parts.take definition.arity).zipIdx 0).mapM scopedBody
+  match label result, parts.drop definition.arity with
+  | "inferred", [body] => return ⟨domains, none, ← scopedBody (body, definition.arity)⟩
+  | "point", [domain, body] | "inclusion", [domain, body] =>
+    let descriptor ← scopedBody (domain, definition.arity)
+    return ⟨domains, some (label result == "point", descriptor), ← scopedBody (body, definition.arity)⟩
+  | _, _ => none
 
 private inductive Lowered where
   | scalar (expression : Expr)
@@ -880,6 +899,15 @@ private def Lowered.initializer : Lowered → Expr
 private def Lowered.after (initializer : Expr) : Lowered → Lowered
   | .scalar expression => .scalar (.checkedLet false initializer expression)
   | .record defined fields => .record (.checkedLet false initializer defined) fields
+
+private def lowerDeclared (lower : Nat → Lower Lowered) (declaration : Declaration) :
+    Lower (Lowered × Option Expr) := do
+  match declaration.annotation with
+  | none => return (← lower declaration.body, none)
+  | some (pointOnly, result) =>
+    let domain ← require (← lower result).expression
+    let body ← require (← lower declaration.body).expression
+    return (.scalar (.checkedAnnotation pointOnly domain body), some domain)
 
 private def recordGuard : List Expr → Expr
   | [] => .literal .unit
@@ -915,7 +943,8 @@ private def expansionRemaining : Nat → List (Nat × Expr) → Option Nat
       let next := depth + 1
       let children := match expression with
         | .unary _ a | .lookup _ a | .quote a | .el a => [(next, a)]
-        | .checkedLet _ a b | .binary _ a b | .requireUniverse _ a b => [(next, a), (next, b)]
+        | .checkedLet _ a b | .checkedAnnotation _ a b | .binary _ a b | .requireUniverse _ a b =>
+          [(next, a), (next, b)]
         | .ite a b c => [(next, a), (next, b), (next, c)]
         | _ => []
       expansionRemaining remaining (children ++ pending)
@@ -953,19 +982,19 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
     | .builtin name => return .scalar (← require (builtinExpr name))
     | .local slot => require locals[slot]?
     | .definition slot =>
-      let (domains, body) ← require (declarationOf query slot)
-      if !domains.isEmpty then throw .formation
-      lowerTerm query depth [] body
+      let declaration ← require (declarationOf query slot)
+      if !declaration.domains.isEmpty then throw .formation
+      return (← lowerDeclared (lowerTerm query depth []) declaration).1
     | .node "call" [] (callee :: arguments) =>
       let .definition slot ← require query.terms[callee]? | throw .formation
-      let (domains, body) ← require (declarationOf query slot)
+      let declaration ← require (declarationOf query slot)
       let actuals ← arguments.mapM scalar
       inspectExpansion actuals
       let some points := actuals.mapM exactActual | throw .callAdmission
-      let (bindings, checks) ← lowerArguments (lowerTerm query depth) domains points
+      let (bindings, checks) ← lowerArguments (lowerTerm query depth) declaration.domains points
       inspectExpansion (checks.map Prod.snd)
       if admit checks != .admitted then throw .callAdmission
-      lowerTerm query depth bindings body
+      return (← lowerDeclared (lowerTerm query depth bindings) declaration).1
     | .node "unary" [op] [arg] =>
       return .scalar (.unary (← require (Unary.fromToken (label op))) (← scalar arg))
     | .node "binary" [op] [left, right] =>
@@ -1011,6 +1040,7 @@ inductive Result where
   | scalar (outcome : Outcome)
   | point (value : Point)
   | rejected
+  | contract (observation : Atom) (satisfied : Bool)
 
 private def materializePoint : Nat → Lowered → Option Point
   | 0, _ => none
@@ -1046,7 +1076,35 @@ theorem materializePointRecord (depth : Nat) (guard : Expr) (fields : List (List
       let point ← materializePoint depth field.2
       pure (field.1, point)) <;> simp [tail, Function.comp]
 
-private def judgePlan (query : Query) (lowered : Lowered) : Except Deferred Result := do
+private def pointContract (body domain : Expr) : Option (Atom × Bool) := do
+  let .exact value ← eval body | none
+  let descriptor ← eval domain
+  return (value, admits value descriptor)
+
+theorem annotationValue (pointOnly : Bool) (domain body : Expr) :
+    eval (.checkedAnnotation pointOnly domain body) = eval body := rfl
+
+theorem annotationFormation (pointOnly : Bool) (domain body : Expr) (shape : Shape) :
+    form (.checkedAnnotation pointOnly domain body) = some shape ↔
+      (form domain).isSome = true ∧ form body = some shape ∧
+        (pointOnly = true → pointShape shape = true) := by
+  cases d : form domain <;> cases b : form body <;> simp [form, d, b]
+  case some.some domainShape bodyShape =>
+    cases pointOnly <;> cases p : pointShape bodyShape <;> simp [p]
+    all_goals intro h <;> subst shape <;> simp [p]
+
+theorem pointContractAgrees (body domain : Expr) (value : Atom) (satisfied : Bool) :
+    pointContract body domain = some (value, satisfied) ↔
+      eval body = some (.exact value) ∧
+        ∃ descriptor, eval domain = some descriptor ∧ admits value descriptor = satisfied := by
+  cases actual : eval body with
+  | none => simp [pointContract, actual]
+  | some actualValue =>
+    cases actualValue <;> cases expected : eval domain <;> simp [pointContract, actual, expected, and_comm]
+    intro same
+    rw [same]
+
+private def judgePlan (query : Query) (lowered : Lowered) (annotation : Option Expr) : Except Deferred Result := do
   match lowered with
   | .scalar expression =>
     match query.kind with
@@ -1055,8 +1113,16 @@ private def judgePlan (query : Query) (lowered : Lowered) : Except Deferred Resu
     | .member =>
       let some point := query.point | return .scalar .invalid
       return .scalar (judge .truth (.binary .member (.literal point) expression))
+    | .contract =>
+      let some domain := annotation | return .scalar .invalid
+      let some shape := form expression | return .scalar .invalid
+      if !pointShape shape then throw .formation
+      match pointContract expression domain with
+      | some (value, satisfied) => return .contract value satisfied
+      | none => return .scalar .undefined
   | .record guard _ =>
-    if form guard != some (.point .unit) || query.kind == .truth then return .scalar .invalid
+    if form guard != some (.point .unit) || query.kind == .truth || query.kind == .contract then
+      return .scalar .invalid
     if (eval guard).isNone then return .scalar .undefined
     if query.kind == .member then return .scalar .falsity
     let some point := materializePoint 96 lowered | throw .formation
@@ -1078,18 +1144,18 @@ theorem argumentsAdmitted (entries : List (Atom × Expr)) :
       | some descriptor =>
         cases membership : admits argument descriptor <;> simp [admit, shape, value, membership, h]
 
-private def lowerEntry (query : Query) : Lower (Lowered × List (Atom × Expr)) := do
-  let (domains, body) ← require (declarationOf query query.target)
-  let (locals, checks) ← lowerArguments (lowerTerm query 96) domains query.args
-  return (← lowerTerm query 96 locals body, checks)
+private def lowerEntry (query : Query) : Lower ((Lowered × Option Expr) × List (Atom × Expr)) := do
+  let declaration ← require (declarationOf query query.target)
+  let (locals, checks) ← lowerArguments (lowerTerm query 96) declaration.domains query.args
+  return (← lowerDeclared (lowerTerm query 96 locals) declaration, checks)
 
 /-- Check argument domains in declaration order before judging the body. -/
 def evaluate (query : Query) : Except Deferred Result := do
-  let ((lowered, checks), _) ← (lowerEntry query).run 2048
+  let (((lowered, annotation), checks), _) ← (lowerEntry query).run 2048
   let expansion := (0, lowered.initializer) :: checks.map (fun entry => (0, entry.2))
   if (expansionRemaining 2048 expansion).isNone then throw .budget
   match admit checks with
-  | .admitted => judgePlan query lowered
+  | .admitted => judgePlan query lowered annotation
   | .invalid => return .scalar .invalid
   | .undefined => return .scalar .undefined
   | .rejected => return .rejected

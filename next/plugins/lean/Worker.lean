@@ -162,6 +162,10 @@ private def linkedBudget : Json :=
 private def encodeGeneralResult : Except UnvibeGeneral.Deferred UnvibeGeneral.Result → Json
   | .ok (.scalar outcome) => encodeOutcome outcome
   | .ok .rejected => Json.mkObj [("kind",.str "invalid"),("diagnostic",.str "invalid-argument")]
+  | .ok (.contract observation satisfied) =>
+    let value := encodeAtom observation
+    let fields := [("kind",.str "contract"),("satisfied",.bool satisfied),("observation",value)]
+    Json.mkObj (if satisfied then fields else fields ++ [("witness",value)])
   | .ok (.point value) =>
     match encodeGeneralPoint 96 value with
     | some encoded =>
@@ -247,6 +251,7 @@ private def decodeGeneralQuery (json : Json) : Except String UnvibeGeneral.Query
     | "point" => pure UnvibeGeneral.Judgment.point
     | "truth" => pure .truth
     | "member" => pure .member
+    | "contract" => pure .contract
     | _ => throw "invalid linked judgment kind"
   let args ← (← (← json.getObjVal? "args").getArr?).toList.mapM decodeAtom
   let point ← match (← json.getObjVal? "point") with

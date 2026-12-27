@@ -47,6 +47,15 @@ module Main requires Numbers.Base Numbers.Increment end requires
     type RejectedCall = DependentArguments(7,6).copy end type
     type UndefinedCall = PartialCall([1][4]) end type
     type UnreachedCall = if unit then 11 else DependentArguments(7,6).copy end type
+    type MatchingResult(n:Int) : point (n+1) = n+1 end type
+    type NonmatchingResult : point Int = "outside" end type
+    type UndefinedAnnotation(n:Int) : point [1][n] = 2 end type
+    type PointBodyFailure : point Int = Int end type
+    type InvalidAnnotation : point (true and unit) = 2 end type
+    type InclusionPoint : Int = 1 end type
+    type InclusionDomain : Int = Int end type
+    type AnnotatedNested = MatchingResult(4)+2 end type
+    type NestedMismatch = NonmatchingResult++"!" end type
     type Shadow = let x = Numbers.Base in let y = x+2 in let x = 1 in x+y end type
     type UnusedPartial = let x = [1][3] in 2 end type
     type UsedPartial = let x = [1][3] in x+2 end type
@@ -126,6 +135,10 @@ test("all five outcomes, exact points, membership and operational failures come 
         ["RejectedCall",{kind:"unknown",diagnostic:"call-admission-required"}],
         ["UndefinedCall",{kind:"unknown",diagnostic:"call-admission-required"}],
         ["UnreachedCall",{kind:"unknown",diagnostic:"call-admission-required"}],
+        ["PointBodyFailure",{kind:"invalid",diagnostic:"invalid-formation"}],
+        ["InvalidAnnotation",{kind:"invalid",diagnostic:"invalid-formation"}],
+        ["AnnotatedNested",{kind:"point",value:["int","7"]}],
+        ["NestedMismatch",{kind:"point",value:["string",[111,117,116,115,105,100,101,33]]}],
     ]) {
         const judgment = await judge(service,model,name,"point");
         assert.deepEqual(judgment.result,expected,name);
@@ -147,6 +160,21 @@ test("all five outcomes, exact points, membership and operational failures come 
     ]) {
         const judgment = await service.evaluate(model,{...request(model,name,"point"),args});
         assert.deepEqual(judgment.result,expected,name);
+        assert.equal(judgment.provenance.name,"Lean");
+    }
+    const outside = ["string",[111,117,116,115,105,100,101]];
+    for (const [name,kind,args,expected] of [
+        ["MatchingResult","contract",[4n],{kind:"contract",satisfied:true,observation:["int","5"]}],
+        ["NonmatchingResult","contract",[],{kind:"contract",satisfied:false,observation:outside,witness:outside}],
+        ["NonmatchingResult","point",[],{kind:"point",value:outside}],
+        ["UndefinedAnnotation","contract",[5n],{kind:"undefined"}],
+        ["UndefinedAnnotation","point",[5n],{kind:"point",value:["int","2"]}],
+        ["InclusionPoint","contract",[],{kind:"contract",satisfied:true,observation:["int","1"]}],
+        ["InclusionDomain","contract",[],{kind:"unknown",diagnostic:"formation-required"}],
+        ["Big","contract",[],{kind:"invalid",diagnostic:"invalid-formation"}],
+    ]) {
+        const judgment = await service.evaluate(model,{...request(model,name,kind),args});
+        assert.deepEqual(judgment.result,expected,name+" "+kind);
         assert.equal(judgment.provenance.name,"Lean");
     }
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",9007199254740993n)).result,{kind:"true"});

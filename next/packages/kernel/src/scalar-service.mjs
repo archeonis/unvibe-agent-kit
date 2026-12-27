@@ -395,6 +395,7 @@ export function lowerIntegerDeclaration(snapshot,symbol,arity) {
 function candidate(snapshot, query) {
     const args = query.args ?? [];
     if (!Array.isArray(args)) throw new TypeError("Expected positional arguments");
+    if (query.kind === "contract") throw new UnsupportedScalar("Result contracts use the general route");
     if (args.some(value => typeof value !== "bigint")) throw new UnsupportedScalar("The quick route expects Int arguments");
     const lower = lowering(snapshot);
     const symbol = query.symbol.symbol;
@@ -445,7 +446,7 @@ export function createScalarService(worker) {
         async evaluate(snapshot,query,options) {
             const model = snapshot.view.model;
             if (query.symbol?.snapshot !== model.snapshot || !snapshot.view.declarations.some(({id}) => id === query.symbol.symbol)
-                || !["point","truth","member"].includes(query.kind)) {
+                || !["point","truth","member","contract"].includes(query.kind)) {
                 return {model,result:{kind:"invalid",diagnostic:"invalid-judgment"}};
             }
             if (options?.signal?.aborted) return {model,result:{kind:"unknown",diagnostic:"cancelled"}};

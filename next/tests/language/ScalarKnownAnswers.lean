@@ -120,6 +120,9 @@ example : UnvibeRecursive.check .nondecreasing = .invalidRecursion := by decide
 #print axioms UnvibeGeneral.materializePointRecord
 #print axioms UnvibeGeneral.argumentsAdmitted
 #print axioms UnvibeGeneral.exactActualAgrees
+#print axioms UnvibeGeneral.annotationValue
+#print axioms UnvibeGeneral.annotationFormation
+#print axioms UnvibeGeneral.pointContractAgrees
 
 namespace UnvibeFiniteQuantifier
 
