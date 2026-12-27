@@ -115,3 +115,14 @@ export type ContractError =
 export type ContractResult<T> =
     | Readonly<{ok: true; value: T}>
     | Readonly<{ok: false; code: ContractError; field: string}>;
+
+export type VerificationDisposition =
+    | Readonly<{verdict:"accepted"; basis:EvidenceClass}>
+    | Readonly<{verdict:"open" | "rejected"; diagnostic:string}>;
+
+export type VerificationReport = Readonly<{
+    obligation: string;
+    model: ModelRef;
+    subject: SubjectRef;
+    scope: VerificationScope;
+}> & VerificationDisposition;

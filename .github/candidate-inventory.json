@@ -9,6 +9,7 @@
     "next/packages/kernel/src/plugin-backend.ts",
     "next/packages/kernel/src/plugin-isolation.ts",
     "next/packages/kernel/src/plugin-loader.ts",
+    "next/packages/kernel/src/verification-run.ts",
     "next/packages/plugin-api/src/contracts.ts",
     "next/packages/plugin-api/src/index.ts",
     "next/packages/sut-api/src/index.ts",
