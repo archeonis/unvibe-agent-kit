@@ -1,0 +1,23 @@
+describe "Observable scalar formation and judgments at the canonical Lean boundary."
+module ScalarJudgments
+    provides ScalarOutcome FormedJudgment CheckedRoute AttemptIdentity end provides
+
+    type ScalarOutcome = sum Exact:String, Truth:Unit, Falsity:Unit, Undefined:Unit, Invalid:String, Unknown:String end sum end type
+
+    type FormedJudgment(formed:Bool, result:ScalarOutcome) =
+        match result
+            case Exact(value) then formed=true and value!="" end case
+            case Truth(u) then formed=true end case
+            case Falsity(u) then formed=true end case
+            case Undefined(u) then formed=true end case
+            case Invalid(reason) then formed=false and reason!="" end case
+            case Unknown(reason) then reason!="" end case
+        end match
+    end type
+
+    type CheckedRoute(engine:String, fragment:String, translation:String, correspondence:String) =
+        engine="Lean" and fragment!="" and translation!="" and correspondence!=""
+    end type
+
+    type AttemptIdentity = product snapshot:String, semantics:String, tool:String, translation:String end product end type
+end module

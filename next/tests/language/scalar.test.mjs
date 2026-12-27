@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { linkSources } from "../../packages/language/dist/index.js";
+import { createLeanScalarService } from "../../packages/cli/src/scalar-route.mjs";
+import { scalarUnit, scalarTranslation } from "../../packages/kernel/dist/scalar-service.mjs";
+import { openLeanScalarWorker } from "../../plugins/lean/worker.mjs";
+
+const toolchainRoot = process.env.UNVIBE_LEAN_TOOLCHAIN;
+assert(toolchainRoot,"Set UNVIBE_LEAN_TOOLCHAIN to the verified Lean 4.19.0 installation");
+const roots = [{id:"main.uv",text:`import "numbers.uv"
+module Main requires Numbers.Base end requires
+    type Big = Numbers.Base + 7 end type
+    type Alias = Numbers.Base end type
+    type Equal = Alias = Numbers.Base end type
+    type Different = Alias = 9007199254740992 end type
+    type IntegerDomain = Int end type
+    type Undefined = [unit][3] and unit end type
+    type Decisive = [unit][3] and Never end type
+    type IllFormed = true and unit end type
+    type Outside = Restricted(Int, x=>x>0) end type
+end module`}];
+
+async function linked(base = "9007199254740993", semanticsVersion = "native-fixture-v1") {
+    const report = await linkSources(roots,{
+        byPath:async (_from,path) => {
+            assert.equal(path,"numbers.uv");
+            return {id:path,text:`module Numbers provides Base end provides type Base = ${base} end type end module`};
+        },
+        byModule:async () => [],
+    },{semanticsVersion});
+    assert.equal(report.status,"linked",JSON.stringify(report.diagnostic));
+    return report.snapshot;
+}
+function request(snapshot,name,kind = "truth",point) {
+    return {kind,point,symbol:{snapshot:snapshot.view.model.snapshot,symbol:JSON.stringify(["Main",name])}};
+}
+function judge(service,snapshot,name,kind,point,options) {
+    return service.evaluate(snapshot,request(snapshot,name,kind,point),options);
+}
+
+test("all five outcomes, exact points, membership and operational failures come through Lean",async t => {
+    const model = await linked();
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    const big = await judge(service,model,"Big","point");
+    assert.deepEqual(big.result,{kind:"point",value:["int","9007199254741000"]});
+    assert.equal(big.provenance.name,"Lean");
+    assert.equal(big.provenance.translation,scalarTranslation);
+    assert.match(big.provenance.correspondence,/^[a-f0-9]{64}$/);
+    for (const [name,expected] of [
+        ["Equal","true"],["Different","false"],["Undefined","undefined"],["Decisive","false"],
+        ["IllFormed","invalid"],["Outside","unknown"],
+    ]) {
+        assert.equal((await judge(service,model,name)).result.kind,expected,name);
+    }
+    assert.deepEqual((await judge(service,model,"IntegerDomain","member",9007199254740993n)).result,{kind:"true"});
+    assert.deepEqual((await judge(service,model,"IntegerDomain","member",scalarUnit)).result,{kind:"false"});
+    assert.deepEqual((await judge(service,model,"IntegerDomain","member",undefined)).result,
+        {kind:"invalid",diagnostic:"invalid-judgment"});
+    const unavailable = await createLeanScalarService({toolchainRoot:toolchainRoot+"/missing"});
+    t.after(() => unavailable.close());
+    assert.deepEqual((await judge(unavailable,model,"Equal")).result,{kind:"unknown",diagnostic:"tool-unavailable"});
+});
+
+test("warm requests reuse Lean state and invalidate on a transitive import or revision change",async t => {
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    const model = await linked();
+    const [first,second] = await Promise.all([
+        judge(service,model,"Big","point"),judge(service,model,"Big","point"),
+    ]);
+    assert.deepEqual(second.result,first.result);
+    assert.equal(first.provenance.reused,false);
+    assert.equal(second.provenance.reused,true);
+    assert.equal(first.provenance.worker,second.provenance.worker);
+    assert.equal(first.provenance.input,second.provenance.input);
+    const changed = await linked("9007199254740994");
+    const transitive = await judge(service,changed,"Big","point");
+    assert.deepEqual(transitive.result,{kind:"point",value:["int","9007199254741001"]});
+    assert.notEqual(transitive.model.snapshot,first.model.snapshot);
+    assert.notEqual(transitive.provenance.input,first.provenance.input);
+    assert.equal(transitive.provenance.reused,false);
+    const migrated = await linked("9007199254740993","native-fixture-v2");
+    const versioned = await judge(service,migrated,"Big","point");
+    assert.deepEqual(versioned.result,first.result);
+    assert.notEqual(versioned.provenance.input,first.provenance.input);
+    assert.equal(versioned.provenance.reused,false);
+    assert.equal(versioned.provenance.worker,first.provenance.worker);
+});
+
+test("timeout and cancellation discard the worker and the next request can succeed",async t => {
+    const model = await linked();
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    const timedOut = await judge(service,model,"Big","point",undefined,{timeoutMs:1});
+    assert.deepEqual(timedOut.result,{kind:"unknown",diagnostic:"timeout"});
+    assert.equal(timedOut.provenance.worker,undefined);
+    const abort = new AbortController();
+    const cancelled = judge(service,model,"Big","point",undefined,{signal:abort.signal});
+    setImmediate(() => abort.abort());
+    assert.deepEqual((await cancelled).result,{kind:"unknown",diagnostic:"cancelled"});
+    const after = await judge(service,model,"Different");
+    assert.deepEqual(after.result,{kind:"false"});
+    assert.ok(after.provenance.worker >= 2);
+    assert.equal(after.provenance.reused,false);
+});
+
+test("a Lean protocol fault is distinct from a truth judgment or timeout",async t => {
+    const worker = await openLeanScalarWorker(toolchainRoot);
+    t.after(() => worker.close());
+    const bad = await worker.evaluate({judgment:"truth",key:"invalid-wire",expression:["not-a-term"]});
+    assert.deepEqual(bad.result,{kind:"unknown",diagnostic:"tool-failure"});
+    const valid = await worker.evaluate({judgment:"truth",key:"valid-wire",expression:["empty"]});
+    assert.deepEqual(valid.result,{kind:"false"});
+    assert.equal(valid.trace.worker,2);
+});

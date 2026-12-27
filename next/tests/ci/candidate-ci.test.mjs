@@ -23,10 +23,12 @@ test("inventory rejects unlisted runners and package manifests", t => {
     writeFileSync(join(directory,"next/run.mjs"),"");
     writeFileSync(join(directory,"next/package.json"),"{}");
     checkInventory(directory);
-    const unknown=join(directory,"next/unregistered.mjs");
-    writeFileSync(unknown,"");
-    assert.throws(()=>checkInventory(directory),/Unlisted or missing candidate runners/);
-    rmSync(unknown);
+    for (const suffix of ["mjs","lean"]) {
+        const unknown=join(directory,"next/unregistered."+suffix);
+        writeFileSync(unknown,"");
+        assert.throws(()=>checkInventory(directory),/Unlisted or missing candidate runners/);
+        rmSync(unknown);
+    }
     writeFileSync(join(directory,"next/evidence-manifest.json"),"{}");
     assert.throws(()=>checkInventory(directory),/Unlisted or missing candidate manifests/);
 });
