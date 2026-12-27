@@ -1699,6 +1699,8 @@ private inductive StructuralDomain where
   | intersection (domains : List StructuralDomain)
   | fieldSet (names : List (List Nat))
   | nonEmptyString
+  | recursive (body : StructuralDomain)
+  | self
 
 private def builtinArguments (query : Query) (index : Nat) (name : String) : Option (List Nat) := do
   let .node "call" [] (callee :: arguments) ← query.terms[index]? | none
@@ -1794,15 +1796,18 @@ private def fieldSetArgument : Point → Option (List (List Nat))
     | _ => none
   | _ => none
 
-/-- Lower closed structural domains. Dependence on a product field remains open. -/
-private def lowerStructuralDomain (query : Query) : Nat → Nat → Lower StructuralDomain
-  | 0, _ => throw .budget
-  | depth + 1, index => do
+/-- A recursive reference is admitted only after descending into a structural field.
+    The slot changes when product fields introduce their own binders. -/
+private def lowerStructuralDomain (query : Query) : Nat → Option (Nat × Bool) → Nat → Lower StructuralDomain
+  | 0, _, _ => throw .budget
+  | depth + 1, scope, index => do
     countTerm
     let lower := lowerStructuralDomain query depth
-    let fields := fun labels children => do
+    let underneath := scope.map (fun (slot, _) => (slot, true))
+    let fields := fun bindingCount labels children => do
       if labels.eraseDups.length != labels.length then throw .formation
-      return labels.zip (← children.mapM lower)
+      let inside := underneath.map (fun (slot, guarded) => (slot + bindingCount, guarded))
+      return labels.zip (← children.mapM (lower inside))
     match ← require query.terms[index]? with
     | .atom (.code _) => throw .formation
     | .atom atom => return .scalar (.exact atom)
@@ -1812,16 +1817,18 @@ private def lowerStructuralDomain (query : Query) : Nat → Nat → Lower Struct
     | .builtin "String" => return .scalar (.primitive .string)
     | .builtin "Unit" => return .scalar (.exact .unit)
     | .builtin "Null" => return .scalar (.exact .null)
+    | .local slot =>
+      if scope == some (slot, true) then return .self else throw .formation
     | .definition slot =>
       let declaration ← require (declarationOf query slot)
       if !declaration.domains.isEmpty || declaration.annotation.isSome then throw .formation
-      lower declaration.body
+      lower none declaration.body
     | .node "call" [] (callee :: arguments) =>
       match ← require query.terms[callee]?, arguments with
-      | .builtin "List", [element] => return .list (← lower element)
-      | .builtin "Set", [element] => return .set (← lower element)
-      | .builtin "Map", [key, value] => return .map (← lower key) (← lower value)
-      | .builtin "Intersect", _ :: _ => return .intersection (← arguments.mapM lower)
+      | .builtin "List", [element] => return .list (← lower underneath element)
+      | .builtin "Set", [element] => return .set (← lower underneath element)
+      | .builtin "Map", [key, value] => return .map (← lower underneath key) (← lower underneath value)
+      | .builtin "Intersect", _ :: _ => return .intersection (← arguments.mapM (lower scope))
       | .builtin "Restricted", [_, _] =>
         if nonEmptyStringRule query arguments then return .nonEmptyString
         let expression ← require (← lowerTerm query depth [] index).expression
@@ -1834,62 +1841,88 @@ private def lowerStructuralDomain (query : Query) : Nat → Nat → Lower Struct
         let _ ← require (fieldSetFamily query declaration)
         return .fieldSet (← literalFieldSet query argument)
       | _, _ => throw .formation
+    | .node "recursive" [] [binder] =>
+      if scope.isSome then throw .formation
+      let .bind 1 body ← require query.terms[binder]? | throw .formation
+      let .node "sum" _ _ ← require query.terms[body]? | throw .formation
+      return .recursive (← lower (some (0, false)) body)
     | .bind count child =>
       let .node "product" labels children ← require query.terms[child]? | throw .formation
       if count != labels.length then throw .formation
-      return .product (← fields labels children)
-    | .node "sum" labels children => return .sum (← fields labels children)
+      return .product (← fields count labels children)
+    | .node "sum" labels children => return .sum (← fields 0 labels children)
     | _ => throw .formation
 
-private def structuralMember : Nat → StructuralDomain → Point → Bool
-  | 0, _, _ => false
-  | _ + 1, .scalar descriptor, .atom point => admits point descriptor
-  | _ + 1, .nonEmptyString, .atom (.string units) => !units.isEmpty
-  | depth + 1, .list element, .list items
-  | depth + 1, .set element, .set items => items.all (structuralMember depth element)
-  | depth + 1, .map key value, .map entries =>
-    entries.all fun (k, v) => structuralMember depth key k && structuralMember depth value v
-  | depth + 1, .product required, .record fields =>
-    required.all fun (label, domain) => (fields.lookup label).any (structuralMember depth domain)
-  | depth + 1, .sum cases, .variant label payload =>
-    (cases.lookup label).any (fun domain => structuralMember depth domain payload)
-  | depth + 1, .intersection domains, point =>
-    domains.all (fun domain => structuralMember depth domain point)
-  | _ + 1, .fieldSet names, .record fields =>
-    let actual := fields.map Prod.fst
-    names.all actual.contains && actual.all names.contains
-  | _ + 1, _, _ => false
+private def exactFieldNames (names : List (List Nat)) (fields : List (List Nat × Point)) : Bool :=
+  let actual := fields.map Prod.fst
+  names.all actual.contains && actual.all names.contains
 
-theorem productMembershipFields (depth : Nat) (required : List (List Nat × StructuralDomain))
+private def productFields : List (List Nat × StructuralDomain) → List (List Nat × Point) →
+    Option (List (StructuralDomain × Point))
+  | [], _ => some []
+  | (label, domain) :: rest, fields => do
+    let point ← fields.lookup label
+    return (domain, point) :: (← productFields rest fields)
+
+/-- Use a shared work budget as well as a depth bound. A recursive binder retains
+    the current point; only a guarded reference returns to its body. -/
+private def structuralMember : Nat → Option StructuralDomain → StructuralDomain → Point → Lower Bool
+  | 0, _, _, _ => throw .budget
+  | depth + 1, binding, domain, point => do
+    countTerm
+    let member := structuralMember depth binding
+    match domain, point with
+    | .scalar descriptor, .atom atom => return admits atom descriptor
+    | .nonEmptyString, .atom (.string units) => return !units.isEmpty
+    | .list element, .list items | .set element, .set items => items.allM (member element)
+    | .map key value, .map entries =>
+      entries.allM fun (k, v) => do
+        if ← member key k then member value v else pure false
+    | .product required, .record fields =>
+      let some checks := productFields required fields | return false
+      checks.allM fun (requiredDomain, value) => member requiredDomain value
+    | .sum cases, .variant label payload =>
+      let some target := cases.lookup label | return false
+      member target payload
+    | .intersection domains, value => domains.allM (fun target => member target value)
+    | .fieldSet names, .record fields => return exactFieldNames names fields
+    | .recursive body, value => structuralMember depth (some body) body value
+    | .self, value =>
+      let some body := binding | throw .formation
+      member body value
+    | _, _ => return false
+
+private def decideStructuralMembership (domain : StructuralDomain) (point : Point) : Except Deferred Bool :=
+  (structuralMember 384 none domain point).run 2048 |>.map Prod.fst
+
+theorem productMembershipFields (required : List (List Nat × StructuralDomain))
     (fields : List (List Nat × Point)) :
-    structuralMember (depth + 1) (.product required) (.record fields) = true ↔
-      ∀ entry ∈ required, ∃ point, fields.lookup entry.1 = some point ∧
-        structuralMember depth entry.2 point = true := by
-  simp only [structuralMember, List.all_eq_true]
-  apply forall_congr'
-  intro entry
-  cases h : fields.lookup entry.1 <;> simp [h]
+    (productFields required fields).isSome = true ↔
+      ∀ entry ∈ required, ∃ point, fields.lookup entry.1 = some point := by
+  induction required with
+  | nil => simp [productFields]
+  | cons entry rest ih =>
+    rcases entry with ⟨label, domain⟩
+    cases h : fields.lookup label with
+    | none => simp [productFields, h]
+    | some point =>
+      cases tail : productFields rest fields <;> simpa [productFields, h, tail] using ih
 
-theorem listMembershipElements (depth : Nat) (domain : StructuralDomain) (points : List Point) :
-    structuralMember (depth + 1) (.list domain) (.list points) = true ↔
-      ∀ point ∈ points, structuralMember depth domain point = true := by
-  simp [structuralMember, List.all_eq_true]
-
-theorem fieldSetMembershipNames (depth : Nat) (names : List (List Nat))
-    (fields : List (List Nat × Point)) :
-    structuralMember (depth + 1) (.fieldSet names) (.record fields) = true ↔
-      ∀ name, name ∈ names ↔ name ∈ fields.map Prod.fst := by
-  simp only [structuralMember, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem]
+theorem fieldSetMembershipNames (names : List (List Nat)) (fields : List (List Nat × Point)) :
+    exactFieldNames names fields = true ↔ ∀ name, name ∈ names ↔ name ∈ fields.map Prod.fst := by
+  simp only [exactFieldNames, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem]
   constructor
   · intro ⟨included, complete⟩ name
     exact ⟨included name, complete name⟩
   · intro h
     exact ⟨fun name => (h name).mp, fun name => (h name).mpr⟩
 
-theorem intersectionMembershipParts (depth : Nat) (domains : List StructuralDomain) (point : Point) :
-    structuralMember (depth + 1) (.intersection domains) point = true ↔
-      ∀ domain ∈ domains, structuralMember depth domain point = true := by
-  simp [structuralMember, List.all_eq_true]
+theorem recursiveMembershipReusesBinder (depth : Nat) (body : StructuralDomain) (value : Point) :
+    structuralMember (depth + 1) none (.recursive body) value =
+      (do countTerm; structuralMember depth (some body) body value) := rfl
+
+theorem recursiveMembershipExhausts :
+    structuralMember 0 binding domain point = throw .budget := rfl
 
 private def checkStructuralMembership (query : Query) : Except Deferred Result := do
   let some point := query.point | throw .formation
@@ -1897,7 +1930,7 @@ private def checkStructuralMembership (query : Query) : Except Deferred Result :
   let domain ← match query.args with
     | [] =>
       if !declaration.domains.isEmpty || declaration.annotation.isSome then throw .formation
-      let (domain, _) ← (lowerStructuralDomain query 96 declaration.body).run 2048
+      let (domain, _) ← (lowerStructuralDomain query 96 none declaration.body).run 2048
       match domain with
       | .scalar _ => throw .formation
       | _ => pure domain
@@ -1906,7 +1939,7 @@ private def checkStructuralMembership (query : Query) : Except Deferred Result :
       let some names := fieldSetArgument argument | return .rejected
       pure (.fieldSet names)
     | _ => throw .formation
-  return .scalar (if structuralMember 96 domain point then .truth else .falsity)
+  return .scalar (if ← decideStructuralMembership domain point then .truth else .falsity)
 
 private def encodeUnits (units : List Nat) : List Point :=
   units.map (fun unit => .atom (.int (Int.ofNat unit)))
@@ -1971,17 +2004,17 @@ private def checkUnitConversion (query : Query) : Except Deferred Result := do
   let some declaration := declarationOf query query.target | throw .formation
   let [parameter] := declaration.domains | throw .formation
   let some conversion := unitConversion query declaration.body | throw .formation
-  let (domain, remaining) ← (lowerStructuralDomain query 96 parameter).run 2048
+  let (domain, remaining) ← (lowerStructuralDomain query 96 none parameter).run 2048
   if !conversionDomain conversion domain then return .scalar .invalid
   let resultDomain ← match declaration.annotation with
     | none => pure none
     | some (_, index) =>
-      some <$> Prod.fst <$> (lowerStructuralDomain query 96 index).run remaining
-  if !structuralMember 96 domain argument then return .rejected
+      some <$> Prod.fst <$> (lowerStructuralDomain query 96 none index).run remaining
+  if !(← decideStructuralMembership domain argument) then return .rejected
   let some result ← applyUnitConversion conversion argument | return .scalar .invalid
   if query.kind == .contract then
     let some expected := resultDomain | return .scalar .invalid
-    return .pointContract result (structuralMember 96 expected result)
+    return .pointContract result (← decideStructuralMembership expected result)
   match result with
   | .atom atom => return .scalar (.exact atom)
   | _ => return .point result
@@ -2052,9 +2085,8 @@ theorem prefixUsesCodeUnits (candidate text : List Nat) :
   List.isPrefixOf_iff_prefix.trans List.prefix_iff_eq_take
 
 theorem nonEmptyStringHasCodeUnits (depth : Nat) (units : List Nat) :
-    structuralMember (depth + 1) .nonEmptyString (.atom (.string units)) = true ↔
-      units ≠ [] := by
-  cases units <;> simp [structuralMember]
+    structuralMember (depth + 1) none .nonEmptyString (.atom (.string units)) =
+      (do countTerm; pure (!units.isEmpty)) := rfl
 
 private def checkPrefix (query : Query) : Except Deferred Result := do
   let some declaration := declarationOf query query.target | throw .formation

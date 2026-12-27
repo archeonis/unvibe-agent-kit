@@ -7,6 +7,8 @@ module StdlibFixture
     requires Metrics.Function Session.Message end requires
     provides ImportedMetrics UserMetrics ImportedMessage UserMessage UserFieldSet DifferentFields end provides
 
+    type UserChain = recursive R . sum Stop:Unit, Next:R end sum end type
+    type Unguarded = recursive R . R end type
     type UserNonEmpty = Restricted(String, s=>cardinality(codeUnits(s))>0) end type
     type UserUnits(value:String): point List(Int) = codeUnits(value) end type
     type UserFromUnits(units:List(Int)): point String = fromCodeUnits(units) end type

@@ -552,6 +552,44 @@ test("stdlib prefix and nonempty membership follow UTF-16 code units",async t =>
     }
 });
 
+test("recursive stdlib membership follows guarded subpoints and reports budget exhaustion",async t => {
+    const linked = await linkProject({
+        projectRoot:fileURLToPath(new URL("../../",import.meta.url)),
+        specification:"spec/language/stdlib.uv",
+    },{semanticsVersion:"native-stdlib-v1"});
+    assert.equal(linked.status,"linked",JSON.stringify(linked.diagnostic));
+    const {snapshot} = linked;
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    const query = async (module,name,point) => {
+        const symbol = {snapshot:snapshot.view.model.snapshot,symbol:JSON.stringify([module,name])};
+        const response = await service.evaluate(snapshot,{kind:"member",symbol,point});
+        assert.equal(response.provenance.name,"Lean");
+        assert.ok(response.provenance.worker >= 1);
+        return response.result;
+    };
+    const done = ["variant","Done",["unit"]];
+    const wrong = ["variant","Unknown",["unit"]];
+    const loop = body => ["variant","Loop",["record",[["controller",["string","alice"]],["body",body]]]];
+    const branch = child => ["variant","Branch",["record",[
+        ["decider",["string","alice"]],["cases",["map",[[["string","go"],child]]]],
+    ]]];
+    for (const [point,expected] of [
+        [done,{kind:"true"}],
+        [wrong,{kind:"false"}],
+        [["variant","Seq",["list",[]]],{kind:"true"}],
+        [["variant","Seq",["list",[done,branch(loop(done))]]],{kind:"true"}],
+        [["variant","Seq",["list",[done,branch(loop(wrong))]]],{kind:"false"}],
+        [["variant","Seq",["list",Array(750).fill(done)]],{kind:"unknown",diagnostic:"linked-budget"}],
+    ]) {
+        assert.deepEqual(await query("Session","Protocol",point),expected);
+    }
+    const stop = ["variant","Stop",["unit"]];
+    assert.deepEqual(await query("StdlibFixture","UserChain",["variant","Next",stop]),{kind:"true"});
+    assert.deepEqual(await query("StdlibFixture","UserChain",["variant","Next",done]),{kind:"false"});
+    assert.deepEqual(await query("StdlibFixture","Unguarded",stop),{kind:"unknown",diagnostic:"formation-required"});
+});
+
 test("a Lean protocol fault is distinct from a truth judgment or timeout",async t => {
     const worker = await openLeanScalarWorker(toolchainRoot);
     t.after(() => worker.close());
