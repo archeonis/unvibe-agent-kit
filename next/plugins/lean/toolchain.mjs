@@ -36,7 +36,12 @@ export async function inspectToolchain(configured) {
   }
   files.sort();
   const hash = createHash("sha256");
-  for (const file of files) hash.update(JSON.stringify([file,await hashFile(join(library,file))])+"\n");
+  const batchSize = 8;
+  for (let offset=0; offset<files.length; offset+=batchSize) {
+    const batch = files.slice(offset,offset+batchSize);
+    const entries = await Promise.all(batch.map(async file => [file,await hashFile(join(library,file))]));
+    for (const entry of entries) hash.update(JSON.stringify(entry)+"\n");
+  }
   const runtime = hash.digest("hex");
   return {root,executable,binary,runtime};
 }

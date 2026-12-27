@@ -10,6 +10,7 @@ const binaryOperators = new Set([
     "+","-","*","++","=","!=","<","<=",">",">=","belongs to","not belongs to","and","or","implies","iff",
 ]);
 const finiteOperations = new Set(["union","intersection","difference"]);
+const loweringIndexes = new WeakMap();
 
 class UnsupportedScalar extends Error {}
 class NondecreasingRecursion extends Error {}
@@ -39,13 +40,21 @@ function literal(node) {
     }
 }
 
-function lowering(snapshot) {
-    const {specification} = snapshot;
+function indexSpecification(specification) {
+    const cached = loweringIndexes.get(specification);
+    if (cached) return cached;
     const declarations = new Map(specification.files.flatMap(({ast}) =>
         ast.modules.flatMap(({declarations}) => declarations.map(row => [row.id,row]))));
     const references = new Map(specification.references.map(({span,targetId}) => [at(span),targetId]));
     const lexical = new Map(specification.lexicalReferences.map(({span,bindingId}) => [at(span),bindingId]));
     const binders = new Map(specification.symbols.filter(({kind}) => kind === "binding").map(({id,span}) => [at(span),id]));
+    const indexes = {declarations,references,lexical,binders};
+    if (Object.isFrozen(specification)) loweringIndexes.set(specification,indexes);
+    return indexes;
+}
+
+function lowering(snapshot) {
+    const {declarations,references,lexical,binders} = indexSpecification(snapshot.specification);
     let remaining = 2048;
 
     function integerParameters(row, arguments_) {
