@@ -82,7 +82,8 @@ private def encodeCode : Code → Json
   | .unit => .arr #[.str "unit"]
   | .null => .arr #[.str "null"]
   | .empty => .arr #[.str "empty"]
-  | .intInterval lower upper => .arr #[.str "int-interval",.str (toString lower),.str (toString upper)]
+  | .intInterval lower upper =>
+    .arr #[.str "int-interval",toJson (lower.map toString),toJson (upper.map toString)]
   | .universe n => .arr #[.str "universe",.str (toString n)]
   | .quote inner => .arr #[.str "quote",encodeCode inner]
 

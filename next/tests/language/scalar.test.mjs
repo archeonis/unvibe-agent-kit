@@ -24,7 +24,7 @@ module Main requires Numbers.Base Numbers.Increment end requires
     type Undefined = [unit][3] and unit end type
     type Decisive = [unit][3] and Never end type
     type IllFormed = true and unit end type
-    type Outside = Restricted(Int, x=>x>0) end type
+    type Outside = Restricted(Int, x=>x*x>0) end type
     type RecordProjection = let data = record x: Numbers.Base end record in data.x = Numbers.Base end type
     type NestedRecord = let data = record ignored:7,pair:record key:Numbers.Base,other:2 end record end record
         in let nested = data.pair in nested.key+nested.other end type
@@ -67,7 +67,7 @@ module Main requires Numbers.Base Numbers.Increment end requires
     type InclusionUniverse : U₂ = U₁ end type
     type InclusionUniverseRefuted : U₀ = U₁ end type
     type InclusionMixed : U₀ = Int end type
-    type InclusionUnresolved : Restricted(Int,x=>x>0) = Int end type
+    type InclusionUnresolved : Restricted(Int,x=>x*x>0) = Int end type
     type Window = Restricted(Int,x=>x>=1 and x<=3) end type
     type WindowAlias = Window end type
     type WindowIncluded(lo:Int,hi:Int) : Restricted(Int,x=>lo<=x and hi>=x) = Window end type
@@ -82,7 +82,17 @@ module Main requires Numbers.Base Numbers.Increment end requires
     type GroupedBounds : Window = Restricted(Int,x=>(x>=0 and x<4) and (1<=x and 5>x)) end type
     type GroupedBoundsRefuted : Window = Restricted(Int,x=>(x>0 and x<=4) and (0<=x and 6>x)) end type
     type StrictEmpty : String = Restricted(Int,x=>x>0 and x<1) end type
-    type OneSidedOpen : Int = Restricted(Int,x=>x>0) end type
+    type LowerRay = Restricted(Int,x=>x>0) end type
+    type LowerRayAlias = LowerRay end type
+    type LowerRayInInt : Int = LowerRay end type
+    type LowerRayIncluded : Restricted(Int,x=>x>=0) = LowerRay end type
+    type UpperRayIncluded : Restricted(Int,x=>x<=7) = Restricted(Int,x=>x<5) end type
+    type UpperRayRefuted : Restricted(Int,x=>x<2) = Restricted(Int,x=>x<5) end type
+    type LowerRayRefuted : Restricted(Int,x=>x>1) = Restricted(Int,x=>x>=0) end type
+    type RayCrossing : Restricted(Int,x=>x<=2) = Restricted(Int,x=>x>=0) end type
+    type IntInRayRefuted : Restricted(Int,x=>x<=4) = Int end type
+    type RayInIntervalRefuted : Restricted(Int,x=>x>=0 and x<=5) = Restricted(Int,x=>x<=2) end type
+    type IntervalInRay : Restricted(Int,x=>x>=0) = Window end type
     type WindowEquality = Window = Restricted(Int,x=>x<=3 and x>=1) end type
     type UndefinedBound = [1][4] end type
     type PartialWindow = Restricted(Int,x=>x>=UndefinedBound and x<=3) end type
@@ -192,6 +202,8 @@ test("all five outcomes, exact points, membership and operational failures come 
     assert.deepEqual((await judge(service,model,"StrictWindowAlias","member",1n)).result,{kind:"true"});
     assert.deepEqual((await judge(service,model,"StrictWindowAlias","member",3n)).result,{kind:"true"});
     assert.deepEqual((await judge(service,model,"StrictWindowAlias","member",4n)).result,{kind:"false"});
+    assert.deepEqual((await judge(service,model,"LowerRayAlias","member",0n)).result,{kind:"false"});
+    assert.deepEqual((await judge(service,model,"LowerRayAlias","member",1n)).result,{kind:"true"});
     assert.deepEqual((await judge(service,model,"WindowEquality")).result,{kind:"unknown",diagnostic:"formation-required"});
     assert.deepEqual((await judge(service,model,"PartialWindowAlias","member",5n)).result,
         {kind:"unknown",diagnostic:"formation-required"});
@@ -239,7 +251,15 @@ test("all five outcomes, exact points, membership and operational failures come 
         ["GroupedBounds","contract",[],{kind:"contract",satisfied:true}],
         ["GroupedBoundsRefuted","contract",[],{kind:"contract",satisfied:false,witness:["int","4"]}],
         ["StrictEmpty","contract",[],{kind:"contract",satisfied:true}],
-        ["OneSidedOpen","contract",[],{kind:"unknown",diagnostic:"formation-required"}],
+        ["LowerRayInInt","contract",[],{kind:"contract",satisfied:true}],
+        ["LowerRayIncluded","contract",[],{kind:"contract",satisfied:true}],
+        ["UpperRayIncluded","contract",[],{kind:"contract",satisfied:true}],
+        ["UpperRayRefuted","contract",[],{kind:"contract",satisfied:false,witness:["int","4"]}],
+        ["LowerRayRefuted","contract",[],{kind:"contract",satisfied:false,witness:["int","1"]}],
+        ["RayCrossing","contract",[],{kind:"contract",satisfied:false,witness:["int","3"]}],
+        ["IntInRayRefuted","contract",[],{kind:"contract",satisfied:false,witness:["int","5"]}],
+        ["RayInIntervalRefuted","contract",[],{kind:"contract",satisfied:false,witness:["int","-1"]}],
+        ["IntervalInRay","contract",[],{kind:"contract",satisfied:true}],
         ["Big","contract",[],{kind:"invalid",diagnostic:"invalid-formation"}],
     ]) {
         const judgment = await service.evaluate(model,{...request(model,name,kind),args});
