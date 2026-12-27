@@ -11,7 +11,7 @@ import { pinnedToolchain, runLean, version } from "./toolchain.mjs";
 const scalar = fileURLToPath(new URL("Scalar.lean", import.meta.url));
 const worker = fileURLToPath(new URL("Worker.lean", import.meta.url));
 export const scalarProtocol = 1;
-export const scalarFragment = "unvibe-scalar-v11";
+export const scalarFragment = "unvibe-scalar-v12";
 const unknown = diagnostic => ({kind:"unknown",diagnostic});
 const validUnits = value => Array.isArray(value)
     && value.every(unit => Number.isInteger(unit) && unit >= 0 && unit <= 65535);
@@ -62,7 +62,9 @@ function validOutcome(value) {
     case "point": return validPoint(value.value);
     case "contract": {
         const {observation,satisfied,witness} = value;
-        if (typeof satisfied !== "boolean" || !validAtom(observation)) return false;
+        if (typeof satisfied !== "boolean") return false;
+        if (observation === undefined) return satisfied ? witness === undefined : validAtom(witness);
+        if (!validAtom(observation)) return false;
         if (satisfied) return witness === undefined;
         return validAtom(witness) && JSON.stringify(witness) === JSON.stringify(observation);
     }

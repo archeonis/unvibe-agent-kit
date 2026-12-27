@@ -166,6 +166,11 @@ private def encodeGeneralResult : Except UnvibeGeneral.Deferred UnvibeGeneral.Re
     let value := encodeAtom observation
     let fields := [("kind",.str "contract"),("satisfied",.bool satisfied),("observation",value)]
     Json.mkObj (if satisfied then fields else fields ++ [("witness",value)])
+  | .ok (.inclusion witness) =>
+    let fields := [("kind",.str "contract"),("satisfied",.bool witness.isNone)]
+    Json.mkObj (match witness with
+      | some value => fields ++ [("witness",encodeAtom value)]
+      | none => fields)
   | .ok (.point value) =>
     match encodeGeneralPoint 96 value with
     | some encoded =>

@@ -54,6 +54,13 @@ module Main requires Numbers.Base Numbers.Increment end requires
     type InvalidAnnotation : point (true and unit) = 2 end type
     type InclusionPoint : Int = 1 end type
     type InclusionDomain : Int = Int end type
+    type InclusionVacuous : Int = Never end type
+    type InclusionDisjoint : String = Int end type
+    type InclusionSingleton : true = Bool end type
+    type InclusionUniverse : U₂ = U₁ end type
+    type InclusionUniverseRefuted : U₀ = U₁ end type
+    type InclusionMixed : U₀ = Int end type
+    type InclusionUnresolved : Restricted(Int,x=>x>0) = Int end type
     type AnnotatedNested = MatchingResult(4)+2 end type
     type NestedMismatch = NonmatchingResult++"!" end type
     type Shadow = let x = Numbers.Base in let y = x+2 in let x = 1 in x+y end type
@@ -170,7 +177,14 @@ test("all five outcomes, exact points, membership and operational failures come 
         ["UndefinedAnnotation","contract",[5n],{kind:"undefined"}],
         ["UndefinedAnnotation","point",[5n],{kind:"point",value:["int","2"]}],
         ["InclusionPoint","contract",[],{kind:"contract",satisfied:true,observation:["int","1"]}],
-        ["InclusionDomain","contract",[],{kind:"unknown",diagnostic:"formation-required"}],
+        ["InclusionDomain","contract",[],{kind:"contract",satisfied:true}],
+        ["InclusionVacuous","contract",[],{kind:"contract",satisfied:true}],
+        ["InclusionDisjoint","contract",[],{kind:"contract",satisfied:false,witness:["int","0"]}],
+        ["InclusionSingleton","contract",[],{kind:"contract",satisfied:false,witness:["bool",false]}],
+        ["InclusionUniverse","contract",[],{kind:"contract",satisfied:true}],
+        ["InclusionUniverseRefuted","contract",[],{kind:"contract",satisfied:false,witness:["code",["universe","0"]]}],
+        ["InclusionMixed","contract",[],{kind:"contract",satisfied:false,witness:["int","0"]}],
+        ["InclusionUnresolved","contract",[],{kind:"unknown",diagnostic:"formation-required"}],
         ["Big","contract",[],{kind:"invalid",diagnostic:"invalid-formation"}],
     ]) {
         const judgment = await service.evaluate(model,{...request(model,name,kind),args});

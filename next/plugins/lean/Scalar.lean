@@ -857,6 +857,16 @@ private def countTerm : Lower Unit := do
 private def label (value : List Nat) : String :=
   String.mk (value.map Char.ofNat)
 
+private def universeInName (name : String) : Option Nat :=
+  match name.toList with
+  | 'U' :: first :: rest =>
+    let digits := first :: rest
+    if digits.length ≤ 1234 && (first != '₀' || rest.isEmpty) &&
+        digits.all (fun digit => '₀' ≤ digit && digit ≤ '₉') then
+      some (digits.foldl (fun level digit => level * 10 + (digit.toNat - '₀'.toNat)) 0)
+    else none
+  | _ => none
+
 private def builtinExpr : String → Option Expr
   | "Never" => some .empty
   | "Int" => some (.primitive .int)
@@ -864,7 +874,7 @@ private def builtinExpr : String → Option Expr
   | "String" => some (.primitive .string)
   | "Unit" => some (.primitive .unit)
   | "Null" => some (.primitive .null)
-  | _ => none
+  | name => (universeInName name).map Expr.universe
 
 private structure Declaration where
   domains : List Nat
@@ -1041,6 +1051,7 @@ inductive Result where
   | point (value : Point)
   | rejected
   | contract (observation : Atom) (satisfied : Bool)
+  | inclusion (witness : Option Atom)
 
 private def materializePoint : Nat → Lowered → Option Point
   | 0, _ => none
@@ -1104,6 +1115,89 @@ theorem pointContractAgrees (body domain : Expr) (value : Atom) (satisfied : Boo
     intro same
     rw [same]
 
+private def knownInclusion : Descriptor → Descriptor → Bool
+  | .empty, _ => true
+  | .exact value, target => admits value target
+  | .primitive source, .primitive target => source == target
+  | .primitive .unit, .exact .unit | .primitive .null, .exact .null => true
+  | .universe source, .universe target => source ≤ target
+  | .universe _, .primitive target => target == .code
+  | _, _ => false
+
+theorem knownInclusionSound {source target : Descriptor} {value : Atom}
+    (known : knownInclusion source target = true) (member : admits value source = true) :
+    admits value target = true := by
+  cases source with
+  | empty => simp [admits] at member
+  | exact point =>
+    have same : value = point := by simpa [admits] using member
+    simpa [knownInclusion, same] using known
+  | primitive sort =>
+    cases target with
+    | primitive targetSort =>
+      have same : sort = targetSort := by simpa [knownInclusion] using known
+      simpa [same] using member
+    | exact targetValue =>
+      cases sort <;> cases targetValue <;> simp [knownInclusion] at known
+      all_goals cases value <;> simp [admits, Atom.sort] at member ⊢
+    | empty => simp [knownInclusion] at known
+    | «universe» _ => simp [knownInclusion] at known
+  | «universe» sourceLevel =>
+    cases target with
+    | «universe» targetLevel =>
+      have levels : sourceLevel ≤ targetLevel := by simpa [knownInclusion] using known
+      cases value <;> simp [admits] at member ⊢
+      exact Nat.le_trans member levels
+    | primitive sort =>
+      have same : sort = .code := by simpa [knownInclusion] using known
+      cases value <;> simp [admits, Atom.sort, same] at member ⊢
+    | exact _ => simp [knownInclusion] at known
+    | empty => simp [knownInclusion] at known
+
+private def samples : ScalarSort → List Atom
+  | .int => [.int 0, .int 1]
+  | .bool => [.bool false, .bool true]
+  | .string => [.string [], .string [97]]
+  | .unit => [.unit]
+  | .null => [.null]
+  | .code => [.code .empty, .code .unit]
+
+private def counterexamples (source target : Descriptor) : List Atom :=
+  let base :=
+    match source with
+    | .exact value => [value]
+    | .empty => []
+    | .primitive sort => samples sort
+    | .universe _ => samples .code
+  match target with
+  | .universe level => .code (.universe level) :: base
+  | _ => base
+
+/-- A successful result either proves inclusion or supplies a checked counterexample. -/
+def descriptorInclusion (source target : Descriptor) : Option (Option Atom) :=
+  if knownInclusion source target then some none
+  else ((counterexamples source target).find? fun value => admits value source && !admits value target).map some
+
+theorem descriptorInclusionSound {source target : Descriptor}
+    (result : descriptorInclusion source target = some none) :
+    ∀ value, admits value source = true → admits value target = true := by
+  cases known : knownInclusion source target with
+  | true => exact fun _ member => knownInclusionSound known member
+  | false =>
+    unfold descriptorInclusion at result
+    simp only [known, Bool.false_eq_true, if_false] at result
+    cases (counterexamples source target).find? (fun point => admits point source && !admits point target) <;>
+      simp at result
+
+theorem descriptorCounterexampleSound {source target : Descriptor} {value : Atom}
+    (result : descriptorInclusion source target = some (some value)) :
+    admits value source = true ∧ admits value target = false := by
+  unfold descriptorInclusion at result
+  split at result
+  · simp at result
+  · simp at result
+    simpa using List.find?_some result
+
 private def judgePlan (query : Query) (lowered : Lowered) (annotation : Option Expr) : Except Deferred Result := do
   match lowered with
   | .scalar expression =>
@@ -1116,10 +1210,15 @@ private def judgePlan (query : Query) (lowered : Lowered) (annotation : Option E
     | .contract =>
       let some domain := annotation | return .scalar .invalid
       let some shape := form expression | return .scalar .invalid
-      if !pointShape shape then throw .formation
-      match pointContract expression domain with
-      | some (value, satisfied) => return .contract value satisfied
-      | none => return .scalar .undefined
+      if pointShape shape then
+        match pointContract expression domain with
+        | some (value, satisfied) => return .contract value satisfied
+        | none => return .scalar .undefined
+      else
+        let some source := eval expression | return .scalar .undefined
+        let some target := eval domain | return .scalar .undefined
+        let some witness := descriptorInclusion source target | throw .formation
+        return .inclusion witness
   | .record guard _ =>
     if form guard != some (.point .unit) || query.kind == .truth || query.kind == .contract then
       return .scalar .invalid
