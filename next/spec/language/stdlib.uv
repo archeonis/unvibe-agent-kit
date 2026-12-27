@@ -3,12 +3,19 @@ import Session.*
 import Strings.*
 import Judge.*
 import Ast.*
+import Collection.*
 
 describe "Compare a packaged metrics carrier with the same product in a user module."
 module StdlibFixture
     requires Metrics.Function Session.Message Ast.Node end requires
     provides ImportedMetrics UserMetrics ImportedMessage UserMessage UserFieldSet DifferentFields end provides
 
+    type UserToSet(T:U₀, values:List(El(T))): point Set(El(T)) =
+        collect set item in values yield item end collect
+    end type
+    type UserCount(T:U₀, values:List(El(T)), target:El(T)): point Int =
+        cardinality(collect list item in values where item=target yield item end collect)
+    end type
     type KindOf(node:Ast.Node): point String = node.kind end type
     type KindAsBoolean(node:Ast.Node): point Bool = node.kind end type
     type UserTree = product node:Ast.Node end product end type

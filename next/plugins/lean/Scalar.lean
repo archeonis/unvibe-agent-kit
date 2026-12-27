@@ -610,11 +610,11 @@ inductive Result where
   | point (items : List Item)
   | truth (value : Bool)
 
-def unique : List Item → List Item
+def unique {α : Type} [DecidableEq α] : List α → List α
   | [] => []
   | first :: rest => if first ∈ rest then unique rest else first :: unique rest
 
-theorem memUnique (item : Item) (inputs : List Item) :
+theorem memUnique {α : Type} [DecidableEq α] (item : α) (inputs : List α) :
     item ∈ unique inputs ↔ item ∈ inputs := by
   induction inputs with
   | nil => simp [unique]
@@ -2052,18 +2052,103 @@ private def isIndexBuilder (query : Query) (index : Nat) : Bool := Id.run do
   let some (.node "set" [] [item]) := query.terms[singleton]? | return false
   return isLocal query accumulator 0 && isLocal query item 1
 
+private def isDecodedLocal (query : Query) (index slot : Nat) : Bool :=
+  match builtinArguments query index "El" with
+  | some [type] => isLocal query type slot
+  | _ => false
+
+private def isGenericList (query : Query) (levelDomain list : Nat) : Bool :=
+  isBuiltin query levelDomain "U₀" &&
+    match builtinArguments query list "List" with
+    | some [element] => isDecodedLocal query element 0
+    | _ => false
+
 /-- Recognize the linked construction of the zero-based indices of a list. -/
 private def isIndicesFamily (query : Query) (declaration : Declaration) : Bool := Id.run do
   let [levelDomain, list] := declaration.domains | return false
-  if !isBuiltin query levelDomain "U₀" then return false
-  let some [element] := builtinArguments query list "List" | return false
-  let some [type] := builtinArguments query element "El" | return false
+  if !isGenericList query levelDomain list then return false
   let some (true, annotation) := declaration.annotation | return false
   let some [annotationType] := builtinArguments query annotation "Set" | return false
   let some [count, initial, step] := builtinArguments query declaration.body "repeat" | return false
   let some (.node "set" [] []) := query.terms[initial]? | return false
-  return isLocal query type 0 && isBuiltin query annotationType "Int" &&
-    cardinalityOfLocal query count 0 && isIndexBuilder query step
+  return isBuiltin query annotationType "Int" && cardinalityOfLocal query count 0 &&
+    isIndexBuilder query step
+
+private def collectionBinding (query : Query) (index : Nat) (kind : String) : Option (Nat × Nat) := do
+  let .node "collect" [] [binder] ← query.terms[index]? | none
+  let .node "collection-binding" [] [source, scope] ← query.terms[binder]? | none
+  let .bind 1 body ← query.terms[scope]? | none
+  let .node yieldKind [] [element] ← query.terms[body]? | none
+  if yieldKind == kind then some (source, element) else none
+
+private def isToSetFamily (query : Query) (declaration : Declaration) : Bool := Id.run do
+  let [levelDomain, list] := declaration.domains | return false
+  let some (true, annotation) := declaration.annotation | return false
+  let some [annotationType] := builtinArguments query annotation "Set" | return false
+  let some (source, value) := collectionBinding query declaration.body "yield-set" | return false
+  return isGenericList query levelDomain list && isDecodedLocal query annotationType 1 &&
+    isLocal query source 0 && isLocal query value 0
+
+private def countFilter (query : Query) (index : Nat) : Bool := Id.run do
+  let some (.node "collect" [] [binder]) := query.terms[index]? | return false
+  let some (.node "collection-binding" [] [source, scope]) := query.terms[binder]? | return false
+  let some (.bind 1 body) := query.terms[scope]? | return false
+  let some (.node "where" [] [condition, yielding]) := query.terms[body]? | return false
+  let some (item, target) := binaryArguments query condition "=" | return false
+  let some (.node "yield-list" [] [value]) := query.terms[yielding]? | return false
+  return isLocal query source 1 && isLocal query item 0 && isLocal query target 1 && isLocal query value 0
+
+private def isCountFamily (query : Query) (declaration : Declaration) : Bool := Id.run do
+  let [levelDomain, list, target] := declaration.domains | return false
+  let some (true, annotation) := declaration.annotation | return false
+  let some [collection] := builtinArguments query declaration.body "cardinality" | return false
+  return isGenericList query levelDomain list && isDecodedLocal query target 1 &&
+    isBuiltin query annotation "Int" && countFilter query collection
+
+theorem scalarSetConversionMembership (atom : Atom) (items : List Atom) :
+    atom ∈ UnvibeFinite.unique items ↔ atom ∈ items :=
+  UnvibeFinite.memUnique _ _
+
+private def scalarCollectionArguments (quote list : Point) : Except Deferred (Option (Descriptor × List Atom)) :=
+  match quote, list with
+  | .quoteReference _ _ _ _ _ _ _ _, _ => .error .structured
+  | .atom (.code descriptor), .list values =>
+    if descriptor.level != 0 then .ok none
+    else do
+      let domain := codeDescriptor descriptor
+      let admitted ← decideStructuralMembership (.list (.scalar domain)) (.list values)
+      if !admitted then return none
+      let some atoms := values.mapM Point.scalarAtom | throw .structured
+      return some (domain, atoms)
+  | _, _ => .ok none
+
+private def collectionResult (query : Query) (observation : Point) (domain : StructuralDomain) :
+    Except Deferred Result :=
+  if query.kind == .contract then do
+    return .pointContract observation (← decideStructuralMembership domain observation)
+  else
+    match observation with
+    | .atom atom => .ok (.scalar (.exact atom))
+    | _ => .ok (.point observation)
+
+private def checkGenericCollection (query : Query) : Except Deferred Result := do
+  let some declaration := declarationOf query query.target | throw .formation
+  if isCountFamily query declaration then
+    let [type, list, candidate] := query.args | throw .formation
+    let some (domain, atoms) ← scalarCollectionArguments type list | return .rejected
+    let some target := candidate.scalarAtom | return .rejected
+    if !admits target domain then return .rejected
+    let count := (atoms.filter (· == target)).length
+    return ← collectionResult query (.atom (.int (Int.ofNat count))) (.scalar (.primitive .int))
+  let toSet := isToSetFamily query declaration
+  if !toSet && !isIndicesFamily query declaration then throw .formation
+  let [type, list] := query.args | throw .formation
+  let some (domain, atoms) ← scalarCollectionArguments type list | return .rejected
+  if toSet then
+    let unique := (UnvibeFinite.unique atoms).map Point.atom
+    return ← collectionResult query (.set unique) (.set (.scalar domain))
+  let indices := encodeUnits (List.range atoms.length)
+  collectionResult query (.set indices) (.set (.scalar (.primitive .int)))
 
 private def prefixIndices (query : Query) (index : Nat) : Bool := Id.run do
   let some (.node "call" [] [callee, type, list]) := query.terms[index]? | return false
@@ -2254,7 +2339,10 @@ def evaluate (query : Query) : Except Deferred Result :=
   | .error .formation | .error .structured =>
     match query.kind with
     | .member => recover (checkStructuralMembership query)
-    | .point | .contract => projectIfOpen (checkUnitConversion query)
+    | .point | .contract =>
+      match checkGenericCollection query with
+      | .error .formation => projectIfOpen (checkUnitConversion query)
+      | result => result
     | .truth => projectIfOpen (checkPrefix query)
   | .error .callAdmission =>
     if query.kind == .truth then recover (checkPrefix query) else original

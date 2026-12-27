@@ -152,6 +152,22 @@ private def compareUnits : List Nat → List Nat → Ordering
     | .eq => compareUnits as bs
     | other => other
 
+private def atomOrder : Atom → Nat
+  | .unit => 0
+  | .null => 1
+  | .bool _ => 2
+  | .int _ => 3
+  | .string _ => 4
+  | .code _ => 10
+
+private def compareAtom (a b : Atom) : Ordering :=
+  match a, b with
+  | .int x, .int y => compare x y
+  | .bool x, .bool y => compare x y
+  | .string x, .string y => compareUnits x y
+  | .code x, .code y => compare (encodeCode x).compress (encodeCode y).compress
+  | x, y => compare (atomOrder x) (atomOrder y)
+
 private def encodeGeneralPoint : Nat → UnvibeGeneral.Point → Option Json
   | 0, _ => none
   | _ + 1, .atom atom => some (encodeAtom atom)
@@ -162,6 +178,10 @@ private def encodeGeneralPoint : Nat → UnvibeGeneral.Point → Option Json
   | depth + 1, .list items => do
     let encoded ← items.mapM (encodeGeneralPoint depth)
     return .arr #[.str "list",.arr encoded.toArray]
+  | _ + 1, .set items => do
+    let atoms ← items.mapM UnvibeGeneral.Point.scalarAtom
+    let ordered := atoms.mergeSort (fun a b => compareAtom a b != .gt)
+    return .arr #[.str "set",.arr (ordered.map encodeAtom).toArray]
   | _, _ => none
 
 private def linkedBudget : Json :=
@@ -200,22 +220,6 @@ private def encodeGeneralResult : Except UnvibeGeneral.Deferred UnvibeGeneral.Re
   | .error .structured =>
     Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "structured-judgment-required")]
   | .error .budget => linkedBudget
-
-private def atomOrder : Atom → Nat
-  | .unit => 0
-  | .null => 1
-  | .bool _ => 2
-  | .int _ => 3
-  | .string _ => 4
-  | .code _ => 10
-
-private def compareAtom (a b : Atom) : Ordering :=
-  match a, b with
-  | .int x, .int y => compare x y
-  | .bool x, .bool y => compare x y
-  | .string x, .string y => compareUnits x y
-  | .code x, .code y => compare (encodeCode x).compress (encodeCode y).compress
-  | x, y => compare (atomOrder x) (atomOrder y)
 
 private def compareFiniteItem : UnvibeFinite.Item → UnvibeFinite.Item → Ordering
   | .scalar a, .scalar b => compareAtom a b

@@ -697,6 +697,46 @@ test("stdlib AST predicates and user projections check structured arguments",asy
         {kind:"contract",satisfied:false,observation,witness:observation});
 });
 
+test("generic scalar collections use the supplied type code for native list and set judgments",async t => {
+    const linked = await linkProject({
+        projectRoot:fileURLToPath(new URL("../../",import.meta.url)),
+        specification:"spec/language/stdlib.uv",
+    },{semanticsVersion:"native-stdlib-v1"});
+    assert.equal(linked.status,"linked",JSON.stringify(linked.diagnostic));
+    const {snapshot} = linked;
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    const integer = ["code",["primitive","int"]];
+    const string = ["code",["primitive","string"]];
+    const high = ["code",["universe","0"]];
+    const ints = (...values) => ["list",values.map(value => ["int",String(value)])];
+    const query = async (module,name,kind,args) => {
+        const symbol = {snapshot:snapshot.view.model.snapshot,symbol:JSON.stringify([module,name])};
+        const response = await service.evaluate(snapshot,{symbol,kind,args});
+        assert.equal(response.provenance.name,"Lean");
+        assert.ok(response.provenance.worker >= 1);
+        return response.result;
+    };
+    const exact = ["set",[["int","-2"],["int","1"],["int","10"],["int","9007199254740993"]]];
+    for (const [module,name] of [["Collection","ToSet"],["StdlibFixture","UserToSet"]]) {
+        assert.deepEqual(await query(module,name,"point",[integer,ints(10,-2,1,-2,9007199254740993n)]),
+            {kind:"point",value:exact});
+        assert.deepEqual(await query(module,name,"contract",[integer,ints(10,-2,1,-2,9007199254740993n)]),
+            {kind:"contract",satisfied:true,observation:exact});
+        assert.deepEqual(await query(module,name,"point",[string,ints(1)]),{kind:"invalid",diagnostic:"invalid-argument"});
+        assert.deepEqual(await query(module,name,"point",[high,ints()]),{kind:"invalid",diagnostic:"invalid-argument"});
+    }
+    for (const [module,name] of [["Collection","Count"],["StdlibFixture","UserCount"]]) {
+        assert.deepEqual(await query(module,name,"point",[integer,ints(5,5,7),5n]),{kind:"point",value:["int","2"]});
+        assert.deepEqual(await query(module,name,"point",[integer,ints(5,5,7),9n]),{kind:"point",value:["int","0"]});
+        assert.deepEqual(await query(module,name,"point",[integer,ints(5),"5"]),{kind:"invalid",diagnostic:"invalid-argument"});
+    }
+    assert.deepEqual(await query("Collection","Indices","point",[string,["list",[["string","x"],["string","x"]]]]),
+        {kind:"point",value:["set",[["int","0"],["int","1"]]]});
+    assert.deepEqual(await query("Collection","Indices","point",[integer,ints()]),
+        {kind:"point",value:["set",[]]});
+});
+
 test("a Lean protocol fault is distinct from a truth judgment or timeout",async t => {
     const worker = await openLeanScalarWorker(toolchainRoot);
     t.after(() => worker.close());
