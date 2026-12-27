@@ -10,10 +10,10 @@ import { pinnedToolchain, runLean, version } from "./toolchain.mjs";
 const scalar = fileURLToPath(new URL("Scalar.lean", import.meta.url));
 const worker = fileURLToPath(new URL("Worker.lean", import.meta.url));
 export const scalarProtocol = 1;
-export const scalarFragment = "unvibe-scalar-v1";
+export const scalarFragment = "unvibe-scalar-v2";
 const unknown = diagnostic => ({kind:"unknown",diagnostic});
 
-function validAtom(value) {
+function validScalarAtom(value) {
     if (!Array.isArray(value)) return false;
     const [tag, data] = value;
     if (tag === "unit" || tag === "null") return value.length === 1;
@@ -22,6 +22,23 @@ function validAtom(value) {
     if (tag === "bool") return typeof data === "boolean";
     return tag === "string" && Array.isArray(data)
         && data.every(unit => Number.isInteger(unit) && unit >= 0 && unit <= 65535);
+}
+
+function validCode(value,depth = 96) {
+    if (!Array.isArray(value) || depth === 0) return false;
+    const [tag,data] = value;
+    if (tag === "empty") return value.length === 1;
+    if (value.length === 2) {
+        if (tag === "primitive") return ["int","bool","string"].includes(data);
+        if (tag === "universe") return typeof data === "string" && /^(?:0|[1-9][0-9]*)$/u.test(data);
+        if (tag === "quote") return validCode(data,depth-1);
+    }
+    return validScalarAtom(value);
+}
+
+function validAtom(value) {
+    if (Array.isArray(value) && value[0] === "code") return value.length === 2 && validCode(value[1]);
+    return validScalarAtom(value);
 }
 
 function validOutcome(value) {

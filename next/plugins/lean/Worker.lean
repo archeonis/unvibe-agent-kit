@@ -13,6 +13,11 @@ private def decodeSort : String → Except String ScalarSort
   | "null" => .ok .null
   | _ => .error "unknown scalar sort"
 
+private def decodeLevel (digits : String) : Except String Nat :=
+  match digits.toNat? with
+  | some level => .ok level
+  | none => .error "invalid universe level"
+
 private def decodeAtom (json : Json) : Except String Atom := do
   let fields ← json.getArr?
   match fields.toList with
@@ -61,6 +66,11 @@ private def decodeExpr : Nat → Json → Except String UnvibeScalar.Expr
     | [.str "bound", slot] => return .bound (← slot.getNat?)
     | [.str "primitive", .str sort] => return .primitive (← decodeSort sort)
     | [.str "empty"] => return .empty
+    | [.str "universe", .str level] => return .universe (← decodeLevel level)
+    | [.str "quote", descriptor] => return .quote (← decodeExpr fuel descriptor)
+    | [.str "el", code] => return .el (← decodeExpr fuel code)
+    | [.str "require-universe", .str level, argument, body] =>
+      return .requireUniverse (← decodeLevel level) (← decodeExpr fuel argument) (← decodeExpr fuel body)
     | [.str "unary", .str op, arg] => return .unary (← decodeUnary op) (← decodeExpr fuel arg)
     | [.str "binary", .str op, left, right] =>
       return .binary (← decodeBinary op) (← decodeExpr fuel left) (← decodeExpr fuel right)
@@ -70,12 +80,32 @@ private def decodeExpr : Nat → Json → Except String UnvibeScalar.Expr
       return .lookup (← (← items.getArr?).toList.mapM decodeAtom) (← decodeExpr fuel index)
     | _ => throw "unknown expression"
 
+private def sortName : ScalarSort → String
+  | .int => "int"
+  | .bool => "bool"
+  | .string => "string"
+  | .unit => "unit"
+  | .null => "null"
+  | .code => "code"
+
+private def encodeCode : Code → Json
+  | .primitive sort => .arr #[.str "primitive",.str (sortName sort)]
+  | .int n => .arr #[.str "int",.str (toString n)]
+  | .bool b => .arr #[.str "bool",.bool b]
+  | .string v => .arr #[.str "string",toJson v]
+  | .unit => .arr #[.str "unit"]
+  | .null => .arr #[.str "null"]
+  | .empty => .arr #[.str "empty"]
+  | .universe n => .arr #[.str "universe",.str (toString n)]
+  | .quote inner => .arr #[.str "quote",encodeCode inner]
+
 private def encodeAtom : Atom → Json
   | .int n => .arr #[.str "int",.str (toString n)]
   | .bool b => .arr #[.str "bool",.bool b]
   | .string v => .arr #[.str "string",toJson v]
   | .unit => .arr #[.str "unit"]
   | .null => .arr #[.str "null"]
+  | .code descriptor => .arr #[.str "code",encodeCode descriptor]
 
 private def encodeOutcome : Outcome → Json
   | .exact atom => Json.mkObj [("kind",.str "point"),("value",encodeAtom atom)]

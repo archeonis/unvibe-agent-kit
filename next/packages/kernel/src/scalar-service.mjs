@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const scalarTranslation = "unvibe-linked-scalar-v3";
+export const scalarTranslation = "unvibe-linked-scalar-v4";
 export const scalarUnit = Symbol("Unvibe scalar unit");
 
 const primitive = new Map([
@@ -70,6 +70,11 @@ function lowering(snapshot) {
             && !references.has(at(node.span)) && !lexical.has(at(node.span));
     }
 
+    function universeLevel(node) {
+        if (node?.kind !== "identifier" || !core(node,node.name) || !/^U[₀-₉]+$/u.test(node.name)) return;
+        return node.name.slice(1).replace(/[₀-₉]/gu,digit => String(digit.charCodeAt(0)-0x2080));
+    }
+
     function integerRestriction(id,arity) {
         const row = declarations.get(id);
         let body = row?.body;
@@ -103,7 +108,26 @@ function lowering(snapshot) {
             if (target) return declaration(target,[],ancestors);
             if (node.kind === "identifier" && primitive.has(node.name)) return ["primitive",primitive.get(node.name)];
             if (node.kind === "identifier" && node.name === "Never") return ["empty"];
+            const level = universeLevel(node);
+            if (level !== undefined) return ["universe",level];
             break;
+        }
+        case "call": {
+            if (node.arguments.length !== 1 || node.arguments[0].kind === "binder") break;
+            const [argument] = node.arguments;
+            if (core(node.callee,"Quote")) return ["quote",lower(argument)];
+            if (core(node.callee,"El")) return ["el",lower(argument)];
+            const target = references.get(at(node.callee.span));
+            const row = declarations.get(target);
+            if (!row || row.result || ancestors.has(target) || row.parameters.length !== 1) break;
+            const [parameter] = row.parameters;
+            const level = universeLevel(parameter.domain);
+            if (level === undefined) break;
+            const binding = binders.get(at(parameter.name.span));
+            if (!binding) throw new TypeError("Missing linked universe parameter");
+            const input = lower(argument);
+            const body = expression(row.body,new Map([[binding,input]]),new Set([...ancestors,target]));
+            return ["require-universe",level,input,body];
         }
         case "unary":
             return ["unary",node.operator,lower(node.operand)];

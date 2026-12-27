@@ -25,14 +25,30 @@ def Truth.implies (p q : Truth) : Truth := p.neg.or q
 def Truth.iff (p q : Truth) : Truth := (p.implies q).and (q.implies p)
 
 inductive ScalarSort where
-  | int | bool | string | unit | null
+  | int | bool | string | unit | null | code
   deriving DecidableEq, Repr
+
+inductive Code where
+  | primitive (sort : ScalarSort)
+  | int (value : Int)
+  | bool (value : Bool)
+  | string (codeUnits : List Nat)
+  | unit | null | empty
+  | «universe» (level : Nat)
+  | quote (inner : Code)
+  deriving DecidableEq, Repr
+
+def Code.level : Code → Nat
+  | .universe level => level+1
+  | .quote inner => inner.level+1
+  | _ => 0
 
 inductive Atom where
   | int (value : Int)
   | bool (value : Bool)
   | string (codeUnits : List Nat)
   | unit | null
+  | code (descriptor : Code)
   deriving DecidableEq, Repr
 
 def Atom.sort : Atom → ScalarSort
@@ -41,11 +57,13 @@ def Atom.sort : Atom → ScalarSort
   | .string _ => .string
   | .unit => .unit
   | .null => .null
+  | .code _ => .code
 
 inductive Descriptor where
   | exact (value : Atom)
   | primitive (sort : ScalarSort)
   | empty
+  | «universe» (level : Nat)
   deriving DecidableEq, Repr
 
 inductive Unary where
@@ -63,6 +81,10 @@ inductive Expr where
   | bound (slot : Nat)
   | primitive (sort : ScalarSort)
   | empty
+  | «universe» (level : Nat)
+  | quote (descriptor : Expr)
+  | el (code : Expr)
+  | requireUniverse (level : Nat) (argument body : Expr)
   | unary (op : Unary) (arg : Expr)
   | binary (op : Binary) (left right : Expr)
   | ite (condition yes no : Expr)
@@ -73,6 +95,8 @@ inductive Shape where
   | point (sort : ScalarSort)
   | domain (sort : ScalarSort)
   | truth
+  | «universe» (level : Nat)
+  | code (shape : Shape)
   deriving DecidableEq, Repr
 
 private def truthShape : Shape → Bool
@@ -80,7 +104,7 @@ private def truthShape : Shape → Bool
   | _ => false
 
 private def pointShape : Shape → Bool
-  | .point _ => true
+  | .point _ | .code _ => true
   | _ => false
 
 private def branchShape (a b : Shape) : Option Shape :=
@@ -98,11 +122,38 @@ private def primitiveValue : ScalarSort → Descriptor
   | .null => .exact .null
   | sort => .primitive sort
 
+private def codeShape : Code → Shape
+  | .primitive s => primitiveShape s
+  | .int _ => .point .int
+  | .bool _ => .point .bool
+  | .string _ => .point .string
+  | .unit => .point .unit
+  | .null => .point .null
+  | .empty => .truth
+  | .universe n => .universe n
+  | .quote c => .code (codeShape c)
+
+private def shapeLevel : Shape → Nat
+  | .universe n => n+1
+  | .code s => shapeLevel s+1
+  | _ => 0
+
 def form : Expr → Option Shape
+  | .literal (.code c) => some (.code (codeShape c))
   | .literal v => some (.point v.sort)
   | .bound _ => none
   | .primitive s => some (primitiveShape s)
   | .empty => some .truth
+  | .universe level => some (.universe level)
+  | .quote descriptor => (form descriptor).map Shape.code
+  | .el code => do
+    match ← form code with
+    | .code shape => return shape
+    | _ => none
+  | .requireUniverse level argument body => do
+    match ← form argument with
+    | .code shape => if shapeLevel shape ≤ level then form body else none
+    | _ => none
   | .unary op e => do
     let shape ← form e
     match op with
@@ -148,6 +199,44 @@ private def admits (atom : Atom) : Descriptor → Bool
   | .exact same => decide (atom = same)
   | .primitive sort => decide (atom.sort = sort)
   | .empty => false
+  | .universe level =>
+    match atom with
+    | .code code => decide (code.level ≤ level)
+    | _ => false
+
+private def descriptorCode : Descriptor → Code
+  | .exact (.int value) => .int value
+  | .exact (.bool value) => .bool value
+  | .exact (.string value) => .string value
+  | .exact .unit => .unit
+  | .exact .null => .null
+  | .exact (.code value) => .quote value
+  | .primitive s => .primitive s
+  | .empty => .empty
+  | .universe n => .universe n
+
+private def codeDescriptor : Code → Descriptor
+  | .int value => .exact (.int value)
+  | .bool value => .exact (.bool value)
+  | .string value => .exact (.string value)
+  | .unit => .exact .unit
+  | .null => .exact .null
+  | .quote c => .exact (.code c)
+  | .primitive s => primitiveValue s
+  | .empty => .empty
+  | .universe n => .universe n
+
+private def quoteValue (value : Option Descriptor) : Option Descriptor :=
+  value.map (fun v => .exact (.code (descriptorCode v)))
+
+private def elValue : Option Descriptor → Option Descriptor
+  | some (.exact (.code value)) => some (codeDescriptor value)
+  | _ => none
+
+private def universeArgument (level : Nat) (argument result : Option Descriptor) : Option Descriptor :=
+  match argument with
+  | some (.exact (.code code)) => if code.level ≤ level then result else none
+  | _ => none
 
 private def unaryValue (op : Unary) (arg : Option Descriptor) : Option Descriptor :=
   match op, arg with
@@ -186,6 +275,10 @@ def eval : Expr → Option Descriptor
   | .bound _ => none
   | .primitive s => some (primitiveValue s)
   | .empty => some .empty
+  | .universe n => some (.universe n)
+  | .quote e => quoteValue (eval e)
+  | .el e => elValue (eval e)
+  | .requireUniverse n a b => universeArgument n (eval a) (eval b)
   | .unary op e => unaryValue op (eval e)
   | .binary op a b => binaryValue op (eval a) (eval b)
   | .ite c a b =>
@@ -200,6 +293,13 @@ inductive Denotes : Expr → Option Descriptor → Prop where
   | unbound (slot : Nat) : Denotes (.bound slot) none
   | primitive (s : ScalarSort) : Denotes (.primitive s) (some (primitiveValue s))
   | empty : Denotes .empty (some .empty)
+  | «universe» (n : Nat) : Denotes (.universe n) (some (.universe n))
+  | quote {e : Expr} {v : Option Descriptor} :
+      Denotes e v → Denotes (.quote e) (quoteValue v)
+  | el {e : Expr} {v : Option Descriptor} :
+      Denotes e v → Denotes (.el e) (elValue v)
+  | requireUniverse {level : Nat} {argument body : Expr} {a b : Option Descriptor} :
+      Denotes argument a → Denotes body b → Denotes (.requireUniverse level argument body) (universeArgument level a b)
   | unary {op : Unary} {arg : Expr} {value : Option Descriptor} :
       Denotes arg value → Denotes (.unary op arg) (unaryValue op value)
   | binary {op : Binary} {l r : Expr} {a b : Option Descriptor} :
@@ -219,6 +319,10 @@ theorem evalSound (expression : Expr) : Denotes expression (eval expression) := 
   | bound slot => exact .unbound slot
   | primitive s => exact .primitive s
   | empty => exact .empty
+  | «universe» n => exact .universe n
+  | quote _ h => exact .quote h
+  | el _ h => exact .el h
+  | requireUniverse _ _ _ a b => exact .requireUniverse a b
   | unary _ _ h => exact .unary h
   | binary _ _ _ l r => exact .binary l r
   | lookup _ _ h => exact .lookup h
@@ -230,7 +334,10 @@ theorem evalSound (expression : Expr) : Denotes expression (eval expression) := 
 
 theorem evalComplete {e : Expr} {r : Option Descriptor} (derivation : Denotes e r) : eval e = r := by
   induction derivation with
-  | literal _ | unbound _ | primitive _ | empty => rfl
+  | literal _ | unbound _ | primitive _ | empty | «universe» _ => rfl
+  | quote _ h => rw [eval,h]
+  | el _ h => rw [eval,h]
+  | requireUniverse _ _ ha hb => rw [eval,ha,hb]
   | unary _ h => rw [eval,h]
   | binary _ _ hl hr => rw [eval,hl,hr]
   | lookup _ h => rw [eval,h]
@@ -258,12 +365,11 @@ private def truthJudgment (shape : Option Shape) (value : Unit → Option Descri
 def judge (judgment : Judgment) (expression : Expr) : Outcome :=
   match judgment with
   | .point =>
-    match form expression with
-    | some (.point _) =>
+    if (form expression).any pointShape then
       match eval expression with
       | some (.exact value) => .exact value
       | _ => .undefined
-    | _ => .invalid
+    else .invalid
   | .truth => truthJudgment (form expression) (fun _ => eval expression)
 
 def substituteInts (inputs : List Int) : Expr → Expr
@@ -272,6 +378,9 @@ def substituteInts (inputs : List Int) : Expr → Expr
     | some value => .literal (.int value)
     | none => .bound slot
   | .unary op e => .unary op (substituteInts inputs e)
+  | .quote e => .quote (substituteInts inputs e)
+  | .el e => .el (substituteInts inputs e)
+  | .requireUniverse n a b => .requireUniverse n (substituteInts inputs a) (substituteInts inputs b)
   | .binary op l r => .binary op (substituteInts inputs l) (substituteInts inputs r)
   | .ite c a b => .ite (substituteInts inputs c) (substituteInts inputs a) (substituteInts inputs b)
   | .lookup xs key => .lookup xs (substituteInts inputs key)
@@ -289,7 +398,7 @@ theorem substituteCapturedBinder (captured : List Int) (point : Int) (slot : Nat
 theorem substituteKeepsShape (left right : List Int) (sameSlots : left.length = right.length)
     (expression : Expr) : form (substituteInts left expression) = form (substituteInts right expression) := by
   induction expression with
-  | literal _ | primitive _ | empty => rfl
+  | literal _ | primitive _ | empty | «universe» _ => rfl
   | bound slot =>
     by_cases valid : slot < left.length
     · have alsoValid : slot < right.length := sameSlots ▸ valid
@@ -298,6 +407,9 @@ theorem substituteKeepsShape (left right : List Int) (sameSlots : left.length = 
       have alsoInvalid : right.length ≤ slot := sameSlots ▸ invalid
       simp only [substituteInts, List.getElem?_eq_none invalid, List.getElem?_eq_none alsoInvalid]
   | unary _ _ h => simp only [substituteInts, form, h]
+  | quote _ h => simp only [substituteInts, form, h]
+  | el _ h => simp only [substituteInts, form, h]
+  | requireUniverse _ _ _ a b => simp only [substituteInts, form, a, b]
   | binary _ _ _ l r => simp only [substituteInts, form, l, r]
   | ite _ _ _ c a b => simp only [substituteInts, form, c, a, b]
   | lookup _ _ h => simp only [substituteInts, form, h]
@@ -324,5 +436,32 @@ theorem restrictedMemberDenotation (captured : List Int) (point : Int) (predicat
     restrictedMember captured (.int point) predicate =
       truthJudgment (form (substituteInts (captured ++ [point]) predicate)) (fun _ => result) := by
   simp only [restrictedMember, formed, if_true, judge, evalComplete denotation]
+
+def canonicalDescriptor : Descriptor → Descriptor
+  | .primitive sort => primitiveValue sort
+  | other => other
+
+theorem elQuoteRoundTrip (descriptor : Descriptor) :
+    elValue (quoteValue (some descriptor)) = some (canonicalDescriptor descriptor) := by
+  cases descriptor with
+  | exact point => cases point <;> rfl
+  | primitive _ | empty | «universe» _ => rfl
+
+theorem universeClassifiesByLevel (code : Code) (level : Nat) :
+    admits (.code code) (.universe level) = decide (code.level ≤ level) := rfl
+
+theorem quotingRaisesLevel (code : Code) : (Code.quote code).level = code.level+1 := rfl
+
+theorem quotationShapeLevel (code : Code) : shapeLevel (codeShape code) = code.level := by
+  induction code with
+  | primitive sort => cases sort <;> rfl
+  | quote _ ih => simp only [codeShape, shapeLevel, Code.level, ih]
+  | int _ | bool _ | string _ | unit | null | empty | «universe» _ => rfl
+
+theorem universeArgumentFormation (code : Code) (level : Nat) :
+    (form (.requireUniverse level (.literal (.code code)) (.literal .unit))).isSome =
+      admits (.code code) (.universe level) := by
+  by_cases admitted : code.level ≤ level <;>
+    simp [form, quotationShapeLevel, admits, admitted]
 
 end UnvibeScalar

@@ -40,3 +40,22 @@ module DependentJudgments
         else outcome="true" or outcome="false"
     end type
 end module
+
+describe "Formation and structural comparison of values that represent types."
+module UniverseJudgments
+    provides Classification ArgumentFormation Elimination StructuralEquality end provides
+
+    type Classification(payloadLevel:Int,targetLevel:Int,admitted:Bool) =
+        payloadLevel>=0 and targetLevel>=0
+        and (admitted=true iff payloadLevel<=targetLevel)
+    end type
+    type ArgumentFormation(payloadLevel:Int,targetLevel:Int,formed:Bool) =
+        Classification(payloadLevel,targetLevel,formed)
+    end type
+    type Elimination(original:String,decoded:String,formed:Bool) =
+        formed=true and original=decoded
+    end type
+    type StructuralEquality(first:String,second:String,equal:Bool) =
+        (equal=true iff first=second)
+    end type
+end module

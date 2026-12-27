@@ -57,3 +57,21 @@ example : restrictedMember [2] (.int 3) (.binary .eq (.bound 0) (.bound 2)) = .i
 #print axioms UnvibeScalar.substituteCapturedBinder
 #print axioms UnvibeScalar.restrictionFormationIndependent
 #print axioms UnvibeScalar.restrictedMemberDenotation
+
+private def quoteInt : Expr := .quote (.primitive .int)
+private def quoteUniverse : Expr := .quote (.universe 0)
+
+example : judge .point quoteInt = .exact (.code (.primitive .int)) := by decide
+example : judge .truth (.binary .eq quoteInt (.quote (.primitive .string))) = .falsity := by decide
+example : judge .point (.el (.quote (integer 7))) = .exact (.int 7) := by decide
+example : judge .point (.el (integer 7)) = .invalid := by decide
+example : judge .truth (.binary .member quoteInt (.universe 0)) = .truth := by decide
+example : judge .truth (.binary .member quoteUniverse (.universe 0)) = .falsity := by decide
+example : judge .truth (.binary .member quoteUniverse (.universe 1)) = .truth := by decide
+example : judge .point (.requireUniverse 0 quoteUniverse (integer 7)) = .invalid := by decide
+
+#print axioms UnvibeScalar.elQuoteRoundTrip
+#print axioms UnvibeScalar.universeClassifiesByLevel
+#print axioms UnvibeScalar.quotingRaisesLevel
+#print axioms UnvibeScalar.quotationShapeLevel
+#print axioms UnvibeScalar.universeArgumentFormation
