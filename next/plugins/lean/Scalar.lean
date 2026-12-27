@@ -1698,11 +1698,21 @@ private inductive StructuralDomain where
   | sum (cases : List (List Nat × StructuralDomain))
   | intersection (domains : List StructuralDomain)
   | fieldSet (names : List (List Nat))
+  | nonEmptyString
 
 private def builtinArguments (query : Query) (index : Nat) (name : String) : Option (List Nat) := do
   let .node "call" [] (callee :: arguments) ← query.terms[index]? | none
   let .builtin linkedName ← query.terms[callee]? | none
   if linkedName == name then some arguments else none
+
+private def isBuiltin (query : Query) (index : Nat) (name : String) : Bool :=
+  match query.terms[index]? with
+  | some (.builtin actual) => actual == name
+  | _ => false
+
+private def binaryArguments (query : Query) (index : Nat) (operator : String) : Option (Nat × Nat) := do
+  let .node "binary" [token] [left, right] ← query.terms[index]? | none
+  if label token == operator then some (left, right) else none
 
 private def hasEmptyProduct (query : Query) (index : Nat) : Bool :=
   match query.terms[index]? with
@@ -1721,6 +1731,40 @@ private def isLocal (query : Query) (index slot : Nat) : Bool :=
   match query.terms[index]? with
   | some (.local actual) => actual == slot
   | _ => false
+
+private def isCodeUnitDomain (query : Query) (index : Nat) : Bool :=
+  match (lowerTerm query 96 [] index).run 2048 with
+  | .ok (.scalar expression, _) =>
+    if (expansionRemaining 2048 [(0, expression)]).isNone then false
+    else match eval expression with
+    | some (.intInterval (some lo) (some hi)) => lo == 0 && hi == 65535
+    | _ => false
+  | _ => false
+
+private def isUnitsFamily (query : Query) (declaration : Declaration) : Bool := Id.run do
+  let [domain] := declaration.domains | return false
+  let some [parameter] := builtinArguments query declaration.body "codeUnits" | return false
+  if !isBuiltin query domain "String" || !isLocal query parameter 0 then return false
+  let some (_, annotation) := declaration.annotation | return true
+  let some [element] := builtinArguments query annotation "List" | return false
+  return isBuiltin query element "Int" || isCodeUnitDomain query element
+
+private def unitsOfLocal (query : Query) (index slot : Nat) : Bool := Id.run do
+  let some (.node "call" [] [callee, parameter]) := query.terms[index]? | return false
+  if !isLocal query parameter slot then return false
+  if isBuiltin query callee "codeUnits" then return true
+  let some (.definition reference) := query.terms[callee]? | return false
+  let some declaration := declarationOf query reference | return false
+  return isUnitsFamily query declaration
+
+private def nonEmptyStringRule (query : Query) (arguments : List Nat) : Bool := Id.run do
+  let [base, predicate] := arguments | return false
+  if !isBuiltin query base "String" then return false
+  let some body := binderBody query predicate | return false
+  let some (left, right) := binaryArguments query body ">" | return false
+  let some (.atom (.int 0)) := query.terms[right]? | return false
+  let some [units] := builtinArguments query left "cardinality" | return false
+  return unitsOfLocal query units 0
 
 private def capturedKeysEquality (query : Query) (index : Nat) : Option Unit := do
   let .node "binary" [operator] [left, right] ← query.terms[index]? | none
@@ -1779,6 +1823,7 @@ private def lowerStructuralDomain (query : Query) : Nat → Nat → Lower Struct
       | .builtin "Map", [key, value] => return .map (← lower key) (← lower value)
       | .builtin "Intersect", _ :: _ => return .intersection (← arguments.mapM lower)
       | .builtin "Restricted", [_, _] =>
+        if nonEmptyStringRule query arguments then return .nonEmptyString
         let expression ← require (← lowerTerm query depth [] index).expression
         inspectExpansion [expression]
         let _ ← require (form expression)
@@ -1799,6 +1844,7 @@ private def lowerStructuralDomain (query : Query) : Nat → Nat → Lower Struct
 private def structuralMember : Nat → StructuralDomain → Point → Bool
   | 0, _, _ => false
   | _ + 1, .scalar descriptor, .atom point => admits point descriptor
+  | _ + 1, .nonEmptyString, .atom (.string units) => !units.isEmpty
   | depth + 1, .list element, .list items
   | depth + 1, .set element, .set items => items.all (structuralMember depth element)
   | depth + 1, .map key value, .map entries =>
@@ -1940,6 +1986,83 @@ private def checkUnitConversion (query : Query) : Except Deferred Result := do
   | .atom atom => return .scalar (.exact atom)
   | _ => return .point result
 
+private def cardinalityOfLocal (query : Query) (index slot : Nat) : Bool :=
+  match builtinArguments query index "cardinality" with
+  | some [target] => isLocal query target slot
+  | _ => false
+
+private def isIndexBuilder (query : Query) (index : Nat) : Bool := Id.run do
+  let some (.node "binder" [] [scope]) := query.terms[index]? | return false
+  let some (.bind 2 body) := query.terms[scope]? | return false
+  let some (accumulator, singleton) := binaryArguments query body "union" | return false
+  let some (.node "set" [] [item]) := query.terms[singleton]? | return false
+  return isLocal query accumulator 0 && isLocal query item 1
+
+/-- Recognize the linked construction of the zero-based indices of a list. -/
+private def isIndicesFamily (query : Query) (declaration : Declaration) : Bool := Id.run do
+  let [levelDomain, list] := declaration.domains | return false
+  if !isBuiltin query levelDomain "U₀" then return false
+  let some [element] := builtinArguments query list "List" | return false
+  let some [type] := builtinArguments query element "El" | return false
+  let some (true, annotation) := declaration.annotation | return false
+  let some [annotationType] := builtinArguments query annotation "Set" | return false
+  let some [count, initial, step] := builtinArguments query declaration.body "repeat" | return false
+  let some (.node "set" [] []) := query.terms[initial]? | return false
+  return isLocal query type 0 && isBuiltin query annotationType "Int" &&
+    cardinalityOfLocal query count 0 && isIndexBuilder query step
+
+private def prefixIndices (query : Query) (index : Nat) : Bool := Id.run do
+  let some (.node "call" [] [callee, type, list]) := query.terms[index]? | return false
+  let some (.definition reference) := query.terms[callee]? | return false
+  let some declaration := declarationOf query reference | return false
+  let some [codeUnit] := builtinArguments query type "Quote" | return false
+  return isLocal query list 1 && isIndicesFamily query declaration && isCodeUnitDomain query codeUnit
+
+private def indexesLocal (query : Query) (index list : Nat) : Bool :=
+  match query.terms[index]? with
+  | some (.node "index" [] [base, slot]) => isLocal query base list && isLocal query slot 0
+  | _ => false
+
+private def prefixComparison (query : Query) (index : Nat) : Bool := Id.run do
+  let some (.node "forall" [] [binder]) := query.terms[index]? | return false
+  let some (.node "collection-binding" [] [source, scope]) := query.terms[binder]? | return false
+  let some (.bind 1 body) := query.terms[scope]? | return false
+  let some (left, right) := binaryArguments query body "=" | return false
+  return prefixIndices query source && indexesLocal query left 2 && indexesLocal query right 1
+
+private def letParts (query : Query) (index : Nat) : Option (Nat × Nat) := do
+  let .node "let" [] [value, scope] ← query.terms[index]? | none
+  let .bind 1 body ← query.terms[scope]? | none
+  return (value, body)
+
+private def prefixFamily (query : Query) (declaration : Declaration) : Bool := Id.run do
+  let [first, second] := declaration.domains | return false
+  if declaration.annotation.isSome || !isBuiltin query first "String" || !isBuiltin query second "String" then
+    return false
+  let some (candidate, rest) := letParts query declaration.body | return false
+  let some (text, decision) := letParts query rest | return false
+  let some (.node "if" [] [test, failure, comparison]) := query.terms[decision]? | return false
+  let some (prefixLength, textLength) := binaryArguments query test ">" | return false
+  return unitsOfLocal query candidate 1 && unitsOfLocal query text 1 &&
+    cardinalityOfLocal query prefixLength 1 && cardinalityOfLocal query textLength 0 &&
+    isBuiltin query failure "Never" && prefixComparison query comparison
+
+theorem prefixUsesCodeUnits (candidate text : List Nat) :
+    candidate.isPrefixOf text = true ↔ candidate = text.take candidate.length :=
+  List.isPrefixOf_iff_prefix.trans List.prefix_iff_eq_take
+
+theorem nonEmptyStringHasCodeUnits (depth : Nat) (units : List Nat) :
+    structuralMember (depth + 1) .nonEmptyString (.atom (.string units)) = true ↔
+      units ≠ [] := by
+  cases units <;> simp [structuralMember]
+
+private def checkPrefix (query : Query) : Except Deferred Result := do
+  let some declaration := declarationOf query query.target | throw .formation
+  if !prefixFamily query declaration then throw .formation
+  let [.atom (.string candidate), .atom (.string text)] := query.args | return .rejected
+  if candidate.length > 100000 || text.length > 100000 then throw .budget
+  return .scalar (if candidate.isPrefixOf text then .truth else .falsity)
+
 /-- Check argument domains in declaration order before judging the body. -/
 private def evaluateLinked (query : Query) : Except Deferred Result :=
   match query.args.mapM Point.scalarAtom with
@@ -1956,15 +2079,17 @@ private def evaluateLinked (query : Query) : Except Deferred Result :=
 
 def evaluate (query : Query) : Except Deferred Result :=
   let original := evaluateLinked query
-  match original with
-  | .error .formation | .error .structured =>
-    let fallback := match query.kind with
-      | .member => checkStructuralMembership query
-      | .point | .contract => checkUnitConversion query
-      | .truth => original
-    match fallback with
+  let recover := fun (result : Except Deferred Result) => match result with
     | .error .formation => original
     | result => result
+  match original with
+  | .error .formation | .error .structured =>
+    recover (match query.kind with
+      | .member => checkStructuralMembership query
+      | .point | .contract => checkUnitConversion query
+      | .truth => checkPrefix query)
+  | .error .callAdmission =>
+    if query.kind == .truth then recover (checkPrefix query) else original
   | result => result
 
 theorem scalarRouteKeepsStructuredArgumentsOpen (query : Query)

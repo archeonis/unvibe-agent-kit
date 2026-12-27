@@ -520,6 +520,38 @@ test("stdlib UTF-16 conversions preserve exact code units and check the result c
     }
 });
 
+test("stdlib prefix and nonempty membership follow UTF-16 code units",async t => {
+    const linked = await linkProject({
+        projectRoot:fileURLToPath(new URL("../../",import.meta.url)),
+        specification:"spec/language/stdlib.uv",
+    },{semanticsVersion:"native-stdlib-v1"});
+    assert.equal(linked.status,"linked",JSON.stringify(linked.diagnostic));
+    const {snapshot} = linked;
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    const query = async (module,name,judgment) => {
+        const symbol = {snapshot:snapshot.view.model.snapshot,symbol:JSON.stringify([module,name])};
+        const response = await service.evaluate(snapshot,{symbol,...judgment});
+        assert.equal(response.provenance.name,"Lean");
+        assert.ok(response.provenance.worker >= 1);
+        return response.result;
+    };
+    for (const [prefix,text,kind] of [
+        ["","",{kind:"true"}],["","😀",{kind:"true"}],
+        ["😀","😀a",{kind:"true"}],["😀a","😀",{kind:"false"}],
+        [String.fromCharCode(0xd83d),"😀",{kind:"true"}],
+        [loneSurrogate,"😀",{kind:"false"}],["a","😀",{kind:"false"}],
+        [1n,"",{kind:"invalid",diagnostic:"invalid-argument"}],
+    ]) {
+        assert.deepEqual(await query("Strings","Prefix",{kind:"truth",args:[prefix,text]}),kind);
+    }
+    for (const [module,name] of [["Strings","NonEmpty"],["StdlibFixture","UserNonEmpty"]]) {
+        for (const [point,expected] of [["","false"],["😀","true"],[loneSurrogate,"true"],[0n,"false"]]) {
+            assert.deepEqual(await query(module,name,{kind:"member",point}),{kind:expected},name);
+        }
+    }
+});
+
 test("a Lean protocol fault is distinct from a truth judgment or timeout",async t => {
     const worker = await openLeanScalarWorker(toolchainRoot);
     t.after(() => worker.close());

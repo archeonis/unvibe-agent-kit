@@ -7,6 +7,7 @@ module StdlibFixture
     requires Metrics.Function Session.Message end requires
     provides ImportedMetrics UserMetrics ImportedMessage UserMessage UserFieldSet DifferentFields end provides
 
+    type UserNonEmpty = Restricted(String, s=>cardinality(codeUnits(s))>0) end type
     type UserUnits(value:String): point List(Int) = codeUnits(value) end type
     type UserFromUnits(units:List(Int)): point String = fromCodeUnits(units) end type
     type UserShortUnits(value:String): point List(0) = codeUnits(value) end type
