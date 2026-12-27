@@ -7,5 +7,21 @@
   "engines": {
     "node": ">=26.15.0"
   },
-  "private": true
+  "private": true,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node src/generate.mjs && tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@archeonis/unvibe-plugin-api": "0.0.0-next.0",
+    "antlr4ng": "3.0.16"
+  },
+  "devDependencies": {
+    "antlr-ng": "1.0.10"
+  }
 }
