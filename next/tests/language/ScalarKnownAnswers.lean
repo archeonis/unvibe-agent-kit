@@ -41,3 +41,148 @@ example : Denotes (.binary .and undefinedTruth truth) none := evalSound _
 
 #print axioms UnvibeScalar.evalSound
 #print axioms UnvibeScalar.evalComplete
+
+private def window : Expr :=
+  .binary .and (.binary .ge (.bound 2) (.bound 0)) (.binary .le (.bound 2) (.bound 1))
+
+example : restrictedMember [2,5] (.int 3) window = .truth := by decide
+example : restrictedMember [5,2] (.int 3) window = .falsity := by decide
+example : restrictedMember [2,5] (.bool true) window = .falsity := by decide
+example : restrictedMember [2] (.int 4)
+    (.binary .eq (.lookup [.int 0,.int 1] (.binary .sub (.bound 1) (.bound 0))) (integer 0)) = .undefined := by decide
+example : restrictedMember [2] (.int 3) (.binary .add (.bound 0) (.bound 1)) = .invalid := by decide
+example : restrictedMember [2] (.int 3) (.binary .eq (.bound 0) (.bound 2)) = .invalid := by decide
+
+#print axioms UnvibeScalar.substituteNewBinder
+#print axioms UnvibeScalar.substituteCapturedBinder
+#print axioms UnvibeScalar.restrictionFormationIndependent
+#print axioms UnvibeScalar.restrictedMemberDenotation
+
+private def quoteInt : Expr := .quote (.primitive .int)
+private def quoteUniverse : Expr := .quote (.universe 0)
+
+example : judge .point quoteInt = .exact (.code (.primitive .int)) := by decide
+example : judge .truth (.binary .eq quoteInt (.quote (.primitive .string))) = .falsity := by decide
+example : judge .point (.el (.quote (integer 7))) = .exact (.int 7) := by decide
+example : judge .point (.el (integer 7)) = .invalid := by decide
+example : judge .truth (.binary .member quoteInt (.universe 0)) = .truth := by decide
+example : judge .truth (.binary .member quoteUniverse (.universe 0)) = .falsity := by decide
+example : judge .truth (.binary .member quoteUniverse (.universe 1)) = .truth := by decide
+example : judge .point (.requireUniverse 0 quoteUniverse (integer 7)) = .invalid := by decide
+
+#print axioms UnvibeScalar.elQuoteRoundTrip
+#print axioms UnvibeScalar.universeClassifiesByLevel
+#print axioms UnvibeScalar.quotingRaisesLevel
+#print axioms UnvibeScalar.quotationShapeLevel
+#print axioms UnvibeScalar.universeArgumentFormation
+
+private def edge (first second : Int) : UnvibeFinite.Edge := (.int first,.int second)
+
+example : UnvibeFinite.compose [edge 1 7,edge 1 8] [edge 7 4,edge 8 4] =
+  [.pair (.int 1) (.int 4)] := by decide
+
+example : UnvibeFinite.compose [edge 1 7] [edge 8 4] = [] := by decide
+example : UnvibeFinite.compose [] [edge 7 4] = [] := by decide
+
+example : UnvibeFinite.relationView .domain [edge 1 4,edge 1 5] = [.scalar (.int 1)] := by decide
+example : UnvibeFinite.relationView .converse [edge 1 4] = [.pair (.int 4) (.int 1)] := by decide
+
+#print axioms UnvibeFinite.memUnion
+#print axioms UnvibeFinite.memIntersection
+#print axioms UnvibeFinite.memDifference
+#print axioms UnvibeFinite.memCompose
+#print axioms UnvibeFinite.memRelationView
+
+private def increment : Expr := .binary .add (integer 1) (.bound 0)
+private def partialStep : Expr := .lookup [.int 7] (.bound 0)
+
+example : UnvibeRecursive.check (.fold (integer 0) increment truth 3) = .value 3 := by decide
+example : UnvibeRecursive.check (.fold (integer 2) partialStep truth 1) = .undefined := by decide
+example : UnvibeRecursive.check (.fold (integer 0) increment truth 64) = .value 64 := by decide
+example : UnvibeRecursive.check (.fold (integer 0) increment truth 65) = .budget := by decide
+example : UnvibeRecursive.check (.fold (integer 0) increment (integer 1) 3) = .invalid := by decide
+example : UnvibeRecursive.check .nondecreasing = .invalidRecursion := by decide
+
+#print axioms UnvibeRecursive.foldDenotes
+#print axioms UnvibeRecursive.foldDeterminate
+#print axioms UnvibeRecursive.strictSubpointDecreases
+#print axioms UnvibeRecursive.stepFormationIndependent
+#print axioms UnvibeGeneral.bindClosesExactly
+#print axioms UnvibeGeneral.nearestLocal
+#print axioms UnvibeGeneral.enclosingLocal
+#print axioms UnvibeGeneral.letFormation
+#print axioms UnvibeGeneral.letDenotation
+#print axioms UnvibeGeneral.recordFormation
+#print axioms UnvibeGeneral.recordDenotation
+#print axioms UnvibeGeneral.projectionOfDefinedRecord
+#print axioms UnvibeGeneral.projectionOfUndefinedRecord
+#print axioms UnvibeGeneral.materializePointAtom
+#print axioms UnvibeGeneral.materializePointRecord
+#print axioms UnvibeGeneral.argumentsAdmitted
+#print axioms UnvibeGeneral.exactActualAgrees
+#print axioms UnvibeGeneral.annotationValue
+#print axioms UnvibeGeneral.annotationFormation
+#print axioms UnvibeGeneral.pointContractAgrees
+#print axioms UnvibeGeneral.descriptorInclusionSound
+#print axioms UnvibeGeneral.descriptorCounterexampleSound
+#print axioms UnvibeGeneral.selectedControlBranch
+#print axioms UnvibeGeneral.alternateControlBranch
+#print axioms UnvibeGeneral.unknownControlCondition
+#print axioms UnvibeGeneral.controlledBranchesForm
+#print axioms UnvibeGeneral.intervalInclusionSound
+#print axioms UnvibeGeneral.intervalPredicateAgrees
+#print axioms UnvibeGeneral.intersectBoundAgrees
+#print axioms UnvibeGeneral.intersectBoundsAgree
+#print axioms UnvibeGeneral.lowerRayPredicateAgrees
+#print axioms UnvibeGeneral.upperRayPredicateAgrees
+
+namespace UnvibeFiniteQuantifier
+
+open UnvibeScalar
+
+set_option autoImplicit false
+
+theorem andAssoc (p q r : Truth) : (p.and q).and r = p.and (q.and r) := by
+  cases p <;> cases q <;> cases r <;> decide
+
+theorem orAssoc (p q r : Truth) : (p.or q).or r = p.or (q.or r) := by
+  cases p <;> cases q <;> cases r <;> decide
+
+theorem andIdentity (p : Truth) : Truth.yes.and p = p := by cases p <;> decide
+theorem orIdentity (p : Truth) : Truth.no.or p = p := by cases p <;> decide
+
+theorem allAppend (left right : List Truth) :
+    (left ++ right).foldr Truth.and .yes =
+      (left.foldr Truth.and .yes).and (right.foldr Truth.and .yes) := by
+  induction left with
+  | nil => simp [andIdentity]
+  | cons p rest hypothesis => simp [hypothesis, andAssoc]
+
+theorem anyAppend (left right : List Truth) :
+    (left ++ right).foldr Truth.or .no =
+      (left.foldr Truth.or .no).or (right.foldr Truth.or .no) := by
+  induction left with
+  | nil => simp [orIdentity]
+  | cons p rest hypothesis => simp [hypothesis, orAssoc]
+
+theorem allFalse (values : List Truth) :
+    values.foldr Truth.and .yes = .no ↔ Truth.no ∈ values := by
+  induction values with
+  | nil => simp
+  | cons value rest hypothesis =>
+    cases value <;> cases observation : rest.foldr Truth.and .yes <;>
+      simp_all [Truth.and]
+
+theorem anyTrue (values : List Truth) :
+    values.foldr Truth.or .no = .yes ↔ Truth.yes ∈ values := by
+  induction values with
+  | nil => simp
+  | cons value rest hypothesis =>
+    cases value <;> cases observation : rest.foldr Truth.or .no <;>
+      simp_all [Truth.or]
+
+example : ([.unknown,.no] : List Truth).foldr Truth.and .yes = .no := by decide
+example : ([.unknown,.yes] : List Truth).foldr Truth.or .no = .yes := by decide
+example : ([.unknown,.yes] : List Truth).foldr Truth.and .yes = .unknown := by decide
+
+end UnvibeFiniteQuantifier

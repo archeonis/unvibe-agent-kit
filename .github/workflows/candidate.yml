@@ -96,7 +96,11 @@ jobs:
           mkdir "$proof"
           "$lean/bin/lean" -o "$proof/Scalar.olean" plugins/lean/Scalar.lean
           LEAN_PATH="$proof" "$lean/bin/lean" tests/language/ScalarKnownAnswers.lean
-          UNVIBE_LEAN_TOOLCHAIN="$lean" node --test --test-concurrency=1 tests/language/scalar.test.mjs tests/language/early-integration.test.mjs
+          native="$RUNNER_TEMP/unvibe-native-lean"
+          native_manifest_sha=$(node scripts/build-native-lean-worker.mjs "$archive" "$native")
+          UNVIBE_LEAN_TOOLCHAIN="$lean" UNVIBE_LEAN_NATIVE_MANIFEST="$native/manifest.json" \
+            UNVIBE_LEAN_NATIVE_MANIFEST_SHA256="$native_manifest_sha" \
+            node --test --test-concurrency=1 tests/language/scalar.test.mjs tests/language/early-integration.test.mjs tests/language/dependent-restriction.test.mjs tests/language/universe.test.mjs tests/language/finite.test.mjs tests/language/recursion.test.mjs
       - name: Verify the Node plugin loader and Docker isolation
         working-directory: next
         run: |

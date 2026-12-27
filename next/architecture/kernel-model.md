@@ -16,6 +16,8 @@
 
 The semantic identity is set by the source, linkage and semantics. Consumer DTOs, runtime caches and engine-native encodings each serve separate boundaries. The shared linked view is immutable and exposes resolved references so plugins can lower it faithfully. Formation, evaluation and observed conformance carry separate judgments.
 
+The Lean worker's general route receives the linked term table and its reachable declarations. Definition references are closure slots, and local references are distances from their binders. Lean checks the constructor shapes, reference bounds and closure of each declaration. A closed table that still needs a formation rule returns `unknown/formation-required`. Lean returns `unknown/linked-budget` when the general route reaches its lowering or request-size limit. Discharging the original obligation requires formation and checked evidence.
+
 ### Identity and scope relationships
 
 The field names below fix the minimal information shared across the boundary. IDs are distinct typed references. Their wire form can remain a stable scalar encoding.

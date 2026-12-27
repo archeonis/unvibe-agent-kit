@@ -21,3 +21,85 @@ module ScalarJudgments
 
     type AttemptIdentity = product snapshot:String, semantics:String, tool:String, translation:String end product end type
 end module
+
+describe "Formation and membership for integer restrictions that capture earlier integer parameters."
+module DependentJudgments
+    provides Bounds WindowMember SwappedRejects PartialMember TwoOffsetWindow end provides
+
+    type Bounds = product lower:Int, upper:Int end product end type
+    type WindowMember(bounds:Bounds, sample:Int, admitted:Bool) =
+        admitted=true iff (sample>=bounds.lower and sample<=bounds.upper)
+    end type
+    type SwappedRejects(bounds:Bounds, sample:Int, original:Bool, swapped:Bool) =
+        bounds.lower<bounds.upper and sample>=bounds.lower and sample<=bounds.upper
+        and original=true and swapped=false
+    end type
+    type PartialMember(outcome:String, formation:Bool, hasIndex:Bool) =
+        if formation=false then outcome="invalid"
+        else if hasIndex=false then outcome="undefined"
+        else outcome="true" or outcome="false"
+    end type
+    type TwoOffsetWindow(upper:Int,sample:Int,admitted:Bool) =
+        admitted=true iff sample+1<=upper
+    end type
+end module
+
+describe "Formation and structural comparison of values that represent types."
+module UniverseJudgments
+    provides Classification ArgumentFormation Elimination StructuralEquality end provides
+
+    type Classification(payloadLevel:Int,targetLevel:Int,admitted:Bool) =
+        payloadLevel>=0 and targetLevel>=0
+        and (admitted=true iff payloadLevel<=targetLevel)
+    end type
+    type ArgumentFormation(payloadLevel:Int,targetLevel:Int,formed:Bool) =
+        Classification(payloadLevel,targetLevel,formed)
+    end type
+    type Elimination(original:String,decoded:String,formed:Bool) =
+        formed=true and original=decoded
+    end type
+    type StructuralEquality(first:String,second:String,equal:Bool) =
+        (equal=true iff first=second)
+    end type
+end module
+
+describe "Membership observations of finite sets and relations."
+module FiniteJudgments
+    provides UnionMembership IntersectionMembership DifferenceMembership ComposedEdge ReversedEdge NumericOrder end provides
+
+    type UnionMembership(left:Bool,right:Bool,admitted:Bool) =
+        admitted=true iff (left=true or right=true)
+    end type
+    type IntersectionMembership(left:Bool,right:Bool,admitted:Bool) =
+        admitted=true iff (left=true and right=true)
+    end type
+    type DifferenceMembership(left:Bool,right:Bool,admitted:Bool) =
+        admitted=true iff (left=true and right=false)
+    end type
+    type ComposedEdge(first:Int,second:Int,expected:Bool) =
+        expected=true iff
+          (first=1 and second=4) or (first=1 and second=5) or (first=2 and second=4)
+    end type
+    type ReversedEdge(first:Int,second:Int,originalFirst:Int,originalSecond:Int,admitted:Bool) =
+        admitted=true iff (first=originalSecond and second=originalFirst)
+    end type
+    type NumericOrder(first:Int,second:Int,ordered:Bool) =
+        ordered=true iff first<=second
+    end type
+end module
+
+describe "Structural recursion on a chain and the outcomes of a partial scalar fold."
+module RecursiveJudgments
+    provides Descends LengthExample PartialExample end provides
+
+    type Descends(parentDepth:Int,childDepth:Int,accepted:Bool) =
+        parentDepth>=0 and childDepth>=0
+        and (accepted=true iff childDepth<parentDepth)
+    end type
+    type LengthExample(depth:Int,result:Int) =
+        depth>=0 and result=depth
+    end type
+    type PartialExample(depth:Int,outcome:String) =
+        depth>=0 and (if depth=0 then outcome="point" else outcome="undefined")
+    end type
+end module
