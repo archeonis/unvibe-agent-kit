@@ -147,6 +147,30 @@ private def compareUnits : List Nat → List Nat → Ordering
     | .eq => compareUnits as bs
     | other => other
 
+private def encodeGeneralPoint : Nat → UnvibeGeneral.Point → Option Json
+  | 0, _ => none
+  | _ + 1, .atom atom => some (encodeAtom atom)
+  | depth + 1, .record fields => do
+    let ordered := fields.mergeSort (fun a b => compareUnits a.1 b.1 != .gt)
+    let encoded ← ordered.mapM fun (label, point) => do
+      return Json.arr #[toJson label, ← encodeGeneralPoint depth point]
+    return .arr #[.str "record",.arr encoded.toArray]
+
+private def linkedBudget : Json :=
+  Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "linked-budget")]
+
+private def encodeGeneralResult : Except UnvibeGeneral.Deferred UnvibeGeneral.Result → Json
+  | .ok (.scalar outcome) => encodeOutcome outcome
+  | .ok (.point value) =>
+    match encodeGeneralPoint 96 value with
+    | some encoded =>
+      if encoded.compress.utf8ByteSize > 131072 then linkedBudget
+      else Json.mkObj [("kind",.str "point"),("value",encoded)]
+    | none => linkedBudget
+  | .error .formation =>
+    Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "formation-required")]
+  | .error .budget => linkedBudget
+
 private def atomOrder : Atom → Nat
   | .unit => 0
   | .null => 1
@@ -279,16 +303,10 @@ private def handle (cache : Cache) (request : Json) : Except String (Json × Cac
     | .scalar expression => encodeOutcome <$> evaluate request expression
     | .finite query => pure (encodeFiniteResult (UnvibeFinite.judgeQuery query))
     | .recursive query => pure (encodeRecursive (UnvibeRecursive.check query))
-    | .general none =>
-      pure (Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "linked-budget")])
+    | .general none => pure linkedBudget
     | .general (some query) =>
       if UnvibeGeneral.check query then
-        pure (match UnvibeGeneral.evaluate query with
-          | .ok outcome => encodeOutcome outcome
-          | .error .formation =>
-            Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "formation-required")]
-          | .error .budget =>
-            Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "linked-budget")])
+        pure (encodeGeneralResult (UnvibeGeneral.evaluate query))
       else pure (Json.mkObj [("kind",.str "invalid"),("diagnostic",.str "invalid-linked-judgment")])
   let next := if previous.isSome then cache else (key,prepared) :: cache.take 63
   return (Json.mkObj [("protocol",toJson (1 : Nat)),("id",.str id),("cached",.bool previous.isSome),

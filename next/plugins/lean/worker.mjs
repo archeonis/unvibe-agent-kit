@@ -11,8 +11,10 @@ import { pinnedToolchain, runLean, version } from "./toolchain.mjs";
 const scalar = fileURLToPath(new URL("Scalar.lean", import.meta.url));
 const worker = fileURLToPath(new URL("Worker.lean", import.meta.url));
 export const scalarProtocol = 1;
-export const scalarFragment = "unvibe-scalar-v7";
+export const scalarFragment = "unvibe-scalar-v8";
 const unknown = diagnostic => ({kind:"unknown",diagnostic});
+const validUnits = value => Array.isArray(value)
+    && value.every(unit => Number.isInteger(unit) && unit >= 0 && unit <= 65535);
 
 function validScalarAtom(value) {
     if (!Array.isArray(value)) return false;
@@ -21,8 +23,7 @@ function validScalarAtom(value) {
     if (value.length !== 2) return false;
     if (tag === "int") return typeof data === "string" && /^(?:0|-?[1-9][0-9]*)$/u.test(data);
     if (tag === "bool") return typeof data === "boolean";
-    return tag === "string" && Array.isArray(data)
-        && data.every(unit => Number.isInteger(unit) && unit >= 0 && unit <= 65535);
+    return tag === "string" && validUnits(data);
 }
 
 function validCode(value,depth = 96) {
@@ -64,6 +65,30 @@ function validOutcome(value) {
     case "unknown": return ["finite-budget","recursion-budget","linked-budget","formation-required"].includes(value.diagnostic);
     default: return false;
     }
+}
+
+function decodeRecordPoint(value,depth) {
+    if (depth === 0 || !Array.isArray(value) || value.length !== 2 || !Array.isArray(value[1])) return;
+    const fields = [];
+    for (const field of value[1]) {
+        if (!Array.isArray(field) || field.length !== 2 || !validUnits(field[0])) return;
+        const label = field[0].map(unit => String.fromCharCode(unit)).join("");
+        if (fields.length && fields.at(-1)[0] >= label) return;
+        let point = field[1];
+        if (point?.[0] === "record") point = decodeRecordPoint(point,depth-1);
+        else if (!validAtom(point)) return;
+        if (!point) return;
+        fields.push([label,point]);
+    }
+    return ["record",fields];
+}
+
+function decodeOutcome(result) {
+    if (result?.kind === "point" && result.value?.[0] === "record") {
+        const value = decodeRecordPoint(result.value,96);
+        return value && {...result,value};
+    }
+    if (validOutcome(result)) return result;
 }
 
 export async function openLeanScalarWorker(toolchainRoot,{
@@ -130,12 +155,13 @@ export async function openLeanScalarWorker(toolchainRoot,{
             let response;
             try { response = JSON.parse(line); }
             catch { failed(); return; }
+            const result = decodeOutcome(response?.result);
             if (response?.protocol !== scalarProtocol || response.id !== state.pending.id
-                || typeof response.cached !== "boolean" || !validOutcome(response.result)) {
+                || typeof response.cached !== "boolean" || !result) {
                 failed();
                 return;
             }
-            state.pending.finish({result:response.result,trace:{
+            state.pending.finish({result,trace:{
                 worker:state.generation,reused:response.cached,
             }});
         });

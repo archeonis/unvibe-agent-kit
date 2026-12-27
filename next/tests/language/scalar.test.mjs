@@ -12,6 +12,8 @@ import { materializeNativeWorker, nativeWorkerFilename } from "../../plugins/lea
 const toolchainRoot = process.env.UNVIBE_LEAN_TOOLCHAIN;
 assert(toolchainRoot,"Set UNVIBE_LEAN_TOOLCHAIN to the verified Lean 4.19.0 installation");
 const duplicateLocals = Array.from({length:13},(_,i) => `let x${i+1} = x${i}+x${i} in `).join("");
+const loneSurrogate = String.fromCharCode(0xd800);
+const repeatedFields = Array.from({length:32},(_,i) => `field${i}: value`).join(",");
 const roots = [{id:"main.uv",text:`import "numbers.uv"
 module Main requires Numbers.Base end requires
     type Big = Numbers.Base + 7 end type
@@ -29,7 +31,11 @@ module Main requires Numbers.Base end requires
     type UndefinedSibling = let data = record x:1,missing:[1][3] end record in data.x end type
     type InvalidSibling = let data = record x:1,missing:Int end record in data.x end type
     type MissingField = let data = record x:[1][3] end record in data.absent end type
-    type DeferredRecord = record x:Numbers.Base end record end type
+    type WholeRecord = let data = record x:Numbers.Base end record in data end type
+    type NestedValue = record "😀":null,"__proto__":record z:true,a:Numbers.Base end record,${JSON.stringify(loneSurrogate)}:unit end record end type
+    type UndefinedRecord = record x:1,missing:[1][3] end record end type
+    type InvalidRecord = record x:1,missing:Int end record end type
+    type BoundedRecord = let value = "${"a".repeat(1600)}" in record ${repeatedFields} end record end type
     type Shadow = let x = Numbers.Base in let y = x+2 in let x = 1 in x+y end type
     type UnusedPartial = let x = [1][3] in 2 end type
     type UsedPartial = let x = [1][3] in x+2 end type
@@ -77,18 +83,25 @@ test("all five outcomes, exact points, membership and operational failures come 
     ]) {
         assert.equal((await judge(service,model,name)).result.kind,expected,name);
     }
-    for (const [name,kind] of [["Outside","truth"],["DeferredRecord","point"]]) {
-        const deferred = await judge(service,model,name,kind);
-        assert.deepEqual(deferred.result,{kind:"unknown",diagnostic:"formation-required"},name);
-        assert.equal(deferred.provenance.name,"Lean");
-        assert.equal(deferred.provenance.reused,name === "Outside");
-    }
+    const deferred = await judge(service,model,"Outside");
+    assert.deepEqual(deferred.result,{kind:"unknown",diagnostic:"formation-required"});
+    assert.equal(deferred.provenance.name,"Lean");
+    assert.equal(deferred.provenance.reused,true);
     for (const [name,expected] of [
         ["Shadow",{kind:"point",value:["int","9007199254740996"]}],
         ["NestedRecord",{kind:"point",value:["int","9007199254740995"]}],
         ["UndefinedSibling",{kind:"undefined"}],
         ["InvalidSibling",{kind:"invalid",diagnostic:"invalid-formation"}],
         ["MissingField",{kind:"invalid",diagnostic:"invalid-formation"}],
+        ["WholeRecord",{kind:"point",value:["record",[["x",["int","9007199254740993"]]]]}],
+        ["NestedValue",{kind:"point",value:["record",[
+            ["__proto__",["record",[["a",["int","9007199254740993"]],["z",["bool",true]]]]],
+            [loneSurrogate,["unit"]],
+            ["😀",["null"]],
+        ]]}],
+        ["UndefinedRecord",{kind:"undefined"}],
+        ["InvalidRecord",{kind:"invalid",diagnostic:"invalid-formation"}],
+        ["BoundedRecord",{kind:"unknown",diagnostic:"linked-budget"}],
         ["UnusedPartial",{kind:"undefined"}],
         ["UsedPartial",{kind:"undefined"}],
         ["InvalidLet",{kind:"invalid",diagnostic:"invalid-formation"}],
@@ -102,6 +115,9 @@ test("all five outcomes, exact points, membership and operational failures come 
     }
     assert.deepEqual((await judge(service,model,"LetDomain","member",9007199254740993n)).result,{kind:"true"});
     assert.deepEqual((await judge(service,model,"LetDomain","member",9007199254740994n)).result,{kind:"false"});
+    assert.deepEqual((await judge(service,model,"WholeRecord","member",9007199254740993n)).result,{kind:"false"});
+    assert.deepEqual((await judge(service,model,"UndefinedRecord","member",1n)).result,{kind:"undefined"});
+    assert.deepEqual((await judge(service,model,"WholeRecord")).result,{kind:"invalid",diagnostic:"invalid-formation"});
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",9007199254740993n)).result,{kind:"true"});
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",scalarUnit)).result,{kind:"false"});
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",undefined)).result,

@@ -902,6 +902,7 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
     | .node "if" [] [condition, yes, no] =>
       return .scalar (.ite (← scalar condition) (← scalar yes) (← scalar no))
     | .node "record" labels children =>
+      if labels.eraseDups.length != labels.length then throw .formation
       let fields ← children.mapM lower
       return .record (recordGuard (fields.map Lowered.initializer)) (labels.zip fields)
     | .node "projection" [field] [base] =>
@@ -944,19 +945,69 @@ private def withinExpansion : Nat → List (Nat × Expr) → Bool
         | _ => []
       withinExpansion remaining (children ++ pending)
 
-/-- Lower scalar judgments, including fields reached through strict record projections. -/
-def evaluate (query : Query) : Except Deferred Outcome := do
+inductive Point where
+  | atom (value : Atom)
+  | record (fields : List (List Nat × Point))
+
+inductive Result where
+  | scalar (outcome : Outcome)
+  | point (value : Point)
+
+private def materializePoint : Nat → Lowered → Option Point
+  | 0, _ => none
+  | _ + 1, .scalar expression =>
+    match eval expression with
+    | some (.exact atom) => some (.atom atom)
+    | _ => none
+  | depth + 1, .record _ fields => do
+    return .record (← fields.mapM fun (label, field) => do
+      return (label, ← materializePoint depth field))
+
+theorem materializePointAtom (depth : Nat) (expression : Expr) (value : Atom) :
+    materializePoint (depth + 1) (.scalar expression) = some (.atom value) ↔
+      eval expression = some (.exact value) := by
+  cases h : eval expression with
+  | none => simp [materializePoint, h]
+  | some descriptor => cases descriptor <;> simp [materializePoint, h]
+
+theorem materializePointRecord (depth : Nat) (guard : Expr) (fields : List (List Nat × Lowered)) :
+    (materializePoint (depth + 1) (.record guard fields)).map
+      (fun result => match result with
+        | .record points => points.map Prod.fst
+        | .atom _ => []) =
+      (fields.mapM fun (label, field) => (materializePoint depth field).map (fun _ => label)) := by
+  induction fields with
+  | nil => rfl
+  | cons field rest h =>
+    rcases field with ⟨label, expression⟩
+    simp only [materializePoint, List.mapM_cons] at h ⊢
+    cases head : materializePoint depth expression <;> simp [head]
+    rw [← h]
+    cases tail : rest.mapM (m := Option) (fun field => do
+      let point ← materializePoint depth field.2
+      pure (field.1, point)) <;> simp [tail, Function.comp]
+
+/-- Check the linked plan before returning a scalar or record point. -/
+def evaluate (query : Query) : Except Deferred Result := do
   let plan := do
     let body ← require (bodyOf query query.target)
-    require (← lowerTerm query 96 [] body).expression
-  let (expression, _) ← plan.run 2048
-  if !withinExpansion 2048 [(0, expression)] then throw .budget
-  match query.kind with
-  | .point => return judge .point expression
-  | .truth => return judge .truth expression
-  | .member =>
-    let some point := query.point | return .invalid
-    return judge .truth (.binary .member (.literal point) expression)
+    lowerTerm query 96 [] body
+  let (lowered, _) ← plan.run 2048
+  if !withinExpansion 2048 [(0, lowered.initializer)] then throw .budget
+  match lowered with
+  | .scalar expression =>
+    match query.kind with
+    | .point => return .scalar (judge .point expression)
+    | .truth => return .scalar (judge .truth expression)
+    | .member =>
+      let some point := query.point | return .scalar .invalid
+      return .scalar (judge .truth (.binary .member (.literal point) expression))
+  | .record guard _ =>
+    if form guard != some (.point .unit) || query.kind == .truth then return .scalar .invalid
+    if (eval guard).isNone then return .scalar .undefined
+    if query.kind == .member then return .scalar .falsity
+    let some point := materializePoint 96 lowered | throw .formation
+    return .point point
 
 theorem nearestLocal (initializer : Expr) (locals : List Expr) :
     (initializer :: locals)[0]? = some initializer := rfl
