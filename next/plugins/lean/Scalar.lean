@@ -1078,22 +1078,87 @@ private def isIntervalVariable (query : Query) (index : Nat) : Bool :=
   | some (.local 0) => true
   | _ => false
 
-private def intervalEndpoint (query : Query) (lower : Bool) (index : Nat) : Option Nat := do
-  let .node "binary" [operator] [left, right] ← query.terms[index]? | none
-  match lower, label operator with
-  | true, ">=" | false, "<=" => if isIntervalVariable query left then some right else none
-  | true, "<=" | false, ">=" => if isIntervalVariable query right then some left else none
-  | _, _ => none
+private inductive IntComparison where
+  | atLeast | greaterThan | atMost | lessThan
 
-private def intervalEndpoints (query : Query) (arguments : List Nat) : Option (Nat × Nat) := do
+private def IntComparison.holds (comparison : IntComparison) (endpoint value : Int) : Prop :=
+  match comparison with
+  | .atLeast => endpoint ≤ value
+  | .greaterThan => endpoint < value
+  | .atMost => value ≤ endpoint
+  | .lessThan => value < endpoint
+
+private structure ClosedBounds where
+  lower : Option Int := none
+  upper : Option Int := none
+
+private def ClosedBounds.permits (bounds : ClosedBounds) (value : Int) : Prop :=
+  (match bounds.lower with | some bound => bound ≤ value | none => True) ∧
+  (match bounds.upper with | some bound => value ≤ bound | none => True)
+
+private def ClosedBounds.withLower (bounds : ClosedBounds) (endpoint : Int) : ClosedBounds :=
+  { bounds with lower := some (max (bounds.lower.getD endpoint) endpoint) }
+
+private def ClosedBounds.withUpper (bounds : ClosedBounds) (endpoint : Int) : ClosedBounds :=
+  { bounds with upper := some (min (bounds.upper.getD endpoint) endpoint) }
+
+private def ClosedBounds.add (bounds : ClosedBounds) (comparison : IntComparison) (endpoint : Int) : ClosedBounds :=
+  match comparison with
+  | .atLeast => bounds.withLower endpoint
+  | .greaterThan => bounds.withLower (endpoint + 1)
+  | .atMost => bounds.withUpper endpoint
+  | .lessThan => bounds.withUpper (endpoint - 1)
+
+private theorem strictUpper (value endpoint : Int) : value ≤ endpoint - 1 ↔ value < endpoint := by omega
+
+theorem intersectBoundAgrees (bounds : ClosedBounds) (comparison : IntComparison) (endpoint value : Int) :
+    (bounds.add comparison endpoint).permits value ↔ bounds.permits value ∧ comparison.holds endpoint value := by
+  rcases bounds with ⟨lower, upper⟩
+  cases comparison <;> cases lower <;> cases upper <;>
+    simp [ClosedBounds.add, ClosedBounds.withLower, ClosedBounds.withUpper, ClosedBounds.permits,
+      IntComparison.holds, Int.max_le, Int.le_min, Int.add_one_le_iff, strictUpper,
+      and_assoc, and_left_comm, and_comm]
+
+private def addBounds : List (IntComparison × Int) → ClosedBounds → ClosedBounds
+  | [], bounds => bounds
+  | (comparison, endpoint) :: rest, bounds => addBounds rest (bounds.add comparison endpoint)
+
+theorem intersectBoundsAgree (comparisons : List (IntComparison × Int)) (bounds : ClosedBounds) (value : Int) :
+    (addBounds comparisons bounds).permits value ↔ bounds.permits value ∧
+      ∀ comparison ∈ comparisons, comparison.1.holds comparison.2 value := by
+  induction comparisons generalizing bounds with
+  | nil => simp [addBounds]
+  | cons comparison rest ih =>
+    rcases comparison with ⟨operator, endpoint⟩
+    rw [addBounds, ih, intersectBoundAgrees]
+    simp [and_assoc]
+
+private def closedPredicate (query : Query) (arguments : List Nat) : Option Nat := do
   let [base, predicate] := arguments | none
   let .builtin "Int" ← query.terms[base]? | none
   let .node "binder" [] [scope] ← query.terms[predicate]? | none
   let .bind 1 body ← query.terms[scope]? | none
-  let .node "binary" [operator] [first, second] ← query.terms[body]? | none
-  if label operator != "and" then none else
-    (do return (← intervalEndpoint query true first, ← intervalEndpoint query false second)) <|>
-    (do return (← intervalEndpoint query true second, ← intervalEndpoint query false first))
+  return body
+
+private def intervalConstraint (op : String) (variableOnLeft : Bool) : Option IntComparison :=
+  match op, variableOnLeft with
+  | ">=", true | "<=", false => some .atLeast
+  | ">", true | "<", false => some .greaterThan
+  | "<=", true | ">=", false => some .atMost
+  | "<", true | ">", false => some .lessThan
+  | _, _ => none
+
+private def collectIntervalConstraints (query : Query) : Nat → Nat → Lower (List (IntComparison × Nat))
+  | 0, _ => throw .budget
+  | depth + 1, index => do
+    countTerm
+    let .node "binary" [operator] [left, right] ← require query.terms[index]? | throw .formation
+    let name := label operator
+    if name == "and" then
+      return (← collectIntervalConstraints query depth left) ++ (← collectIntervalConstraints query depth right)
+    if isIntervalVariable query left then return [(← require (intervalConstraint name true), right)]
+    if isIntervalVariable query right then return [(← require (intervalConstraint name false), left)]
+    throw .formation
 
 private def lowerEndpoint (query : Query) (locals : List Lowered) (lower : Nat → Lower Lowered)
     (index : Nat) : Lower Expr := do
@@ -1130,13 +1195,17 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
     | .node "call" [] (callee :: arguments) =>
       let target ← require query.terms[callee]?
       if let .builtin "Restricted" := target then
-        let (lo, hi) ← require (intervalEndpoints query arguments)
-        let lowerBound ← lowerEndpoint query locals lower lo
-        let upperBound ← lowerEndpoint query locals lower hi
-        inspectExpansion [lowerBound, upperBound]
-        let some (.int a) := exactActual lowerBound | throw .formation
-        let some (.int b) := exactActual upperBound | throw .formation
-        return .scalar (.intInterval (.literal (.int a)) (.literal (.int b)))
+        let predicate ← require (closedPredicate query arguments)
+        let constraints ← collectIntervalConstraints query depth predicate
+        let bounds ← constraints.mapM fun (comparison, index) => do
+          let endpoint ← lowerEndpoint query locals lower index
+          inspectExpansion [endpoint]
+          let some (.int bound) := exactActual endpoint | throw .formation
+          return (comparison, bound)
+        let closed := addBounds bounds {}
+        let some lo := closed.lower | throw .formation
+        let some hi := closed.upper | throw .formation
+        return .scalar (.intInterval (.literal (.int lo)) (.literal (.int hi)))
       let .definition slot := target | throw .formation
       let declaration ← require (declarationOf query slot)
       let actuals ← arguments.mapM scalar
