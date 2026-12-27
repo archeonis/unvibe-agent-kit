@@ -3,7 +3,8 @@ import { copyFile, mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { linkSources } from "../../packages/language/dist/index.js";
+import { fileURLToPath } from "node:url";
+import { linkProject, linkSources } from "../../packages/language/dist/index.js";
 import { createLeanScalarService } from "../../packages/cli/src/scalar-route.mjs";
 import { scalarUnit, scalarTranslation } from "../../packages/kernel/dist/scalar-service.mjs";
 import { openLeanScalarWorker } from "../../plugins/lean/worker.mjs";
@@ -32,6 +33,7 @@ module Main requires Numbers.Base Numbers.Increment end requires
     type InvalidSibling = let data = record x:1,missing:Int end record in data.x end type
     type MissingField = let data = record x:[1][3] end record in data.absent end type
     type RecordShape = product x:Int end product end type
+    type DependentRecord = product source:Int, copy:source end product end type
     type ReadRecord(value:RecordShape) = value.x end type
     type ListDomain = List(Int) end type
     type SetDomain = Set(Int) end type
@@ -248,10 +250,15 @@ test("all five outcomes, exact points, membership and operational failures come 
         ["NestedValue",["record",reordered[1].map(([label,value]) =>
             [label,label === loneSurrogate ? ["null"] : value])],{kind:"false"}],
         ["NestedValue",["record",[["__proto__",["quote","quote","snapshot","Main","RecordShape",null,[],"0","identity"]]]],structured],
-        ["ListDomain",["list",[["int","7"]]],missingFormation],
-        ["SetDomain",["set",[["int","7"]]],missingFormation],
-        ["MapDomain",["map",[[["int","7"],["string",loneSurrogate]]]],missingFormation],
-        ["VariantDomain",["variant","Case",["int","7"]],missingFormation],
+        ["ListDomain",["list",[["int","7"]]],{kind:"true"}],
+        ["ListDomain",["list",[["bool",true]]],{kind:"false"}],
+        ["SetDomain",["set",[["int","7"]]],{kind:"true"}],
+        ["SetDomain",["list",[["int","7"]]],{kind:"false"}],
+        ["MapDomain",["map",[[["int","7"],["string",loneSurrogate]]]],{kind:"true"}],
+        ["MapDomain",["map",[[["int","7"],["unit"]]]],{kind:"false"}],
+        ["VariantDomain",["variant","Case",["int","7"]],{kind:"true"}],
+        ["VariantDomain",["variant","Other",["int","7"]],{kind:"false"}],
+        ["DependentRecord",["record",[["source",["int","7"]],["copy",["int","7"]]]],missingFormation],
         ["QuoteDomain",["quote","quote","snapshot","Main","RecordShape",null,[],"0","identity"],structured],
     ]) {
         const judgment = await judge(service,model,name,"member",["unvibe-point-v1",point]);
@@ -392,6 +399,41 @@ test("well-formed requests reach Lean when they exceed the quick route or shadow
         assert.deepEqual(response.result,expected,name);
         assert.equal(response.provenance.name,"Lean");
         assert.ok(response.provenance.worker >= 1,name);
+    }
+});
+
+test("a published stdlib product and a user product use the same native membership rules",async t => {
+    const linked = await linkProject({
+        projectRoot:fileURLToPath(new URL("../../",import.meta.url)),
+        specification:"spec/language/stdlib.uv",
+    },{semanticsVersion:"native-stdlib-v1"});
+    assert.equal(linked.status,"linked",JSON.stringify(linked.diagnostic));
+    const {snapshot} = linked;
+    assert.ok(snapshot.view.modules.some(({id,source}) => id === '["Metrics"]'
+        && source.file === ".unvibe-stdlib/metrics.uv"));
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    const fields = [
+        ["parameterCount",["int","1"]],
+        ["statementReads",["list",[["set",[["string","value"]]]]]],
+        ["sharedPairs",["int","0"]],
+        ["totalPairs",["int","1"]],
+    ];
+    for (const [module,name] of [["Metrics","Function"],["StdlibFixture","UserMetrics"],["StdlibFixture","ImportedMetrics"]]) {
+        const symbol = {snapshot:snapshot.view.model.snapshot,symbol:JSON.stringify([module,name])};
+        for (const [point,kind] of [
+            [["record",fields], "true"],
+            [["record",[...fields.toReversed(),["extra",["unit"]]]], "true"],
+            [["record",fields.slice(0,-1)], "false"],
+            [["record",fields.map(([name,value]) => [name,name === "statementReads"
+                ? ["list",[["set",[["bool",false]]]]] : value])], "false"],
+            [["list",[]], "false"],
+        ]) {
+            const result = await service.evaluate(snapshot,{kind:"member",symbol,point});
+            assert.deepEqual(result.result,{kind},symbol.symbol);
+            assert.equal(result.provenance.name,"Lean");
+            assert.ok(result.provenance.worker >= 1);
+        }
     }
 });
 

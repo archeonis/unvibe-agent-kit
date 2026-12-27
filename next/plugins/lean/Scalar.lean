@@ -1688,8 +1688,86 @@ private def lowerEntry (query : Query) (args : List Atom) : Lower ((Lowered × O
   let (locals, checks) ← lowerArguments (lowerTerm query 96) declaration.domains args
   return (← lowerDeclared (lowerTerm query 96 locals) declaration, checks)
 
+private inductive StructuralDomain where
+  | scalar (descriptor : Descriptor)
+  | list (element : StructuralDomain)
+  | set (element : StructuralDomain)
+  | map (key value : StructuralDomain)
+  | product (fields : List (List Nat × StructuralDomain))
+  | sum (cases : List (List Nat × StructuralDomain))
+
+/-- Lower closed structural domains. Dependence on a product field remains open. -/
+private def lowerStructuralDomain (query : Query) : Nat → Nat → Lower StructuralDomain
+  | 0, _ => throw .budget
+  | depth + 1, index => do
+    countTerm
+    let lower := lowerStructuralDomain query depth
+    let fields := fun labels children => do
+      if labels.eraseDups.length != labels.length then throw .formation
+      return labels.zip (← children.mapM lower)
+    match ← require query.terms[index]? with
+    | .atom (.code _) => throw .formation
+    | .atom atom => return .scalar (.exact atom)
+    | .builtin "Never" => return .scalar .empty
+    | .builtin "Int" => return .scalar (.primitive .int)
+    | .builtin "Bool" => return .scalar (.primitive .bool)
+    | .builtin "String" => return .scalar (.primitive .string)
+    | .builtin "Unit" => return .scalar (.exact .unit)
+    | .builtin "Null" => return .scalar (.exact .null)
+    | .definition slot =>
+      let declaration ← require (declarationOf query slot)
+      if !declaration.domains.isEmpty || declaration.annotation.isSome then throw .formation
+      lower declaration.body
+    | .node "call" [] (callee :: arguments) =>
+      match ← require query.terms[callee]?, arguments with
+      | .builtin "List", [element] => return .list (← lower element)
+      | .builtin "Set", [element] => return .set (← lower element)
+      | .builtin "Map", [key, value] => return .map (← lower key) (← lower value)
+      | _, _ => throw .formation
+    | .bind count child =>
+      let .node "product" labels children ← require query.terms[child]? | throw .formation
+      if count != labels.length then throw .formation
+      return .product (← fields labels children)
+    | .node "sum" labels children => return .sum (← fields labels children)
+    | _ => throw .formation
+
+private def structuralMember : Nat → StructuralDomain → Point → Bool
+  | 0, _, _ => false
+  | _ + 1, .scalar descriptor, .atom point => admits point descriptor
+  | depth + 1, .list element, .list items
+  | depth + 1, .set element, .set items => items.all (structuralMember depth element)
+  | depth + 1, .map key value, .map entries =>
+    entries.all fun (k, v) => structuralMember depth key k && structuralMember depth value v
+  | depth + 1, .product required, .record fields =>
+    required.all fun (label, domain) => (fields.lookup label).any (structuralMember depth domain)
+  | depth + 1, .sum cases, .variant label payload =>
+    (cases.lookup label).any (fun domain => structuralMember depth domain payload)
+  | _ + 1, _, _ => false
+
+theorem productMembershipFields (depth : Nat) (required : List (List Nat × StructuralDomain))
+    (fields : List (List Nat × Point)) :
+    structuralMember (depth + 1) (.product required) (.record fields) = true ↔
+      ∀ entry ∈ required, ∃ point, fields.lookup entry.1 = some point ∧
+        structuralMember depth entry.2 point = true := by
+  simp only [structuralMember, List.all_eq_true]
+  apply forall_congr'
+  intro entry
+  cases h : fields.lookup entry.1 <;> simp [h]
+
+theorem listMembershipElements (depth : Nat) (domain : StructuralDomain) (points : List Point) :
+    structuralMember (depth + 1) (.list domain) (.list points) = true ↔
+      ∀ point ∈ points, structuralMember depth domain point = true := by
+  simp [structuralMember, List.all_eq_true]
+
+private def checkStructuralMembership (query : Query) : Except Deferred Result := do
+  let some point := query.point | throw .formation
+  let some declaration := declarationOf query query.target | throw .formation
+  if !declaration.domains.isEmpty || declaration.annotation.isSome then throw .formation
+  let (domain, _) ← (lowerStructuralDomain query 96 declaration.body).run 2048
+  return .scalar (if structuralMember 96 domain point then .truth else .falsity)
+
 /-- Check argument domains in declaration order before judging the body. -/
-def evaluate (query : Query) : Except Deferred Result :=
+private def evaluateLinked (query : Query) : Except Deferred Result :=
   match query.args.mapM Point.scalarAtom with
   | none => .error .structured
   | some args => do
@@ -1702,10 +1780,17 @@ def evaluate (query : Query) : Except Deferred Result :=
     | .undefined => return .scalar .undefined
     | .rejected => return .rejected
 
+def evaluate (query : Query) : Except Deferred Result :=
+  match evaluateLinked query with
+  | .error .formation =>
+    if query.kind == .member && query.args.isEmpty then checkStructuralMembership query
+    else .error .formation
+  | result => result
+
 theorem structuredArgumentsStayOpen (query : Query)
     (h : query.args.mapM Point.scalarAtom = none) :
     evaluate query = .error .structured := by
-  simp [evaluate, h]
+  simp [evaluate, evaluateLinked, h]
 
 theorem scalarMembershipKeepsStructuredInputOpen (query : Query) (point : Point)
     (present : query.point = some point) (structured : point.scalarAtom = none) :

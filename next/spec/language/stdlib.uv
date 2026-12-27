@@ -1,0 +1,15 @@
+import Metrics.*
+
+describe "Compare a packaged metrics carrier with the same product in a user module."
+module StdlibFixture
+    requires Metrics.Function end requires
+    provides ImportedMetrics UserMetrics end provides
+
+    type ImportedMetrics = Metrics.Function end type
+    type UserMetrics = product
+        parameterCount: Int,
+        statementReads: List(Set(String)),
+        sharedPairs: Int,
+        totalPairs: Int
+    end product end type
+end module
