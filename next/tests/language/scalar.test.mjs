@@ -437,6 +437,45 @@ test("a published stdlib product and a user product use the same native membersh
     }
 });
 
+test("closed stdlib products check the exact field set through linked declarations",async t => {
+    const linked = await linkProject({
+        projectRoot:fileURLToPath(new URL("../../",import.meta.url)),
+        specification:"spec/language/stdlib.uv",
+    },{semanticsVersion:"native-stdlib-v1"});
+    assert.equal(linked.status,"linked",JSON.stringify(linked.diagnostic));
+    const {snapshot} = linked;
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    const fields = [["sender",["string","alice"]],["receiver",["string","bob"]],["operation",["string","ping"]]];
+    const query = async (module,name,point,args=[]) => {
+        const symbol = {snapshot:snapshot.view.model.snapshot,symbol:JSON.stringify([module,name])};
+        const response = await service.evaluate(snapshot,{kind:"member",symbol,point,args});
+        assert.equal(response.provenance.name,"Lean");
+        assert.ok(response.provenance.worker >= 1);
+        return response.result;
+    };
+    for (const [module,name] of [["Session","Message"],["StdlibFixture","UserMessage"],["StdlibFixture","ImportedMessage"]]) {
+        for (const [point,expected] of [
+            [["record",fields.toReversed()],{kind:"true"}],
+            [["record",fields.slice(0,-1)],{kind:"false"}],
+            [["record",[...fields,["extra",["unit"]]]],{kind:"false"}],
+            [["record",fields.map(([label,value]) => [label,label === "sender" ? ["unit"] : value])],{kind:"false"}],
+            [["list",[]],{kind:"false"}],
+        ]) {
+            assert.deepEqual(await query(module,name,point),expected,name);
+        }
+    }
+    const names = ["set",[["string","operation"],["string","sender"],["string","receiver"],["string","sender"]]];
+    for (const [module,name] of [["Collection","FieldSet"],["StdlibFixture","UserFieldSet"]]) {
+        assert.deepEqual(await query(module,name,["record",fields],[names]),{kind:"true"});
+        assert.deepEqual(await query(module,name,["record",fields.slice(0,-1)],[names]),{kind:"false"});
+        assert.deepEqual(await query(module,name,["record",fields],[["set",[["int","7"]]]]),
+            {kind:"invalid",diagnostic:"invalid-argument"});
+    }
+    assert.deepEqual(await query("StdlibFixture","DifferentFields",["record",fields],[names]),
+        {kind:"unknown",diagnostic:"structured-judgment-required"});
+});
+
 test("a Lean protocol fault is distinct from a truth judgment or timeout",async t => {
     const worker = await openLeanScalarWorker(toolchainRoot);
     t.after(() => worker.close());

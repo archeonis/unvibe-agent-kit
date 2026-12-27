@@ -1,11 +1,19 @@
 import Metrics.*
+import Session.*
 
 describe "Compare a packaged metrics carrier with the same product in a user module."
 module StdlibFixture
-    requires Metrics.Function end requires
-    provides ImportedMetrics UserMetrics end provides
+    requires Metrics.Function Session.Message end requires
+    provides ImportedMetrics UserMetrics ImportedMessage UserMessage UserFieldSet DifferentFields end provides
 
     type ImportedMetrics = Metrics.Function end type
+    type ImportedMessage = Session.Message end type
+    type UserFieldSet(names:Set(String)) = Restricted(product end product, r=>keys(r)=names) end type
+    type DifferentFields(names:Set(String)) = Restricted(product end product, r=>keys(r)!=names) end type
+    type UserMessage = Intersect(
+        product sender:String, receiver:String, operation:String end product,
+        UserFieldSet(set["sender","receiver","operation"]))
+    end type
     type UserMetrics = product
         parameterCount: Int,
         statementReads: List(Set(String)),

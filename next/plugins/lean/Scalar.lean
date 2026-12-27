@@ -1695,6 +1695,59 @@ private inductive StructuralDomain where
   | map (key value : StructuralDomain)
   | product (fields : List (List Nat × StructuralDomain))
   | sum (cases : List (List Nat × StructuralDomain))
+  | intersection (domains : List StructuralDomain)
+  | fieldSet (names : List (List Nat))
+
+private def builtinArguments (query : Query) (index : Nat) (name : String) : Option (List Nat) := do
+  let .node "call" [] (callee :: arguments) ← query.terms[index]? | none
+  let .builtin linkedName ← query.terms[callee]? | none
+  if linkedName == name then some arguments else none
+
+private def hasEmptyProduct (query : Query) (index : Nat) : Bool :=
+  match query.terms[index]? with
+  | some (.bind 0 child) =>
+    match query.terms[child]? with
+    | some (.node "product" [] []) => true
+    | _ => false
+  | _ => false
+
+private def binderBody (query : Query) (index : Nat) : Option Nat := do
+  let .node "binder" [] [scope] ← query.terms[index]? | none
+  let .bind 1 body ← query.terms[scope]? | none
+  return body
+
+private def isLocal (query : Query) (index slot : Nat) : Bool :=
+  match query.terms[index]? with
+  | some (.local actual) => actual == slot
+  | _ => false
+
+private def capturedKeysEquality (query : Query) (index : Nat) : Option Unit := do
+  let .node "binary" [operator] [left, right] ← query.terms[index]? | none
+  let [record] ← builtinArguments query left "keys" | none
+  if label operator == "=" && isLocal query record 0 && isLocal query right 1 then some () else none
+
+/-- Recognize the linked rule Restricted(product end product, r => keys(r) = names).
+    Binder slots distinguish the record from the captured set. -/
+private def fieldSetFamily (query : Query) (declaration : Declaration) : Option Unit := do
+  let [domain] := declaration.domains | none
+  let [element] ← builtinArguments query domain "Set" | none
+  let .builtin "String" ← query.terms[element]? | none
+  let [base, predicate] ← builtinArguments query declaration.body "Restricted" | none
+  if declaration.annotation.isSome || !hasEmptyProduct query base then none
+  else capturedKeysEquality query (← binderBody query predicate)
+
+private def literalFieldSet (query : Query) (index : Nat) : Lower (List (List Nat)) := do
+  let .node "set" [] fields ← require query.terms[index]? | throw .formation
+  fields.mapM fun field => do
+    countTerm
+    let .atom (.string name) ← require query.terms[field]? | throw .formation
+    return name
+
+private def fieldSetArgument : Point → Option (List (List Nat))
+  | .set fields => fields.mapM fun
+    | .atom (.string name) => some name
+    | _ => none
+  | _ => none
 
 /-- Lower closed structural domains. Dependence on a product field remains open. -/
 private def lowerStructuralDomain (query : Query) : Nat → Nat → Lower StructuralDomain
@@ -1723,6 +1776,11 @@ private def lowerStructuralDomain (query : Query) : Nat → Nat → Lower Struct
       | .builtin "List", [element] => return .list (← lower element)
       | .builtin "Set", [element] => return .set (← lower element)
       | .builtin "Map", [key, value] => return .map (← lower key) (← lower value)
+      | .builtin "Intersect", _ :: _ => return .intersection (← arguments.mapM lower)
+      | .definition slot, [argument] =>
+        let declaration ← require (declarationOf query slot)
+        let _ ← require (fieldSetFamily query declaration)
+        return .fieldSet (← literalFieldSet query argument)
       | _, _ => throw .formation
     | .bind count child =>
       let .node "product" labels children ← require query.terms[child]? | throw .formation
@@ -1742,6 +1800,11 @@ private def structuralMember : Nat → StructuralDomain → Point → Bool
     required.all fun (label, domain) => (fields.lookup label).any (structuralMember depth domain)
   | depth + 1, .sum cases, .variant label payload =>
     (cases.lookup label).any (fun domain => structuralMember depth domain payload)
+  | depth + 1, .intersection domains, point =>
+    domains.all (fun domain => structuralMember depth domain point)
+  | _ + 1, .fieldSet names, .record fields =>
+    let actual := fields.map Prod.fst
+    names.all actual.contains && actual.all names.contains
   | _ + 1, _, _ => false
 
 theorem productMembershipFields (depth : Nat) (required : List (List Nat × StructuralDomain))
@@ -1759,11 +1822,37 @@ theorem listMembershipElements (depth : Nat) (domain : StructuralDomain) (points
       ∀ point ∈ points, structuralMember depth domain point = true := by
   simp [structuralMember, List.all_eq_true]
 
+theorem fieldSetMembershipNames (depth : Nat) (names : List (List Nat))
+    (fields : List (List Nat × Point)) :
+    structuralMember (depth + 1) (.fieldSet names) (.record fields) = true ↔
+      ∀ name, name ∈ names ↔ name ∈ fields.map Prod.fst := by
+  simp only [structuralMember, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem]
+  constructor
+  · intro ⟨included, complete⟩ name
+    exact ⟨included name, complete name⟩
+  · intro h
+    exact ⟨fun name => (h name).mp, fun name => (h name).mpr⟩
+
+theorem intersectionMembershipParts (depth : Nat) (domains : List StructuralDomain) (point : Point) :
+    structuralMember (depth + 1) (.intersection domains) point = true ↔
+      ∀ domain ∈ domains, structuralMember depth domain point = true := by
+  simp [structuralMember, List.all_eq_true]
+
 private def checkStructuralMembership (query : Query) : Except Deferred Result := do
   let some point := query.point | throw .formation
   let some declaration := declarationOf query query.target | throw .formation
-  if !declaration.domains.isEmpty || declaration.annotation.isSome then throw .formation
-  let (domain, _) ← (lowerStructuralDomain query 96 declaration.body).run 2048
+  let domain ← match query.args with
+    | [] =>
+      if !declaration.domains.isEmpty || declaration.annotation.isSome then throw .formation
+      let (domain, _) ← (lowerStructuralDomain query 96 declaration.body).run 2048
+      match domain with
+      | .scalar _ => throw .formation
+      | _ => pure domain
+    | [argument] =>
+      let some () := fieldSetFamily query declaration | throw .formation
+      let some names := fieldSetArgument argument | return .rejected
+      pure (.fieldSet names)
+    | _ => throw .formation
   return .scalar (if structuralMember 96 domain point then .truth else .falsity)
 
 /-- Check argument domains in declaration order before judging the body. -/
@@ -1781,16 +1870,20 @@ private def evaluateLinked (query : Query) : Except Deferred Result :=
     | .rejected => return .rejected
 
 def evaluate (query : Query) : Except Deferred Result :=
-  match evaluateLinked query with
-  | .error .formation =>
-    if query.kind == .member && query.args.isEmpty then checkStructuralMembership query
-    else .error .formation
+  let original := evaluateLinked query
+  match original with
+  | .error .formation | .error .structured =>
+    if query.kind == .member then
+      match checkStructuralMembership query with
+      | .error .formation => original
+      | result => result
+    else original
   | result => result
 
 theorem structuredArgumentsStayOpen (query : Query)
-    (h : query.args.mapM Point.scalarAtom = none) :
+    (h : query.args.mapM Point.scalarAtom = none) (kind : query.kind ≠ .member) :
     evaluate query = .error .structured := by
-  simp [evaluate, evaluateLinked, h]
+  simp [evaluate, evaluateLinked, h, kind]
 
 theorem scalarMembershipKeepsStructuredInputOpen (query : Query) (point : Point)
     (present : query.point = some point) (structured : point.scalarAtom = none) :
