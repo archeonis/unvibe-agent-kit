@@ -2,12 +2,19 @@ import Metrics.*
 import Session.*
 import Strings.*
 import Judge.*
+import Ast.*
 
 describe "Compare a packaged metrics carrier with the same product in a user module."
 module StdlibFixture
-    requires Metrics.Function Session.Message end requires
+    requires Metrics.Function Session.Message Ast.Node end requires
     provides ImportedMetrics UserMetrics ImportedMessage UserMessage UserFieldSet DifferentFields end provides
 
+    type KindOf(node:Ast.Node): point String = node.kind end type
+    type KindAsBoolean(node:Ast.Node): point Bool = node.kind end type
+    type UserTree = product node:Ast.Node end product end type
+    type KindOfNested(tree:UserTree): point String = tree.node.kind end type
+    type UserIsKind(node:Ast.Node, kind:String) = node.kind = kind end type
+    type UserHasAncestor(node:Ast.Node, kind:String) = kind in node.ancestorsInFunction end type
     type UserVerdict = Restricted(String, answer=>answer in set["unmet","met"]) end type
     type UserFinding = product
         id:String, verdict:UserVerdict, reason:String, references:List(product material:String, quote:String end product)

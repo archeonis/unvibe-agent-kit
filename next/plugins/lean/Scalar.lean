@@ -2116,6 +2116,118 @@ private def checkPrefix (query : Query) : Except Deferred Result := do
   if candidate.length > 100000 || text.length > 100000 then throw .budget
   return .scalar (if candidate.isPrefixOf text then .truth else .falsity)
 
+private inductive PointReading where
+  | literal (atom : Atom)
+  | projection (slot : Nat) (path : List (List Nat))
+
+private def readOperand (query : Query) : Nat → Nat → Lower PointReading
+  | 0, _ => throw .budget
+  | depth + 1, index => do
+    countTerm
+    match ← require query.terms[index]? with
+    | .atom (.code _) => throw .formation
+    | .atom atom => return .literal atom
+    | .local slot => return .projection slot []
+    | .node "projection" [field] [base] =>
+      let .projection slot reversed ← readOperand query depth base | throw .formation
+      return .projection slot (field :: reversed)
+    | _ => throw .formation
+
+private def projectedDomain : List (List Nat) → StructuralDomain → Option StructuralDomain
+  | [], domain => some domain
+  | field :: rest, .product fields => do
+    projectedDomain rest (← fields.lookup field)
+  | _ :: _, _ => none
+
+private def projectedPoint : List (List Nat) → Point → Option Point
+  | [], point => some point
+  | field :: rest, .record fields => do
+    projectedPoint rest (← fields.lookup field)
+  | _ :: _, _ => none
+
+theorem projectionFollowsExactField (name : List Nat) (fields : List (List Nat × Point))
+    (path : List (List Nat)) (selected : Point) :
+    projectedPoint (name :: path) (.record fields) = some selected ↔
+      ∃ value, fields.lookup name = some value ∧ projectedPoint path value = some selected := by
+  cases h : fields.lookup name <;> simp [projectedPoint, h]
+
+private def readingDomain (domains : Array StructuralDomain) : PointReading → Option StructuralDomain
+  | .literal atom => some (.scalar (.exact atom))
+  | .projection slot reversed => do
+    projectedDomain reversed.reverse (← domains[slot]?)
+
+private def readPoint (arguments : Array Point) : PointReading → Option Point
+  | .literal atom => some (.atom atom)
+  | .projection slot reversed => do
+    projectedPoint reversed.reverse (← arguments[slot]?)
+
+private def scalarReading : StructuralDomain → Bool
+  | .scalar _ | .nonEmptyString | .stringSet _ => true
+  | _ => false
+
+private inductive ProjectionJudgment where
+  | value (operand : PointReading)
+  | equal (left right : PointReading) (negated : Bool)
+  | inSet (candidate collection : PointReading) (negated : Bool)
+
+private def formProjectionJudgment (query : Query) (domains : Array StructuralDomain) (body : Nat) :
+    Lower ProjectionJudgment := do
+  let read := fun index => do
+    let operand ← readOperand query 96 index
+    return (operand, ← require (readingDomain domains operand))
+  match query.kind with
+  | .point | .contract =>
+    let (operand, domain) ← read body
+    if !scalarReading domain then throw .formation
+    return .value operand
+  | .truth =>
+    let .node "binary" [operator] [left, right] ← require query.terms[body]? | throw .formation
+    let op := label operator
+    let (first, firstDomain) ← read left
+    let (second, secondDomain) ← read right
+    if !scalarReading firstDomain then throw .formation
+    if (op == "=" || op == "!=") && scalarReading secondDomain then
+      return .equal first second (op == "!=")
+    if op == "in" || op == "not in" then
+      let .set element := secondDomain | throw .formation
+      if scalarReading element then return .inSet first second (op == "not in")
+    throw .formation
+  | .member => throw .formation
+
+private def checkStructuralArguments (query : Query) (declaration : Declaration) :
+    Except Deferred (ProjectionJudgment × Option StructuralDomain × Bool) :=
+  (do
+    let lower := lowerStructuralDomain query 96 none
+    let domains ← declaration.domains.mapM lower
+    let plan ← formProjectionJudgment query domains.reverse.toArray declaration.body
+    let annotation ← declaration.annotation.mapM fun (_, index) => lower index
+    let valid ← (domains.zip query.args).allM fun (domain, point) => structuralMember 384 none domain point
+    return (plan, annotation, valid) : Lower (ProjectionJudgment × Option StructuralDomain × Bool)).run 2048 |>.map Prod.fst
+
+private def checkPointProjection (query : Query) : Except Deferred Result := do
+  let some declaration := declarationOf query query.target | throw .formation
+  if declaration.domains.isEmpty || declaration.domains.length != query.args.length ||
+      (query.kind == .truth && declaration.annotation.isSome) then throw .formation
+  let (plan, annotation, admitted) ← checkStructuralArguments query declaration
+  if !admitted then return .rejected
+  let read := readPoint query.args.reverse.toArray
+  match plan with
+  | .value operand =>
+    let some (.atom atom) := read operand | throw .formation
+    if query.kind == .contract then
+      let some domain := annotation | return .scalar .invalid
+      return .contract atom (← decideStructuralMembership domain (.atom atom))
+    return .scalar (.exact atom)
+  | .equal left right negated =>
+    let some (.atom first) := read left | throw .formation
+    let some (.atom second) := read right | throw .formation
+    return .scalar (if (decide (first = second)) != negated then .truth else .falsity)
+  | .inSet candidate collection negated =>
+    let some (.atom atom) := read candidate | throw .formation
+    let some (.set items) := read collection | throw .formation
+    let found := items.any (fun point => point.scalarAtom == some atom)
+    return .scalar (if found != negated then .truth else .falsity)
+
 /-- Check argument domains in declaration order before judging the body. -/
 private def evaluateLinked (query : Query) : Except Deferred Result :=
   match query.args.mapM Point.scalarAtom with
@@ -2135,12 +2247,15 @@ def evaluate (query : Query) : Except Deferred Result :=
   let recover := fun (result : Except Deferred Result) => match result with
     | .error .formation => original
     | result => result
+  let projectIfOpen := fun (result : Except Deferred Result) => match result with
+    | .error .formation => recover (checkPointProjection query)
+    | result => result
   match original with
   | .error .formation | .error .structured =>
-    recover (match query.kind with
-      | .member => checkStructuralMembership query
-      | .point | .contract => checkUnitConversion query
-      | .truth => checkPrefix query)
+    match query.kind with
+    | .member => recover (checkStructuralMembership query)
+    | .point | .contract => projectIfOpen (checkUnitConversion query)
+    | .truth => projectIfOpen (checkPrefix query)
   | .error .callAdmission =>
     if query.kind == .truth then recover (checkPrefix query) else original
   | result => result

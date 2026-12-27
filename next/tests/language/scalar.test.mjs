@@ -267,7 +267,7 @@ test("all five outcomes, exact points, membership and operational failures come 
         assert.equal(judgment.provenance.name,"Lean");
     }
     const field = await service.evaluate(model,{...request(model,"ReadRecord","point"),args:[record]});
-    assert.deepEqual(field.result,structured);
+    assert.deepEqual(field.result,{kind:"point",value:["int","9007199254740993"]});
     assert.equal(field.provenance.name,"Lean");
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",["int","7"])).result,{kind:"true"});
     for (const malformed of [
@@ -655,6 +655,46 @@ test("typed assessment observations check the published verdict domain and repor
         assert.deepEqual(result.result,{kind:"false"});
         assert.equal(result.provenance.name,"Lean");
     }
+});
+
+test("stdlib AST predicates and user projections check structured arguments",async t => {
+    const linked = await linkProject({
+        projectRoot:fileURLToPath(new URL("../../",import.meta.url)),
+        specification:"spec/language/stdlib.uv",
+    },{semanticsVersion:"native-stdlib-v1"});
+    assert.equal(linked.status,"linked",JSON.stringify(linked.diagnostic));
+    const {snapshot} = linked;
+    const service = await createLeanScalarService({toolchainRoot});
+    t.after(() => service.close());
+    const query = async (module,name,kind,args) => {
+        const symbol = {snapshot:snapshot.view.model.snapshot,symbol:JSON.stringify([module,name])};
+        const response = await service.evaluate(snapshot,{kind,symbol,args});
+        assert.equal(response.provenance.name,"Lean");
+        assert.ok(response.provenance.worker >= 1);
+        return response.result;
+    };
+    const fields = [["kind",["string","If"]],["ancestorsInFunction",["set",[["string","Body"],["string","Block"]]]]];
+    const node = ["record",fields];
+    for (const [module,isKind,hasAncestor] of [
+        ["Ast","isKind","hasAncestorInFunction"],
+        ["StdlibFixture","UserIsKind","UserHasAncestor"],
+    ]) {
+        assert.deepEqual(await query(module,isKind,"truth",[node,"If"]),{kind:"true"});
+        assert.deepEqual(await query(module,isKind,"truth",[node,"Return"]),{kind:"false"});
+        assert.deepEqual(await query(module,hasAncestor,"truth",[node,"Block"]),{kind:"true"});
+        assert.deepEqual(await query(module,hasAncestor,"truth",[node,"If"]),{kind:"false"});
+        assert.deepEqual(await query(module,hasAncestor,"truth",[["record",fields.slice(0,1)],"Block"]),
+            {kind:"invalid",diagnostic:"invalid-argument"});
+        assert.deepEqual(await query(module,isKind,"truth",[node,7n]),{kind:"invalid",diagnostic:"invalid-argument"});
+    }
+    const observation = ["string",[73,102]];
+    assert.deepEqual(await query("StdlibFixture","KindOf","point",[node]),{kind:"point",value:observation});
+    assert.deepEqual(await query("StdlibFixture","KindOfNested","point",[["record",[["node",node]]]]),
+        {kind:"point",value:observation});
+    assert.deepEqual(await query("StdlibFixture","KindOf","contract",[node]),
+        {kind:"contract",satisfied:true,observation});
+    assert.deepEqual(await query("StdlibFixture","KindAsBoolean","contract",[node]),
+        {kind:"contract",satisfied:false,observation,witness:observation});
 });
 
 test("a Lean protocol fault is distinct from a truth judgment or timeout",async t => {
