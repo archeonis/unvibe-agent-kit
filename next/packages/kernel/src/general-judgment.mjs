@@ -5,6 +5,78 @@ const maxTerms = 4096;
 
 export class LinkedJudgmentBudget extends Error {}
 
+function pointTuple(value,length) {
+    if (!Array.isArray(value) || (length !== undefined && value.length !== length)) {
+        throw new TypeError("Invalid tagged point tuple");
+    }
+    return value;
+}
+
+function pointText(value) {
+    if (typeof value !== "string") throw new TypeError("Expected text in point transport");
+    return units(value);
+}
+
+/** Lower exact points supplied through the released point transport or the candidate value wire. */
+export function lowerQueryPoints(args,memberPoint,isMember,encodeAtom) {
+    let remaining = maxTerms;
+
+    function encode(value,depth) {
+        if (depth >= 96 || remaining-- === 0) throw new LinkedJudgmentBudget();
+        if (!Array.isArray(value)) return encodeAtom(value);
+        const child = point => encode(point,depth+1);
+        const [tag,data] = value;
+        switch (tag) {
+        case "unvibe-point-v1":
+            return child(pointTuple(value,2)[1]);
+        case "unit": case "null":
+            return [pointTuple(value,1)[0]];
+        case "int":
+            pointTuple(value,2);
+            if (typeof data !== "string" || !/^(?:0|-?[1-9][0-9]*)$/u.test(data)) throw new TypeError("Invalid exact Int");
+            return [tag,data];
+        case "bool":
+            pointTuple(value,2);
+            if (typeof data !== "boolean") throw new TypeError("Invalid exact Bool");
+            return [tag,data];
+        case "string":
+            pointTuple(value,2);
+            if (typeof data === "string") return [tag,pointText(data)];
+            return [tag,Array.from(pointTuple(data),unit => {
+                if (!Number.isInteger(unit) || unit < 0 || unit > 65535) throw new TypeError("Invalid UTF-16 code unit");
+                return unit;
+            })];
+        case "list": case "set":
+            return [tag,Array.from(pointTuple(pointTuple(value,2)[1]),child)];
+        case "record": {
+            const labels = new Set();
+            return [tag,Array.from(pointTuple(pointTuple(value,2)[1]),field => {
+                const [label,point] = pointTuple(field,2);
+                const encoded = pointText(label);
+                if (labels.has(label)) throw new TypeError("Duplicate record field");
+                labels.add(label);
+                return [encoded,child(point)];
+            })];
+        }
+        case "map":
+            return [tag,Array.from(pointTuple(pointTuple(value,2)[1]),pair => Array.from(pointTuple(pair,2),child))];
+        case "variant":
+            pointTuple(value,3);
+            return [tag,pointText(data),child(value[2])];
+        case "quote": {
+            const [,via,model,module,member,entry,arguments_,level,identity] = pointTuple(value,9);
+            if (via !== "point" && via !== "quote") throw new TypeError("Invalid quotation reference mode");
+            if (typeof level !== "string" || !/^(?:0|[1-9][0-9]*)$/u.test(level)) throw new TypeError("Invalid quotation rank");
+            return [tag,via,pointText(model),pointText(module),pointText(member),entry === null ? null : pointText(entry),
+                Array.from(pointTuple(arguments_),child),level,pointText(identity)];
+        }
+        default: throw new TypeError("Unknown tagged point");
+        }
+    }
+
+    return {args:Array.from(args,value => encode(value,0)),point:isMember ? encode(memberPoint,0) : null};
+}
+
 /** Lower a declaration closure with postorder terms and de Bruijn-local references. */
 export function lowerGeneralJudgment(specification,indexes,symbol,kind,args,point) {
     const {declarations,references,lexical,binders} = indexes;

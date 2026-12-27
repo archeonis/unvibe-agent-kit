@@ -11,7 +11,7 @@ import { compileLean, pinnedToolchain, version } from "./toolchain.mjs";
 const scalar = fileURLToPath(new URL("Scalar.lean", import.meta.url));
 const worker = fileURLToPath(new URL("Worker.lean", import.meta.url));
 export const scalarProtocol = 1;
-export const scalarFragment = "unvibe-scalar-v16";
+export const scalarFragment = "unvibe-scalar-v17";
 const unknown = diagnostic => ({kind:"unknown",diagnostic});
 const validUnits = value => Array.isArray(value)
     && value.every(unit => Number.isInteger(unit) && unit >= 0 && unit <= 65535);
@@ -72,7 +72,7 @@ function validOutcome(value) {
     }
     case "true": case "false": case "undefined": return true;
     case "invalid": return ["invalid-formation","invalid-recursion","invalid-linked-judgment","invalid-argument"].includes(value.diagnostic);
-    case "unknown": return ["finite-budget","recursion-budget","linked-budget","formation-required","call-admission-required"].includes(value.diagnostic);
+    case "unknown": return ["finite-budget","recursion-budget","linked-budget","formation-required","call-admission-required","structured-judgment-required"].includes(value.diagnostic);
     default: return false;
     }
 }

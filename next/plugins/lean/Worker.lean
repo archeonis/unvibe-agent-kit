@@ -157,6 +157,7 @@ private def encodeGeneralPoint : Nat → UnvibeGeneral.Point → Option Json
     let encoded ← ordered.mapM fun (label, point) => do
       return Json.arr #[toJson label, ← encodeGeneralPoint depth point]
     return .arr #[.str "record",.arr encoded.toArray]
+  | _, _ => none
 
 private def linkedBudget : Json :=
   Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "linked-budget")]
@@ -183,6 +184,8 @@ private def encodeGeneralResult : Except UnvibeGeneral.Deferred UnvibeGeneral.Re
     Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "formation-required")]
   | .error .callAdmission =>
     Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "call-admission-required")]
+  | .error .structured =>
+    Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "structured-judgment-required")]
   | .error .budget => linkedBudget
 
 private def atomOrder : Atom → Nat
@@ -240,6 +243,36 @@ private def decodeCodeUnits (value : Json) : Except String (List Nat) := do
   let units ← (← value.getArr?).toList.mapM Json.getNat?
   if units.all (· ≤ 65535) then return units else throw "invalid UTF-16 code unit"
 
+private def decodeGeneralPoint : Nat → Json → Except String UnvibeGeneral.Point
+  | 0, _ => .error "linked point depth exceeded"
+  | depth + 1, json => do
+    let child := decodeGeneralPoint depth
+    match (← json.getArr?).toList with
+    | [.str "record", fields] =>
+      let pairs ← (← fields.getArr?).toList.mapM fun field => do
+        let [label, point] := (← field.getArr?).toList | throw "invalid record field"
+        return (← decodeCodeUnits label, ← child point)
+      let labels := pairs.map Prod.fst
+      unless labels.eraseDups.length == labels.length do throw "duplicate record field"
+      return .record pairs
+    | [.str "list", items] => return .list (← (← items.getArr?).toList.mapM child)
+    | [.str "set", items] => return .set (← (← items.getArr?).toList.mapM child)
+    | [.str "map", entries] =>
+      let pairs ← (← entries.getArr?).toList.mapM fun entry => do
+        let [key, value] := (← entry.getArr?).toList | throw "invalid map entry"
+        return (← child key, ← child value)
+      return .map pairs
+    | [.str "variant", tag, value] => return .variant (← decodeCodeUnits tag) (← child value)
+    | [.str "quote", .str spelling, model, module, member, entry, args, .str level, identity] =>
+      unless spelling == "point" || spelling == "quote" do throw "invalid quotation reference mode"
+      let entry ← match entry with
+        | .null => pure none
+        | raw => some <$> decodeCodeUnits raw
+      return .quoteReference (spelling == "point") (← decodeCodeUnits model)
+        (← decodeCodeUnits module) (← decodeCodeUnits member) entry
+        (← (← args.getArr?).toList.mapM child) (← decodeLevel level) (← decodeCodeUnits identity)
+    | _ => return .atom (← decodeAtom json)
+
 private def decodeGeneralTerm (json : Json) : Except String UnvibeGeneral.Term := do
   match (← json.getArr?).toList with
   | [.str "atom", value] => return .atom (← decodeAtom value)
@@ -260,10 +293,10 @@ private def decodeGeneralQuery (json : Json) : Except String UnvibeGeneral.Query
     | "member" => pure .member
     | "contract" => pure .contract
     | _ => throw "invalid linked judgment kind"
-  let args ← (← (← json.getObjVal? "args").getArr?).toList.mapM decodeAtom
+  let args ← (← (← json.getObjVal? "args").getArr?).toList.mapM (decodeGeneralPoint 96)
   let point ← match (← json.getObjVal? "point") with
     | .null => pure none
-    | raw => some <$> decodeAtom raw
+    | raw => some <$> decodeGeneralPoint 96 raw
   let definitions ← (← (← json.getObjVal? "definitions").getArr?).mapM
     fun item => (return ⟨← item.getObjValAs? Nat "arity", ← item.getObjValAs? Nat "root"⟩ :
       Except String UnvibeGeneral.Definition)

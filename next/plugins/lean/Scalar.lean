@@ -802,11 +802,29 @@ inductive Judgment where
   | point | truth | member | contract
   deriving DecidableEq
 
+inductive Point where
+  | atom (value : Atom)
+  | record (fields : List (List Nat × Point))
+  | list (items : List Point)
+  | set (items : List Point)
+  | map (entries : List (Point × Point))
+  | variant (tag : List Nat) (value : Point)
+  | quoteReference (viaPoint : Bool) (model module member : List Nat) (entry : Option (List Nat))
+      (args : List Point) (level : Nat) (identity : List Nat)
+
+def Point.scalarAtom : Point → Option Atom
+  | .atom value => some value
+  | _ => none
+
+theorem pointAtomExact (point : Point) (value : Atom) :
+    point.scalarAtom = some value ↔ point = .atom value := by
+  cases point <;> simp [Point.scalarAtom]
+
 structure Query where
   target : Nat
   kind : Judgment
-  args : List Atom
-  point : Option Atom
+  args : List Point
+  point : Option Point
   definitions : Array Definition
   terms : Array Term
 
@@ -881,7 +899,7 @@ def check (query : Query) : Bool := Id.run do
   return query.definitions.all (declarationRoot query scopes)
 
 inductive Deferred where
-  | formation | budget | callAdmission
+  | formation | budget | callAdmission | structured
 
 private abbrev Lower := StateT Nat (Except Deferred)
 
@@ -1295,10 +1313,6 @@ private def lowerTerm (query : Query) : Nat → List Lowered → Nat → Lower L
       | _ => throw .formation
     | _ => throw .formation
 
-inductive Point where
-  | atom (value : Atom)
-  | record (fields : List (List Nat × Point))
-
 inductive Result where
   | scalar (outcome : Outcome)
   | point (value : Point)
@@ -1328,7 +1342,7 @@ theorem materializePointRecord (depth : Nat) (guard : Expr) (fields : List (List
     (materializePoint (depth + 1) (.record guard fields)).map
       (fun result => match result with
         | .record points => points.map Prod.fst
-        | .atom _ => []) =
+        | _ => []) =
       (fields.mapM fun (label, field) => (materializePoint depth field).map (fun _ => label)) := by
   induction fields with
   | nil => rfl
@@ -1544,7 +1558,7 @@ private def judgePlan (query : Query) (lowered : Lowered) (annotation : Option E
     | .point => return .scalar (judge .point expression)
     | .truth => return .scalar (judge .truth expression)
     | .member =>
-      let some point := query.point | return .scalar .invalid
+      let some point := query.point.bind Point.scalarAtom | return .scalar .invalid
       return .scalar (judge .truth (.binary .member (.literal point) expression))
     | .contract =>
       let some domain := annotation | return .scalar .invalid
@@ -1580,7 +1594,7 @@ private def judgePlan (query : Query) (lowered : Lowered) (annotation : Option E
         | _ => return .scalar .undefined
       | .truth => return .scalar (truthJudgment (some shape) (fun _ => value))
       | .member =>
-        let some point := query.point | return .scalar .invalid
+        let some point := query.point.bind Point.scalarAtom | return .scalar .invalid
         return .scalar (truthJudgment (some .truth) (fun _ => binaryValue .member (some (.exact point)) value))
       | .contract => throw .callAdmission
 
@@ -1600,21 +1614,36 @@ theorem argumentsAdmitted (entries : List (Atom × Expr)) :
       | some descriptor =>
         cases membership : admits argument descriptor <;> simp [admit, shape, value, membership, h]
 
-private def lowerEntry (query : Query) : Lower ((Lowered × Option Expr) × List (Atom × Expr)) := do
+private def lowerEntry (query : Query) (args : List Atom) : Lower ((Lowered × Option Expr) × List (Atom × Expr)) := do
   let declaration ← require (declarationOf query query.target)
-  let (locals, checks) ← lowerArguments (lowerTerm query 96) declaration.domains query.args
+  let (locals, checks) ← lowerArguments (lowerTerm query 96) declaration.domains args
   return (← lowerDeclared (lowerTerm query 96 locals) declaration, checks)
 
 /-- Check argument domains in declaration order before judging the body. -/
-def evaluate (query : Query) : Except Deferred Result := do
-  let (((lowered, annotation), checks), _) ← (lowerEntry query).run 2048
-  let expansion := (0, lowered.initializer) :: checks.map (fun entry => (0, entry.2))
-  if (expansionRemaining 2048 expansion).isNone then throw .budget
-  match admit checks with
-  | .admitted => judgePlan query lowered annotation
-  | .invalid => return .scalar .invalid
-  | .undefined => return .scalar .undefined
-  | .rejected => return .rejected
+def evaluate (query : Query) : Except Deferred Result :=
+  match query.args.mapM Point.scalarAtom with
+  | none => .error .structured
+  | some args =>
+    if query.point.any (fun point => point.scalarAtom.isNone) then .error .structured
+    else do
+      let (((lowered, annotation), checks), _) ← (lowerEntry query args).run 2048
+      let expansion := (0, lowered.initializer) :: checks.map (fun entry => (0, entry.2))
+      if (expansionRemaining 2048 expansion).isNone then throw .budget
+      match admit checks with
+      | .admitted => judgePlan query lowered annotation
+      | .invalid => return .scalar .invalid
+      | .undefined => return .scalar .undefined
+      | .rejected => return .rejected
+
+theorem structuredArgumentsStayOpen (query : Query)
+    (h : query.args.mapM Point.scalarAtom = none) :
+    evaluate query = .error .structured := by
+  simp [evaluate, h]
+
+theorem structuredMembershipStaysOpen (query : Query)
+    (h : query.point.any (fun point => point.scalarAtom.isNone) = true) :
+    evaluate query = .error .structured := by
+  cases args : query.args.mapM Point.scalarAtom <;> simp [evaluate, args, h]
 
 theorem nearestLocal (initializer : Expr) (locals : List Expr) :
     (initializer :: locals)[0]? = some initializer := rfl

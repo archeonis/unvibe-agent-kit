@@ -31,6 +31,13 @@ module Main requires Numbers.Base Numbers.Increment end requires
     type UndefinedSibling = let data = record x:1,missing:[1][3] end record in data.x end type
     type InvalidSibling = let data = record x:1,missing:Int end record in data.x end type
     type MissingField = let data = record x:[1][3] end record in data.absent end type
+    type RecordShape = product x:Int end product end type
+    type ReadRecord(value:RecordShape) = value.x end type
+    type ListDomain = List(Int) end type
+    type SetDomain = Set(Int) end type
+    type MapDomain = Map(Int,String) end type
+    type VariantDomain = sum Case:Int end sum end type
+    type QuoteDomain = U₁ end type
     type WholeRecord = let data = record x:Numbers.Base end record in data end type
     type NestedValue = record "😀":null,"__proto__":record z:true,a:Numbers.Base end record,${JSON.stringify(loneSurrogate)}:unit end record end type
     type UndefinedRecord = record x:1,missing:[1][3] end record end type
@@ -223,6 +230,40 @@ test("all five outcomes, exact points, membership and operational failures come 
         assert.deepEqual(judgment.result,expected,name);
         assert.equal(judgment.provenance.name,"Lean");
     }
+    const record = (await judge(service,model,"WholeRecord","point")).result.value;
+    const structured = {kind:"unknown",diagnostic:"structured-judgment-required"};
+    for (const [name,point] of [
+        ["WholeRecord",record],
+        ["NestedValue",(await judge(service,model,"NestedValue","point")).result.value],
+        ["ListDomain",["list",[["int","7"]]]],
+        ["SetDomain",["set",[["int","7"]]]],
+        ["MapDomain",["map",[[["int","7"],["string",loneSurrogate]]]]],
+        ["VariantDomain",["variant","Case",["int","7"]]],
+        ["QuoteDomain",["quote","quote","snapshot","Main","RecordShape",null,[],"0","identity"]],
+    ]) {
+        const judgment = await judge(service,model,name,"member",["unvibe-point-v1",point]);
+        assert.deepEqual(judgment.result,structured,name);
+        assert.equal(judgment.provenance.name,"Lean");
+    }
+    const field = await service.evaluate(model,{...request(model,"ReadRecord","point"),args:[record]});
+    assert.deepEqual(field.result,structured);
+    assert.equal(field.provenance.name,"Lean");
+    assert.deepEqual((await judge(service,model,"IntegerDomain","member",["int","7"])).result,{kind:"true"});
+    for (const malformed of [
+        ["record",[["x",["unit"]],["x",["null"]]]],
+        ["map",[[["int","7"]]]],
+        ["list",[["string",[65536]]]],
+        ["quote","unknown","snapshot","Main","RecordShape",null,[],"0","identity"],
+    ]) {
+        assert.deepEqual((await judge(service,model,"WholeRecord","member",malformed)).result,
+            {kind:"invalid",diagnostic:"invalid-judgment"});
+    }
+    let deep = ["unit"];
+    for (let i=0;i<96;i++) deep = ["list",[deep]];
+    const boundedPoint = await judge(service,model,"ListDomain","member",deep);
+    assert.deepEqual(boundedPoint.result,{kind:"unknown",diagnostic:"linked-budget"});
+    assert.equal(boundedPoint.provenance.name,"Lean");
+
     const outside = ["string",[111,117,116,115,105,100,101]];
     for (const [name,kind,args,expected] of [
         ["MatchingResult","contract",[4n],{kind:"contract",satisfied:true,observation:["int","5"]}],
@@ -341,6 +382,12 @@ test("a Lean protocol fault is distinct from a truth judgment or timeout",async 
     const wireBudget = await worker.evaluate({judgment:"general",key:"linked-wire-budget",expression:oversized});
     assert.deepEqual(wireBudget.result,{kind:"unknown",diagnostic:"linked-budget"});
     assert.equal(wireBudget.trace.worker,valid.trace.worker);
+    const structured = {...linked,kind:"member",point:["record",[[[120],["int","7"]]]]};
+    const structuredReply = await worker.evaluate({judgment:"general",key:"structured-wire",expression:structured});
+    assert.deepEqual(structuredReply.result,{kind:"unknown",diagnostic:"structured-judgment-required"});
+    const malformedPoint = {...structured,point:["record",[[[120],["string",[65536]]]]]};
+    const malformedReply = await worker.evaluate({judgment:"general",key:"malformed-point-wire",expression:malformedPoint});
+    assert.deepEqual(malformedReply.result,{kind:"unknown",diagnostic:"tool-failure"});
 });
 
 test("the native worker refuses an altered executable before starting it",
