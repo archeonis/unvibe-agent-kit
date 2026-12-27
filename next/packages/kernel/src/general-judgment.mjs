@@ -1,0 +1,147 @@
+const at = ({file,start,end}) => JSON.stringify([file,start.offset,end.offset]);
+const units = value => Array.from({length:value.length},(_,i) => value.charCodeAt(i));
+const maxDepth = 256;
+const maxTerms = 4096;
+
+export class LinkedJudgmentBudget extends Error {}
+
+/** Lower a declaration closure with postorder terms and de Bruijn-local references. */
+export function lowerGeneralJudgment(specification,indexes,symbol,kind,args,point) {
+    const {declarations,references,lexical,binders} = indexes;
+    const constructors = new Map((specification.contextualCalls ?? [])
+        .filter(call => call.unresolved).map(call => [at(call.span),call.tag]));
+    const slots = new Map();
+    const pending = [];
+    const definitions = [];
+    const terms = [];
+    let depth = 0;
+
+    function term(tag,...fields) {
+        if (terms.length === maxTerms) throw new LinkedJudgmentBudget();
+        terms.push([tag,...fields]);
+        return terms.length-1;
+    }
+
+    function node(tag,children,labels = []) {
+        return term("node",tag,labels.map(units),children);
+    }
+
+    function scope(count,body) {
+        return term("bind",count,body);
+    }
+
+    function extend(locals,names) {
+        const bindings = names.map(({span}) => {
+            const id = binders.get(at(span));
+            if (id === undefined) throw new TypeError("Missing linked binder");
+            return id;
+        });
+        return [...locals,...bindings];
+    }
+
+    function declarationSlot(id) {
+        if (!slots.has(id)) {
+            if (!declarations.has(id)) throw new TypeError("Missing linked definition");
+            slots.set(id,pending.length);
+            pending.push(id);
+        }
+        return slots.get(id);
+    }
+
+    function iterations(bindings,body,locals) {
+        const lowered = [];
+        for (const binding of bindings) {
+            const source = expression(binding.source,locals);
+            const names = binding.kind === "pattern-binding"
+                ? [binding.pattern.payload].filter(Boolean) : [binding.name];
+            const labels = binding.kind === "pattern-binding" ? [binding.pattern.tag] : [];
+            lowered.push({kind:binding.kind,source,arity:names.length,labels});
+            locals = extend(locals,names);
+        }
+        return lowered.reduceRight((child,{kind,source,arity,labels}) =>
+            node(kind,[source,scope(arity,child)],labels),body(locals));
+    }
+
+    function expression(value,locals) {
+        if (depth === maxDepth) throw new LinkedJudgmentBudget();
+        depth++;
+        try { return lowerExpression(value,locals); }
+        finally { depth--; }
+    }
+
+    function lowerExpression(value,locals) {
+        const lower = child => expression(child,locals);
+        const position = at(value.span);
+        const definition = references.get(position);
+        if (definition !== undefined) return term("definition",declarationSlot(definition));
+        switch (value.kind) {
+        case "identifier": {
+            const binding = lexical.get(position);
+            if (binding !== undefined) {
+                const index = locals.lastIndexOf(binding);
+                if (index < 0) throw new TypeError("Linked binder is outside its scope");
+                return term("local",locals.length-index-1);
+            }
+            const tag = constructors.get(position);
+            return tag === undefined ? term("builtin",value.name) : node("constructor-name",[],[tag]);
+        }
+        case "integer": return term("atom",["int",value.digits]);
+        case "boolean": return term("atom",["bool",value.value]);
+        case "string": return term("atom",["string",units(value.value)]);
+        case "unit": case "null": return term("atom",[value.kind]);
+        case "group": return lower(value.expression);
+        case "call": return node("call",[lower(value.callee),...value.arguments.map(lower)]);
+        case "projection": return node("projection",[lower(value.base)],[value.label]);
+        case "index": return node("index",[lower(value.base),lower(value.index)]);
+        case "unary": return node("unary",[lower(value.operand)],[value.operator]);
+        case "binary": return node("binary",[lower(value.left),lower(value.right)],[value.operator]);
+        case "if": return node("if",[lower(value.condition),lower(value.consequent),lower(value.alternative)]);
+        case "binder": return node("binder",[scope(value.parameters.length,
+            expression(value.body,extend(locals,value.parameters)))]);
+        case "let": return node("let",[lower(value.value),scope(1,expression(value.body,extend(locals,[value.name])))]);
+        case "recursive": return node("recursive",[scope(1,expression(value.body,extend(locals,[value.name])))]);
+        case "list": case "set": return node(value.kind,value.items.map(lower));
+        case "map": return node("map",value.entries.map(entry => node("entry",[lower(entry.key),lower(entry.value)])));
+        case "record": case "sum":
+            return node(value.kind,value.fields.map(field => lower(field.value)),value.fields.map(field => field.label));
+        case "product": {
+            const fields = value.fields.map(field => ({span:field.labelSpan}));
+            const nested = extend(locals,fields);
+            return scope(fields.length,node("product",value.fields.map(field => expression(field.value,nested)),
+                value.fields.map(field => field.label)));
+        }
+        case "match":
+            return node("match",[lower(value.subject),...value.cases.map(branch => {
+                const names = [branch.pattern.payload].filter(Boolean);
+                return node("case",[scope(names.length,expression(branch.body,extend(locals,names)))],[branch.pattern.tag]);
+            })]);
+        case "forall": case "exists":
+            return node(value.kind,[iterations(value.bindings,nested => expression(value.body,nested),locals)]);
+        case "collect":
+            return node("collect",[iterations(value.bindings,nested => {
+                const result = value.yield;
+                const outputs = result.kind === "map" ? [expression(result.key,nested),expression(result.value,nested)]
+                    : [expression(result.value,nested)];
+                const yielding = node("yield-"+result.kind,outputs);
+                return value.where ? node("where",[expression(value.where,nested),yielding]) : yielding;
+            },locals)]);
+        default: throw new TypeError("Unknown linked term");
+        }
+    }
+
+    const target = declarationSlot(symbol);
+    for (let cursor=0; cursor<pending.length; cursor++) {
+        const row = declarations.get(pending[cursor]);
+        const parts = [];
+        let locals = [];
+        for (const {name,domain} of row.parameters) {
+            parts.push(scope(locals.length,expression(domain,locals)));
+            locals = extend(locals,[name]);
+        }
+        if (row.result) parts.push(scope(locals.length,expression(row.result.domain,locals)));
+        parts.push(scope(locals.length,expression(row.body,locals)));
+        definitions.push({arity:locals.length,root:node("declaration",parts,[row.result?.kind ?? "inferred"])});
+    }
+
+    return {target,kind,args,point,definitions,terms};
+}

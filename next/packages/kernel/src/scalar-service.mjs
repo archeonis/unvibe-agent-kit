@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import { LinkedJudgmentBudget, lowerGeneralJudgment } from "./general-judgment.mjs";
 
-export const scalarTranslation = "unvibe-linked-scalar-v7";
+export const scalarTranslation = "unvibe-linked-scalar-v8";
 export const scalarUnit = Symbol("Unvibe scalar unit");
 
 const primitive = new Map([
@@ -422,6 +423,21 @@ function keyOf(model, identity, query, prepared) {
     ])).digest("hex");
 }
 
+function prepare(snapshot,query) {
+    try { return candidate(snapshot,query); }
+    catch (error) {
+        if (!(error instanceof UnsupportedScalar)) throw error;
+        const {specification} = snapshot;
+        try {
+            return {judgment:"general",expression:lowerGeneralJudgment(specification,indexSpecification(specification),
+                query.symbol.symbol,query.kind,(query.args ?? []).map(atom),query.kind === "member" ? atom(query.point) : null)};
+        } catch (budget) {
+            if (!(budget instanceof LinkedJudgmentBudget)) throw budget;
+            return {judgment:"general",expression:null};
+        }
+    }
+}
+
 /** Execute linked scalar requests through the configured semantic capability. */
 export function createScalarService(worker) {
     return {
@@ -433,11 +449,8 @@ export function createScalarService(worker) {
             }
             if (options?.signal?.aborted) return {model,result:{kind:"unknown",diagnostic:"cancelled"}};
             let prepared;
-            try { prepared = candidate(snapshot,query); }
+            try { prepared = prepare(snapshot,query); }
             catch (error) {
-                if (error instanceof UnsupportedScalar) {
-                    return {model,result:{kind:"unknown",diagnostic:"unsupported-fragment"}};
-                }
                 if (error instanceof TypeError) return {model,result:{kind:"invalid",diagnostic:"invalid-judgment"}};
                 throw error;
             }

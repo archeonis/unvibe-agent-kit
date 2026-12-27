@@ -22,6 +22,7 @@ module Main requires Numbers.Base end requires
     type Decisive = [unit][3] and Never end type
     type IllFormed = true and unit end type
     type Outside = Restricted(Int, x=>x>0) end type
+    type Deferred = let data = record x: Numbers.Base end record in data.x = Numbers.Base end type
 end module`}];
 
 async function linked(base = "9007199254740993", semanticsVersion = "native-fixture-v1") {
@@ -60,6 +61,12 @@ test("all five outcomes, exact points, membership and operational failures come 
         ["IllFormed","invalid"],["Outside","unknown"],
     ]) {
         assert.equal((await judge(service,model,name)).result.kind,expected,name);
+    }
+    for (const name of ["Outside","Deferred"]) {
+        const deferred = await judge(service,model,name);
+        assert.deepEqual(deferred.result,{kind:"unknown",diagnostic:"formation-required"},name);
+        assert.equal(deferred.provenance.name,"Lean");
+        assert.equal(deferred.provenance.reused,name === "Outside");
     }
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",9007199254740993n)).result,{kind:"true"});
     assert.deepEqual((await judge(service,model,"IntegerDomain","member",scalarUnit)).result,{kind:"false"});
@@ -121,6 +128,21 @@ test("a Lean protocol fault is distinct from a truth judgment or timeout",async 
     const valid = await worker.evaluate({judgment:"truth",key:"valid-wire",expression:["empty"]});
     assert.deepEqual(valid.result,{kind:"false"});
     assert.equal(valid.trace.worker,2);
+    const linked = {
+        target:0,kind:"truth",args:[],point:null,definitions:[{arity:0,root:2}],
+        terms:[["local",0],["bind",0,0],["node","declaration",[[..."inferred"].map(c => c.charCodeAt(0))],[1]]],
+    };
+    const dangling = await worker.evaluate({judgment:"general",key:"unbound-wire",expression:linked});
+    assert.deepEqual(dangling.result,{kind:"invalid",diagnostic:"invalid-linked-judgment"});
+    linked.terms[0] = ["atom",["bool",true]];
+    const closed = await worker.evaluate({judgment:"general",key:"closed-wire",expression:linked});
+    assert.deepEqual(closed.result,{kind:"unknown",diagnostic:"formation-required"});
+    const budget = await worker.evaluate({judgment:"general",key:"linked-budget",expression:null});
+    assert.deepEqual(budget.result,{kind:"unknown",diagnostic:"linked-budget"});
+    const oversized = {...linked,terms:[["atom",["string",Array(27000).fill(65535)]],...linked.terms.slice(1)]};
+    const wireBudget = await worker.evaluate({judgment:"general",key:"linked-wire-budget",expression:oversized});
+    assert.deepEqual(wireBudget.result,{kind:"unknown",diagnostic:"linked-budget"});
+    assert.equal(wireBudget.trace.worker,valid.trace.worker);
 });
 
 test("the native worker refuses an altered executable before starting it",

@@ -212,10 +212,44 @@ private def encodeRecursive : UnvibeRecursive.Result → Json
   | .invalidRecursion => Json.mkObj [("kind",.str "invalid"),("diagnostic",.str "invalid-recursion")]
   | .budget => Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "recursion-budget")]
 
+private def decodeCodeUnits (value : Json) : Except String (List Nat) := do
+  let units ← (← value.getArr?).toList.mapM Json.getNat?
+  if units.all (· ≤ 65535) then return units else throw "invalid UTF-16 code unit"
+
+private def decodeGeneralTerm (json : Json) : Except String UnvibeGeneral.Term := do
+  match (← json.getArr?).toList with
+  | [.str "atom", value] => return .atom (← decodeAtom value)
+  | [.str "builtin", .str name] => return .builtin name
+  | [.str "definition", slot] => return .definition (← slot.getNat?)
+  | [.str "local", slot] => return .local (← slot.getNat?)
+  | [.str "bind", count, child] => return .bind (← count.getNat?) (← child.getNat?)
+  | [.str "node", .str tag, labels, children] =>
+    return .node tag (← (← labels.getArr?).toList.mapM decodeCodeUnits)
+      (← (← children.getArr?).toList.mapM Json.getNat?)
+  | _ => throw "invalid linked term"
+
+private def decodeGeneralQuery (json : Json) : Except String UnvibeGeneral.Query := do
+  let target ← json.getObjValAs? Nat "target"
+  let kind ← match (← json.getObjValAs? String "kind") with
+    | "point" => pure UnvibeGeneral.Judgment.point
+    | "truth" => pure .truth
+    | "member" => pure .member
+    | _ => throw "invalid linked judgment kind"
+  let args ← (← (← json.getObjVal? "args").getArr?).toList.mapM decodeAtom
+  let point ← match (← json.getObjVal? "point") with
+    | .null => pure none
+    | raw => some <$> decodeAtom raw
+  let definitions ← (← (← json.getObjVal? "definitions").getArr?).mapM
+    fun item => (return ⟨← item.getObjValAs? Nat "arity", ← item.getObjValAs? Nat "root"⟩ :
+      Except String UnvibeGeneral.Definition)
+  let terms ← (← (← json.getObjVal? "terms").getArr?).mapM decodeGeneralTerm
+  return ⟨target, kind, args, point, definitions, terms⟩
+
 private inductive Prepared where
   | scalar (expression : UnvibeScalar.Expr)
   | finite (query : UnvibeFinite.Query)
   | recursive (query : UnvibeRecursive.Query)
+  | general (query : Option UnvibeGeneral.Query)
 
 private abbrev Cache := List (String × Prepared)
 
@@ -250,11 +284,21 @@ private def handle (cache : Cache) (request : Json) : Except String (Json × Cac
       match mode with
       | "finite" => Prepared.finite <$> decodeFiniteQuery raw
       | "recursive" => Prepared.recursive <$> decodeRecursive raw
+      | "general" =>
+        match raw with
+        | .null => pure (.general none)
+        | _ => (fun query => Prepared.general (some query)) <$> decodeGeneralQuery raw
       | _ => Prepared.scalar <$> decodeExpr 96 raw
   let result ← match prepared with
     | .scalar expression => encodeOutcome <$> evaluate request expression
     | .finite query => pure (encodeFiniteResult (UnvibeFinite.judgeQuery query))
     | .recursive query => pure (encodeRecursive (UnvibeRecursive.check query))
+    | .general none =>
+      pure (Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "linked-budget")])
+    | .general (some query) =>
+      if UnvibeGeneral.check query then
+        pure (Json.mkObj [("kind",.str "unknown"),("diagnostic",.str "formation-required")])
+      else pure (Json.mkObj [("kind",.str "invalid"),("diagnostic",.str "invalid-linked-judgment")])
   let next := if previous.isSome then cache else (key,prepared) :: cache.take 63
   return (Json.mkObj [("protocol",toJson (1 : Nat)),("id",.str id),("cached",.bool previous.isSome),
     ("result",result)], next)

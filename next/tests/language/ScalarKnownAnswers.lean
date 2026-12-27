@@ -107,6 +107,7 @@ example : UnvibeRecursive.check .nondecreasing = .invalidRecursion := by decide
 #print axioms UnvibeRecursive.foldDeterminate
 #print axioms UnvibeRecursive.strictSubpointDecreases
 #print axioms UnvibeRecursive.stepFormationIndependent
+#print axioms UnvibeGeneral.bindClosesExactly
 
 namespace UnvibeFiniteQuantifier
 

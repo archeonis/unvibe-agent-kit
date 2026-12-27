@@ -9,6 +9,7 @@
     "next/fixtures/package-smoke/sut-api.mjs",
     "next/packages/cli/src/scalar-route.mjs",
     "next/packages/kernel/src/contracts.ts",
+    "next/packages/kernel/src/general-judgment.mjs",
     "next/packages/kernel/src/plugin-backend.ts",
     "next/packages/kernel/src/plugin-isolation.ts",
     "next/packages/kernel/src/plugin-loader.ts",

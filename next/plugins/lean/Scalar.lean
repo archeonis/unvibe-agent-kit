@@ -684,3 +684,103 @@ def check (query : Query) : Result :=
       | none => .undefined
 
 end UnvibeRecursive
+
+namespace UnvibeGeneral
+
+open UnvibeScalar
+
+inductive Term where
+  | atom (value : Atom)
+  | builtin (name : String)
+  | definition (slot : Nat)
+  | local (slot : Nat)
+  | bind (count child : Nat)
+  | node (tag : String) (labels : List (List Nat)) (children : List Nat)
+
+structure Definition where
+  arity : Nat
+  root : Nat
+
+inductive Judgment where
+  | point | truth | member
+  deriving DecidableEq
+
+structure Query where
+  target : Nat
+  kind : Judgment
+  args : List Atom
+  point : Option Atom
+  definitions : Array Definition
+  terms : Array Term
+
+private def builtinName (name : String) : Bool :=
+  ["Never", "Unit", "Null", "Bool", "Int", "String", "Quote", "El", "List", "Set", "Map",
+    "Union", "Intersect", "Difference", "Restricted", "Variant", "TagIs", "DefinedTruth",
+    "cardinality", "keys", "entries", "Members", "fold", "repeat", "codeUnits", "fromCodeUnits",
+    "defined"].contains name ||
+  match name.toList with
+  | 'U' :: digit :: rest => (digit :: rest).all (fun c => '₀' ≤ c && c ≤ '₉')
+  | _ => false
+
+private def nodeShape (tag : String) (labels children : Nat) : Bool :=
+  match tag with
+  | "constructor-name" => labels == 1 && children == 0
+  | "call" => labels == 0 && children ≥ 1
+  | "projection" | "unary" | "case" => labels == 1 && children == 1
+  | "binary" | "pattern-binding" => labels == 1 && children == 2
+  | "binder" | "recursive" | "forall" | "exists" | "collect" | "yield-list" | "yield-set" =>
+      labels == 0 && children == 1
+  | "index" | "let" | "entry" | "where" | "yield-map" | "domain-binding" | "collection-binding" =>
+      labels == 0 && children == 2
+  | "if" => labels == 0 && children == 3
+  | "match" => labels == 0 && children ≥ 2
+  | "record" | "sum" | "product" => labels == children
+  | "list" | "set" | "map" => labels == 0
+  | "declaration" => labels == 1 && children ≥ 1
+  | _ => false
+
+/-- Number of enclosing locals needed to interpret a term. Edges must go backwards. -/
+def scopeRequirement (definitions : Nat) (seen : Array Nat) : Term → Option Nat
+  | .atom _ => some 0
+  | .builtin name => if builtinName name then some 0 else none
+  | .definition slot => if slot < definitions then some 0 else none
+  | .local slot => some (slot + 1)
+  | .bind count child => seen[child]?.map (· - count)
+  | .node tag labels children =>
+      if nodeShape tag labels.length children.length then
+        children.foldlM (fun required child => (seen[child]?).map (max required)) 0
+      else none
+
+theorem bindClosesExactly {definitions count child required : Nat} {seen : Array Nat}
+    (h : seen[child]? = some required) :
+    scopeRequirement definitions seen (.bind count child) = some 0 ↔ required ≤ count := by
+  simp [scopeRequirement, h, Nat.sub_eq_zero_iff_le]
+
+private def declarationRoot (query : Query) (scopes : Array Nat) (definition : Definition) : Bool :=
+  scopes[definition.root]? == some 0 &&
+  match query.terms[definition.root]? with
+  | some (.node "declaration" [result] parts) =>
+    let domains := parts.take definition.arity
+    let recognized := ["inferred", "point", "inclusion"].any (fun name => name.toList.map Char.toNat == result)
+    let annotations := if result == "inferred".toList.map Char.toNat then 0 else 1
+    let bindCount := fun (part, expected) =>
+      match query.terms[part]? with
+      | some (.bind count _) => count == expected
+      | _ => false
+    recognized && parts.length == definition.arity + annotations + 1 &&
+      ((domains.zipIdx 0).all bindCount) &&
+      (parts.drop definition.arity).all (fun part => bindCount (part, definition.arity))
+  | _ => false
+
+/-- Check the linked representation. A closed graph does not establish semantic formation. -/
+def check (query : Query) : Bool := Id.run do
+  let some target := query.definitions[query.target]? | return false
+  if target.arity != query.args.length || (query.kind == .member) != query.point.isSome then
+    return false
+  let mut scopes := #[]
+  for term in query.terms do
+    let some required := scopeRequirement query.definitions.size scopes term | return false
+    scopes := scopes.push required
+  return query.definitions.all (declarationRoot query scopes)
+
+end UnvibeGeneral

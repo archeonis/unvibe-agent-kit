@@ -11,7 +11,7 @@ import { pinnedToolchain, runLean, version } from "./toolchain.mjs";
 const scalar = fileURLToPath(new URL("Scalar.lean", import.meta.url));
 const worker = fileURLToPath(new URL("Worker.lean", import.meta.url));
 export const scalarProtocol = 1;
-export const scalarFragment = "unvibe-scalar-v4";
+export const scalarFragment = "unvibe-scalar-v5";
 const unknown = diagnostic => ({kind:"unknown",diagnostic});
 
 function validScalarAtom(value) {
@@ -60,8 +60,8 @@ function validOutcome(value) {
     switch (value?.kind) {
     case "point": return validPoint(value.value);
     case "true": case "false": case "undefined": return true;
-    case "invalid": return ["invalid-formation","invalid-recursion"].includes(value.diagnostic);
-    case "unknown": return ["finite-budget","recursion-budget"].includes(value.diagnostic);
+    case "invalid": return ["invalid-formation","invalid-recursion","invalid-linked-judgment"].includes(value.diagnostic);
+    case "unknown": return ["finite-budget","recursion-budget","linked-budget","formation-required"].includes(value.diagnostic);
     default: return false;
     }
 }
@@ -149,8 +149,14 @@ export async function openLeanScalarWorker(toolchainRoot,{
         const remaining = deadline - performance.now();
         if (remaining <= 0) return {result:unknown("timeout")};
         const id = String(++sequence);
-        const request = JSON.stringify({...payload,protocol:scalarProtocol,id}) + "\n";
-        if (Buffer.byteLength(request) > 131072) return {result:unknown("request-budget")};
+        let request = JSON.stringify({...payload,protocol:scalarProtocol,id}) + "\n";
+        if (Buffer.byteLength(request) > 131072) {
+            if (payload.judgment !== "general") return {result:unknown("request-budget")};
+            request = JSON.stringify({
+                key:payload.key,judgment:"general",expression:null,protocol:scalarProtocol,id,
+            }) + "\n";
+            if (Buffer.byteLength(request) > 131072) return {result:unknown("request-budget")};
+        }
         const state = current ?? start();
         return new Promise(resolve => {
             const cancel = () => finish({result:unknown("cancelled")},true);
