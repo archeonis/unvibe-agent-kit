@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { copyFile, mkdtemp, open, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { linkSources } from "../../packages/language/dist/index.js";
 import { createLeanScalarService } from "../../packages/cli/src/scalar-route.mjs";
 import { scalarUnit, scalarTranslation } from "../../packages/kernel/dist/scalar-service.mjs";
 import { openLeanScalarWorker } from "../../plugins/lean/worker.mjs";
+import { materializeNativeWorker, nativeWorkerFilename } from "../../plugins/lean/native-worker.mjs";
 
 const toolchainRoot = process.env.UNVIBE_LEAN_TOOLCHAIN;
 assert(toolchainRoot,"Set UNVIBE_LEAN_TOOLCHAIN to the verified Lean 4.19.0 installation");
@@ -47,6 +51,10 @@ test("all five outcomes, exact points, membership and operational failures come 
     assert.equal(big.provenance.name,"Lean");
     assert.equal(big.provenance.translation,scalarTranslation);
     assert.match(big.provenance.correspondence,/^[a-f0-9]{64}$/);
+    if (process.env.UNVIBE_LEAN_NATIVE_MANIFEST) {
+        assert.equal(big.provenance.nativeManifest,process.env.UNVIBE_LEAN_NATIVE_MANIFEST_SHA256);
+        assert.match(big.provenance.nativeBinary,/^[a-f0-9]{64}$/);
+    }
     for (const [name,expected] of [
         ["Equal","true"],["Different","false"],["Undefined","undefined"],["Decisive","false"],
         ["IllFormed","invalid"],["Outside","unknown"],
@@ -113,4 +121,23 @@ test("a Lean protocol fault is distinct from a truth judgment or timeout",async 
     const valid = await worker.evaluate({judgment:"truth",key:"valid-wire",expression:["empty"]});
     assert.deepEqual(valid.result,{kind:"false"});
     assert.equal(valid.trace.worker,2);
+});
+
+test("the native worker refuses an altered executable before starting it",
+    {skip:!process.env.UNVIBE_LEAN_NATIVE_MANIFEST},async t => {
+    const original = process.env.UNVIBE_LEAN_NATIVE_MANIFEST;
+    const manifestSha256 = process.env.UNVIBE_LEAN_NATIVE_MANIFEST_SHA256;
+    const directory = await mkdtemp(join(tmpdir(),"unvibe-native-worker-test-"));
+    t.after(() => rm(directory,{force:true,recursive:true}));
+    const manifestPath = join(directory,"manifest.json");
+    const executable = join(directory,nativeWorkerFilename);
+    await copyFile(original,manifestPath);
+    await assert.rejects(materializeNativeWorker({manifestPath,manifestSha256:"0".repeat(64)},directory,{}),
+        /Unrecognized native Lean manifest/u);
+    await copyFile(join(dirname(original),nativeWorkerFilename),executable);
+    const handle = await open(executable,"r+");
+    try { await handle.write(Buffer.from([0]),0,1,0); }
+    finally { await handle.close(); }
+    await assert.rejects(openLeanScalarWorker(toolchainRoot,{manifestPath,manifestSha256}),
+        /Unrecognized native Lean worker binary/u);
 });

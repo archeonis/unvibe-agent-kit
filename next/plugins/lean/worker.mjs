@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { materializeNativeWorker } from "./native-worker.mjs";
 import { pinnedToolchain, runLean, version } from "./toolchain.mjs";
 
 const scalar = fileURLToPath(new URL("Scalar.lean", import.meta.url));
@@ -65,7 +66,10 @@ function validOutcome(value) {
     }
 }
 
-export async function openLeanScalarWorker(toolchainRoot) {
+export async function openLeanScalarWorker(toolchainRoot,{
+    manifestPath = process.env.UNVIBE_LEAN_NATIVE_MANIFEST,
+    manifestSha256 = process.env.UNVIBE_LEAN_NATIVE_MANIFEST_SHA256,
+} = {}) {
     let toolchain;
     try { toolchain = await pinnedToolchain(toolchainRoot); }
     catch (error) {
@@ -80,14 +84,20 @@ export async function openLeanScalarWorker(toolchainRoot) {
     }
 
     const directory = await mkdtemp(join(tmpdir(),"unvibe-scalar-"));
-    let identity;
+    let identity, native;
     try {
-        await runLean(toolchain,["--root=" + fileURLToPath(new URL(".",import.meta.url)),
-            "-o",join(directory,"Scalar.olean"),scalar],directory);
         const correspondence = createHash("sha256").update(await readFile(scalar)).digest("hex");
         const transport = createHash("sha256").update(await readFile(worker)).digest("hex");
-        identity = Object.freeze({name:"Lean",version,fragment:scalarFragment,protocol:scalarProtocol,
-            binary:toolchain.binary,runtime:toolchain.runtime,correspondence,transport});
+        const sourceIdentity = {name:"Lean",version,fragment:scalarFragment,protocol:scalarProtocol,
+            binary:toolchain.binary,runtime:toolchain.runtime,correspondence,transport};
+        if (manifestPath !== undefined || manifestSha256 !== undefined) {
+            native = await materializeNativeWorker({manifestPath,manifestSha256},directory,sourceIdentity);
+        } else {
+            await runLean(toolchain,["--root=" + fileURLToPath(new URL(".",import.meta.url)),
+                "-o",join(directory,"Scalar.olean"),scalar],directory);
+        }
+        identity = Object.freeze(native ? {...sourceIdentity,
+            nativeManifest:native.manifestSha256,nativeBinary:native.workerSha256} : sourceIdentity);
     } catch (error) {
         await rm(directory,{force:true,recursive:true});
         throw error;
@@ -101,7 +111,7 @@ export async function openLeanScalarWorker(toolchainRoot) {
     }
 
     function start() {
-        const child = spawn(toolchain.executable,["--run",worker],{
+        const child = spawn(native?.executable ?? toolchain.executable,native ? [] : ["--run",worker],{
             cwd:directory,stdio:["pipe","pipe","pipe"],
             env:{HOME:directory,LANG:"C",PATH:"/usr/bin:/bin",LEAN_SYSROOT:toolchain.root,LEAN_PATH:directory},
         });

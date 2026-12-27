@@ -15,6 +15,20 @@ UNVIBE_BASELINE_CONSUMER=/path/to/h01-consumer \
 
 The driver runs the release and candidate in separate fresh Node processes. Each of seven cold samples starts with source linking and ends after the first exact step. Candidate cold timings include a fresh toolchain verification and Lean process startup. Warm timing excludes the first nine operations and uses 36 timed steps on a single snapshot and worker. P95 uses nearest rank. Memory is the maximum sampled sum of process-tree RSS on Linux, at approximately 20 ms intervals plus collection overhead. Shared pages can be counted in more than one process.
 
+The candidate can use a native worker built before the timing run. The build command verifies the pinned Lean archive before extraction, builds and smoke-tests the worker, and prints the digest of its manifest. Supply that digest from the trusted build alongside the manifest path:
+
+```sh
+native=/absolute/path/to/new/native-worker-directory
+native_sha=$(node next/scripts/build-native-lean-worker.mjs /path/to/lean-4.19.0-linux.tar.zst "$native")
+UNVIBE_BASELINE_CONSUMER=/path/to/h01-consumer \
+UNVIBE_LEAN_TOOLCHAIN=/path/to/lean-4.19.0-linux \
+UNVIBE_LEAN_NATIVE_MANIFEST="$native/manifest.json" \
+UNVIBE_LEAN_NATIVE_MANIFEST_SHA256="$native_sha" \
+  python3 next/benchmarks/l05/run.py next/benchmarks/l05/native-cloud-samples.json
+```
+
+The candidate measurement records the manifest and executable digests. Cold timing includes checking the pinned toolchain, verifying the artifact against the configured manifest digest, and starting its process. Building the native worker is a separate step. With no native manifest configured, the candidate uses the Lean interpreter route.
+
 The candidate proof workload has two attempts with a fixed 25 s Lean invocation budget. The guarded transition must prove and the unguarded transition must remain open. The released induction translator cannot lower the conditional transition, so its proof yield is recorded as incomparable. A separate candidate request is canceled once it has been dispatched, then the next request must recover with its own result. The released in-process scalar route has no corresponding live worker cancellation. The recorded manual-invocation count is for running one ready workload after setup.
 
 [Raw Cloud samples](cloud-samples.json)

@@ -17,6 +17,7 @@ const resolver = {byPath:async () => undefined,byModule:async () => []};
 const id = name => JSON.stringify(["EarlyCounter",name]);
 const snapshotVersion = "native-early-integration-v1";
 const hash = data => createHash("sha256").update(data).digest("hex");
+let nativeArtifact;
 
 async function releaseBackend() {
     const expected = JSON.parse(await readFile(new URL("../../baseline/registry-consumer/installed-packages.json",import.meta.url)));
@@ -66,6 +67,12 @@ function candidateBackend() {
                 async step(number) {
                     const outcome = await query(number);
                     assert.equal(outcome.result.kind,"point",JSON.stringify(outcome));
+                    if (process.env.UNVIBE_LEAN_NATIVE_MANIFEST) {
+                        assert.equal(outcome.provenance?.nativeManifest,process.env.UNVIBE_LEAN_NATIVE_MANIFEST_SHA256);
+                        assert.match(outcome.provenance?.nativeBinary,/^[a-f0-9]{64}$/u);
+                        nativeArtifact ??= {manifestSha256:outcome.provenance.nativeManifest,
+                            workerSha256:outcome.provenance.nativeBinary};
+                    }
                     return BigInt(outcome.result.value[1]);
                 },
                 close:service.close,
@@ -135,4 +142,4 @@ if (mode === "candidate") {
 }
 console.log(JSON.stringify({mode,version:backend.version,fixtureSha256:hash(text),node:process.version,
     coldMs,modelLoadMs,warmMs,steadyMs,evaluations:36,transitions:36,proofYield,cancellation,
-    manualWorkloadInvocations:1}));
+    manualWorkloadInvocations:1,nativeArtifact}));
