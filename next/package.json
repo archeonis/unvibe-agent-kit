@@ -12,6 +12,7 @@
   ],
   "scripts": {
     "check:layout": "node scripts/check-layout.mjs",
+    "check:stdlib": "node scripts/check-stdlib.mjs",
     "build:contracts": "tsc -p packages/plugin-api && tsc -p packages/sut-api && tsc -p packages/kernel",
     "build:language": "tsc -p packages/plugin-api && npm run build -w @archeonis/unvibe-next-language"
   },

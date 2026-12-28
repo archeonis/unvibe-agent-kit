@@ -1,3 +1,14 @@
+import Behavior.*
+import Call.*
+import Composition.*
+import Coverage.*
+import Dependency.*
+import Graph.*
+import Operation.*
+import Refinement.*
+import Relation.*
+import Role.*
+import StaticRules.*
 import Metrics.*
 import Session.*
 import Strings.*
@@ -8,7 +19,11 @@ import Collection.*
 describe "Compare a packaged metrics carrier with the same product in a user module."
 module StdlibFixture
     requires Metrics.Function Session.Message Ast.Node end requires
-    provides ImportedMetrics UserMetrics ImportedMessage UserMessage UserFieldSet DifferentFields end provides
+    provides ImportedMetrics UserMetrics ImportedMessage UserMessage UserFieldSet DifferentFields CompleteInventory end provides
+
+    type CompleteInventory(published:Set(String), inventory:Set(String), translated:Set(String), checked:Set(String)) =
+        cardinality(inventory)>0 and published=inventory and translated=inventory and checked=inventory
+    end type
 
     type UserToSet(T:U₀, values:List(El(T))): point Set(El(T)) =
         collect set item in values yield item end collect
