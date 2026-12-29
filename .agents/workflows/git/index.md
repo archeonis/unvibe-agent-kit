@@ -1,6 +1,8 @@
 # Git workflows
 
-* [Trunk integration policy](trunk-integration.md) - Defines task isolation and automatic integration of completed changes.
-* [Task worktree](task-worktree.md) - Creates and uses an isolated Git worktree for one task.
-* [Agent bindings](bindings/index.md) - Enter and leave task worktrees using Pi, Claude Code, or a manual handoff.
-* [Request integration](request-integration.md) - Dispatches and follows the exact merge request and cleans up safely.
+Agent OS owns task assignment, remote branch provisioning, acceptance, approval, and integration into `main`.
+
+- [Trunk integration policy](trunk-integration.md) covers verification and commits.
+- [Task worktrees](task-worktree.md) covers assignment checks and local isolation.
+- [Runtime bindings](bindings/index.md) explains how to enter or leave a local checkout.
+- [Delivery and cleanup](request-integration.md) covers pushing a tested revision through the native proxy, recording acceptance evidence, and removing completed local worktrees.

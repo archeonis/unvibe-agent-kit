@@ -1,5 +1,7 @@
-# Agent bindings
+# Runtime bindings
 
-* [Pi](pi.md) - Create Pi task worktrees with model tools, and recover or remove existing worktrees through their owning extension.
-* [Claude Code](claude-code.md) - Start, resume, and leave task worktrees through Claude Code.
-* [Other agents](manual.md) - Create a task worktree with Git and start the agent in that checkout.
+Follow the [shared assignment and checkout checks](../task-worktree.md) in every runtime. Agent OS provisions the remote task branch and supplies native proxy access.
+
+- [Pi](pi.md) covers returning to existing Pi worktrees and safe native removal.
+- [Claude Code](claude-code.md) covers entering and leaving the assigned checkout.
+- [Codex and other agents](manual.md) covers provider checkouts and Git-owned local worktrees.

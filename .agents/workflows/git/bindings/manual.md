@@ -1,24 +1,7 @@
----
-type: Playbook
-description: Create a task worktree with Git and start the agent in that checkout.
-tags: [git, agents, worktree]
-sources:
-  - id: git-worktree
-    title: Git worktree manual
-    resource: https://git-scm.com/docs/git-worktree
----
-# Manual worktree binding
+# Codex and manual worktree binding
 
-Use this when the agent has no worktree entry mechanism, or its native mechanism cannot meet the [shared worktree contract](../task-worktree.md). For an existing task use the recorded checkout, not a second worktree. For a new task run this from the primary checkout root, after checking slug availability. A sibling directory keeps the checkout outside the primary Git tree.[^git-worktree]
+For a prepared provider checkout, run commands from its root and use its absolute path for tools with a separate working directory. Reuse the Agent OS native proxy configured there. Apply the [shared assignment and checkout checks](../task-worktree.md) before editing and pushing.
 
-```bash
-slug=abc-123-short-name
-primary=$(pwd -P)
-worktree="$(dirname -- "$primary")/$(basename -- "$primary")-$slug"
-git fetch origin main &&
-  git worktree add --no-track -b "task/$slug" "$worktree" origin/main
-```
+When a local linked worktree is needed for an existing provisioned assignment, establish native proxy access according to the current Agent OS skill. Fetch and resolve the exact assigned branch through that proxy. If the local branch is already checked out, verify its registered path and resume there. Otherwise choose a free sibling directory and use `git worktree add` with that exact local branch. If the branch is absent locally, create it from the fetched assigned ref, with that ref as its upstream. Verify the resulting tip against the fetched SHA before beginning new work. Preserve existing local changes and report collisions or unexpected tips.
 
-Record the branch and canonical path. In Codex or a similar shared workspace use that directory explicitly for every tool call. In a client tied to its startup directory, launch or move the session there before editing. For cleanup, leave the checkout, stop other writers, and run the [integration cleanup helper](../request-integration.md#local-cleanup) from the primary checkout.
-
-[^git-worktree]: Git worktree creation and branch tracking options.
+For a Git-owned linked checkout, follow the [local cleanup checks](../request-integration.md#local-cleanup) after leaving the checkout.
