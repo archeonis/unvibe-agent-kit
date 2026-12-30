@@ -1,7 +1,0 @@
-# Pi worktree binding
-
-Start Pi from the prepared checkout or resume the session already bound to it. If a local checkout still needs to be attached to the provisioned branch, use the [manual binding](manual.md). Apply the [shared assignment and checkout checks](../task-worktree.md) to the actual persistent session, including its file tools. A shell directory change alone leaves the session bound to its original workspace.
-
-For an existing worktree owned by `@yefengr/pi-worktree`, use `worktree_list` to match the recorded canonical path and local branch. Use `/worktree:switch {"worktreePath":"/absolute/path"}` to resume the saved session, or `/worktree:migrate {"worktreePath":"/absolute/path"}` to carry the current session to that checkout. These are operator commands. If a handoff reports failure, reconcile the returned path and any recovery command against the Git worktree registry before resuming. Use `/worktree:return` to return to the original session and directory.
-
-After successful integration, follow the [local cleanup checks](../request-integration.md#local-cleanup). Confirm extension ownership, stop other writers, and get explicit confirmation for removal of the exact checkout. Use `worktree_remove` with the exact absolute `worktreePath`, `confirmed: true`, and `keepBranch: true`, or ask the operator to confirm that same removal with `/worktree:remove`. Preserve the worktree if native removal refuses.
