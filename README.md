@@ -99,7 +99,7 @@ Model checkers are optional packages with Java engines configured in the project
 
 ## Repository guides
 
-For repository contributions, use [Agent OS](.agents/workflows/git/index.md) to verify your assignment, work in the prepared checkout, and submit evidence for the tested revision. Use Conventional Commits.
+For repository contributions, see the [repository instructions](AGENTS.md).
 
 - [Language and TypeScript API](packages/language/README.md)
 - [Verification and plugin setup](packages/kernel/README.md)

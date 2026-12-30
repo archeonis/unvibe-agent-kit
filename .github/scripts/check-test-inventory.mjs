@@ -47,7 +47,7 @@ function requireInventory(actual, expected, label) {
 
 const rootInventoryFiles = files.filter((file) => !/^docs\/plans\/[^/]+\.md$/.test(file));
 requireInventory([...new Set(rootInventoryFiles.map((file) => file.split('/')[0]))], [
-  '.agents', '.claude-plugin', '.gitattributes', '.github', '.gitignore',
+  '.claude-plugin', '.gitattributes', '.github', '.gitignore',
   '.release-please-manifest.json',
   'AGENTS.md', 'LICENSE', 'PUBLISHING.md', 'README.md', 'REFINEMENT-VERIFIER-CONTRACT.md',
   'evals', 'examples', 'package-lock.json', 'package.json', 'packages', 'plugins',
